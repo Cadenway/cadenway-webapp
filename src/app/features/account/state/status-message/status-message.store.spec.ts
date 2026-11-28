@@ -1,0 +1,441 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { signal, type WritableSignal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { CwToastService } from '@cadenway/ui/components/toast';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+
+import {
+  WORKSPACE_CONTEXT,
+  type WorkspaceContextPort,
+  type WorkspaceUser,
+} from '@features/workspace/ports/workspace-context';
+
+import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../../data-access/services/notification-preferences-api/write-not-sent.error';
+import { StatusMessageApi } from '../../data-access/services/status-message-api/status-message-api.service';
+import type {
+  StatusMessage,
+  StatusMessageSnapshot,
+  StatusMessageWriteOutcome,
+} from '../../models/status-message/status-message.interface';
+import { StatusMessageStore } from './status-message.store';
+
+/**
+ * Constant CAMILLE
+ *
+ * @description
+ * Camille Martin, signed in to Atelier Nord.
+ *
+ * @type {WorkspaceUser}
+ */
+const CAMILLE: WorkspaceUser = {
+  id: 'u-camille',
+  name: 'Camille Martin',
+  firstName: 'Camille',
+  displayName: null,
+  email: 'camille.martin@ateliernord.fr',
+  initials: 'CM',
+};
+
+/**
+ * Constant NORA
+ *
+ * @description
+ * Nora Robert, who signs in after Camille in some specs.
+ *
+ * @type {WorkspaceUser}
+ */
+const NORA: WorkspaceUser = {
+  ...CAMILLE,
+  id: 'u-nora',
+  name: 'Nora Robert',
+  firstName: 'Nora',
+  email: 'nora.robert@ateliernord.fr',
+  initials: 'NR',
+};
+
+/**
+ * Constant NOW
+ *
+ * @description
+ * The instant the specs run at.
+ *
+ * @type {number}
+ */
+const NOW: number = Date.parse('2026-11-24T09:00:00Z');
+
+/**
+ * Constant MEETING
+ *
+ * @description
+ * `In a meeting` for 1 hour.
+ *
+ * @type {StatusMessage}
+ */
+const MEETING: StatusMessage = {
+  icon: 'users',
+  text: 'In a meeting',
+  clearAfter: '1-hour',
+  clearsAt: NOW + 3_600_000,
+};
+
+/**
+ * Constant FOCUS
+ *
+ * @description
+ * `Focusing` until cleared.
+ *
+ * @type {StatusMessage}
+ */
+const FOCUS: StatusMessage = {
+  icon: 'headphones',
+  text: 'Focusing',
+  clearAfter: 'never',
+  clearsAt: null,
+};
+
+/**
+ * Function problem
+ *
+ * @description
+ * A refusal of the gateway.
+ *
+ * @param {number} status - Its status.
+ * @param {string} code - Its code.
+ * @returns {HttpErrorResponse} The refusal.
+ */
+function problem(status: number, code: string): HttpErrorResponse {
+  return new HttpErrorResponse({ status, error: { status, code } });
+}
+
+describe('StatusMessageStore', () => {
+  let user: WritableSignal<WorkspaceUser>;
+  let api: { read: Mock; save: Mock; clear: Mock };
+  let toasts: { success: Mock; error: Mock; warning: Mock; show: Mock };
+  let store: InstanceType<typeof StatusMessageStore>;
+
+  /**
+   * Function start
+   *
+   * @description
+   * Creates the store and lets its first read land.
+   *
+   * @returns {Promise<void>} Resolves once bound and read.
+   */
+  async function start(): Promise<void> {
+    store = TestBed.inject(StatusMessageStore);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW });
+    user = signal(CAMILLE);
+    api = {
+      read: vi.fn((): Promise<StatusMessageSnapshot> =>
+        Promise.resolve({ message: MEETING, version: 4 }),
+      ),
+      save: vi.fn((): Promise<StatusMessageSnapshot> =>
+        Promise.resolve({ message: FOCUS, version: 5 }),
+      ),
+      clear: vi.fn((): Promise<StatusMessageSnapshot> =>
+        Promise.resolve({ message: null, version: 5 }),
+      ),
+    };
+    toasts = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), show: vi.fn() };
+    const workspace: WorkspaceContextPort = {
+      user,
+      organization: signal({
+        id: 'o1',
+        slug: 'atelier-nord',
+        name: 'Atelier Nord',
+        initials: 'AN',
+        role: 'owner',
+        plan: 'team',
+      }),
+      role: signal('owner'),
+      can: () => true,
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        StatusMessageStore,
+        { provide: StatusMessageApi, useValue: api },
+        { provide: WORKSPACE_CONTEXT, useValue: workspace },
+        { provide: CwToastService, useValue: toasts },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads the message of the workspace account once bound', async () => {
+    await start();
+
+    expect(api.read).toHaveBeenCalledWith('u-camille');
+    expect(store.message()).toEqual(MEETING);
+    expect(store.loaded()).toBe(true);
+  });
+
+  it('keeps a failed read apart from no message, and reads again on load', async () => {
+    api.read.mockRejectedValueOnce(problem(503, 'service.unavailable'));
+    await start();
+
+    expect(store.readFailed()).toBe(true);
+    expect(store.message()).toBeNull();
+
+    await store.load();
+
+    expect(store.readFailed()).toBe(false);
+    expect(store.message()).toEqual(MEETING);
+  });
+
+  it('saves with the version read and toasts the message', async () => {
+    await start();
+
+    const outcome: StatusMessageWriteOutcome = await store.save({
+      icon: 'headphones',
+      text: '  Focusing ',
+      clearAfter: 'never',
+    });
+
+    expect(outcome).toBe('saved');
+    expect(api.save).toHaveBeenCalledWith(
+      { icon: 'headphones', text: 'Focusing', clearAfter: 'never' },
+      4,
+      'u-camille',
+    );
+    expect(store.message()).toEqual(FOCUS);
+    expect(toasts.success).toHaveBeenCalledWith('Status message set', {
+      description: 'Focusing',
+    });
+  });
+
+  it('says in the toast when the saved message is cleared', async () => {
+    api.save.mockResolvedValueOnce({ message: MEETING, version: 5 });
+    await start();
+
+    await store.save({ icon: 'users', text: 'In a meeting', clearAfter: '1-hour' });
+
+    expect(toasts.success).toHaveBeenCalledWith('Status message set', {
+      description: 'In a meeting · cleared after 1 h',
+    });
+  });
+
+  it('clears instead of saving an empty text', async () => {
+    await start();
+
+    const outcome: StatusMessageWriteOutcome = await store.save({
+      icon: 'chat',
+      text: '   ',
+      clearAfter: 'never',
+    });
+
+    expect(outcome).toBe('cleared');
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.clear).toHaveBeenCalledWith(4, 'u-camille');
+    expect(store.message()).toBeNull();
+    expect(toasts.success).toHaveBeenCalledWith('Status message cleared', {
+      description: 'Your colleagues no longer see a message next to your name.',
+    });
+  });
+
+  it('reads again after a clear whose answer tells no version', async () => {
+    api.clear.mockResolvedValueOnce({ message: null, version: null });
+    await start();
+    api.read.mockResolvedValueOnce({ message: null, version: 6 });
+
+    await store.clear();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(api.read).toHaveBeenCalledTimes(2);
+    await store.save({ icon: 'chat', text: 'Back at 2', clearAfter: 'never' });
+    expect(api.save).toHaveBeenLastCalledWith(expect.anything(), 6, 'u-camille');
+  });
+
+  it('shows the current message and a notice when the message changed elsewhere', async () => {
+    api.save.mockRejectedValueOnce(problem(412, 'request.version-mismatch'));
+    await start();
+    api.read.mockResolvedValueOnce({ message: FOCUS, version: 7 });
+
+    const outcome: StatusMessageWriteOutcome = await store.save({
+      icon: 'car',
+      text: 'Commuting',
+      clearAfter: '30-minutes',
+    });
+
+    expect(outcome).toBe('outdated');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(store.message()).toEqual(FOCUS);
+    expect(toasts.warning).toHaveBeenCalledWith(
+      'Your status message changed in the meantime',
+      expect.anything(),
+    );
+  });
+
+  it('reads rather than resends a save whose answer is lost, and counts it once shown', async () => {
+    api.save.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    await start();
+    api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+    const outcome: StatusMessageWriteOutcome = await store.save({
+      icon: 'headphones',
+      text: 'Focusing',
+      clearAfter: 'never',
+    });
+
+    expect(outcome).toBe('saved');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(toasts.success).toHaveBeenCalledWith('Status message set', expect.anything());
+  });
+
+  it('tells only what the read shows when a lost save is not there', async () => {
+    api.save.mockRejectedValueOnce(problem(503, 'service.unavailable'));
+    await start();
+
+    const outcome: StatusMessageWriteOutcome = await store.save({
+      icon: 'headphones',
+      text: 'Focusing',
+      clearAfter: 'never',
+    });
+
+    expect(outcome).toBe('unconfirmed');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(store.message()).toEqual(MEETING);
+    expect(toasts.warning).toHaveBeenCalledWith('Your status message could not be confirmed', {
+      description: 'The message shown is the current one: change it again if needed.',
+    });
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('keeps the outcome unknown when the read after a lost answer fails too', async () => {
+    api.clear.mockRejectedValueOnce(new Error('timeout'));
+    await start();
+    api.read.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+
+    const outcome: StatusMessageWriteOutcome = await store.clear();
+
+    expect(outcome).toBe('unknown');
+    expect(api.clear).toHaveBeenCalledTimes(1);
+    expect(store.message()).toEqual(MEETING);
+    expect(toasts.warning).toHaveBeenCalledWith('Your status message could not be confirmed', {
+      description: 'It may still be applied: check it again in a moment.',
+    });
+  });
+
+  it('toasts a refusal and keeps the confirmed message', async () => {
+    api.save.mockRejectedValueOnce(problem(400, 'request.invalid'));
+    await start();
+
+    const outcome: StatusMessageWriteOutcome = await store.save({
+      icon: 'chat',
+      text: 'Back at 2',
+      clearAfter: 'never',
+    });
+
+    expect(outcome).toBe('failed');
+    expect(api.read).toHaveBeenCalledTimes(1);
+    expect(store.message()).toEqual(MEETING);
+    expect(toasts.error).toHaveBeenCalledWith(
+      'The status message could not be saved',
+      expect.anything(),
+    );
+  });
+
+  it('counts a write that was never sent as a failure, with no read again', async () => {
+    api.clear.mockRejectedValueOnce(new WriteNotSentError(new Error('locks')));
+    await start();
+
+    expect(await store.clear()).toBe('failed');
+    expect(api.read).toHaveBeenCalledTimes(1);
+    expect(toasts.error).toHaveBeenCalledWith(
+      'The status message could not be cleared',
+      expect.anything(),
+    );
+  });
+
+  it('stops silently when the session holds another account', async () => {
+    api.save.mockRejectedValueOnce(new AccountChangedError());
+    await start();
+
+    expect(await store.save({ icon: 'chat', text: 'Back at 2', clearAfter: 'never' })).toBe(
+      'cancelled',
+    );
+    expect(toasts.error).not.toHaveBeenCalled();
+    expect(toasts.warning).not.toHaveBeenCalled();
+  });
+
+  it('runs one write at a time', async () => {
+    let finish: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    api.save.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await start();
+
+    const first: Promise<StatusMessageWriteOutcome> = store.save({
+      icon: 'headphones',
+      text: 'Focusing',
+      clearAfter: 'never',
+    });
+    expect(store.writing()).toBe('save');
+    expect(await store.clear()).toBe('skipped');
+    finish({ message: FOCUS, version: 5 });
+
+    expect(await first).toBe('saved');
+    expect(store.writing()).toBeNull();
+  });
+
+  it('hides the message at clearsAt without a request', async () => {
+    await start();
+
+    await vi.advanceTimersByTimeAsync(3_599_000);
+    expect(store.message()).toEqual(MEETING);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(store.message()).toBeNull();
+    expect(api.read).toHaveBeenCalledTimes(1);
+  });
+
+  it('never replaces a newer version with an older read', async () => {
+    let answer: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    await start();
+    api.read.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((resolve) => {
+        answer = resolve;
+      }),
+    );
+
+    const reading: Promise<void> = store.load();
+    await store.save({ icon: 'headphones', text: 'Focusing', clearAfter: 'never' });
+    answer({ message: MEETING, version: 4 });
+    await reading;
+
+    expect(store.message()).toEqual(FOCUS);
+  });
+
+  it('drops the message of another account and reads the new one', async () => {
+    let late: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    await start();
+    api.read.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((resolve) => {
+        late = resolve;
+      }),
+    );
+    const stale: Promise<void> = store.load();
+    api.read.mockResolvedValueOnce({ message: null, version: 2 });
+
+    user.set(NORA);
+    expect(store.message()).toBeNull();
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(0);
+    late({ message: MEETING, version: 9 });
+    await stale;
+
+    expect(api.read).toHaveBeenLastCalledWith('u-nora');
+    expect(store.message()).toBeNull();
+    expect(store.loaded()).toBe(true);
+  });
+});

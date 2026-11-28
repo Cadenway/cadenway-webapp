@@ -1,0 +1,589 @@
+import { computed, inject, LOCALE_ID, type Signal, type Type } from '@angular/core';
+import { CwToastService } from '@cadenway/ui/components/toast';
+import {
+  patchState,
+  signalMethod,
+  signalStore,
+  withComputed,
+  withHooks,
+  withMethods,
+  withProps,
+  withState,
+} from '@ngrx/signals';
+
+import { isUnknownWriteOutcome } from '@core/api';
+import {
+  WORKSPACE_CONTEXT,
+  type WorkspaceContextPort,
+} from '@features/workspace/ports/workspace-context';
+
+import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
+import { isVersionMismatch } from '../../data-access/services/notification-preferences-api/notification-preferences-api.service';
+import { WriteNotSentError } from '../../data-access/services/notification-preferences-api/write-not-sent.error';
+import { StatusMessageApi } from '../../data-access/services/status-message-api/status-message-api.service';
+import type {
+  StatusMessage,
+  StatusMessageInput,
+  StatusMessageSnapshot,
+  StatusMessageWriteOutcome,
+} from '../../models/status-message/status-message.interface';
+import { statusMessageSummary } from '../../utils/status-message-summary/status-message-summary.util';
+
+/**
+ * Constant MAX_TIMER_DELAY
+ *
+ * @description
+ * The longest delay a browser timer holds, in milliseconds; a later expiry is waited for in steps.
+ *
+ * @type {number}
+ */
+const MAX_TIMER_DELAY: number = 2_147_483_647;
+
+/**
+ * Type StatusMessageWrite
+ *
+ * @description
+ * The write on its way: a save or a clear.
+ *
+ * @type {'save' | 'clear'}
+ */
+type StatusMessageWrite = 'save' | 'clear';
+
+/**
+ * Type Settlement
+ *
+ * @description
+ * How a failed write settles: an outcome to report, or `confirmed` when the read after a lost
+ * answer shows the write, which the caller then reports as done.
+ *
+ * @type {StatusMessageWriteOutcome | 'confirmed'}
+ */
+type Settlement = StatusMessageWriteOutcome | 'confirmed';
+
+/**
+ * Interface StatusMessageState
+ *
+ * @description
+ * The person's status message as last confirmed by the gateway, with the version to send in
+ * `If-Match`.
+ */
+interface StatusMessageState {
+  // #region Properties
+  /**
+   * Property _userId
+   *
+   * @description
+   * The account the state belongs to, or null before the first binding.
+   *
+   * @type {string | null}
+   */
+  _userId: string | null;
+
+  /**
+   * Property _message
+   *
+   * @description
+   * The confirmed message, null when there is none or it expired.
+   *
+   * @type {StatusMessage | null}
+   */
+  _message: StatusMessage | null;
+
+  /**
+   * Property _version
+   *
+   * @description
+   * The version of the latest read or write, sent as `If-Match`; null while none told it.
+   *
+   * @type {number | null}
+   */
+  _version: number | null;
+
+  /**
+   * Property _loaded
+   *
+   * @description
+   * Whether a read or a write answered for the bound account.
+   *
+   * @type {boolean}
+   */
+  _loaded: boolean;
+
+  /**
+   * Property _readFailed
+   *
+   * @description
+   * Whether the latest read failed.
+   *
+   * @type {boolean}
+   */
+  _readFailed: boolean;
+
+  /**
+   * Property _reading
+   *
+   * @description
+   * How many reads are on their way.
+   *
+   * @type {number}
+   */
+  _reading: number;
+
+  /**
+   * Property _writing
+   *
+   * @description
+   * The write on its way, or null.
+   *
+   * @type {StatusMessageWrite | null}
+   */
+  _writing: StatusMessageWrite | null;
+
+  /**
+   * Property _epoch
+   *
+   * @description
+   * The binding's generation, moved for another account, so a late answer of the previous one is
+   * dropped.
+   *
+   * @type {number}
+   */
+  _epoch: number;
+  // #endregion
+}
+
+/**
+ * Constant initialState
+ *
+ * @description
+ * No account bound, nothing read.
+ *
+ * @type {StatusMessageState}
+ */
+const initialState: StatusMessageState = {
+  _userId: null,
+  _message: null,
+  _version: null,
+  _loaded: false,
+  _readFailed: false,
+  _reading: 0,
+  _writing: null,
+  _epoch: 0,
+};
+
+/**
+ * Function holds
+ *
+ * @description
+ * Whether a read message is the one a save sent: same pictogram, trimmed text and choice.
+ *
+ * @param {StatusMessage | null} message - The message read.
+ * @param {StatusMessageInput} input - The message sent.
+ * @returns {boolean} True when the read shows the save.
+ */
+function holds(message: StatusMessage | null, input: StatusMessageInput): boolean {
+  return (
+    message !== null &&
+    message.icon === input.icon &&
+    message.text === input.text &&
+    message.clearAfter === input.clearAfter
+  );
+}
+
+/**
+ * Interface StatusMessageStoreInstance
+ *
+ * @description
+ * The public face of `StatusMessageStore`.
+ */
+interface StatusMessageStoreInstance {
+  // #region Properties
+  /**
+   * Property message
+   *
+   * @description
+   * The person's current message, or null: none, expired (hidden at `clearsAt` without a request),
+   * not read yet, or held for another account than the workspace's.
+   *
+   * @type {Signal<StatusMessage | null>}
+   * @readonly
+   */
+  readonly message: Signal<StatusMessage | null>;
+
+  /**
+   * Property loaded
+   *
+   * @description
+   * Whether the message of the workspace's account was read or written at least once.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly loaded: Signal<boolean>;
+
+  /**
+   * Property readFailed
+   *
+   * @description
+   * Whether the latest read failed; the shown message is then the last confirmed one.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly readFailed: Signal<boolean>;
+
+  /**
+   * Property reading
+   *
+   * @description
+   * Whether a read is on its way.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly reading: Signal<boolean>;
+
+  /**
+   * Property writing
+   *
+   * @description
+   * The write on its way (`save` or `clear`), or null.
+   *
+   * @type {Signal<StatusMessageWrite | null>}
+   * @readonly
+   */
+  readonly writing: Signal<StatusMessageWrite | null>;
+  // #endregion
+
+  // #region Methods
+  /**
+   * Method load
+   *
+   * @description
+   * Reads the message again; a failure sets `readFailed`.
+   *
+   * @returns {Promise<void>} Resolves once the read ended.
+   */
+  load(): Promise<void>;
+
+  /**
+   * Method save
+   *
+   * @description
+   * Saves a message; an empty or blank text clears it instead.
+   *
+   * @param {StatusMessageInput} input - The message.
+   * @returns {Promise<StatusMessageWriteOutcome>} How it ended.
+   */
+  save(input: StatusMessageInput): Promise<StatusMessageWriteOutcome>;
+
+  /**
+   * Method clear
+   *
+   * @description
+   * Clears the message.
+   *
+   * @returns {Promise<StatusMessageWriteOutcome>} How it ended.
+   */
+  clear(): Promise<StatusMessageWriteOutcome>;
+  // #endregion
+}
+
+/**
+ * Function createStatusMessageStore
+ *
+ * @description
+ * Builds `StatusMessageStore`.
+ *
+ * @returns {Type<StatusMessageStoreInstance>} The store class.
+ */
+function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
+  return signalStore(
+    withState(initialState),
+    withProps(() => ({
+      _api: inject(StatusMessageApi),
+      _workspace: inject<WorkspaceContextPort>(WORKSPACE_CONTEXT),
+      _toasts: inject(CwToastService),
+      _locale: inject(LOCALE_ID),
+      _expiry: { handle: undefined as ReturnType<typeof setTimeout> | undefined },
+    })),
+    withComputed((store) => {
+      const bound: Signal<boolean> = computed(
+        (): boolean => store._userId() === store._workspace.user().id,
+      );
+      return {
+        message: (): StatusMessage | null => (bound() ? store._message() : null),
+        loaded: (): boolean => bound() && store._loaded(),
+        readFailed: (): boolean => bound() && store._readFailed(),
+        reading: (): boolean => store._reading() > 0,
+        writing: (): StatusMessageWrite | null => store._writing(),
+      };
+    }),
+    withMethods((store) => {
+      const stopExpiry: () => void = (): void => {
+        clearTimeout(store._expiry.handle);
+        store._expiry.handle = undefined;
+      };
+      const scheduleExpiry: (message: StatusMessage | null) => void = (
+        message: StatusMessage | null,
+      ): void => {
+        stopExpiry();
+        if (message?.clearsAt === null || message === null) return;
+        const clearsAt: number = message.clearsAt;
+        store._expiry.handle = setTimeout(
+          (): void => {
+            store._expiry.handle = undefined;
+            if (store._message() !== message) return;
+            if (Date.now() < clearsAt) {
+              scheduleExpiry(message);
+              return;
+            }
+            patchState(store, { _message: null });
+          },
+          Math.min(Math.max(clearsAt - Date.now(), 0), MAX_TIMER_DELAY),
+        );
+      };
+      const apply: (snapshot: StatusMessageSnapshot, epoch: number) => boolean = (
+        snapshot: StatusMessageSnapshot,
+        epoch: number,
+      ): boolean => {
+        if (epoch !== store._epoch()) return false;
+        const known: number | null = store._version();
+        if (snapshot.version !== null && known !== null && snapshot.version < known) return false;
+        const message: StatusMessage | null =
+          snapshot.message !== null &&
+          snapshot.message.clearsAt !== null &&
+          snapshot.message.clearsAt <= Date.now()
+            ? null
+            : snapshot.message;
+        patchState(store, {
+          _message: message,
+          _version: snapshot.version,
+          _loaded: true,
+          _readFailed: false,
+        });
+        scheduleExpiry(message);
+        return true;
+      };
+      const reread: (
+        epoch: number,
+        userId: string,
+      ) => Promise<StatusMessageSnapshot | null> = async (
+        epoch: number,
+        userId: string,
+      ): Promise<StatusMessageSnapshot | null> => {
+        try {
+          const snapshot: StatusMessageSnapshot = await store._api.read(userId);
+          return apply(snapshot, epoch) ? snapshot : null;
+        } catch {
+          return null;
+        }
+      };
+      const load: () => Promise<void> = async (): Promise<void> => {
+        const userId: string | null = store._userId();
+        if (userId === null) return;
+        const epoch: number = store._epoch();
+        patchState(store, { _reading: store._reading() + 1 });
+        try {
+          apply(await store._api.read(userId), epoch);
+        } catch (error: unknown) {
+          if (epoch === store._epoch() && !(error instanceof AccountChangedError)) {
+            patchState(store, { _readFailed: true });
+          }
+        } finally {
+          if (epoch === store._epoch()) patchState(store, { _reading: store._reading() - 1 });
+        }
+      };
+      const toastOutdated: () => void = (): void => {
+        store._toasts.warning(
+          $localize`:@@account.status-message.outdated:Your status message changed in the meantime`,
+          {
+            description: $localize`:@@account.status-message.outdated-text:Its current version is shown: change it again if needed.`,
+          },
+        );
+      };
+      const toastUnconfirmed: (read: boolean) => void = (read: boolean): void => {
+        store._toasts.warning(
+          $localize`:@@account.status-message.unconfirmed:Your status message could not be confirmed`,
+          {
+            description: read
+              ? $localize`:@@account.status-message.unconfirmed-text:The message shown is the current one: change it again if needed.`
+              : $localize`:@@account.status-message.unconfirmed-unread-text:It may still be applied: check it again in a moment.`,
+          },
+        );
+      };
+      const toastCleared: () => void = (): void => {
+        store._toasts.success($localize`:@@account.status-message.cleared:Status message cleared`, {
+          description: $localize`:@@account.status-message.cleared-text:Your colleagues no longer see a message next to your name.`,
+        });
+      };
+      const toastSaved: (input: StatusMessageInput) => void = (input: StatusMessageInput): void => {
+        store._toasts.success($localize`:@@account.status-message.set:Status message set`, {
+          description: statusMessageSummary(
+            store._message() ?? { ...input, clearsAt: null },
+            store._locale,
+          ),
+        });
+      };
+      const settle: (
+        error: unknown,
+        epoch: number,
+        userId: string,
+        confirmed: (snapshot: StatusMessageSnapshot) => boolean,
+        failed: () => void,
+      ) => Promise<Settlement> = async (
+        error: unknown,
+        epoch: number,
+        userId: string,
+        confirmed: (snapshot: StatusMessageSnapshot) => boolean,
+        failed: () => void,
+      ): Promise<Settlement> => {
+        if (error instanceof AccountChangedError || epoch !== store._epoch()) return 'cancelled';
+        if (isVersionMismatch(error)) {
+          const current: StatusMessageSnapshot | null = await reread(epoch, userId);
+          if (epoch !== store._epoch()) return 'cancelled';
+          if (current === null) {
+            failed();
+            return 'failed';
+          }
+          toastOutdated();
+          return 'outdated';
+        }
+        if (!(error instanceof WriteNotSentError) && isUnknownWriteOutcome(error)) {
+          const current: StatusMessageSnapshot | null = await reread(epoch, userId);
+          if (epoch !== store._epoch()) return 'cancelled';
+          if (current !== null && confirmed(current)) return 'confirmed';
+          toastUnconfirmed(current !== null);
+          return current === null ? 'unknown' : 'unconfirmed';
+        }
+        failed();
+        return 'failed';
+      };
+      const clear: () => Promise<StatusMessageWriteOutcome> =
+        async (): Promise<StatusMessageWriteOutcome> => {
+          const userId: string | null = store._userId();
+          if (userId === null || store._writing() !== null) return 'skipped';
+          const epoch: number = store._epoch();
+          patchState(store, { _writing: 'clear' });
+          try {
+            const snapshot: StatusMessageSnapshot = await store._api.clear(
+              store._version(),
+              userId,
+            );
+            if (!apply(snapshot, epoch)) return 'cancelled';
+            if (snapshot.version === null) void load();
+            toastCleared();
+            return 'cleared';
+          } catch (error: unknown) {
+            const outcome: Settlement = await settle(
+              error,
+              epoch,
+              userId,
+              (current: StatusMessageSnapshot): boolean => current.message === null,
+              (): void => {
+                store._toasts.error(
+                  $localize`:@@account.status-message.clear-failed:The status message could not be cleared`,
+                  {
+                    description: $localize`:@@account.status-message.failed-text:Try again in a moment.`,
+                  },
+                );
+              },
+            );
+            if (outcome !== 'confirmed') return outcome;
+            toastCleared();
+            return 'cleared';
+          } finally {
+            if (epoch === store._epoch()) patchState(store, { _writing: null });
+          }
+        };
+      return {
+        _stopExpiry: stopExpiry,
+        _bind: signalMethod<string>((userId: string): void => {
+          if (userId === store._userId()) return;
+          stopExpiry();
+          patchState(store, {
+            ...initialState,
+            _userId: userId,
+            _epoch: store._epoch() + 1,
+          });
+          void load();
+        }),
+        load,
+        clear,
+        async save(input: StatusMessageInput): Promise<StatusMessageWriteOutcome> {
+          const text: string = input.text.trim();
+          if (text === '') return clear();
+          const userId: string | null = store._userId();
+          if (userId === null || store._writing() !== null) return 'skipped';
+          const sent: StatusMessageInput = { ...input, text };
+          const epoch: number = store._epoch();
+          patchState(store, { _writing: 'save' });
+          try {
+            const snapshot: StatusMessageSnapshot = await store._api.save(
+              sent,
+              store._version(),
+              userId,
+            );
+            if (!apply(snapshot, epoch)) return 'cancelled';
+            toastSaved(sent);
+            return 'saved';
+          } catch (error: unknown) {
+            const outcome: Settlement = await settle(
+              error,
+              epoch,
+              userId,
+              (current: StatusMessageSnapshot): boolean => holds(current.message, sent),
+              (): void => {
+                store._toasts.error(
+                  $localize`:@@account.status-message.failed:The status message could not be saved`,
+                  {
+                    description: $localize`:@@account.status-message.failed-text:Try again in a moment.`,
+                  },
+                );
+              },
+            );
+            if (outcome !== 'confirmed') return outcome;
+            toastSaved(sent);
+            return 'saved';
+          } finally {
+            if (epoch === store._epoch()) patchState(store, { _writing: null });
+          }
+        },
+      };
+    }),
+    withHooks({
+      onInit(store): void {
+        store._bind(computed((): string => store._workspace.user().id));
+      },
+      onDestroy(store): void {
+        store._stopExpiry();
+      },
+    }),
+  );
+}
+
+/**
+ * Constant StatusMessageStore
+ *
+ * @description
+ * The person's status message (`GET`, `PUT`, `DELETE /v1/me/status-message`), provided on the
+ * `/:org` route by `provideStatusMessage()`, so the account menu of both shells and the profile
+ * share it across organization switches; it dies with that route (sign-out). It binds to
+ * `WORKSPACE_CONTEXT`'s user: another account resets it and reads again, late answers of the
+ * previous one are dropped, and `message` shows nothing held for another account.
+ *
+ * - Reads: once bound, then whenever a caller calls `load()` (the menu and the dialog when they
+ *   open, the profile when it shows). A read never replaces a newer version (the version never
+ *   goes back), and the message is hidden at `clearsAt` by a local timer, without a request.
+ * - Writes: one at a time, each with `If-Match` on the latest version (none while unknown). An
+ *   empty text clears. `412 request.version-mismatch` reads again, shows the current message and
+ *   toasts that it changed; a write without a known outcome (no answer, a timeout, `408`, `5xx`)
+ *   is never sent again: the message is read again and counts as done when the read shows it,
+ *   otherwise a warning says only what the read showed (or that it may still apply when the read
+ *   fails). A refusal toasts the failure. A write for an account the session no longer holds
+ *   stops silently (`cancelled`).
+ *
+ * @type {ReturnType<typeof createStatusMessageStore>}
+ */
+export const StatusMessageStore: ReturnType<typeof createStatusMessageStore> =
+  createStatusMessageStore();

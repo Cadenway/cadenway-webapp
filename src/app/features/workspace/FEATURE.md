@@ -33,7 +33,7 @@ belong to Auth.
   guards rerun when the slug changes or context revalidation is requested. It is componentless:
   it provides `provideCadenwayIcons()`, Core's `provideCadenwayUiLabels()` (the English texts of
   the `@cadenway/ui` bricks every screen renders) and the workspace-wide services (the workspace runtime and
-  context, Account's `providePresence()`, Organization's `provideOrganizationUsage()`,
+  context, Account's `providePresence()` and `provideStatusMessage()`, Organization's `provideOrganizationUsage()`,
   Onboarding's `provideOnboarding()`, Spaces' `provideSpacesNavigation()` and Search's
   `provideCommandPaletteLauncher()`), and its children
   mount the shells, in this order:

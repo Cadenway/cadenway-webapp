@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   linkedSignal,
+  LOCALE_ID,
   signal,
   type Signal,
   viewChild,
@@ -25,6 +26,7 @@ import {
   CwCard,
   CwCardContent,
   CwCardDescription,
+  CwCardFooter,
   CwCardHeader,
   CwCardTitle,
 } from '@cadenway/ui/components/card';
@@ -54,20 +56,36 @@ import type {
   TimeZoneOption,
 } from '../../../models/profile/profile.interface';
 import { timeZoneOptions } from '../../../models/profile/time-zone.util';
+import type {
+  StatusMessage,
+  StatusMessageDraft,
+  StatusMessageIcon,
+  StatusMessageWriteOutcome,
+} from '../../../models/status-message/status-message.interface';
 import type { PresencePort } from '../../../ports/presence/presence-port.interface';
 import { PRESENCE } from '../../../ports/presence/presence.token';
 import { ProfileStore } from '../../../state/profile/profile.store';
+import { StatusMessageStore } from '../../../state/status-message/status-message.store';
+import {
+  draftOf,
+  inputOf,
+  sameDraft,
+  statusMessageRules,
+} from '../../../utils/status-message-draft/status-message-draft.util';
+import { statusMessageSummary } from '../../../utils/status-message-summary/status-message-summary.util';
 import {
   type PresenceChoice,
   PresencePicker,
 } from '../../components/presence-picker/presence-picker.component';
 import { ProfileForm } from '../../components/profile-form/profile-form.component';
 import { ProfilePhoto } from '../../components/profile-photo/profile-photo.component';
+import { StatusMessageEditor } from '../../components/status-message-editor/status-message-editor.component';
 import {
   AccountDeletionDialog,
   listNames,
 } from '../../dialogs/account-deletion-dialog/account-deletion-dialog.component';
 import { EmailChangeDialog } from '../../dialogs/email-change-dialog/email-change-dialog.component';
+import { statusMessageIcon } from '../../../constants/status-message/status-message.constants';
 
 /**
  * Constant NAME_LIMIT
@@ -331,6 +349,27 @@ function changeBetween(saved: AccountProfile | null, edited: ProfileFormValue): 
 }
 
 /**
+ * Interface StatusMessageBase
+ *
+ * @description
+ * The draft of the status message and the saved message it started from.
+ */
+interface StatusMessageBase {
+  // #region Properties
+  /**
+   * Property base
+   *
+   * @description
+   * The saved message as a draft.
+   *
+   * @type {StatusMessageDraft}
+   * @readonly
+   */
+  readonly base: StatusMessageDraft;
+  // #endregion
+}
+
+/**
  * Component ProfilePage
  *
  * @description
@@ -347,8 +386,14 @@ function changeBetween(saved: AccountProfile | null, edited: ProfileFormValue): 
  *   the shell shows a new name, as a confirmed address does.
  * - `Status and availability` (`PresencePicker`): a picked presence applies at once through
  *   Account's `PRESENCE` and toasts `Status: <presence>`; a presence the gateway refuses, which
- *   `ownStatus` then leaves, toasts the failure; while realtime is off the cards are disabled. The
- *   status message (gap B3) is not rendered.
+ *   `ownStatus` then leaves, toasts the failure; while realtime is off the cards are disabled.
+ *   Below them, the status message (`StatusMessageEditor`, lines 226-258) from Account's
+ *   `StatusMessageStore`, read again when the page shows: `Shown: <message>` once saved, the
+ *   `Unsaved message` mark while the draft saves something else, `Clear` (disabled with no
+ *   message and an empty draft) and `Save` (disabled while the draft is clean). The store toasts
+ *   every outcome; a save or clear that found another message starts the draft over from it,
+ *   which the person sees at once. The draft follows a newer saved message while the person
+ *   changed nothing, and counts as an unsaved change.
  * - `Delete my account`: `Delete the account` reads the person's organizations, then asks through
  *   `AccountDeletionDialog`, typing the name; the deletion runs through the reauthentication, and
  *   once scheduled the person is signed out (the signed-out screen). An organization the person
@@ -380,6 +425,7 @@ function changeBetween(saved: AccountProfile | null, edited: ProfileFormValue): 
     CwCard,
     CwCardContent,
     CwCardDescription,
+    CwCardFooter,
     CwCardHeader,
     CwCardTitle,
     CwSkeleton,
@@ -389,6 +435,7 @@ function changeBetween(saved: AccountProfile | null, edited: ProfileFormValue): 
     PresencePicker,
     ProfileForm,
     ProfilePhoto,
+    StatusMessageEditor,
   ],
   providers: [ProfileStore],
   templateUrl: './profile-page.component.html',
@@ -416,6 +463,29 @@ export class ProfilePage implements UnsavedChanges {
    * @readonly
    */
   protected readonly presence: PresencePort = inject(PRESENCE);
+
+  /**
+   * Property statusMessage
+   *
+   * @description
+   * The person's status message, shared with the account menu (provided on `/:org`).
+   *
+   * @type {InstanceType<typeof StatusMessageStore>}
+   * @readonly
+   */
+  protected readonly statusMessage: InstanceType<typeof StatusMessageStore> =
+    inject(StatusMessageStore);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * The build's locale, in which an expiry date is written.
+   *
+   * @type {string}
+   * @readonly
+   */
+  private readonly locale: string = inject(LOCALE_ID);
 
   /**
    * Property workspaceRefresh
@@ -704,6 +774,106 @@ export class ProfilePage implements UnsavedChanges {
   protected readonly dirty: Signal<boolean> = computed(
     (): boolean => Object.keys(this.change()).length > 0,
   );
+
+  /**
+   * Property statusMessageBase
+   *
+   * @description
+   * The saved status message as a draft; a read that changes only its expiry leaves it equal.
+   *
+   * @type {Signal<StatusMessageBase>}
+   * @readonly
+   */
+  private readonly statusMessageBase: Signal<StatusMessageBase> = computed(
+    (): StatusMessageBase => ({ base: draftOf(this.statusMessage.message()) }),
+    {
+      equal: (a: StatusMessageBase, b: StatusMessageBase): boolean =>
+        a.base.icon === b.base.icon &&
+        a.base.text === b.base.text &&
+        a.base.clearAfter === b.base.clearAfter,
+    },
+  );
+
+  /**
+   * Property statusMessageModel
+   *
+   * @description
+   * The draft of the status message. It starts from the saved message and follows a newer one
+   * while the person changed nothing; otherwise it keeps their edit.
+   *
+   * @type {WritableSignal<StatusMessageDraft>}
+   * @readonly
+   */
+  private readonly statusMessageModel: WritableSignal<StatusMessageDraft> = linkedSignal<
+    StatusMessageBase,
+    StatusMessageDraft
+  >({
+    source: this.statusMessageBase,
+    computation: (
+      next: StatusMessageBase,
+      previous?: { source: StatusMessageBase; value: StatusMessageDraft },
+    ): StatusMessageDraft =>
+      previous === undefined || sameDraft(previous.value, previous.source.base)
+        ? next.base
+        : previous.value,
+  });
+
+  /**
+   * Property statusMessageForm
+   *
+   * @description
+   * The status message's form, with the contract's rules on the text.
+   *
+   * @type {FieldTree<StatusMessageDraft>}
+   * @readonly
+   */
+  protected readonly statusMessageForm: FieldTree<StatusMessageDraft> = form(
+    this.statusMessageModel,
+    statusMessageRules,
+  );
+
+  /**
+   * Property statusMessageDirty
+   *
+   * @description
+   * Whether the draft saves something other than the saved message.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly statusMessageDirty: Signal<boolean> = computed(
+    (): boolean => !sameDraft(this.statusMessageModel(), this.statusMessageBase().base),
+  );
+
+  /**
+   * Property statusMessageEmpty
+   *
+   * @description
+   * Whether `Clear` has nothing to clear: no saved message and an empty draft (`stNothing` of the
+   * mockup).
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly statusMessageEmpty: Signal<boolean> = computed(
+    (): boolean =>
+      this.statusMessage.message() === null && this.statusMessageModel().text.trim() === '',
+  );
+
+  /**
+   * Property shownSummary
+   *
+   * @description
+   * `Shown: <message> · cleared after <delay>` under the editor.
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  protected readonly shownSummary: Signal<string> = computed((): string => {
+    const message: StatusMessage | null = this.statusMessage.message();
+    const summary: string = message === null ? '' : statusMessageSummary(message, this.locale);
+    return $localize`:@@account.status-message.shown:Shown: ${summary}:summary:`;
+  });
   // #endregion
 
   // #region Constructor
@@ -711,13 +881,14 @@ export class ProfilePage implements UnsavedChanges {
    * Constructor
    *
    * @description
-   * Asks the browser to confirm leaving the tab while edits are unsaved or a photo change runs, and
-   * reports a refused presence: when `ownStatus` returns to the presence before a pick made here
+   * Reads the status message again, asks the browser to confirm leaving the tab while edits are
+   * unsaved or a photo change runs, and reports a refused presence: when `ownStatus` returns to the presence before a pick made here
    * within `PRESENCE_REFUSAL_WINDOW`, an error toast says so.
    *
    * @constructor
    */
   public constructor() {
+    void this.statusMessage.load();
     warnBeforeUnload((): boolean => this.hasUnsavedChanges());
     effect((): void => {
       const status: PresenceStatus | null = this.presence.ownStatus();
@@ -740,13 +911,16 @@ export class ProfilePage implements UnsavedChanges {
    * Method hasUnsavedChanges
    *
    * @description
-   * Whether leaving would lose edits or a photo change on its way; never once the deletion is
-   * scheduled.
+   * Whether leaving would lose edits, an unsaved status message or a photo change on its way;
+   * never once the deletion is scheduled.
    *
-   * @returns {boolean} True while the form differs from the saved account or a photo change runs.
+   * @returns {boolean} True while a form differs from what is saved or a photo change runs.
    */
   public hasUnsavedChanges(): boolean {
-    return (this.dirty() || this.store.avatarChange() !== null) && !this.store.deleted();
+    return (
+      (this.dirty() || this.statusMessageDirty() || this.store.avatarChange() !== null) &&
+      !this.store.deleted()
+    );
   }
 
   /**
@@ -919,6 +1093,57 @@ export class ProfilePage implements UnsavedChanges {
   }
 
   /**
+   * Method saveStatusMessage
+   *
+   * @description
+   * Submits the status message: an invalid draft shows its error and focuses it; a valid one is
+   * saved (an empty text clears). Once saved or cleared, or when another message was found, the
+   * draft starts over from the message shown; a refusal or an outcome still unknown keeps it.
+   *
+   * @param {Event} event - The form submission.
+   * @returns {Promise<void>} Resolves once the submit ended.
+   */
+  protected async saveStatusMessage(event: Event): Promise<void> {
+    event.preventDefault();
+    if (this.statusMessage.writing() !== null) return;
+    await submit(this.statusMessageForm, {
+      action: async (): Promise<undefined> => {
+        this.afterStatusWrite(await this.statusMessage.save(inputOf(this.statusMessageModel())));
+        return undefined;
+      },
+      onInvalid: (fields: FieldTree<StatusMessageDraft>): void => {
+        fields().errorSummary().at(0)?.fieldTree().focusBoundControl();
+      },
+    });
+  }
+
+  /**
+   * Method clearStatusMessage
+   *
+   * @description
+   * Clears the status message and starts the draft over from the message shown.
+   *
+   * @returns {Promise<void>} Resolves once the clear ended.
+   */
+  protected async clearStatusMessage(): Promise<void> {
+    if (this.statusMessage.writing() !== null) return;
+    this.afterStatusWrite(await this.statusMessage.clear());
+  }
+
+  /**
+   * Method iconOf
+   *
+   * @description
+   * The Phosphor icon of a message's pictogram.
+   *
+   * @param {StatusMessageIcon} value - The pictogram.
+   * @returns {string} The icon's name.
+   */
+  protected iconOf(value: StatusMessageIcon): string {
+    return statusMessageIcon(value).icon;
+  }
+
+  /**
    * Method changeEmail
    *
    * @description
@@ -1052,6 +1277,26 @@ export class ProfilePage implements UnsavedChanges {
       : known
           .filter((organization: MyOrganization) => organization.owned)
           .map((organization: MyOrganization) => organization.name);
+  }
+
+  /**
+   * Method afterStatusWrite
+   *
+   * @description
+   * Starts the status draft over from the message shown once a write settled what is saved.
+   *
+   * @param {StatusMessageWriteOutcome} outcome - How the write ended.
+   */
+  private afterStatusWrite(outcome: StatusMessageWriteOutcome): void {
+    if (this.destroyRef.destroyed) return;
+    if (
+      outcome === 'saved' ||
+      outcome === 'cleared' ||
+      outcome === 'outdated' ||
+      outcome === 'unconfirmed'
+    ) {
+      this.statusMessageForm().reset(this.statusMessageBase().base);
+    }
   }
 
   /**

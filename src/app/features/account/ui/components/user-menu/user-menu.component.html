@@ -4,6 +4,7 @@
   [cwMenuTriggerFor]="accountMenu"
   tooltip=""
   data-testid="user-menu-trigger"
+  (click)="menuOpened()"
 >
   <cw-avatar
     cwAppRailItemMedia
@@ -36,6 +37,33 @@
       <span class="truncate text-xs text-muted-foreground">{{ workspace.user().email }}</span>
     </span>
   </div>
+  @if (statusMessage.message(); as message) {
+    <div class="px-1 pb-1">
+      <div
+        class="flex items-center gap-0.5 rounded-md border border-border"
+        data-testid="user-menu-message"
+      >
+        <button cwMenuItem class="min-w-0 flex-1" (triggered)="openMessageDialog()">
+          <ng-icon [name]="iconOf(message.icon)" aria-hidden="true" />
+          <span class="truncate">{{ message.text }}</span>
+        </button>
+        <button
+          cwMenuItem
+          class="w-auto! shrink-0"
+          aria-label="Clear the status message"
+          i18n-aria-label="@@account.status-message.clear-label"
+          data-testid="user-menu-message-clear"
+          (triggered)="clearMessage()"
+        >
+          <ng-icon name="phosphorXBold" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  }
+  <button cwMenuItem data-testid="user-menu-set-message" (triggered)="openMessageDialog()">
+    <ng-icon name="phosphorChatCircleBold" aria-hidden="true" />
+    <ng-container i18n="@@account.status-message.open">Set a status message</ng-container>
+  </button>
   <cw-menu-separator />
   @if (presenceAvailable()) {
     <button cwMenuItem [cwMenuTriggerFor]="statusMenu" data-testid="user-menu-status">
@@ -126,3 +154,14 @@
     </button>
   </cw-menu-radio-group>
 </cw-menu>
+
+<cw-status-message-dialog
+  [open]="messageDialogOpen()"
+  [message]="statusMessage.message()"
+  [pending]="statusMessage.writing() !== null"
+  [readFailed]="statusMessage.readFailed()"
+  [reading]="statusMessage.reading()"
+  (saved)="saveMessage($event)"
+  (dismissed)="messageDialogOpen.set(false)"
+  (retried)="statusMessage.load()"
+/>

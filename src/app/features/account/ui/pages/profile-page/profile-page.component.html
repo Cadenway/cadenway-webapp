@@ -120,6 +120,90 @@
           </p>
         }
       </cw-card-content>
+      <form
+        class="flex flex-col gap-4"
+        novalidate
+        data-testid="profile-status-message"
+        (submit)="saveStatusMessage($event)"
+      >
+        <cw-card-content class="flex flex-col gap-4">
+          <div class="h-px bg-border" aria-hidden="true"></div>
+          @if (statusMessage.readFailed()) {
+            <cw-alert variant="destructive" role="alert" data-testid="profile-status-read-failed">
+              <cw-alert-description i18n="@@account.status-message.read-failed"
+                >Your status message could not be loaded.</cw-alert-description
+              >
+              <cw-alert-actions>
+                <button
+                  cwButton
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  [loading]="statusMessage.reading()"
+                  (click)="statusMessage.load()"
+                  i18n="@@account.status-message.retry"
+                >
+                  Retry
+                </button>
+              </cw-alert-actions>
+            </cw-alert>
+          }
+          <cw-status-message-editor
+            idPrefix="profile-status"
+            layout="card"
+            [form]="statusMessageForm"
+          />
+        </cw-card-content>
+        <cw-card-footer class="flex-wrap">
+          @if (statusMessage.message(); as shown) {
+            <p
+              class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+              data-testid="profile-status-shown"
+            >
+              <ng-icon
+                class="shrink-0"
+                size="0.875rem"
+                aria-hidden="true"
+                [name]="iconOf(shown.icon)"
+              />
+              <span class="truncate">{{ shownSummary() }}</span>
+            </p>
+          }
+          @if (statusMessageDirty()) {
+            <p
+              class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground"
+              data-testid="profile-status-unsaved"
+            >
+              <span class="size-1.5 rounded-full bg-foreground" aria-hidden="true"></span>
+              <ng-container i18n="@@account.status-message.unsaved">Unsaved message</ng-container>
+            </p>
+          }
+          <div class="ml-auto flex items-center gap-2">
+            <button
+              cwButton
+              variant="outline"
+              type="button"
+              data-testid="profile-status-clear"
+              [disabled]="statusMessageEmpty() || statusMessage.writing() === 'save'"
+              [loading]="statusMessage.writing() === 'clear'"
+              (click)="clearStatusMessage()"
+              i18n="@@account.status-message.clear"
+            >
+              Clear
+            </button>
+            <button
+              cwButton
+              type="submit"
+              data-testid="profile-status-save"
+              [disabled]="!statusMessageDirty() || statusMessage.writing() === 'clear'"
+              [loading]="statusMessage.writing() === 'save'"
+              i18n="@@account.status-message.save"
+            >
+              Save
+            </button>
+          </div>
+        </cw-card-footer>
+      </form>
     </cw-card>
 
     <section

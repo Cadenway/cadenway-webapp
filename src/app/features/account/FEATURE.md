@@ -5,9 +5,10 @@
 The account settings and their 5 sections, their settings navigation (the `My account` group of
 the account settings and the `Profile and security` link of the organization settings), the
 reauthentication every guarded operation of the settings goes through, and the account menu of
-the application shell: the rail's account button with the person's presence, the `Status` and
-`Theme` submenus, the links to the account sections and `Sign out`. It owns the person's own
-presence port (`PRESENCE`). Sign-out itself belongs to Auth; the realtime connection belongs to
+the application shell: the rail's account button with the person's presence, the status message
+and its dialog, the `Status` and `Theme` submenus, the links to the account sections and
+`Sign out`. It owns the person's own presence port (`PRESENCE`) and status message
+(`StatusMessageStore`). Sign-out itself belongs to Auth; the realtime connection belongs to
 `core`; the settings shell and its back link belong to the layout and Workspace.
 
 ## Routes
@@ -59,7 +60,9 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
 | `reauthentication` | organization |
 
 - `providers` publishes `withUserMenu()` (the `railFooter` contribution, order 20),
-  `providePresence()`, which provides `PRESENCE` on the `/:org` route, and for the settings
+  `providePresence()`, which provides `PRESENCE` on the `/:org` route, `provideStatusMessage()`,
+  which provides `StatusMessageStore` on the same route, after the workspace context, and for the
+  settings
   shell routes `withAccountSettingsNavigation()` (`settingsNavigation`, order 10, the account
   settings), `withAccountSettingsLink()` (`settingsNavigation`, order 20, the organization
   settings), `provideReauthentication()` and `withReauthenticationDialog()` (`overlays`, order 30).
@@ -82,6 +85,13 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   `updateNotificationPreferences`, each after `AuthService.getCurrentUser` under Auth's
   `withSessionLock` (`notifications`), through `data-access/`; `@cadenway/ui` `card`,
   `checkbox`, `radio-group`, `skeleton`, `switch` and `table` for that section.
+- Status message: `@cadenway/api-client` `AuthService` (`getStatusMessage`, `setStatusMessage`,
+  `clearStatusMessage`), each after `getCurrentUser` under Auth's `withSessionLock`, through
+  `data-access/`. `@cadenway/api-client` 1.7.0 declares `CurrentStatusMessage` and
+  `StatusMessage` without exporting them, so `data-access/adapters/status-message` names the
+  read shape and derives the body from `setStatusMessage`'s parameter. `@cadenway/ui` `alert`,
+  `dialog`, `input-group`, `popover` and `toggle-group`; the design system has no icon picker
+  brick, so the picker composes `cw-popover` and `cw-toggle-group`.
 - Auth's `.` entry (`SignOut`, `withSessionLock`), Workspace's `ports/workspace-context`, Errors' `errors.routes`,
   `@core/api` (problem reader), `@core/realtime`, `@core/theme`, `@shared/unsaved-changes`.
 - `@cadenway/ui` (`app-rail`, `avatar`, `button`, `dialog`, `input`, `input-otp`, `menu`,
@@ -210,8 +220,40 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   - Only a refused write, or a resend that still fails, restores the confirmed value of its
     setting (unless it was changed again since) and shows `Could not save`, replacing the
     previous failure toast; when the outcome stays unknown, the next write reads first.
-- Known gap: the mockup's `Set a status message` item and the status message under the header are left out,
-  since the backend has no status message yet.
+- Status message (`App.dc.html` lines 97-103 and 3192-3218, `Compte.dc.html` lines 226-258),
+  `GET`, `PUT` and `DELETE /v1/me/status-message`:
+  - `StatusMessageStore` (`state/status-message`) is provided on `/:org` by
+    `provideStatusMessage()`, so the account menu of both shells and the profile share one copy
+    across organization switches; `withAutoCleanupInjectors()` destroys it with that route when
+    the person signs out. It binds to `WORKSPACE_CONTEXT`'s user: another account resets it and
+    reads again, late answers of the previous one are dropped and `message` shows nothing held for
+    another account. The API also checks the session's account under the session lock before
+    every call (`AccountChangedError`), which stops a write silently. Organization pins do not
+    apply: the message belongs to the account.
+  - It reads once bound, when the account menu opens, when the dialog opens and when the profile
+    shows. A read never replaces a newer version (the version never goes back). The message is
+    hidden at `clearsAt` by a local timer, without a request. A pictogram this version does not
+    know shows as `chat`; a `clearAfter` it does not know shows `clearsAt` (`cleared on <date>`)
+    and checks no `Clear after` choice, which a save then requires.
+  - Writes run one at a time with `If-Match` on the latest `ETag` (none while unknown). A clear
+    whose `204` exposes no `ETag` reads again to learn the version. An empty text sends `DELETE`.
+    The text is checked as the contract does before it is sent: 80 UTF-16 code units at most
+    (`maxlength` and the `n / 80` counter), no control, separator or bidirectional character, one
+    visible character.
+  - `412 request.version-mismatch` reads again, shows the current message (the dialog's or the
+    profile's draft starts over from it) and toasts `Your status message changed in the meantime`.
+    A write without a known outcome (no answer, a 10 s timeout, `408`, `5xx`) is never sent again:
+    the message is read again and the write counts as done when the read shows it; otherwise a
+    warning says only what the read shows (the current message, the draft starting over from it),
+    or that it may still apply when that read fails too (the draft is kept). A refusal toasts the
+    failure and keeps the draft. The store toasts every outcome.
+  - The realtime gateway does not relay `user.status-message-changed.v1` yet, so another tab's or
+    device's change shows at the next read.
+  - The menu's header shows the message (pictogram and text, which opens the dialog) and
+    `Clear the status message`, then `Set a status message`; the rail button's name ends with
+    the message (`Account of Camille Martin, status: Active — In a meeting`). Both header
+    controls are menu items, so the menu closes after them, unlike the mockup's, and a clear
+    from the header toasts like the profile's.
 - `preferences` (`Compte.dc.html` lines 405-505): the `Theme` cards drive `ThemeService` at once,
   the transition spreading from the chosen card, and stay per device. `Language` is the account's
   (`updateCurrentUser` with `If-Match` on the account version, after the same account check under
@@ -245,8 +287,10 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
 
 - `ProfilePage` provides the page-scoped `ProfileStore` and shows the parts the contract serves
   (`Compte.dc.html` lines 139-265): `Photo`, `Personal information`, `Status and availability`
-  and `Delete my account`. The status message, its icon, its suggestions and `Clear after`
-  (lines 226-258, gap B3) are not rendered.
+  and `Delete my account`. Below the presence cards, the status message editor (lines 226-258)
+  with `Shown: <message>`, the `Unsaved message` mark, `Clear` and `Save` (see Status message
+  above); an unsaved message counts for `unsavedChangesGuard`, and a failed read shows an inline
+  alert with `Retry`.
 - The read of the account is the primary read, keyed by `WORKSPACE_CONTEXT`'s user; its failure
   reaches the route's error boundary. It checks, under Auth's shared session lock, that the
   session still holds that account; so do the photo and the organizations reads. The photo is a
@@ -424,6 +468,21 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
 | `account.preferences.language-unknown`, `account.preferences.save-failed`, `account.preferences.save-failed-text`                                                                                                 | The mockup draws no unknown language and no refused save.                                      |
 | `account.preferences.unconfirmed`, `account.preferences.unconfirmed-text`, `account.preferences.unconfirmed-retry`                                                                                                | The mockup draws no save whose outcome stays unknown.                                          |
 | `account.user-menu.avatar-unknown`, `account.user-menu.avatar-online`, `account.user-menu.avatar-away`, `account.user-menu.avatar-dnd`, `account.user-menu.avatar-invisible`, `account.user-menu.avatar-disabled` | Texts of the avatar brick, taken from its defaults.                                            |
+
+Status message (`account.status-message.*`, the mockup's French elsewhere):
+
+| Unit                                                                           | Reason                                                                                                     |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| `outdated`, `outdated-text`                                                    | The mockup draws no message changed elsewhere (`412`); worded as the profile's conflict.                   |
+| `unconfirmed`, `unconfirmed-text`, `unconfirmed-unread-text`                   | The mockup draws no lost answer; these warnings follow the read again.                                     |
+| `failed`, `clear-failed`, `failed-text`                                        | The mockup draws no refused save or clear.                                                                 |
+| `read-failed`, `retry`                                                         | The mockup draws no failed read; `Retry` is the mockup's word.                                             |
+| `text-control`, `text-invisible`, `text-too-long`, `clear-after-required`      | The contract's rules (`StatusMessageText`); the mockup checks nothing.                                     |
+| `cleared-on`                                                                   | A `clearAfter` a later contract adds, shown by its `clearsAt`.                                             |
+| `cleared-text`                                                                 | `Compte.dc.html`'s sentence, also used after a clear from the menu, which toasts nothing in `App.dc.html`. |
+| `close`                                                                        | Name of the dialog's close button, the brick's text.                                                       |
+| `count`, `summary`, `shown`, `cleared-after`, `after-*-inline`                 | The mockup's concatenations (`n / 80`, `Affiché : …`, `… · effacé après 1 h`) as placeholders.             |
+| `account.user-menu.label-message`, `account.user-menu.label-no-status-message` | The mockup's rail name with the message; the second without a known presence.                              |
 
 Profile section (`account.profile.*`):
 
