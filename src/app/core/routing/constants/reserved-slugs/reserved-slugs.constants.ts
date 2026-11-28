@@ -28,6 +28,31 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Constant SLUG_PATTERN
+ *
+ * @description
+ * The organization slug rule of the public contract (`Slug` in `organizations.yaml`): 2 to 63
+ * lowercase letters and digits, in groups joined by single dashes.
+ *
+ * @type {RegExp}
+ */
+const SLUG_PATTERN: RegExp = /^(?=.{2,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+/**
+ * Function isSlugShaped
+ *
+ * @description
+ * Whether a first path segment follows the organization slug rule, so that it may name an
+ * organization. One that does not (`t`, `l`, `d`, shorter than the minimum) can never be a slug.
+ *
+ * @param {string} segment - The first path segment.
+ * @returns {boolean} Whether it follows the slug rule.
+ */
+export function isSlugShaped(segment: string): boolean {
+  return SLUG_PATTERN.test(segment);
+}
+
+/**
  * Function isReservedSlug
  *
  * @description

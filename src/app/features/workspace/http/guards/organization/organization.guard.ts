@@ -10,7 +10,8 @@ import {
 import { map, type Observable, of, switchMap } from 'rxjs';
 
 import { OrganizationPin } from '@core/api';
-import { isReservedSlug } from '@core/routing';
+import { LocaleService } from '@core/locale';
+import { isReservedSlug, isSlugShaped } from '@core/routing';
 
 import { WorkspaceSession } from '../../../data-access/services/workspace-session/workspace-session.service';
 import type {
@@ -23,6 +24,7 @@ import {
   isTransientWorkspaceProblem,
   organizationChoiceRedirect,
 } from '../../../navigation/access-redirect/access-redirect.util';
+import { localeSlugRedirect } from '../../../navigation/locale-slug/locale-slug.util';
 import { WorkspaceContextStore } from '../../../state/workspace-context/workspace-context.store';
 import { WORKSPACE_RECOVERY_NAVIGATION } from '../../../providers/workspace-runtime/workspace-revalidation.service';
 
@@ -69,6 +71,20 @@ const RECOVERY_DEFERRED: WorkspaceResult<WorkspaceOrganization> = {
 };
 
 /**
+ * Constant LOCALE_SLUG
+ *
+ * @description
+ * Local guard result of an unknown slug that is the old link of the caller's organization named
+ * like the build's locale; the guard redirects below that organization's slug.
+ *
+ * @type {WorkspaceResult<WorkspaceOrganization>}
+ */
+const LOCALE_SLUG: WorkspaceResult<WorkspaceOrganization> = {
+  ok: false,
+  problem: { status: 404, code: 'organization.not-found' },
+};
+
+/**
  * Function mayNameAnotherOrganization
  *
  * @description
@@ -92,6 +108,11 @@ function mayNameAnotherOrganization(problem: WorkspaceProblem): boolean {
  *   choice without reading the gateway;
  * - the slug is the current organization's: it passes;
  * - the slug is another organization of the caller: it switches the session to it, then passes;
+ * - the first segment can never be a slug (`t`, `l`, `d`, which `isSlugShaped` refuses) and the
+ *   build's locale (`fr`) is the slug of one of the caller's organizations: the address is an old
+ *   task, list or document link of that organization, which lost its slug to the locale segment
+ *   (`/fr/t/CAD-482` read as `/t/CAD-482`), so it redirects below the slug (`localeSlugRedirect`).
+ *   A slug-shaped segment is always read as an organization slug, as on any link;
  * - the slug is unknown, the switch is refused, or the gateway is unavailable: it goes to the
  *   organization choice (`/organizations`); a `401` goes to sign-in with the return URL.
  *
@@ -121,6 +142,8 @@ export const organizationGuard: CanActivateFn = (
     navigation?.extras.info === WORKSPACE_RECOVERY_NAVIGATION ? navigation.id : undefined;
   const store: InstanceType<typeof WorkspaceContextStore> = inject(WorkspaceContextStore);
   const slug: string = route.paramMap.get('org') ?? '';
+  const locale: string = inject(LocaleService).current;
+  let localeRedirect: UrlTree | null = null;
   if (isReservedSlug(slug)) return of(organizationChoiceRedirect(router));
 
   const switchTo: () => Observable<WorkspaceResult<WorkspaceOrganization>> = (): Observable<
@@ -135,7 +158,12 @@ export const organizationGuard: CanActivateFn = (
           const match: WorkspaceOrganization | undefined = organizations.value.find(
             (organization: WorkspaceOrganization) => organization.slug === slug,
           );
-          if (!match) return of(UNKNOWN_SLUG);
+          if (!match) {
+            localeRedirect = isSlugShaped(slug)
+              ? null
+              : localeSlugRedirect(router, router.parseUrl(state.url), locale, organizations.value);
+            return of(localeRedirect === null ? UNKNOWN_SLUG : LOCALE_SLUG);
+          }
           if (
             recoveryId !== undefined &&
             (router.currentNavigation()?.id !== recoveryId ||
@@ -172,6 +200,7 @@ export const organizationGuard: CanActivateFn = (
   return session.exclusive(enter).pipe(
     map((result: WorkspaceResult<WorkspaceOrganization>): boolean | UrlTree => {
       if (result === RECOVERY_DEFERRED) return false;
+      if (result === LOCALE_SLUG && localeRedirect !== null) return localeRedirect;
       if (!result.ok) {
         if (recoveryId !== undefined && isTransientWorkspaceProblem(result.problem)) return false;
         return accessRedirect(router, result.problem, state.url);

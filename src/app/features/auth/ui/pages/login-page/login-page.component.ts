@@ -20,6 +20,8 @@ import { CwCheckbox } from '@cadenway/ui/components/checkbox';
 import { CwInput } from '@cadenway/ui/components/input';
 import { NgIcon } from '@ng-icons/core';
 
+import { LocaleService } from '@core/locale';
+
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
 import type { FederatedProvider } from '../../../models/session/session.interface';
 import {
@@ -142,6 +144,18 @@ export class LoginPage implements OnInit {
    * @readonly
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * Remembers the locale of this build before the browser leaves for the provider, so the return
+   * to `/auth/federated/continue` (no locale segment) opens the same locale.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
 
   /**
    * Property model
@@ -339,8 +353,12 @@ export class LoginPage implements OnInit {
     this.flow.setRememberMe(this.model().rememberMe);
     const result: StepResult<string> | null = await this.flow.startFederatedSignIn(provider);
     if (result === null || this.destroyRef.destroyed) return;
-    if (result.ok) window.location.assign(result.value);
-    else this.problem.set(result.problem);
+    if (!result.ok) {
+      this.problem.set(result.problem);
+      return;
+    }
+    this.locale.remember();
+    window.location.assign(result.value);
   }
 
   /**

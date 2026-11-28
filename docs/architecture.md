@@ -105,7 +105,8 @@ feature owns its workflow under `features/` with its own `FEATURE.md`.
   listed once in `RESERVED_SLUGS` (`@core/routing`, checked against the route tables by
   `app.routes.spec.ts`); the application never navigates to `/<slug>` for one of them, and the
   organization service will refuse them. The other features mount below it: `/:org/t/:taskKey`, `/:org/l/:listId/<view>`,
-  `/:org/d/:docId`, `/:org/account/:section`, `/:org/organization/:section`.
+  `/:org/d/:docId`, `/:org/account/:section`, `/:org/organization/:section`. These paths sit below
+  the locale segment of the build (`/en/`, `/fr/`, see Localization), which is not a route.
 - `provideRouter(APP_ROUTES, withComponentInputBinding(), withAutoCleanupInjectors(), withRouterConfig({ paramsInheritanceStrategy:
 'always' }), withErrorBoundaries({ defaultErrorComponent, onError }))`: parameters, query parameters
   and `data` reach pages as signal inputs.
@@ -141,19 +142,59 @@ Layouts never import features. Features fill them in three ways:
 
 ## Localization
 
-- `@angular/localize` at runtime, in one build whose source and default locale is English. Every
-  string uses `$localize` or `i18n` and carries a stable `@@feature.area.key` id; the sources hold no
-  French text. `src/locale/messages.json` is the extracted English catalog and
-  `src/locale/messages.fr.json` (Angular's JSON format) holds the mockup's French wording, word for
-  word. `pnpm i18n:check` fails on a stale source catalog and on a missing, empty, orphan or
-  placeholder-mismatched French text.
-- `core/locale` chooses the locale before bootstrap: `?lang=fr` or `?lang=en` selects it and is
-  remembered on the device, otherwise the remembered choice applies, else English. French fetches
-  `/messages.fr.json` and its locale data, calls `loadTranslations()`, then sets
-  `$localize.locale` (read by Angular's default `LOCALE_ID`) and `<html lang>`; only then does
-  `main.ts` import the application modules, since messages are translated when their module
-  evaluates. English loads nothing extra. A failed French load starts in English.
-  `LocaleService.use()` switches by reloading the page with `?lang=`.
+- `@angular/localize` at compile time: `pnpm build` (`localize: true`, missing translations are
+  errors) produces one application per locale, `dist/cadenway-webapp/browser/en/` from the English
+  source and `browser/fr/` translated with `src/locale/messages.fr.json`. Each build sets
+  `$localize.locale` (read by Angular's default `LOCALE_ID`), its locale data, `<html lang>` and
+  its `<base href>`: `/en/` and `/fr/` (`i18n` in `angular.json`). Every string uses `$localize` or
+  `i18n` and carries a stable `@@feature.area.key` id; the sources hold no French text.
+  `src/locale/messages.json` is the extracted English catalog and `src/locale/messages.fr.json`
+  (Angular's JSON format) holds the mockup's French wording, word for word. `pnpm i18n:check` fails
+  on a stale source catalog and on a missing, empty, orphan or placeholder-mismatched French text.
+- The router works below the base href, so every route keeps its path after the locale segment
+  (`/fr/atelier-nord/t/CAD-482`); organization slugs follow the segment, so the locale codes need no
+  reserved slug. Organizations whose slug is `en` or `fr` stay valid: their new links are
+  `/fr/en/…` and `/en/fr/…`. Their old unprefixed task, list and document links (`/fr/t/CAD-482`,
+  `/fr/l/…`, `/fr/d/…`, from before the locale segments) reach that locale's build, which reads
+  them without the slug (`/t/CAD-482`), and are recovered: `t`, `l` and `d` can never be an
+  organization slug (`isSlugShaped` of `@core/routing`, the contract's 2 to 63 character rule), so
+  when such a first segment comes with an organization of the caller named like the build's
+  locale, `organizationGuard` redirects within the build below that slug (`/fr/t/CAD-482` in the
+  `fr` build), query and fragment kept (`localeSlugRedirect`), and the guard of that address
+  switches to that organization, which is what the link meant. A caller without such an
+  organization gets the organization choice, as before.
+- Other old links of such organizations (`/fr/organization/…`, `/fr/spaces/…`, `/fr/docs`) are not
+  recovered: their first segment is slug-shaped, so they are read with it as the organization
+  slug, as every link is, since they cannot be told apart from links of an organization with that
+  slug (`/docs/d/…` of an organization named `docs`). The bare root (`/fr/`, `/en/`) and the
+  slug-less routes (`home`, `account`, `account/:section`, `org/:section` and the other e-mail
+  redirects) are user-scoped or always target the current organization, so they keep opening the
+  current organization.
+- `LocaleService.use()` (`@core/locale`) always remembers a confirmed choice in the first-party
+  `cw_locale` cookie (`Path=/; Max-Age=31536000; SameSite=Lax`, `Secure` over HTTPS, the code only)
+  and, when it is not the locale shown, opens the same page below the other segment with a full
+  navigation, query and fragment kept. `LocaleService.remember()` writes the cookie of this build
+  before a provider sign-in leaves, so the gateway's unprefixed return
+  (`/auth/federated/continue`) opens the same locale. Before bootstrap, `restoreLegacyLocale`
+  carries over the choice the former single build kept in local storage (`cadenway-locale`):
+  without a valid cookie it writes the cookie, and it removes the key. It never navigates: the
+  segment of the load, an explicit choice, wins.
+  An address the application gives to copy or share goes through `AppLinkService.absolute()`
+  (`@core/routing`, the location strategy's `prepareExternalUrl`), so it carries the current
+  segment; the segment is never written by hand.
+- `deploy/nginx.conf` serves each build below its segment with a fallback to its own
+  `index.html`, and answers any other path (the root and the slug-less links the backend sends,
+  such as `/login/code`, `/reset#…`, `/invite/:invitationId`, `/home`, `/auth/federated/continue`)
+  with a `302` to `/<locale>` plus the path and query, `Vary: Accept-Language, Cookie` and
+  `Cache-Control: no-store`. The njs module `deploy/locale-redirect.mjs` (loaded by
+  `deploy/nginx-main.conf`) chooses the locale: a supported `lang` query parameter (the former
+  `?lang=` links; the redirect drops only that parameter and sets the `cw_locale` cookie to it, with
+  the application's attributes, `Secure` when `X-Forwarded-Proto` or the scheme is `https`), else
+  the `cw_locale` cookie when it names
+  a built locale, else the built language (primary subtag) of `Accept-Language` with the highest
+  non-zero `q` (`q=0` excludes, ties keep the header order), else English. An address already below
+  a segment keeps its `?lang=`: the segment wins. `/en` and `/fr` redirect to `/en/` and `/fr/`.
+  `config.json` stays at the site root, fetched as `/config.json`.
 - Bricks with their own text receive English source labels through their labels providers, given by
   the layout or feature that renders them. Route titles use `$localize` and go through the
   application `TitleStrategy`.

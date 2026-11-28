@@ -19,6 +19,16 @@ belong to Auth.
 - A slug that is a reserved first segment (`RESERVED_SLUGS` of `@core/routing`) is never opened
   or redirected to: `organizationGuard` and `slugRedirectGuard` send it to `/organizations`, so
   `/home` cannot redirect to itself while organization-service does not refuse such slugs yet.
+- An old task, list or document link of an organization whose slug is a locale code
+  (`/fr/t/CAD-482` from before the locale segments) reaches that locale's build as `/t/CAD-482`.
+  When the first segment can never be a slug (`isSlugShaped` of `@core/routing` refuses `t`, `l`,
+  `d`), `organizationGuard` finds none of the caller's organizations for it, and one of them has the
+  build's locale (`LocaleService.current`) as its slug, it redirects below that slug within the
+  build (`navigation/locale-slug`, query and fragment kept); the guard then switches to that
+  organization, as the old link meant. A slug-shaped first segment (`organization`, `docs`,
+  `spaces`) is always read as a slug, as on main, since it cannot be told apart from a link of an
+  organization with that slug. The bare root and the slug-less e-mail routes (`slugRedirectGuard`)
+  are never recovered: they always open the current organization.
 - `/:org` runs `sessionGuard`, then `organizationGuard`, then `workspaceResolver`, with
   guards rerun when the slug changes or context revalidation is requested. It is componentless:
   it provides `provideCadenwayIcons()`, Core's `provideCadenwayUiLabels()` (the English texts of
@@ -115,7 +125,8 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
   Organization's `utils/plan-label`, bound on `/:org`.
 - The routes of Spaces, Task, My tasks, Dashboards, Goals, Docs, Trash and Archives, mounted under
   `/:org`.
-- `@core/shortcuts` (`?`) and `@core/theme`.
+- `@core/shortcuts` (`?`), `@core/theme` and `@core/locale` (`LocaleService.current`, the build's
+  locale that the old-link recovery compares with the slugs).
 - `@shared/initials` (`initialsOf`) for the organization and user initials of the context.
 - Account's `account.routes` and Organization's `organization.routes`, mounted in the settings
   shell, and Errors' `.` entry (`RouteErrorData`).

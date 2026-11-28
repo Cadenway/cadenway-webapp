@@ -241,6 +241,17 @@ describe('AccountLanguageSync', () => {
     expect(sync.confirmed()).toEqual({ language: 'en', version: 4 });
   });
 
+  it('remembers a confirmed locale that is already shown, with the saved toast', async () => {
+    await setUp();
+    locale.current = 'en';
+    write.mockResolvedValueOnce({ language: 'de', version: 4 });
+
+    sync.choose('de');
+
+    await expect.poll(() => locale.use.mock.calls).toEqual([['en']]);
+    await expect.poll(() => toasts.success.mock.calls.length).toBe(1);
+  });
+
   it('fences a late first write that lands after a read already showing the pick', async () => {
     await setUp();
     let landFirst: () => unknown = (): unknown => undefined;

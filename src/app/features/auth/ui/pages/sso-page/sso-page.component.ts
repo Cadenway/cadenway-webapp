@@ -14,6 +14,8 @@ import { CwCard } from '@cadenway/ui/components/card';
 import { CwInput } from '@cadenway/ui/components/input';
 import { NgIcon } from '@ng-icons/core';
 
+import { LocaleService } from '@core/locale';
+
 import { AuthFlowStore, type SsoResult } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
 
@@ -54,6 +56,18 @@ export class SsoPage {
    * @readonly
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * Remembers the locale of this build before the browser leaves for the provider, so the return
+   * to `/auth/federated/continue` (no locale segment) opens the same locale.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
 
   /**
    * Property model
@@ -128,7 +142,10 @@ export class SsoPage {
         this.flow.setEmail(address);
         const result: SsoResult = await this.flow.startSso(address);
         if (result.kind === 'redirect') {
-          if (!this.destroyRef.destroyed) window.location.assign(result.url);
+          if (!this.destroyRef.destroyed) {
+            this.locale.remember();
+            window.location.assign(result.url);
+          }
           return undefined;
         }
         if (result.kind === 'no-sso') {

@@ -311,7 +311,7 @@ describe('PreferencesPage', () => {
     expect(toasts.success).not.toHaveBeenCalled();
   });
 
-  it('confirms with a toast when the locale shown does not change', async () => {
+  it('confirms with a toast and remembers the locale when the locale shown does not change', async () => {
     locale.current = 'en';
     const harness: RouterTestingHarness = await open();
 
@@ -321,7 +321,7 @@ describe('PreferencesPage', () => {
     expect(toasts.success).toHaveBeenCalledWith('Preference saved', {
       description: 'Language: Deutsch.',
     });
-    expect(locale.use).not.toHaveBeenCalled();
+    expect(locale.use.mock.calls).toEqual([['en']]);
   });
 
   it('keeps the previous language with an error toast when the save is refused', async () => {

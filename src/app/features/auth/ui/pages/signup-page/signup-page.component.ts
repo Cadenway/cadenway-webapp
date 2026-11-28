@@ -30,6 +30,7 @@ import {
 import { NgIcon } from '@ng-icons/core';
 
 import { RuntimeConfigStore } from '@core/config';
+import { LocaleService } from '@core/locale';
 
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
 import type { FederatedProvider } from '../../../models/session/session.interface';
@@ -181,6 +182,18 @@ export class SignupPage {
    * @readonly
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * Remembers the locale of this build before the browser leaves for the provider, so the return
+   * to `/auth/federated/continue` (no locale segment) opens the same locale.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
 
   /**
    * Property model
@@ -346,8 +359,12 @@ export class SignupPage {
     this.problem.set(null);
     const result: StepResult<string> | null = await this.flow.startFederatedSignIn(provider);
     if (result === null || this.destroyRef.destroyed) return;
-    if (result.ok) window.location.assign(result.value);
-    else this.problem.set(result.problem);
+    if (!result.ok) {
+      this.problem.set(result.problem);
+      return;
+    }
+    this.locale.remember();
+    window.location.assign(result.value);
   }
   // #endregion
 }
