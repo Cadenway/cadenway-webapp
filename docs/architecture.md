@@ -154,29 +154,22 @@ Layouts never import features. Features fill them in three ways:
 - The router works below the base href, so every route keeps its path after the locale segment
   (`/fr/atelier-nord/t/CAD-482`); organization slugs follow the segment, so the locale codes need no
   reserved slug. Organizations whose slug is `en` or `fr` stay valid: their new links are
-  `/fr/en/…` and `/en/fr/…`. Their old unprefixed links (`/fr/t/CAD-482`, `/fr/l/…`, `/fr/d/…`,
-  from before the locale segments) reach that locale's build, which reads them without the slug
-  (`/t/CAD-482`). `organizationGuard` recovers the workspace paths among them: when the first
-  segment names none of the caller's organizations and one of them has the build's locale as its
-  slug, it redirects within the build below that slug (`/fr/t/CAD-482` in the `fr` build), query
-  and fragment kept (`localeSlugRedirect`), and the guard of that address then switches to the
-  organization the old link named, which is what the link meant. A caller without such an
-  organization gets the organization choice, as for any unknown slug. When the first segment is
-  both one of the caller's organizations and a fixed workspace segment (`organization`, `spaces`,
-  `docs`, `my-tasks`, `t`, `l`, `d`..., read from the `:org` route table, lazy feature routes
-  included) and the build's locale is also one of the caller's organizations, the address is
-  ambiguous (`/fr/organization/general` may be an old link of `fr` or a page of the organization
-  named `organization`): the guard does not switch and opens the organization choice
-  (`/organizations`, which takes no return address). An address of the current organization
-  passes, since nothing switches; without an organization named like the locale, the slug opens
-  as before.
-- Only workspace paths that match no slug-less route are recovered (`t/…`, `l/…`, `d/…`,
-  `organization/…`, `spaces/…`). The bare root (`/fr/`, `/en/`) and the slug-less routes (`home`,
-  `account`, `account/:section`, `org/:section` and the other e-mail redirects) are user-scoped or
-  always target the current organization, so they keep opening the current organization: an old
-  `/fr/home` or `/fr/account/profile` link of an organization named `fr` opens the same user pages
-  in the current organization, and never switches the session to the organization named like the
-  locale.
+  `/fr/en/…` and `/en/fr/…`. Their old unprefixed task, list and document links (`/fr/t/CAD-482`,
+  `/fr/l/…`, `/fr/d/…`, from before the locale segments) reach that locale's build, which reads
+  them without the slug (`/t/CAD-482`), and are recovered: `t`, `l` and `d` can never be an
+  organization slug (`isSlugShaped` of `@core/routing`, the contract's 2 to 63 character rule), so
+  when such a first segment comes with an organization of the caller named like the build's
+  locale, `organizationGuard` redirects within the build below that slug (`/fr/t/CAD-482` in the
+  `fr` build), query and fragment kept (`localeSlugRedirect`), and the guard of that address
+  switches to that organization, which is what the link meant. A caller without such an
+  organization gets the organization choice, as before.
+- Other old links of such organizations (`/fr/organization/…`, `/fr/spaces/…`, `/fr/docs`) are not
+  recovered: their first segment is slug-shaped, so they are read with it as the organization
+  slug, as every link is, since they cannot be told apart from links of an organization with that
+  slug (`/docs/d/…` of an organization named `docs`). The bare root (`/fr/`, `/en/`) and the
+  slug-less routes (`home`, `account`, `account/:section`, `org/:section` and the other e-mail
+  redirects) are user-scoped or always target the current organization, so they keep opening the
+  current organization.
 - `LocaleService.use()` (`@core/locale`) always remembers a confirmed choice in the first-party
   `cw_locale` cookie (`Path=/; Max-Age=31536000; SameSite=Lax`, `Secure` over HTTPS, the code only)
   and, when it is not the locale shown, opens the same page below the other segment with a full

@@ -17,7 +17,7 @@ configured in `api/client/`. The shell belongs to
 | `@core/realtime`  | Workspace-scoped connection, rooms, presence, and notices.                             |
 | `@core/theme`     | Theme preference and document synchronization.                                         |
 | `@core/shortcuts` | Scoped keyboard shortcut registration.                                                 |
-| `@core/routing`   | Route title, focus, reserved first segments (slugs) and shareable addresses.           |
+| `@core/routing`   | Route title, focus, reserved first segments, the slug rule and shareable addresses.    |
 | `@core/locale`    | Locale of the build and the switch to another locale build.                            |
 | `@core/ui-labels` | The English texts of the `@cadenway/ui` bricks.                                        |
 
