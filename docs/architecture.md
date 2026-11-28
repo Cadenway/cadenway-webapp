@@ -155,12 +155,20 @@ Layouts never import features. Features fill them in three ways:
   (`/fr/atelier-nord/t/CAD-482`); organization slugs follow the segment, so the locale codes need no
   reserved slug. Organizations whose slug is `en` or `fr` stay valid: their new links are
   `/fr/en/…` and `/en/fr/…`. Their old unprefixed links (`/fr/t/CAD-482`, `/fr/l/…`, `/fr/d/…`,
-  `/fr` alone, from before the locale segments) reach that locale's build, which reads them
-  without the slug (`/t/CAD-482`); the workspace guards recover them: when that address names none
-  of the caller's organizations (the first segment is no slug of theirs, or the path is empty) and
-  one of them has the build's locale as its slug, they redirect within the build below that slug
-  (`/fr/t/CAD-482` in the `fr` build), query and fragment kept (`localeSlugRedirect`). A caller
-  without such an organization gets the organization choice, as for any unknown slug.
+  from before the locale segments) reach that locale's build, which reads them without the slug
+  (`/t/CAD-482`). `organizationGuard` recovers the workspace paths among them: when the first
+  segment names none of the caller's organizations and one of them has the build's locale as its
+  slug, it redirects within the build below that slug (`/fr/t/CAD-482` in the `fr` build), query
+  and fragment kept (`localeSlugRedirect`), and the guard of that address then switches to the
+  organization the old link named, which is what the link meant. A caller without such an
+  organization gets the organization choice, as for any unknown slug.
+- Only workspace paths that match no slug-less route are recovered (`t/…`, `l/…`, `d/…`,
+  `organization/…`, `spaces/…`). The bare root (`/fr/`, `/en/`) and the slug-less routes (`home`,
+  `account`, `account/:section`, `org/:section` and the other e-mail redirects) are user-scoped or
+  always target the current organization, so they keep opening the current organization: an old
+  `/fr/home` or `/fr/account/profile` link of an organization named `fr` opens the same user pages
+  in the current organization, and never switches the session to the organization named like the
+  locale.
 - `LocaleService.use()` (`@core/locale`) always remembers a confirmed choice in the first-party
   `cw_locale` cookie (`Path=/; Max-Age=31536000; SameSite=Lax`, `Secure` over HTTPS, the code only)
   and, when it is not the locale shown, opens the same page below the other segment with a full
