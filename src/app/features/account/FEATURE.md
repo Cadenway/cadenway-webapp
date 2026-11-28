@@ -228,8 +228,10 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     the person signs out. It binds to `WORKSPACE_CONTEXT`'s user: another account resets it and
     reads again, late answers of the previous one are dropped and `message` shows nothing held for
     another account. The API also checks the session's account under the session lock before
-    every call (`AccountChangedError`), which stops a write silently. Organization pins do not
-    apply: the message belongs to the account.
+    every call (`AccountChangedError`), which stops a write silently. That check is bounded to 8 s,
+    so a stalled `getCurrentUser` releases the cross-tab lock (exclusive for a write) instead of
+    blocking sign-in, sign-out and the other tabs; it then ends the write as never sent, a plain
+    failure. Organization pins do not apply: the message belongs to the account.
   - It reads once bound, when the account menu opens, when the dialog opens and when the profile
     shows. A read never replaces a newer version (the version never goes back), and a read started
     before a write started, or before that write's own answer was applied, is dropped, so a read
@@ -255,8 +257,9 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     A write without a known outcome (no answer, a 10 s timeout, `408`, `5xx`) is never sent again:
     the message is read at once, then 2, 4 and 8 s later (`STATUS_MESSAGE_SETTLE_DELAYS_MS`, as
     Members settles an invitation), the write staying on its way meanwhile (`Save` spinning, the
-    editor read-only). A read can only confirm it, by showing the message sent (none for a clear);
-    a read showing something else proves nothing, since the write may still land after it, and is
+    editor read-only). A read can only confirm it, with a version past the draft's and the message
+    sent (none for a clear); the same content at the same version proves nothing, since a renewal
+    of a timed message saves the same message, and a read showing something else proves nothing, since the write may still land after it, and is
     only shown as the last known message. When no read confirms it, the outcome stays unknown:
     the draft and its version are kept and a warning says it may still apply; the next save, with
     the draft's version, answers `412` if anything landed. A refusal toasts the failure and keeps

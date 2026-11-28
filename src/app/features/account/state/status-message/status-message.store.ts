@@ -204,6 +204,22 @@ function holds(message: StatusMessage | null, input: StatusMessageInput): boolea
 }
 
 /**
+ * Function newer
+ *
+ * @description
+ * Whether a read happened after a write changed the message: its version is past the one the
+ * write was made from. Content alone proves nothing: saving the same message again (a timed one
+ * renewed) or clearing would match the message read before the write.
+ *
+ * @param {StatusMessageSnapshot} snapshot - The read.
+ * @param {number} version - The version the write was made from.
+ * @returns {boolean} True when the read's version is greater.
+ */
+function newer(snapshot: StatusMessageSnapshot, version: number): boolean {
+  return snapshot.version !== null && snapshot.version > version;
+}
+
+/**
  * Interface StatusMessageStoreInstance
  *
  * @description
@@ -580,7 +596,8 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
               error,
               epoch,
               userId,
-              (current: StatusMessageSnapshot): boolean => current.message === null,
+              (current: StatusMessageSnapshot): boolean =>
+                current.message === null && newer(current, version),
               (): void => {
                 store._toasts.error(
                   $localize`:@@account.status-message.clear-failed:The status message could not be cleared`,
@@ -630,7 +647,8 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
                   error,
                   epoch,
                   userId,
-                  (current: StatusMessageSnapshot): boolean => holds(current.message, sent),
+                  (current: StatusMessageSnapshot): boolean =>
+                    holds(current.message, sent) && newer(current, version),
                   (): void => {
                     store._toasts.error(
                       $localize`:@@account.status-message.failed:The status message could not be saved`,
@@ -685,14 +703,16 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
  *   shows the current message and toasts that it changed. A write without a known outcome (no
  *   answer, a timeout, `408`, `5xx`) is never sent again: the message is read at once, then after
  *   each wait of `STATUS_MESSAGE_SETTLE_DELAYS_MS`, the write staying on its way meanwhile. A read
- *   can only confirm it (it shows the message sent, or none for a clear: `saved`, `cleared`); a
- *   read showing something else proves nothing, since the write may still land after it, and is
- *   only shown as the last known message. When no read confirms it, the outcome stays `unknown`
- *   with a warning that it may still apply; the caller keeps its draft, whose next write, with
- *   the draft's version, answers `412` if anything landed. A read started before a write started,
- *   or before its own answer was applied, is dropped, so it cannot bring back a message the write
- *   replaced or cleared. A refusal toasts the failure. A write for an account the session no longer holds
- *   stops silently (`cancelled`).
+ *   can only confirm it, with a version past the one the write was made from and the message sent
+ *   (none for a clear): `saved`, `cleared`. Content alone proves nothing, since a renewal saves the
+ *   same message; a read showing something else proves nothing either, since the write may still
+ *   land after it, and is only shown as the last known message. When no read confirms it, the
+ *   outcome stays `unknown` with a warning that it may still apply; the caller keeps its draft,
+ *   whose next write, with the draft's version, answers `412` if anything landed. A read started
+ *   before a write started, or before its own answer was applied, is dropped, so it cannot bring
+ *   back a message the write replaced or cleared. A refusal, or a write never sent (the account
+ *   check under the session lock did not answer in time, among others), toasts the failure. A
+ *   write for an account the session no longer holds stops silently (`cancelled`).
  *
  * @type {ReturnType<typeof createStatusMessageStore>}
  */

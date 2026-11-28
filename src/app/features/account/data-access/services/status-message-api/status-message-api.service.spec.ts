@@ -135,4 +135,22 @@ describe('StatusMessageApi', () => {
 
     await outcome;
   });
+
+  it('releases the session lock and sends nothing when the account check never answers', async () => {
+    vi.useFakeTimers();
+    auth.getCurrentUser.mockReturnValue(NEVER);
+
+    const saving: Promise<StatusMessageSnapshot> = api.save(
+      { icon: 'chat', text: 'Back at 2', clearAfter: 'never' },
+      4,
+      'u-camille',
+    );
+    const outcome: Promise<void> = expect(saving).rejects.toBeInstanceOf(WriteNotSentError);
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    await outcome;
+    expect(request.mock.calls[0]?.[1]).toMatchObject({ mode: 'exclusive' });
+    await expect(request.mock.results[0]?.value).rejects.toBeInstanceOf(TimeoutError);
+    expect(auth.setStatusMessage).not.toHaveBeenCalled();
+  });
 });

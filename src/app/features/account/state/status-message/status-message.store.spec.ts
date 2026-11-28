@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { AuthService } from '@cadenway/api-client';
 import { CwToastService } from '@cadenway/ui/components/toast';
+import { NEVER, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import {
@@ -170,6 +172,7 @@ describe('StatusMessageStore', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   it('reads the message of the workspace account once bound', async () => {
@@ -567,5 +570,120 @@ describe('StatusMessageStore', () => {
     await waiting;
 
     expect(settled).toBe(true);
+  });
+
+  it('keeps a renewal unknown when the read again shows the same message at the same version', async () => {
+    api.save.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    await start();
+
+    const saving: Promise<StatusMessageWriteOutcome> = store.save(
+      { icon: 'users', text: 'In a meeting', clearAfter: '1-hour' },
+      4,
+    );
+    await vi.advanceTimersByTimeAsync(60);
+
+    expect(await saving).toBe('unknown');
+    expect(api.read).toHaveBeenCalledTimes(5);
+    expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  it('confirms a renewal once a read shows the same message at a newer version', async () => {
+    api.save.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    await start();
+    api.read
+      .mockResolvedValueOnce({ message: MEETING, version: 4 })
+      .mockResolvedValueOnce({ message: { ...MEETING, clearsAt: NOW + 7_200_000 }, version: 5 });
+
+    const saving: Promise<StatusMessageWriteOutcome> = store.save(
+      { icon: 'users', text: 'In a meeting', clearAfter: '1-hour' },
+      4,
+    );
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(await saving).toBe('saved');
+    expect(store.version()).toBe(5);
+  });
+
+  it('keeps a clear unknown while no read shows a newer version', async () => {
+    api.clear.mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }));
+    await start();
+    api.read.mockResolvedValue({ message: null, version: 4 });
+
+    const clearing: Promise<StatusMessageWriteOutcome> = store.clear(4);
+    await vi.advanceTimersByTimeAsync(60);
+
+    expect(await clearing).toBe('unknown');
+  });
+
+  it('ends a write whose account check never answers as not sent, without holding the lock', async () => {
+    const getCurrentUser: Mock = vi.fn(() => of({ id: 'u-camille' }));
+    const setStatusMessage: Mock = vi.fn();
+    const lock: Mock = vi.fn(
+      (_name: string, _options: LockOptions, run: () => Promise<void>): Promise<void> => run(),
+    );
+    vi.stubGlobal('navigator', { locks: { request: lock } });
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        StatusMessageStore,
+        StatusMessageApi,
+        { provide: STATUS_MESSAGE_SETTLE_DELAYS_MS, useValue: [10, 20, 30] },
+        {
+          provide: AuthService,
+          useValue: {
+            getCurrentUser,
+            getStatusMessage: vi.fn(() =>
+              of({
+                statusMessage: {
+                  icon: 'users',
+                  text: 'In a meeting',
+                  clearAfter: '1-hour',
+                  clearsAt: new Date(NOW + 3_600_000).toISOString(),
+                },
+                version: 4,
+              }),
+            ),
+            setStatusMessage,
+          },
+        },
+        {
+          provide: WORKSPACE_CONTEXT,
+          useValue: {
+            user,
+            organization: signal({
+              id: 'o1',
+              slug: 'atelier-nord',
+              name: 'Atelier Nord',
+              initials: 'AN',
+              role: 'owner',
+              plan: 'team',
+            }),
+            role: signal('owner'),
+            can: () => true,
+          },
+        },
+        { provide: CwToastService, useValue: toasts },
+      ],
+    });
+    await start();
+    expect(store.version()).toBe(4);
+    getCurrentUser.mockReturnValue(NEVER);
+
+    const saving: Promise<StatusMessageWriteOutcome> = store.save(
+      { icon: 'chat', text: 'Back at 2', clearAfter: 'never' },
+      4,
+    );
+    expect(store.writing()).toBe('save');
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    expect(await saving).toBe('failed');
+    expect(store.writing()).toBeNull();
+    expect(setStatusMessage).not.toHaveBeenCalled();
+    expect(lock.mock.calls.at(-1)?.[1]).toMatchObject({ mode: 'exclusive' });
+    await expect(lock.mock.results.at(-1)?.value).rejects.toThrow();
+    expect(toasts.error).toHaveBeenCalledWith(
+      'The status message could not be saved',
+      expect.anything(),
+    );
   });
 });

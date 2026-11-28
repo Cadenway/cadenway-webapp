@@ -32,6 +32,19 @@ import { WriteNotSentError } from '../notification-preferences-api/write-not-sen
 const WRITE_TIMEOUT: number = 10_000;
 
 /**
+ * Constant ACCOUNT_CHECK_TIMEOUT
+ *
+ * @description
+ * How long the account check (`getCurrentUser`) before a read or a write may take, in
+ * milliseconds, as long as Auth bounds a shared session lock. It runs while the cross-tab session
+ * lock is held (exclusive for a write), so an account check that never answers must not keep the
+ * lock and block sign-in, sign-out or the other tabs' writes; past it, nothing was sent.
+ *
+ * @type {number}
+ */
+const ACCOUNT_CHECK_TIMEOUT: number = 8_000;
+
+/**
  * Service StatusMessageApi
  *
  * @description
@@ -39,9 +52,10 @@ const WRITE_TIMEOUT: number = 10_000;
  * /v1/me/status-message`, session only). Each call first checks, under Auth's session lock
  * (shared for the read, exclusive for the writes), that the session still holds the account the
  * caller shows (`AccountChangedError` otherwise, a `401` included), so nothing reaches another
- * account signed in from another tab. A write that fails before it was sent throws
- * `WriteNotSentError`; a write sent but not answered within `WRITE_TIMEOUT` throws rxjs's
- * `TimeoutError`, an unknown outcome.
+ * account signed in from another tab. The account check is bounded by `ACCOUNT_CHECK_TIMEOUT`, so
+ * a stalled check releases the lock. A write that fails before it was sent (the lock, a stalled or
+ * failed account check) throws `WriteNotSentError`; a write sent but not answered within
+ * `WRITE_TIMEOUT` throws rxjs's `TimeoutError`, an unknown outcome.
  */
 @Service()
 export class StatusMessageApi {
@@ -170,16 +184,20 @@ export class StatusMessageApi {
    * Method assertAccount
    *
    * @description
-   * Checks that the session still holds the account the caller shows.
+   * Checks that the session still holds the account the caller shows, within
+   * `ACCOUNT_CHECK_TIMEOUT`.
    *
    * @param {string} userId - The account the caller shows.
    * @returns {Promise<void>} Resolves once checked.
    * @throws {AccountChangedError} When another account or none (`401`) holds the session.
+   * @throws {TimeoutError} When the check does not answer in time; nothing was sent.
    */
   private async assertAccount(userId: string): Promise<void> {
     let user: CurrentUser;
     try {
-      user = await firstValueFrom(this.auth.getCurrentUser());
+      user = await firstValueFrom(
+        this.auth.getCurrentUser().pipe(timeout({ first: ACCOUNT_CHECK_TIMEOUT })),
+      );
     } catch (error: unknown) {
       if (readProblem(error)?.status === 401) throw new AccountChangedError(error);
       throw error;
