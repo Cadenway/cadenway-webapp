@@ -1045,6 +1045,51 @@ describe('OnboardingWizardStore', () => {
       });
       expect(store.step()).toBe('import');
     });
+
+    it('says when to try again in the warning of a send mixed with an unknown outcome', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 8, 8, 40));
+      const { store, fakes }: Setup = setup(progress(2, { step: 'team' }));
+      const emails: string[] = Array.from(
+        { length: 60 },
+        (_email: unknown, index: number) => `member${String(index)}@ateliernord.fr`,
+      );
+      fakes.invite
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }))
+        .mockRejectedValueOnce(
+          keyedLimit({ nextAvailableAt: new Date(2026, 10, 8, 9, 15).toISOString() }),
+        )
+        .mockResolvedValueOnce({ invited: 50, skipped: 0, alreadyInvited: 0 })
+        .mockResolvedValueOnce({ invited: 10, skipped: 0, alreadyInvited: 0 });
+      store.changeEmails(emails);
+
+      await store.next();
+
+      expect(store.step()).toBe('team');
+      expect(fakes.error).toHaveBeenCalledTimes(1);
+      expect(fakes.error).toHaveBeenCalledWith('The invitations may not have been sent', {
+        description:
+          'Your organization sent many invitations recently: try again at 9:15 AM. Press Continue to send them again: it is safe.',
+      });
+
+      await store.next();
+
+      expect(store.step()).toBe('import');
+      expect(fakes.invite.mock.calls[2]?.[1]).toBe(fakes.invite.mock.calls[0]?.[1]);
+      expect(fakes.invite.mock.calls[3]?.[1]).toBe(fakes.invite.mock.calls[1]?.[1]);
+    });
+
+    it('keeps the unknown-outcome warning alone without a budget refusal', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'team' }));
+      fakes.invite.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+      store.changeEmails(['ines.robert@ateliernord.fr']);
+
+      await store.next();
+
+      expect(fakes.error).toHaveBeenCalledWith('The invitations may not have been sent', {
+        description: 'Press Continue to send them again: it is safe.',
+      });
+    });
   });
 
   it('keeps the team screen after an unknown outcome, then sends only the unsent addresses again', async () => {

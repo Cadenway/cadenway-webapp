@@ -175,7 +175,11 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   `Your organization sent many invitations recently: try again at <time>.` (or
   `try again tomorrow at <time>.`) from `details.nextAvailableAt`, or `try again later.` without a
   moment that can be said (`utils/invite-limit`, see the invite dialog below). The other batches
-  of the send keep their handling, and nothing is sent again by itself.
+  of the send keep their handling, and nothing is sent again by itself. When another batch of the
+  same `Continue` has an unknown outcome, the screen stays and the unknown-outcome warning starts
+  with that line (`… try again at <time>. Press Continue to send them again: it is safe.`), since
+  the failure toast is not shown then; the invite dialog already puts it before
+  `Some may already have been sent: sending again is safe.` in its refusal summary.
 - Every `inviteMembers` batch, from the assistant and from the getting-started invite dialog,
   carries an `Idempotency-Key` (`crypto.randomUUID()`, as `finishOnboarding`), one per batch body:
   the organization and the 50 addresses at most of that batch, in order. The gateway scopes it to

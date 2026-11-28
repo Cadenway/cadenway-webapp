@@ -1064,6 +1064,43 @@ describe('GettingStartedStore', () => {
         });
         expect(store.inviteKept()).toEqual(emails.slice(50));
       });
+
+      it('says when to try again in a send mixed with an unknown outcome, and replays both keys', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 10, 8, 8, 40));
+        api.invite
+          .mockRejectedValueOnce(problem(503, 'upstream.unavailable'))
+          .mockRejectedValueOnce(
+            keyedLimit({ nextAvailableAt: new Date(2026, 10, 8, 9, 15).toISOString() }),
+          )
+          .mockResolvedValueOnce({ invited: 50, skipped: 0, alreadyInvited: 0 })
+          .mockResolvedValueOnce({ invited: 50, skipped: 0, alreadyInvited: 0 })
+          .mockResolvedValueOnce({ invited: 20, skipped: 0, alreadyInvited: 0 });
+        const emails: readonly string[] = Array.from(
+          { length: 120 },
+          (_unused: unknown, index: number): string => `member${String(index)}@ateliernord.fr`,
+        );
+        const store: GettingStartedStore = await setup();
+        store.start('invite');
+
+        await store.invite(emails);
+
+        expect(api.invite).toHaveBeenCalledTimes(2);
+        expect(toasts.error).toHaveBeenCalledTimes(1);
+        expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
+          description:
+            'Your organization sent many invitations recently: try again at 9:15 AM. Some may already have been sent: sending again is safe.',
+        });
+        expect(toasts.warning).not.toHaveBeenCalled();
+        expect(store.inviteKept()).toEqual(emails);
+
+        await store.invite(store.inviteKept());
+
+        const keys: unknown[] = api.invite.mock.calls.map((call: unknown[]): unknown => call[1]);
+        expect(keys[2]).toBe(keys[0]);
+        expect(keys[3]).toBe(keys[1]);
+        expect(store.inviteOpen()).toBe(false);
+      });
     });
 
     it('says an unknown outcome may be sent again, then records the invitation already out', async () => {

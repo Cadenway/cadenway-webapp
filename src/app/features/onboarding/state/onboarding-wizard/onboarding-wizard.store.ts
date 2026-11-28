@@ -916,11 +916,13 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           );
         }
         if (uncertain) {
+          // A send mixing a batch of unknown outcome with one the replay record budget refused
+          // keeps the screen: the warning says when the refused batch may go out again too, since
+          // the failure toast below is not shown.
+          const again: string = $localize`:@@onboarding.wizard.toast.invitations-unknown-text:Press Continue to send them again: it is safe.`;
           store._toasts.error(
             $localize`:@@onboarding.wizard.toast.invitations-unknown:The invitations may not have been sent`,
-            {
-              description: $localize`:@@onboarding.wizard.toast.invitations-unknown-text:Press Continue to send them again: it is safe.`,
-            },
+            { description: limited === null ? again : `${limited} ${again}` },
           );
           return false;
         }
