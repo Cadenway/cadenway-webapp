@@ -7,7 +7,7 @@ import {
   type RouterStateSnapshot,
   type UrlTree,
 } from '@angular/router';
-import { map, type Observable, of, switchMap } from 'rxjs';
+import { from, map, type Observable, of, switchMap } from 'rxjs';
 
 import { OrganizationPin } from '@core/api';
 import { LocaleService } from '@core/locale';
@@ -25,6 +25,7 @@ import {
   organizationChoiceRedirect,
 } from '../../../navigation/access-redirect/access-redirect.util';
 import { localeSlugRedirect } from '../../../navigation/locale-slug/locale-slug.util';
+import { workspaceSegments } from '../../../navigation/workspace-segments/workspace-segments.util';
 import { WorkspaceContextStore } from '../../../state/workspace-context/workspace-context.store';
 import { WORKSPACE_RECOVERY_NAVIGATION } from '../../../providers/workspace-runtime/workspace-revalidation.service';
 
@@ -85,6 +86,22 @@ const LOCALE_SLUG: WorkspaceResult<WorkspaceOrganization> = {
 };
 
 /**
+ * Constant AMBIGUOUS_SLUG
+ *
+ * @description
+ * Local guard result of a slug that is both an organization of the caller and a fixed workspace
+ * segment, while the build's locale names another organization of the caller: the address may be
+ * that organization's own page or an old link of the organization named like the locale
+ * (`/fr/organization/general`), so the guard opens the organization choice without switching.
+ *
+ * @type {WorkspaceResult<WorkspaceOrganization>}
+ */
+const AMBIGUOUS_SLUG: WorkspaceResult<WorkspaceOrganization> = {
+  ok: false,
+  problem: { status: 409, code: null },
+};
+
+/**
  * Function mayNameAnotherOrganization
  *
  * @description
@@ -108,6 +125,11 @@ function mayNameAnotherOrganization(problem: WorkspaceProblem): boolean {
  *   choice without reading the gateway;
  * - the slug is the current organization's: it passes;
  * - the slug is another organization of the caller: it switches the session to it, then passes;
+ * - the slug is another organization of the caller and also a fixed workspace segment
+ *   (`organization`, `spaces`, `docs`... read from the `:org` route table), while the build's
+ *   locale (`fr`) is the slug of another organization of the caller: the address may be an old
+ *   link of that organization (`/fr/organization/general`), so it goes to the organization choice
+ *   without switching. An address of the current organization passes, since nothing switches;
  * - the slug is unknown but the build's locale (`fr`) is the slug of one of the caller's
  *   organizations: the address is an old link of that organization, which lost its slug to the
  *   locale segment (`/fr/t/CAD-482` read as `/t/CAD-482`), so it redirects below the slug
@@ -145,6 +167,28 @@ export const organizationGuard: CanActivateFn = (
   let localeRedirect: UrlTree | null = null;
   if (isReservedSlug(slug)) return of(organizationChoiceRedirect(router));
 
+  const switchFor: (
+    match: WorkspaceOrganization,
+  ) => Observable<WorkspaceResult<WorkspaceOrganization>> = (
+    match: WorkspaceOrganization,
+  ): Observable<WorkspaceResult<WorkspaceOrganization>> => {
+    if (
+      recoveryId !== undefined &&
+      (router.currentNavigation()?.id !== recoveryId ||
+        document.visibilityState !== 'visible' ||
+        !document.hasFocus())
+    )
+      return of(RECOVERY_DEFERRED);
+    pin.beginSwitch();
+    return session
+      .switchOrganization(match.id)
+      .pipe(
+        map((switched: WorkspaceResult<void>): WorkspaceResult<WorkspaceOrganization> =>
+          switched.ok ? { ok: true, value: match } : switched,
+        ),
+      );
+  };
+
   const switchTo: () => Observable<WorkspaceResult<WorkspaceOrganization>> = (): Observable<
     WorkspaceResult<WorkspaceOrganization>
   > =>
@@ -166,21 +210,20 @@ export const organizationGuard: CanActivateFn = (
             );
             return of(localeRedirect === null ? UNKNOWN_SLUG : LOCALE_SLUG);
           }
-          if (
-            recoveryId !== undefined &&
-            (router.currentNavigation()?.id !== recoveryId ||
-              document.visibilityState !== 'visible' ||
-              !document.hasFocus())
-          )
-            return of(RECOVERY_DEFERRED);
-          pin.beginSwitch();
-          return session
-            .switchOrganization(match.id)
-            .pipe(
-              map((switched: WorkspaceResult<void>): WorkspaceResult<WorkspaceOrganization> =>
-                switched.ok ? { ok: true, value: match } : switched,
-              ),
+          const localeNamed: boolean =
+            slug !== locale &&
+            organizations.value.some(
+              (organization: WorkspaceOrganization) => organization.slug === locale,
             );
+          if (!localeNamed) return switchFor(match);
+          return from(workspaceSegments(route.routeConfig?.children ?? [])).pipe(
+            switchMap(
+              (
+                segments: ReadonlySet<string>,
+              ): Observable<WorkspaceResult<WorkspaceOrganization>> =>
+                segments.has(slug) ? of(AMBIGUOUS_SLUG) : switchFor(match),
+            ),
+          );
         },
       ),
     );
@@ -203,6 +246,7 @@ export const organizationGuard: CanActivateFn = (
     map((result: WorkspaceResult<WorkspaceOrganization>): boolean | UrlTree => {
       if (result === RECOVERY_DEFERRED) return false;
       if (result === LOCALE_SLUG && localeRedirect !== null) return localeRedirect;
+      if (result === AMBIGUOUS_SLUG) return organizationChoiceRedirect(router);
       if (!result.ok) {
         if (recoveryId !== undefined && isTransientWorkspaceProblem(result.problem)) return false;
         return accessRedirect(router, result.problem, state.url);

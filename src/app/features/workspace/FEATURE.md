@@ -24,7 +24,10 @@ belong to Auth.
   none of the caller's organizations for the slug and one of them has the build's locale
   (`LocaleService.current`) as its slug, it redirects below that slug within the build
   (`navigation/locale-slug`, query and fragment kept); the guard then switches to that
-  organization, as the old link meant. Otherwise an unknown slug goes to `/organizations`. The bare
+  organization, as the old link meant. Otherwise an unknown slug goes to `/organizations`. A
+  slug that is another organization of the caller and also a fixed workspace segment
+  (`navigation/workspace-segments`, read from the `:org` route table) is ambiguous while an
+  organization is named like the locale: the guard opens `/organizations` without switching. The bare
   root and the slug-less e-mail routes (`slugRedirectGuard`) are never recovered: they are
   user-scoped or target the current organization, so they always open the current organization.
 - `/:org` runs `sessionGuard`, then `organizationGuard`, then `workspaceResolver`, with

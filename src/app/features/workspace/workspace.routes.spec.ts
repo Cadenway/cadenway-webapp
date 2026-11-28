@@ -1704,6 +1704,34 @@ describe('WORKSPACE_ROUTES', () => {
       },
     );
 
+    it('opens the organization choice for a slug that is also a workspace segment', async () => {
+      const segmentNamed: WorkspaceOrganization = {
+        ...lumen,
+        id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1c62',
+        slug: 'organization',
+      };
+      session.myOrganizations.mockReturnValue(ok([atelierNord, named, segmentNamed]));
+
+      await open('/organization/general');
+
+      expect(TestBed.inject(Router).url).toBe('/organizations');
+      expect(session.switchOrganization).not.toHaveBeenCalled();
+    });
+
+    it('switches to an organization named like a workspace segment without one named like the locale', async () => {
+      const segmentNamed: WorkspaceOrganization = {
+        ...lumen,
+        id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1c62',
+        slug: 'organization',
+      };
+      session.myOrganizations.mockReturnValue(ok([atelierNord, segmentNamed]));
+
+      await open('/organization/general');
+
+      expect(TestBed.inject(Router).url).toBe('/organization/general');
+      expect(session.switchOrganization).toHaveBeenCalledWith(segmentNamed.id);
+    });
+
     it('leaves a real organization address alone', async () => {
       await open('/atelier-nord');
 
