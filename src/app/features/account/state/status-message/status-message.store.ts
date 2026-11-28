@@ -152,15 +152,17 @@ interface StatusMessageState {
   _writes: number;
 
   /**
-   * Property _reads
+   * Property _snapshots
    *
    * @description
-   * Moves when a read starts: a failed read that a newer read or a write has since superseded
-   * says nothing about the message shown, so it does not set `_readFailed`.
+   * Moves each time a read or a write establishes the message shown. A read that fails after
+   * another read or a write established one since it started says nothing about the message
+   * shown, so it does not set `_readFailed`; when none did, the message shown is still the one
+   * before it, and the failure shows.
    *
    * @type {number}
    */
-  _reads: number;
+  _snapshots: number;
 
   /**
    * Property _epoch
@@ -192,7 +194,7 @@ const initialState: StatusMessageState = {
   _reading: 0,
   _writing: null,
   _writes: 0,
-  _reads: 0,
+  _snapshots: 0,
   _epoch: 0,
 };
 
@@ -451,6 +453,7 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
           _version: snapshot.version,
           _loaded: true,
           _readFailed: false,
+          _snapshots: store._snapshots() + 1,
         });
         scheduleExpiry(message);
         return true;
@@ -483,14 +486,13 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         if (userId === null) return;
         const epoch: number = store._epoch();
         const writes: number = store._writes();
-        const read: number = store._reads() + 1;
-        patchState(store, { _reading: store._reading() + 1, _reads: read });
+        const snapshots: number = store._snapshots();
+        patchState(store, { _reading: store._reading() + 1 });
         try {
           apply(await store._api.read(userId), epoch, writes);
         } catch (error: unknown) {
-          const latest: boolean =
-            epoch === store._epoch() && read === store._reads() && writes === store._writes();
-          if (latest && !(error instanceof AccountChangedError)) {
+          const superseded: boolean = snapshots !== store._snapshots();
+          if (epoch === store._epoch() && !superseded && !(error instanceof AccountChangedError)) {
             patchState(store, { _readFailed: true });
           }
         } finally {

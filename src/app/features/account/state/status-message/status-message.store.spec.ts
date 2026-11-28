@@ -742,4 +742,25 @@ describe('StatusMessageStore', () => {
 
     expect(store.readFailed()).toBe(true);
   });
+
+  it('reports a read failure when the write started after it fails too', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    api.save.mockRejectedValueOnce(problem(400, 'request.invalid'));
+    await start();
+    api.read.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+
+    const refreshing: Promise<void> = store.load();
+    expect(await store.save({ icon: 'chat', text: 'Back at 2', clearAfter: 'never' }, 4)).toBe(
+      'failed',
+    );
+    fail(problem(503, 'service.unavailable'));
+    await refreshing;
+
+    expect(store.readFailed()).toBe(true);
+    expect(store.message()).toEqual(MEETING);
+  });
 });
