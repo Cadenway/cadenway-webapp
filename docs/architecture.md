@@ -153,9 +153,16 @@ Layouts never import features. Features fill them in three ways:
   on a stale source catalog and on a missing, empty, orphan or placeholder-mismatched French text.
 - The router works below the base href, so every route keeps its path after the locale segment
   (`/fr/atelier-nord/t/CAD-482`); organization slugs follow the segment, so the locale codes need no
-  reserved slug. `LocaleService.use()` (`@core/locale`) remembers the choice in the first-party
+  reserved slug. Organizations whose slug is `en` or `fr` stay valid: their new links are
+  `/fr/en/…` and `/en/fr/…`. Their old unprefixed links (`/en/t/CAD-482` from before the locale
+  segments) are not migrated: they open that locale's application at the remaining path.
+- `LocaleService.use()` (`@core/locale`) always remembers a confirmed choice in the first-party
   `cw_locale` cookie (`Path=/; Max-Age=31536000; SameSite=Lax`, `Secure` over HTTPS, the code only)
-  and opens the same page below the other segment with a full navigation, query and fragment kept.
+  and, when it is not the locale shown, opens the same page below the other segment with a full
+  navigation, query and fragment kept. Before bootstrap, `restoreLegacyLocale` carries over the
+  choice the former single build kept in local storage (`cadenway-locale`): without a valid cookie,
+  it writes the cookie, removes the key and, when that locale is not the one served, replaces the
+  address with the same one below its segment, once.
   An address the application gives to copy or share goes through `AppLinkService.absolute()`
   (`@core/routing`, the location strategy's `prepareExternalUrl`), so it carries the current
   segment; the segment is never written by hand.
@@ -163,9 +170,13 @@ Layouts never import features. Features fill them in three ways:
   `index.html`, and answers any other path (the root and the slug-less links the backend sends,
   such as `/login/code`, `/reset#…`, `/invite/:invitationId`, `/home`, `/auth/federated/continue`)
   with a `302` to `/<locale>` plus the path and query, `Vary: Accept-Language, Cookie` and
-  `Cache-Control: no-store`. The locale is the `cw_locale` cookie when it names a built locale, else
-  the first built language of `Accept-Language`, else English. `/en` and `/fr` redirect to `/en/`
-  and `/fr/`. `config.json` stays at the site root, fetched as `/config.json`.
+  `Cache-Control: no-store`. The njs module `deploy/locale-redirect.mjs` (loaded by
+  `deploy/nginx-main.conf`) chooses the locale: a supported `lang` query parameter (the former
+  `?lang=` links; the redirect drops only that parameter), else the `cw_locale` cookie when it names
+  a built locale, else the built language (primary subtag) of `Accept-Language` with the highest
+  non-zero `q` (`q=0` excludes, ties keep the header order), else English. An address already below
+  a segment keeps its `?lang=`: the segment wins. `/en` and `/fr` redirect to `/en/` and `/fr/`.
+  `config.json` stays at the site root, fetched as `/config.json`.
 - Bricks with their own text receive English source labels through their labels providers, given by
   the layout or feature that renders them. Route titles use `$localize` and go through the
   application `TitleStrategy`.

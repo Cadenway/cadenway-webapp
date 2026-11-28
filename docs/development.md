@@ -73,18 +73,23 @@ pnpm build
 
 `pnpm build` produces one application per locale, `dist/cadenway-webapp/browser/en/` and
 `browser/fr/`, each with its `<base href>` (`/en/`, `/fr/`); a missing French translation fails
-the build. The dev server serves one locale: `pnpm start` serves English at
-`http://localhost:4200/en/` and `pnpm serve:fr` serves French at `http://localhost:4201/fr/`. Both
-serve `/config.json` from the site root, as the image does; neither redirects an address without
-a locale segment, which only the image's nginx does (see the [architecture](architecture.md#localization)).
+the build. A dev server serves one locale: `pnpm start` serves English at
+`http://localhost:4200/en/` and `pnpm serve:fr` serves French at `http://localhost:4201/fr/`.
+Each one forwards the other locale's prefix to the other server (`dev-proxy.en.json` sends `/fr` to
+4201, `dev-proxy.fr.json` sends `/en` to 4200), so with both running, one origin serves both
+locales and the language switch works in development; with only one running, the other prefix
+fails. Both serve `/config.json` from the site root, as the image does; neither redirects an address
+without a locale segment, which only the image's nginx does (see the
+[architecture](architecture.md#localization)).
 `pnpm i18n:check` compares the extracted English catalog with `src/locale/messages.json`, then runs
 `src/locale/messages.spec.ts`, which fails on a missing, empty, orphan or placeholder-mismatched
 French text. Unit specs run in English, without translations.
 
 `pnpm e2e` (`tests/e2e/playwright.config.ts`) runs two Playwright projects: `en` runs every spec
-below `http://localhost:4200/en/`, and `fr` runs the `*.fr.spec.ts` specs, which assert the French
-build, below `http://localhost:4201/fr/`. It starts `pnpm start` and `pnpm serve:fr`, or reuses
-those already running. Specs navigate to relative paths (`page.goto('login')`) so they stay below
+but the `*.fr.spec.ts` ones below `http://localhost:4200/en/`, and `fr` runs the `*.fr.spec.ts`
+specs, which assert the French build, below `http://localhost:4201/fr/`. It starts `pnpm start`
+and `pnpm serve:fr`, or reuses those already running; a spec that crosses to the other locale
+(`locale.spec.ts`) goes through the dev server proxy. Specs navigate to relative paths (`page.goto('login')`) so they stay below
 the locale base. With `E2E_BASE_URL` set to the origin of an application that serves both locales
 (the image, or `cadenway-ops`), both projects run there without a dev server, for example
 `E2E_BASE_URL=http://localhost:8080 pnpm e2e`.
