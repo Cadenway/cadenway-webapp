@@ -63,7 +63,8 @@ function progressOf(source: Observable<OnboardingState>): Promise<OnboardingProg
  * `OrganizationPin` adds `If-Organization-Match` to the onboarding operations. A failure rejects
  * with the client's error, which `readProblem` reads (`409 onboarding.wizard-closed`,
  * `409 onboarding.checklist-unavailable`, `409 space.prefix-taken`, `412 request.version-mismatch`,
- * `422 idempotency.key-reused`, `429 invitation.daily-limit-reached`...).
+ * `422 idempotency.key-reused`, `429 invitation.daily-limit-reached`,
+ * `429 invitation.keyed-batch-limit-reached`...).
  */
 @Service()
 export class OnboardingApi {
@@ -195,7 +196,8 @@ export class OnboardingApi {
    * batch's `Idempotency-Key`. The same key with the same body replays the original `200` for 24
    * hours without sending again: send it again after an unknown outcome, and a new key with any
    * other body (`422 idempotency.key-reused` otherwise). `503 upstream.unavailable` while the
-   * serving release cannot replay keyed batches ran nothing, and a `429` stores nothing, so the
+   * serving release cannot replay keyed batches ran nothing, and a `429` stores nothing (nor does
+   * `invitation.keyed-batch-limit-reached`, the replay record budget, reserve the key), so the
    * same key may be sent again. Recording the checklist marker afterwards is the caller's choice,
    * when at least one address was invited.
    *

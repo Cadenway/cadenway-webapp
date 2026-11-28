@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CwToastService } from '@cadenway/ui/components/toast';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { OrganizationPin, OrganizationSwitchPendingError } from '@core/api';
 import {
@@ -132,6 +132,23 @@ function refusal(status: number, body: Record<string, unknown>): HttpErrorRespon
  * @type {HttpErrorResponse}
  */
 const NOT_FOUND: HttpErrorResponse = refusal(404, { code: 'invitation.not-found' });
+
+/**
+ * Function keyedLimit
+ *
+ * @description
+ * `429 invitation.keyed-batch-limit-reached`, as `inviteMembers` answers once the organization's
+ * replay record budget is used up.
+ *
+ * @param {Record<string, unknown>} [details] - The problem's `details`.
+ * @returns {HttpErrorResponse} The refusal.
+ */
+function keyedLimit(details?: Record<string, unknown>): HttpErrorResponse {
+  return refusal(429, {
+    code: 'invitation.keyed-batch-limit-reached',
+    ...(details ? { details } : {}),
+  });
+}
 
 /**
  * Function standing
@@ -516,6 +533,83 @@ describe('InvitationsStore', () => {
     expect(store.inviting()).toBe(false);
     expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
       description: 'The daily invitation limit is reached: try again later.',
+    });
+  });
+
+  describe('a batch refused by the replay record budget', () => {
+    const emails: readonly string[] = ['lucie@example.com', 'paul@example.com'];
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('fails with when to try again today, keeping the addresses and the key', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 8, 8, 40));
+      const { store, api, toasts }: Harness = await setup({
+        invite: vi
+          .fn()
+          .mockRejectedValueOnce(
+            keyedLimit({ nextAvailableAt: new Date(2026, 10, 8, 9, 15).toISOString() }),
+          )
+          .mockResolvedValueOnce({ invited: 2, skipped: 0, notSent: [], unknown: [] }),
+      });
+
+      await expect(store.invite(emails, 'member')).resolves.toBe('failed');
+
+      expect(store.inviting()).toBe(false);
+      expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
+        description: 'Your organization sent many invitations recently: try again at 9:15 AM.',
+      });
+      expect(toasts.warning).not.toHaveBeenCalled();
+      await expect(store.invite(emails, 'member')).resolves.toBe('sent');
+      const [first, second]: string[] = keysOf(api.invite);
+      expect(second).toBe(first);
+    });
+
+    it('says tomorrow when the moment falls on the next day', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 8, 22, 40));
+      const { store, toasts }: Harness = await setup({
+        invite: vi
+          .fn()
+          .mockRejectedValue(
+            keyedLimit({ nextAvailableAt: new Date(2026, 10, 9, 8, 0).toISOString() }),
+          ),
+      });
+
+      await store.invite(emails, 'member');
+
+      expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
+        description:
+          'Your organization sent many invitations recently: try again tomorrow at 8:00 AM.',
+      });
+    });
+
+    it('says to try again later without nextAvailableAt, and keeps the key', async () => {
+      const { store, api, toasts }: Harness = await setup({
+        invite: vi.fn().mockRejectedValue(keyedLimit()),
+      });
+
+      await expect(store.invite(emails, 'member')).resolves.toBe('failed');
+      await expect(store.invite(emails, 'member')).resolves.toBe('failed');
+
+      expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
+        description: 'Your organization sent many invitations recently: try again later.',
+      });
+      expect(new Set(keysOf(api.invite)).size).toBe(1);
+    });
+
+    it('leaves another refusal without the budget line, under a new key', async () => {
+      const { store, api, toasts }: Harness = await setup({
+        invite: vi.fn().mockRejectedValue(refusal(403, { code: 'organization.role-forbidden' })),
+      });
+
+      await store.invite(emails, 'member');
+      await store.invite(emails, 'member');
+
+      expect(toasts.error).toHaveBeenLastCalledWith('The invitations could not be sent', {});
+      expect(new Set(keysOf(api.invite)).size).toBe(2);
     });
   });
 

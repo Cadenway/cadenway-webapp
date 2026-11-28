@@ -1,4 +1,4 @@
-import { computed, inject, type Signal, type Type } from '@angular/core';
+import { computed, inject, LOCALE_ID, type Signal, type Type } from '@angular/core';
 import { Router } from '@angular/router';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import {
@@ -40,6 +40,7 @@ import {
   planInviteBatches,
   type UnresolvedInviteBatch,
 } from '../../utils/invite-batches/invite-batches.util';
+import { keyedBatchLimitText } from '../../utils/invite-limit/invite-limit.util';
 import type {
   OnboardingInvitationOutcome,
   OnboardingProgress,
@@ -661,7 +662,8 @@ interface OnboardingWizardStoreInstance {
    * addresses, or any other answer, drops its key. A batch whose outcome is unknown (`422 idempotency.key-reused`
    * included, never taken as a refusal) keeps its addresses unsent, shows a toast and keeps the
    * screen, so `Continue` sends them again safely, the same body under the same key; a refused batch (a `429`
-   * daily limit included) shows the failure toast and the screen still changes. Within a batch,
+   * daily limit included, and `429 invitation.keyed-batch-limit-reached`, whose toast says when to
+   * try again) shows the failure toast and the screen still changes. Within a batch,
    * an address answered `invited`, `already-invited` or `already-member` is done; any other
    * outcome leaves it unsent (sent again by a later `Continue`) and shows a toast with their
    * count, and the screen still changes. Once a batch invited an address or found one
@@ -740,6 +742,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         _navigation: inject<NavigationRefreshPort>(NAVIGATION_REFRESH),
         _router: inject(Router),
         _toasts: inject(CwToastService),
+        _locale: inject(LOCALE_ID),
         _runs: runs,
       };
     }),
@@ -821,6 +824,8 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           .emails()
           .filter((email: string): boolean => !sent.has(email.toLowerCase()));
         let failed: boolean = false;
+        // The line of the last batch the replay record budget refused, saying when to try again.
+        let limited: string | null = null;
         let uncertain: boolean = false;
         let unsent: number = 0;
         let reached: boolean = false;
@@ -886,8 +891,14 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
               !keyReused && (isUnknownWriteOutcome(error) || readProblem(error)?.status === 429),
             );
             if (!live(organizationId)) return false;
-            if (unknown) uncertain = true;
-            else failed = true;
+            if (unknown) {
+              uncertain = true;
+            } else {
+              // `429 invitation.keyed-batch-limit-reached` ran nothing: a definite refusal of the
+              // batch's addresses, which stay to send under the key kept above.
+              failed = true;
+              limited = keyedBatchLimitText(error, new Date(), store._locale) ?? limited;
+            }
           }
         }
         // The contract lets the marker be recorded during the assistant (`updateOnboardingChecklist`
@@ -917,7 +928,9 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           store._toasts.error(
             $localize`:@@onboarding.wizard.toast.invitations-failed:The invitations could not be sent`,
             {
-              description: $localize`:@@onboarding.wizard.toast.invitations-failed-text:You can invite your team later.`,
+              description:
+                limited ??
+                $localize`:@@onboarding.wizard.toast.invitations-failed-text:You can invite your team later.`,
             },
           );
         }

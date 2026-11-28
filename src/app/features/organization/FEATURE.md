@@ -82,7 +82,8 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   `http/guards/organization-role`, Errors' `errors.routes`,
   `@shared/unsaved-changes`, `@shared/initials` (the organization's initials),
   `@shared/batch-outcomes` (the invitation adapter matches each
-  address sent to its own result).
+  address sent to its own result), `@core/locale`'s `retryMomentOf` (when a batch refused by the replay
+  record budget may be sent again).
 - `@cadenway/ui` (`banner`, `button`) and `@cadenway/icons`.
 - Members section: `MembersService` (`listMembers`, `changeMemberRole`, `removeMember`) and
   `InvitationsService` (`listInvitations`, `inviteMembers`, `getInvitation`, `resendInvitation`,
@@ -336,6 +337,15 @@ cancelled` / `...resent`) and
   more than 50, then reads the invitations again. A `400` whose `details.issues[].path` is
   `emails.<n>` names those addresses on the field until they change or the dialog opens again. The toast counts the addresses invited and
   those skipped (already a member or invited). The dialog stays open on a refusal.
+- A refused batch toasts `The invitations could not be sent`, with
+  `The daily invitation limit is reached: try again later.` for
+  `429 invitation.daily-limit-reached`. `429 invitation.keyed-batch-limit-reached` (the
+  organization holds too many recent keyed batches, the contract's replay record budget) is a definite refusal too, never an unknown outcome:
+  nothing was created, sent or stored. The dialog keeps its addresses, its role stays free, and the
+  toast says `Your organization sent many invitations recently: try again at <time>.` (or
+  `try again tomorrow at <time>.`) from `details.nextAvailableAt`, read by `@core/locale`'s `retryMomentOf`
+  and written with its `timeParts`, or `try again later.` when the field is missing,
+  unreadable, not ahead or after tomorrow. Nothing is sent again by itself.
 - An address the batch answered with another outcome (`InvitationResult.outcome` beyond `invited`,
   `already-member` and `already-invited`, which the contract counts as not sent; the adapter lists
   them in `notSent`) stays in the dialog. An address the `200` answer leaves out, or gives
@@ -362,7 +372,9 @@ cancelled` / `...resent`) and
   `503 upstream.unavailable` while the serving release cannot replay keyed batches,
   `409 idempotency.request-in-progress`) and after a `429` (nothing is stored), so sending the
   same addresses with the same role again sends the same body under the same key, which is why
-  `Sending again is safe.` holds. A key is renewed once the body changes (addresses edited,
+  `Sending again is safe.` holds. `429 invitation.keyed-batch-limit-reached` keeps the key as
+  well: the budget check does not reserve it, the contract lets the same key run again after
+  `Retry-After`, and the body is unchanged, so a later send replays correctly. A key is renewed once the body changes (addresses edited,
   another role) and after any definite answer (a readable `200`, whatever its outcomes, or another
   refusal), and dropped with the organization. `422 idempotency.key-reused` (another body under
   the key) is a fault of this client, never a refusal of the addresses: the key is renewed and the
@@ -509,25 +521,26 @@ General section (`organization.general.*`):
 
 Members section (`organization.members.*`):
 
-| Unit                                                                                                                                                                                                    | Reason                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `role-failed`, `role-failed-seats`, `remove-failed`, `resend-failed`, `resend-failed-limit`, `cancel-failed`, `invite-failed`, `invite-failed-limit`                                                    | The mockup draws no refused write.                                                                          |
-| `role-stale`, `role-stale-text`, `invitation-closed`                                                                                                                                                    | The mockup draws no write overtaken by another person's.                                                    |
-| `invite-uncertain-part`, `invite-uncertain-count`, `invite-uncertain-count-one`, `invite-uncertain-later`, `invite-not-sent-later`                                                                      | The mockup draws no mixed batch, nor a batch answered once the page is gone.                                |
-| `cancel-accepted`, `cancel-accepted-text`, `cancel-refused`, `invitation-unsettled-text`, `invite-role-locked`                                                                                          | The mockup draws no cancellation overtaken by an answer, nor an unknown one.                                |
-| `invite-uncertain`, `invite-uncertain-text`, `invite-not-sent`, `invite-not-sent-one`, `invite-not-sent-text`, `resend-uncertain`, `cancel-uncertain`                                                   | The mockup draws no write of unknown outcome or address left unsent; the wording follows Onboarding's.      |
-| `resend-throttled`                                                                                                                                                                                      | Copy of the contract (`resendInvitation`); the mockup draws no throttled resend.                            |
-| `invite-none`, `invite-skipped`, `invite-skipped-one`                                                                                                                                                   | The mockup draws no address already a member or invited.                                                    |
-| `invite-invalid`, `invite-required`, `invite-too-many`, `invite-no-seats`                                                                                                                               | The mockup disables `Invite`; the forms rule keeps it enabled and shows an error.                           |
-| `invite-seats-one`, `invite-valid-one`, `invite-only-one`, `invite-left-one`, `invite-sent-one`, `summary-member`, `summary-guest`, `summary-seat`, `summary-invitation`, `range-one`, `expires-in-one` | Singular forms of the mockup's `plural()` texts, with the count.                                            |
-| `expires-in`, `expired-on`                                                                                                                                                                              | The mockup's fixed texts with the dates of the contract.                                                    |
-| `tab-count-one`, `tab-count-other`                                                                                                                                                                      | Spoken counts of the role and presence tabs (`cwTab` `countLabel`), which the mockup shows as bare numbers. |
-| `invitations-failed`                                                                                                                                                                                    | The mockup draws no failed invitations read.                                                                |
-| `presence-truncated`                                                                                                                                                                                    | The mockup filters its 22 members; the read stops at 2,000.                                                 |
-| `loading`, `failed-title`, `failed-text`, `retry`                                                                                                                                                       | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.                 |
-| `remove-text`                                                                                                                                                                                           | `de <organization>` rather than the mockup's `d’Atelier Nord`, for any name.                                |
-| `invite-placeholder`                                                                                                                                                                                    | English source with `example.com`; the French keeps the mockup's `exemple.fr`.                              |
-| `avatar-*`, `alert-*`, `dialog-close`, `select-*`                                                                                                                                                       | Texts of the bricks (the avatar's title, hidden from screen readers); the mockup draws none.                |
+| Unit                                                                                                                                                                                                    | Reason                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `role-failed`, `role-failed-seats`, `remove-failed`, `resend-failed`, `resend-failed-limit`, `cancel-failed`, `invite-failed`, `invite-failed-limit`                                                    | The mockup draws no refused write.                                                                              |
+| `role-stale`, `role-stale-text`, `invitation-closed`                                                                                                                                                    | The mockup draws no write overtaken by another person's.                                                        |
+| `invite-uncertain-part`, `invite-uncertain-count`, `invite-uncertain-count-one`, `invite-uncertain-later`, `invite-not-sent-later`                                                                      | The mockup draws no mixed batch, nor a batch answered once the page is gone.                                    |
+| `cancel-accepted`, `cancel-accepted-text`, `cancel-refused`, `invitation-unsettled-text`, `invite-role-locked`                                                                                          | The mockup draws no cancellation overtaken by an answer, nor an unknown one.                                    |
+| `invite-uncertain`, `invite-uncertain-text`, `invite-not-sent`, `invite-not-sent-one`, `invite-not-sent-text`, `resend-uncertain`, `cancel-uncertain`                                                   | The mockup draws no write of unknown outcome or address left unsent; the wording follows Onboarding's.          |
+| `resend-throttled`                                                                                                                                                                                      | Copy of the contract (`resendInvitation`); the mockup draws no throttled resend.                                |
+| `invite-failed-keyed-limit`, `invite-failed-keyed-limit-today`, `invite-failed-keyed-limit-tomorrow`, `invite-retry-hour`, `invite-retry-time`                                                          | The mockup has no wording for the replay record budget (`inviteMembers`); the French follows the daily limit's. |
+| `invite-none`, `invite-skipped`, `invite-skipped-one`                                                                                                                                                   | The mockup draws no address already a member or invited.                                                        |
+| `invite-invalid`, `invite-required`, `invite-too-many`, `invite-no-seats`                                                                                                                               | The mockup disables `Invite`; the forms rule keeps it enabled and shows an error.                               |
+| `invite-seats-one`, `invite-valid-one`, `invite-only-one`, `invite-left-one`, `invite-sent-one`, `summary-member`, `summary-guest`, `summary-seat`, `summary-invitation`, `range-one`, `expires-in-one` | Singular forms of the mockup's `plural()` texts, with the count.                                                |
+| `expires-in`, `expired-on`                                                                                                                                                                              | The mockup's fixed texts with the dates of the contract.                                                        |
+| `tab-count-one`, `tab-count-other`                                                                                                                                                                      | Spoken counts of the role and presence tabs (`cwTab` `countLabel`), which the mockup shows as bare numbers.     |
+| `invitations-failed`                                                                                                                                                                                    | The mockup draws no failed invitations read.                                                                    |
+| `presence-truncated`                                                                                                                                                                                    | The mockup filters its 22 members; the read stops at 2,000.                                                     |
+| `loading`, `failed-title`, `failed-text`, `retry`                                                                                                                                                       | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.                     |
+| `remove-text`                                                                                                                                                                                           | `de <organization>` rather than the mockup's `d’Atelier Nord`, for any name.                                    |
+| `invite-placeholder`                                                                                                                                                                                    | English source with `example.com`; the French keeps the mockup's `exemple.fr`.                                  |
+| `avatar-*`, `alert-*`, `dialog-close`, `select-*`                                                                                                                                                       | Texts of the bricks (the avatar's title, hidden from screen readers); the mockup draws none.                    |
 
 Quotas section (`organization.quotas.*`):
 

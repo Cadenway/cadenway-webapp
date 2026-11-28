@@ -132,6 +132,23 @@ function problem(status: number, code: string): HttpErrorResponse {
 }
 
 /**
+ * Function keyedLimit
+ *
+ * @description
+ * `429 invitation.keyed-batch-limit-reached`, as `inviteMembers` answers once the organization's
+ * replay record budget is used up.
+ *
+ * @param {Record<string, unknown>} [details] - The problem's `details`.
+ * @returns {HttpErrorResponse} The refusal.
+ */
+function keyedLimit(details?: Record<string, unknown>): HttpErrorResponse {
+  return new HttpErrorResponse({
+    status: 429,
+    error: { code: 'invitation.keyed-batch-limit-reached', ...(details ? { details } : {}) },
+  });
+}
+
+/**
  * Interface FakeOnboardingApi
  *
  * @description
@@ -963,6 +980,92 @@ describe('GettingStartedStore', () => {
       });
     });
 
+    describe('a batch refused by the replay record budget', () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it('says when to try again, keeps the addresses and sends them again under the same key', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 10, 8, 8, 40));
+        api.invite
+          .mockRejectedValueOnce(
+            keyedLimit({ nextAvailableAt: new Date(2026, 10, 8, 9, 15).toISOString() }),
+          )
+          .mockResolvedValueOnce({ invited: 1, skipped: 0, alreadyInvited: 0 });
+        const store: GettingStartedStore = await setup();
+        store.start('invite');
+
+        await store.invite(['ines.robert@ateliernord.fr']);
+
+        expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
+          description: 'Your organization sent many invitations recently: try again at 9:15 AM.',
+        });
+        expect(toasts.warning).not.toHaveBeenCalled();
+        expect(store.inviteOpen()).toBe(true);
+        expect(store.inviteKept()).toEqual(['ines.robert@ateliernord.fr']);
+
+        await store.invite(store.inviteKept());
+
+        const [first, second]: unknown[] = api.invite.mock.calls.map(
+          (call: unknown[]): unknown => call[1],
+        );
+        expect(second).toBe(first);
+        expect(store.inviteOpen()).toBe(false);
+      });
+
+      it('says tomorrow when the moment falls on the next day', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 10, 8, 22, 40));
+        api.invite.mockRejectedValueOnce(
+          keyedLimit({ nextAvailableAt: new Date(2026, 10, 9, 8, 0).toISOString() }),
+        );
+        const store: GettingStartedStore = await setup();
+        store.start('invite');
+
+        await store.invite(['ines.robert@ateliernord.fr']);
+
+        expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
+          description:
+            'Your organization sent many invitations recently: try again tomorrow at 8:00 AM.',
+        });
+      });
+
+      it('says to try again later without nextAvailableAt', async () => {
+        api.invite.mockRejectedValueOnce(keyedLimit());
+        const store: GettingStartedStore = await setup();
+        store.start('invite');
+
+        await store.invite(['ines.robert@ateliernord.fr']);
+
+        expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
+          description: 'Your organization sent many invitations recently: try again later.',
+        });
+        expect(store.inviteKept()).toEqual(['ines.robert@ateliernord.fr']);
+      });
+
+      it('keeps the batches already invited and stops, as another refusal does', async () => {
+        api.invite
+          .mockResolvedValueOnce({ invited: 50, skipped: 0, alreadyInvited: 0 })
+          .mockRejectedValueOnce(keyedLimit());
+        const emails: readonly string[] = Array.from(
+          { length: 120 },
+          (_unused: unknown, index: number): string => `member${String(index)}@ateliernord.fr`,
+        );
+        const store: GettingStartedStore = await setup();
+        store.start('invite');
+
+        await store.invite(emails);
+
+        expect(api.invite).toHaveBeenCalledTimes(2);
+        expect(toasts.success).toHaveBeenCalledWith('50 invitations sent', { description: '' });
+        expect(toasts.error).toHaveBeenCalledWith('The invitations could not be sent', {
+          description: 'Your organization sent many invitations recently: try again later.',
+        });
+        expect(store.inviteKept()).toEqual(emails.slice(50));
+      });
+    });
+
     it('says an unknown outcome may be sent again, then records the invitation already out', async () => {
       api.invite.mockRejectedValueOnce(problem(503, 'service.unavailable'));
       const store: GettingStartedStore = await setup();
@@ -1159,6 +1262,10 @@ describe('GettingStartedStore', () => {
         ['a release that cannot replay keyed batches yet', problem(503, 'upstream.unavailable')],
         ['the same request still in progress', problem(409, 'idempotency.request-in-progress')],
         ['a 429, which stores nothing', problem(429, 'invitation.daily-limit-reached')],
+        [
+          'the replay record budget, which reserves nothing',
+          keyedLimit({ nextAvailableAt: '2026-11-08T09:15:00Z' }),
+        ],
       ];
 
       for (const [name, error] of unknown) {
@@ -1360,6 +1467,25 @@ describe('GettingStartedStore', () => {
         });
         expect(toasts.dismiss).not.toHaveBeenCalled();
         expect(toasts.toasts()).toHaveLength(2);
+      });
+
+      it('says the replay record budget refused the rest once the host is destroyed', async () => {
+        const answer: () => void = holdFirstBatch();
+        api.invite.mockRejectedValue(keyedLimit());
+        const store: GettingStartedStore = await setup();
+        store.start('invite');
+
+        const sending: Promise<void> = store.invite(many);
+        host.destroy();
+        answer();
+        await sending;
+
+        expect(api.invite).toHaveBeenCalledTimes(2);
+        expect(toasts.error).toHaveBeenCalledWith('70 addresses could not be invited', {
+          description:
+            'Your organization sent many invitations recently: try again later. Invite them again from “Getting started” or the Members page.',
+        });
+        expect(toasts.warning).not.toHaveBeenCalled();
       });
 
       it('says addresses of unknown outcome may not have been invited once the host is destroyed', async () => {

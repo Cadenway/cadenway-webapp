@@ -35,7 +35,11 @@ export interface InviteBatch {
  *
  * @description
  * A batch sent whose outcome is unknown, or which a `429` refused, kept with the organization it
- * was sent to so the next send of the same body replays it under the same key.
+ * was sent to so the next send of the same body replays it under the same key. A `429` stores
+ * nothing: `invitation.daily-limit-reached` and `invitation.keyed-batch-limit-reached` (the
+ * organization's replay record budget, which does not reserve the key) both let the same key run
+ * again once `Retry-After` has passed, so the key is not renewed for them; the batch's addresses
+ * were definitely not invited and stay to send.
  */
 export interface UnresolvedInviteBatch {
   // #region Properties
