@@ -161,7 +161,15 @@ Layouts never import features. Features fill them in three ways:
   slug, it redirects within the build below that slug (`/fr/t/CAD-482` in the `fr` build), query
   and fragment kept (`localeSlugRedirect`), and the guard of that address then switches to the
   organization the old link named, which is what the link meant. A caller without such an
-  organization gets the organization choice, as for any unknown slug.
+  organization gets the organization choice, as for any unknown slug. When the first segment is
+  both one of the caller's organizations and a fixed workspace segment (`organization`, `spaces`,
+  `docs`, `my-tasks`, `t`, `l`, `d`..., read from the `:org` route table, lazy feature routes
+  included) and the build's locale is also one of the caller's organizations, the address is
+  ambiguous (`/fr/organization/general` may be an old link of `fr` or a page of the organization
+  named `organization`): the guard does not switch and opens the organization choice
+  (`/organizations`, which takes no return address). An address of the current organization
+  passes, since nothing switches; without an organization named like the locale, the slug opens
+  as before.
 - Only workspace paths that match no slug-less route are recovered (`t/…`, `l/…`, `d/…`,
   `organization/…`, `spaces/…`). The bare root (`/fr/`, `/en/`) and the slug-less routes (`home`,
   `account`, `account/:section`, `org/:section` and the other e-mail redirects) are user-scoped or

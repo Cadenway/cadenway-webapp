@@ -78,7 +78,11 @@ the build. A dev server serves one locale: `pnpm start` serves English at
 Each one forwards the other locale's prefix to the other server (`dev-proxy.en.json` sends `/fr` to
 4201, `dev-proxy.fr.json` sends `/en` to 4200), so with both running, one origin serves both
 locales and the language switch works in development; with only one running, the other prefix
-fails. Both serve `/config.json` from the site root, as the image does; neither redirects an address
+fails. Both serve `/config.json` from the site root, as the image does: the Angular dev server's
+assets middleware answers a `public/` file at its own path when the request is outside the serve
+path, so `public/config.json` is served at `/config.json` as well as at `/en/config.json`. The
+`smoke.spec.ts` and `smoke.fr.spec.ts` e2e specs load each build without a `config.json` stub and
+require a `200` at `/config.json`, so this cannot regress unnoticed. Neither redirects an address
 without a locale segment, which only the image's nginx does (see the
 [architecture](architecture.md#localization)).
 `pnpm i18n:check` compares the extracted English catalog with `src/locale/messages.json`, then runs
