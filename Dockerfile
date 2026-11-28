@@ -23,7 +23,10 @@ RUN pnpm build && find dist/cadenway-webapp/browser -mindepth 2 -maxdepth 2 -nam
 
 # Static files behind an unprivileged nginx (uid 101, port 8080).
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS runtime
+# The main configuration loads njs, which chooses the locale of an address without a segment.
+COPY deploy/nginx-main.conf /etc/nginx/nginx.conf
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY deploy/locale-redirect.mjs /etc/nginx/njs/locale-redirect.mjs
 # /usr/share/nginx/html/en/ and fr/ hold the locale builds; config.json sits at the root, where the
 # environment mounts its own over these local defaults.
 COPY --from=build /app/dist/cadenway-webapp/browser /usr/share/nginx/html
