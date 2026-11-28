@@ -236,6 +236,7 @@ describe('ProfilePage', () => {
     message: WritableSignal<StatusMessage | null>;
     readFailed: WritableSignal<boolean>;
     reading: WritableSignal<boolean>;
+    version: WritableSignal<number | null>;
     writing: WritableSignal<'save' | 'clear' | null>;
     load: Mock;
     save: Mock;
@@ -285,6 +286,7 @@ describe('ProfilePage', () => {
       message: signal<StatusMessage | null>(null),
       readFailed: signal(false),
       reading: signal(false),
+      version: signal<number | null>(4),
       writing: signal<'save' | 'clear' | null>(null),
       load: vi.fn(() => Promise.resolve()),
       save: vi.fn(() => Promise.resolve<StatusMessageWriteOutcome>('saved')),
@@ -797,11 +799,10 @@ describe('ProfilePage', () => {
     byTestId(harness, 'profile-status-save')?.click();
 
     await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
-    expect(statusMessage.save).toHaveBeenCalledWith({
-      icon: 'users',
-      text: 'In a meeting',
-      clearAfter: '1-hour',
-    });
+    expect(statusMessage.save).toHaveBeenCalledWith(
+      { icon: 'users', text: 'In a meeting', clearAfter: '1-hour' },
+      4,
+    );
   });
 
   it('clears the status message from the profile', async () => {
@@ -810,7 +811,7 @@ describe('ProfilePage', () => {
 
     byTestId(harness, 'profile-status-clear')?.click();
 
-    expect(statusMessage.clear).toHaveBeenCalledOnce();
+    expect(statusMessage.clear).toHaveBeenCalledExactlyOnceWith(4);
   });
 
   it('keeps a failed read of the status message inline, with Retry', async () => {
@@ -834,5 +835,63 @@ describe('ProfilePage', () => {
     await expect
       .poll(() => document.querySelector('[role="alertdialog"]')?.textContent ?? '')
       .toContain('Discard unsaved changes?');
+  });
+
+  it('saves an edited draft with the version it started from after a newer read', async () => {
+    const harness: RouterTestingHarness = await open();
+    type(harness, 'status-message-text', 'Back at 2');
+
+    statusMessage.message.set(MEETING);
+    statusMessage.version.set(7);
+    harness.detectChanges();
+    expect((byTestId(harness, 'status-message-text') as HTMLInputElement).value).toBe('Back at 2');
+    byTestId(harness, 'profile-status-save')?.click();
+
+    await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
+    expect(statusMessage.save).toHaveBeenCalledWith(
+      { icon: 'chat', text: 'Back at 2', clearAfter: 'never' },
+      4,
+    );
+  });
+
+  it('follows a newer read and its version while the draft is untouched', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    statusMessage.message.set(MEETING);
+    statusMessage.version.set(7);
+    harness.detectChanges();
+    byTestId(harness, 'profile-status-clear')?.click();
+
+    expect((byTestId(harness, 'status-message-text') as HTMLInputElement).value).toBe(
+      'In a meeting',
+    );
+    expect(statusMessage.clear).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('keeps the status message read-only, with no save or clear, before a read', async () => {
+    statusMessage.version.set(null);
+    statusMessage.readFailed.set(true);
+    const harness: RouterTestingHarness = await open();
+
+    expect(byTestId(harness, 'status-message-text')).toHaveProperty('disabled', true);
+    expect(byTestId(harness, 'profile-status-save')).toHaveProperty('disabled', true);
+    expect(byTestId(harness, 'profile-status-clear')).toHaveProperty('disabled', true);
+    expect(byTestId(harness, 'profile-status-read-failed')).not.toBeNull();
+
+    statusMessage.version.set(4);
+    statusMessage.readFailed.set(false);
+    harness.detectChanges();
+    expect(byTestId(harness, 'status-message-text')).toHaveProperty('disabled', false);
+  });
+
+  it('keeps the status message read-only while its write is on its way', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    statusMessage.writing.set('save');
+    harness.detectChanges();
+
+    expect(byTestId(harness, 'status-message-text')).toHaveProperty('disabled', true);
+    expect(buttonNamed(harness, 'In a meeting')).toHaveProperty('disabled', true);
+    expect(buttonNamed(harness, '1 h')).toHaveProperty('disabled', true);
   });
 });

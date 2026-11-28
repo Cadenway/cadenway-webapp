@@ -1,5 +1,6 @@
 @let fields = form();
 @let card = layout() === 'card';
+@let readOnly = locked();
 <div class="flex flex-col gap-2">
   @if (card) {
     <label
@@ -22,6 +23,7 @@
         i18n-title="@@account.status-message.icon-tooltip"
         aria-haspopup="dialog"
         data-testid="status-message-icon"
+        [disabled]="readOnly"
         [attr.aria-label]="iconLabel()"
         [cwPopoverTrigger]="iconPicker"
       >
@@ -87,6 +89,7 @@
     ariaLabel="Message icon"
     i18n-ariaLabel="@@account.status-message.icon-list"
     data-testid="status-message-icons"
+    [disabled]="readOnly"
     [value]="fields.icon().value()"
     (valueChange)="pickIcon($event)"
   >
@@ -127,6 +130,7 @@
         size="sm"
         class="w-full min-w-0 justify-start aria-pressed:bg-primary/5 aria-pressed:text-primary"
         [attr.aria-pressed]="pressed"
+        [disabled]="readOnly"
         (click)="pickPreset(preset)"
       >
         <ng-icon
@@ -159,6 +163,7 @@
     data-testid="status-message-clear-after"
     [spacing]="1"
     [attr.aria-labelledby]="idPrefix() + '-clear-after'"
+    [disabled]="readOnly"
     [value]="fields.clearAfter().value()"
     (valueChange)="pickClearAfter($event)"
   >

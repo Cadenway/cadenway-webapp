@@ -1,4 +1,5 @@
 import {
+  disabled,
   type FieldContext,
   maxLength,
   type SchemaPathTree,
@@ -6,7 +7,6 @@ import {
 } from '@angular/forms/signals';
 
 import { STATUS_MESSAGE_MAX_LENGTH } from '../../constants/status-message/status-message.constants';
-
 import type {
   StatusMessage,
   StatusMessageClearAfter,
@@ -83,14 +83,21 @@ const TEXT_MESSAGES: Readonly<Record<StatusMessageTextProblem, string>> = {
  * Function statusMessageRules
  *
  * @description
- * The Signal Forms rules of a draft: the text takes 80 UTF-16 code units at most (the field's
- * `maxlength`) and follows the contract (`StatusMessageText`) once trimmed, an empty text being a
- * clear; a text needs a choice of `Clear after` (missing only when
- * the saved message carries a choice this version does not know).
+ * The Signal Forms rules of a draft: the whole draft is read-only while `locked` (a write on its
+ * way, whose settling may start the draft over, or no version confirmed yet, which a write needs);
+ * the text takes 80 UTF-16 code units at most (the field's `maxlength`) and follows the contract
+ * (`StatusMessageText`) once trimmed, an empty text being a clear; a text needs a choice of
+ * `Clear after` (missing only when the saved message carries a choice this version does not
+ * know).
  *
  * @param {SchemaPathTree<StatusMessageDraft>} path - The draft's paths.
+ * @param {() => boolean} locked - Whether the draft is read-only now.
  */
-export function statusMessageRules(path: SchemaPathTree<StatusMessageDraft>): void {
+export function statusMessageRules(
+  path: SchemaPathTree<StatusMessageDraft>,
+  locked: () => boolean,
+): void {
+  disabled(path, { when: locked });
   maxLength(path.text, STATUS_MESSAGE_MAX_LENGTH, { message: TEXT_MESSAGES['too-long'] });
   validate(path.text, (context: FieldContext<string>) => {
     const problem: StatusMessageTextProblem | null = statusMessageTextProblem(context.value());

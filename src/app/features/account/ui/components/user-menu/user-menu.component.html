@@ -158,6 +158,7 @@
 <cw-status-message-dialog
   [open]="messageDialogOpen()"
   [message]="statusMessage.message()"
+  [version]="statusMessage.version()"
   [pending]="statusMessage.writing() !== null"
   [readFailed]="statusMessage.readFailed()"
   [reading]="statusMessage.reading()"

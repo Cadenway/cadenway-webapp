@@ -8,6 +8,7 @@ import {
   LOCALE_ID,
   signal,
   type Signal,
+  untracked,
   viewChild,
   type WritableSignal,
 } from '@angular/core';
@@ -352,7 +353,7 @@ function changeBetween(saved: AccountProfile | null, edited: ProfileFormValue): 
  * Interface StatusMessageBase
  *
  * @description
- * The draft of the status message and the saved message it started from.
+ * The saved status message a draft starts from, and the version it was read at.
  */
 interface StatusMessageBase {
   // #region Properties
@@ -366,6 +367,17 @@ interface StatusMessageBase {
    * @readonly
    */
   readonly base: StatusMessageDraft;
+
+  /**
+   * Property version
+   *
+   * @description
+   * The confirmed version of the saved message, or null while none is.
+   *
+   * @type {number | null}
+   * @readonly
+   */
+  readonly version: number | null;
   // #endregion
 }
 
@@ -779,15 +791,20 @@ export class ProfilePage implements UnsavedChanges {
    * Property statusMessageBase
    *
    * @description
-   * The saved status message as a draft; a read that changes only its expiry leaves it equal.
+   * The saved status message as a draft, with its version; a read that changes only its expiry
+   * leaves it equal.
    *
    * @type {Signal<StatusMessageBase>}
    * @readonly
    */
   private readonly statusMessageBase: Signal<StatusMessageBase> = computed(
-    (): StatusMessageBase => ({ base: draftOf(this.statusMessage.message()) }),
+    (): StatusMessageBase => ({
+      base: draftOf(this.statusMessage.message()),
+      version: this.statusMessage.version(),
+    }),
     {
       equal: (a: StatusMessageBase, b: StatusMessageBase): boolean =>
+        a.version === b.version &&
         a.base.icon === b.base.icon &&
         a.base.text === b.base.text &&
         a.base.clearAfter === b.base.clearAfter,
@@ -819,17 +836,54 @@ export class ProfilePage implements UnsavedChanges {
   });
 
   /**
+   * Property statusMessageVersion
+   *
+   * @description
+   * The version the draft started from, which its write sends as `If-Match`. It moves to a newer
+   * saved message only when the draft follows it (the person changed nothing, or the draft equals
+   * it); a draft kept over a newer message keeps its version, so its save answers `412` instead
+   * of overwriting that message unseen. Null while no version is confirmed.
+   *
+   * @type {WritableSignal<number | null>}
+   * @readonly
+   */
+  protected readonly statusMessageVersion: WritableSignal<number | null> = linkedSignal<
+    StatusMessageBase,
+    number | null
+  >({
+    source: this.statusMessageBase,
+    computation: (
+      next: StatusMessageBase,
+      previous?: { source: StatusMessageBase; value: number | null },
+    ): number | null =>
+      previous === undefined ||
+      sameDraft(
+        untracked((): StatusMessageDraft => this.statusMessageModel()),
+        next.base,
+      )
+        ? next.version
+        : previous.value,
+  });
+
+  /**
    * Property statusMessageForm
    *
    * @description
-   * The status message's form, with the contract's rules on the text.
+   * The status message's form, with the contract's rules on the text; read-only while a write is
+   * on its way (its settling may start the draft over) or no version is confirmed.
    *
    * @type {FieldTree<StatusMessageDraft>}
    * @readonly
    */
   protected readonly statusMessageForm: FieldTree<StatusMessageDraft> = form(
     this.statusMessageModel,
-    statusMessageRules,
+    (path) => {
+      statusMessageRules(
+        path,
+        (): boolean =>
+          this.statusMessage.writing() !== null || this.statusMessageVersion() === null,
+      );
+    },
   );
 
   /**
@@ -1096,19 +1150,23 @@ export class ProfilePage implements UnsavedChanges {
    * Method saveStatusMessage
    *
    * @description
-   * Submits the status message: an invalid draft shows its error and focuses it; a valid one is
-   * saved (an empty text clears). Once saved or cleared, or when another message was found, the
-   * draft starts over from the message shown; a refusal or an outcome still unknown keeps it.
+   * Submits the status message with the version its draft started from: an invalid draft shows
+   * its error and focuses it; a valid one is saved (an empty text clears). Nothing is sent before a
+   * version is confirmed. Once saved or cleared, or when another message was found, the draft
+   * starts over from the message shown; a refusal or an outcome still unknown keeps it.
    *
    * @param {Event} event - The form submission.
    * @returns {Promise<void>} Resolves once the submit ended.
    */
   protected async saveStatusMessage(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.statusMessage.writing() !== null) return;
+    const version: number | null = this.statusMessageVersion();
+    if (this.statusMessage.writing() !== null || version === null) return;
     await submit(this.statusMessageForm, {
       action: async (): Promise<undefined> => {
-        this.afterStatusWrite(await this.statusMessage.save(inputOf(this.statusMessageModel())));
+        this.afterStatusWrite(
+          await this.statusMessage.save(inputOf(this.statusMessageModel()), version),
+        );
         return undefined;
       },
       onInvalid: (fields: FieldTree<StatusMessageDraft>): void => {
@@ -1121,13 +1179,15 @@ export class ProfilePage implements UnsavedChanges {
    * Method clearStatusMessage
    *
    * @description
-   * Clears the status message and starts the draft over from the message shown.
+   * Clears the status message with the version the draft started from, and starts the draft over
+   * from the message shown; nothing is sent before a version is confirmed.
    *
    * @returns {Promise<void>} Resolves once the clear ended.
    */
   protected async clearStatusMessage(): Promise<void> {
-    if (this.statusMessage.writing() !== null) return;
-    this.afterStatusWrite(await this.statusMessage.clear());
+    const version: number | null = this.statusMessageVersion();
+    if (this.statusMessage.writing() !== null || version === null) return;
+    this.afterStatusWrite(await this.statusMessage.clear(version));
   }
 
   /**
@@ -1283,7 +1343,8 @@ export class ProfilePage implements UnsavedChanges {
    * Method afterStatusWrite
    *
    * @description
-   * Starts the status draft over from the message shown once a write settled what is saved.
+   * Starts the status draft over from the message shown, and its version, once a write settled
+   * what is saved. The editor was read-only during the write, so no edit is dropped.
    *
    * @param {StatusMessageWriteOutcome} outcome - How the write ended.
    */
@@ -1295,7 +1356,9 @@ export class ProfilePage implements UnsavedChanges {
       outcome === 'outdated' ||
       outcome === 'unconfirmed'
     ) {
-      this.statusMessageForm().reset(this.statusMessageBase().base);
+      const current: StatusMessageBase = this.statusMessageBase();
+      this.statusMessageForm().reset(current.base);
+      this.statusMessageVersion.set(current.version);
     }
   }
 

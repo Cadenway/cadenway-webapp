@@ -62,7 +62,8 @@ export type StatusMessageEditorLayout = 'dialog' | 'card';
  * - `Suggestions` set the text and the pictogram; the one whose text is the draft's is pressed.
  * - `Clear after` is a single-choice `cw-toggle-group` of the five choices.
  *
- * The design system has no icon picker brick; the picker is composed of `cw-popover` and
+ * The whole editor is read-only while the form disables the draft. The design system has no icon
+ * picker brick; the picker is composed of `cw-popover` and
  * `cw-toggle-group`. It is presentational: it writes the draft through the form's fields and emits
  * nothing.
  */
@@ -210,6 +211,19 @@ export class StatusMessageEditor {
   });
 
   /**
+   * Property locked
+   *
+   * @description
+   * Whether the form made the draft read-only (a write on its way, or no confirmed version yet):
+   * the text field follows its field state, and the icon button, the suggestions and the
+   * `Clear after` choices are disabled with it.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly locked: Signal<boolean> = computed((): boolean => this.form()().disabled());
+
+  /**
    * Property textError
    *
    * @description
@@ -251,6 +265,7 @@ export class StatusMessageEditor {
    * @param {unknown} value - The toggle group's new value.
    */
   protected pickIcon(value: unknown): void {
+    if (this.locked()) return;
     const option: StatusMessageIconOption | undefined = STATUS_MESSAGE_ICONS.find(
       (candidate: StatusMessageIconOption) => candidate.value === value,
     );
@@ -277,6 +292,7 @@ export class StatusMessageEditor {
    * @param {StatusMessagePreset} preset - The suggestion.
    */
   protected pickPreset(preset: StatusMessagePreset): void {
+    if (this.locked()) return;
     this.form().text().value.set(preset.text);
     this.form().icon().value.set(preset.icon);
     this.form().text().markAsTouched();
@@ -291,6 +307,7 @@ export class StatusMessageEditor {
    * @param {unknown} value - The toggle group's new value.
    */
   protected pickClearAfter(value: unknown): void {
+    if (this.locked()) return;
     const option: StatusMessageClearAfterOption | undefined = STATUS_MESSAGE_CLEAR_AFTER.find(
       (candidate: StatusMessageClearAfterOption) => candidate.value === value,
     );

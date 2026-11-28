@@ -222,6 +222,19 @@ interface StatusMessageStoreInstance {
   readonly loaded: Signal<boolean>;
 
   /**
+   * Property version
+   *
+   * @description
+   * The version `message` was read or written at, once a read or a write confirmed one for the
+   * workspace's account; null before, and while a clear's answer did not tell it. A draft keeps
+   * the version it started from and sends it back with its write.
+   *
+   * @type {Signal<number | null>}
+   * @readonly
+   */
+  readonly version: Signal<number | null>;
+
+  /**
    * Property readFailed
    *
    * @description
@@ -270,22 +283,27 @@ interface StatusMessageStoreInstance {
    * Method save
    *
    * @description
-   * Saves a message; an empty or blank text clears it instead.
+   * Saves a message with `If-Match` on the version its draft started from; an empty or blank text
+   * clears it instead. Nothing is sent (`skipped`) before a read or a write confirmed a version, or
+   * while another write runs.
    *
    * @param {StatusMessageInput} input - The message.
+   * @param {number} version - The version the draft started from.
    * @returns {Promise<StatusMessageWriteOutcome>} How it ended.
    */
-  save(input: StatusMessageInput): Promise<StatusMessageWriteOutcome>;
+  save(input: StatusMessageInput, version: number): Promise<StatusMessageWriteOutcome>;
 
   /**
    * Method clear
    *
    * @description
-   * Clears the message.
+   * Clears the message with `If-Match` on the version the person saw; nothing is sent
+   * (`skipped`) before a read or a write confirmed a version, or while another write runs.
    *
+   * @param {number} version - The version of the message shown when the clear was asked.
    * @returns {Promise<StatusMessageWriteOutcome>} How it ended.
    */
-  clear(): Promise<StatusMessageWriteOutcome>;
+  clear(version: number): Promise<StatusMessageWriteOutcome>;
   // #endregion
 }
 
@@ -314,6 +332,7 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
       return {
         message: (): StatusMessage | null => (bound() ? store._message() : null),
         loaded: (): boolean => bound() && store._loaded(),
+        version: (): number | null => (bound() && store._loaded() ? store._version() : null),
         readFailed: (): boolean => bound() && store._readFailed(),
         reading: (): boolean => store._reading() > 0,
         writing: (): StatusMessageWrite | null => store._writing(),
@@ -459,43 +478,41 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         failed();
         return 'failed';
       };
-      const clear: () => Promise<StatusMessageWriteOutcome> =
-        async (): Promise<StatusMessageWriteOutcome> => {
-          const userId: string | null = store._userId();
-          if (userId === null || store._writing() !== null) return 'skipped';
-          const epoch: number = store._epoch();
-          patchState(store, { _writing: 'clear' });
-          try {
-            const snapshot: StatusMessageSnapshot = await store._api.clear(
-              store._version(),
-              userId,
-            );
-            if (!apply(snapshot, epoch)) return 'cancelled';
-            if (snapshot.version === null) void load();
-            toastCleared();
-            return 'cleared';
-          } catch (error: unknown) {
-            const outcome: Settlement = await settle(
-              error,
-              epoch,
-              userId,
-              (current: StatusMessageSnapshot): boolean => current.message === null,
-              (): void => {
-                store._toasts.error(
-                  $localize`:@@account.status-message.clear-failed:The status message could not be cleared`,
-                  {
-                    description: $localize`:@@account.status-message.failed-text:Try again in a moment.`,
-                  },
-                );
-              },
-            );
-            if (outcome !== 'confirmed') return outcome;
-            toastCleared();
-            return 'cleared';
-          } finally {
-            if (epoch === store._epoch()) patchState(store, { _writing: null });
-          }
-        };
+      const clear: (version: number) => Promise<StatusMessageWriteOutcome> = async (
+        version: number,
+      ): Promise<StatusMessageWriteOutcome> => {
+        const userId: string | null = store._userId();
+        if (userId === null || !store._loaded() || store._writing() !== null) return 'skipped';
+        const epoch: number = store._epoch();
+        patchState(store, { _writing: 'clear' });
+        try {
+          const snapshot: StatusMessageSnapshot = await store._api.clear(version, userId);
+          if (!apply(snapshot, epoch)) return 'cancelled';
+          if (snapshot.version === null) void load();
+          toastCleared();
+          return 'cleared';
+        } catch (error: unknown) {
+          const outcome: Settlement = await settle(
+            error,
+            epoch,
+            userId,
+            (current: StatusMessageSnapshot): boolean => current.message === null,
+            (): void => {
+              store._toasts.error(
+                $localize`:@@account.status-message.clear-failed:The status message could not be cleared`,
+                {
+                  description: $localize`:@@account.status-message.failed-text:Try again in a moment.`,
+                },
+              );
+            },
+          );
+          if (outcome !== 'confirmed') return outcome;
+          toastCleared();
+          return 'cleared';
+        } finally {
+          if (epoch === store._epoch()) patchState(store, { _writing: null });
+        }
+      };
       return {
         _stopExpiry: stopExpiry,
         _bind: signalMethod<string>((userId: string): void => {
@@ -510,20 +527,16 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         }),
         load,
         clear,
-        async save(input: StatusMessageInput): Promise<StatusMessageWriteOutcome> {
+        async save(input: StatusMessageInput, version: number): Promise<StatusMessageWriteOutcome> {
           const text: string = input.text.trim();
-          if (text === '') return clear();
+          if (text === '') return clear(version);
           const userId: string | null = store._userId();
-          if (userId === null || store._writing() !== null) return 'skipped';
+          if (userId === null || !store._loaded() || store._writing() !== null) return 'skipped';
           const sent: StatusMessageInput = { ...input, text };
           const epoch: number = store._epoch();
           patchState(store, { _writing: 'save' });
           try {
-            const snapshot: StatusMessageSnapshot = await store._api.save(
-              sent,
-              store._version(),
-              userId,
-            );
+            const snapshot: StatusMessageSnapshot = await store._api.save(sent, version, userId);
             if (!apply(snapshot, epoch)) return 'cancelled';
             toastSaved(sent);
             return 'saved';
@@ -575,8 +588,10 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
  * - Reads: once bound, then whenever a caller calls `load()` (the menu and the dialog when they
  *   open, the profile when it shows). A read never replaces a newer version (the version never
  *   goes back), and the message is hidden at `clearsAt` by a local timer, without a request.
- * - Writes: one at a time, each with `If-Match` on the latest version (none while unknown). An
- *   empty text clears. `412 request.version-mismatch` reads again, shows the current message and
+ * - Writes: one at a time, each with `If-Match` on the version its draft started from (`version`
+ *   when the draft was set up), never the latest one read, so a message read meanwhile is never
+ *   overwritten or cleared unseen: the write answers `412`. Nothing is written before a read or a
+ *   write confirmed a version. An empty text clears. `412 request.version-mismatch` reads again, shows the current message and
  *   toasts that it changed; a write without a known outcome (no answer, a timeout, `408`, `5xx`)
  *   is never sent again: the message is read again and counts as done when the read shows it,
  *   otherwise a warning says only what the read showed (or that it may still apply when the read

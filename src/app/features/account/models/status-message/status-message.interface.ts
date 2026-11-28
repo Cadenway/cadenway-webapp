@@ -212,6 +212,39 @@ export interface StatusMessageInput {
 }
 
 /**
+ * Interface StatusMessageSubmission
+ *
+ * @description
+ * A message submitted from a draft, with the version the draft started from, which its write
+ * sends as `If-Match`.
+ */
+export interface StatusMessageSubmission {
+  // #region Properties
+  /**
+   * Property input
+   *
+   * @description
+   * The message, its text trimmed; empty to clear.
+   *
+   * @type {StatusMessageInput}
+   * @readonly
+   */
+  readonly input: StatusMessageInput;
+
+  /**
+   * Property version
+   *
+   * @description
+   * The version the draft started from.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly version: number;
+  // #endregion
+}
+
+/**
  * Type StatusMessageWriteOutcome
  *
  * @description

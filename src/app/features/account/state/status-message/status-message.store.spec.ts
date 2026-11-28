@@ -194,11 +194,14 @@ describe('StatusMessageStore', () => {
   it('saves with the version read and toasts the message', async () => {
     await start();
 
-    const outcome: StatusMessageWriteOutcome = await store.save({
-      icon: 'headphones',
-      text: '  Focusing ',
-      clearAfter: 'never',
-    });
+    const outcome: StatusMessageWriteOutcome = await store.save(
+      {
+        icon: 'headphones',
+        text: '  Focusing ',
+        clearAfter: 'never',
+      },
+      4,
+    );
 
     expect(outcome).toBe('saved');
     expect(api.save).toHaveBeenCalledWith(
@@ -216,7 +219,7 @@ describe('StatusMessageStore', () => {
     api.save.mockResolvedValueOnce({ message: MEETING, version: 5 });
     await start();
 
-    await store.save({ icon: 'users', text: 'In a meeting', clearAfter: '1-hour' });
+    await store.save({ icon: 'users', text: 'In a meeting', clearAfter: '1-hour' }, 4);
 
     expect(toasts.success).toHaveBeenCalledWith('Status message set', {
       description: 'In a meeting · cleared after 1 h',
@@ -226,11 +229,14 @@ describe('StatusMessageStore', () => {
   it('clears instead of saving an empty text', async () => {
     await start();
 
-    const outcome: StatusMessageWriteOutcome = await store.save({
-      icon: 'chat',
-      text: '   ',
-      clearAfter: 'never',
-    });
+    const outcome: StatusMessageWriteOutcome = await store.save(
+      {
+        icon: 'chat',
+        text: '   ',
+        clearAfter: 'never',
+      },
+      4,
+    );
 
     expect(outcome).toBe('cleared');
     expect(api.save).not.toHaveBeenCalled();
@@ -246,12 +252,11 @@ describe('StatusMessageStore', () => {
     await start();
     api.read.mockResolvedValueOnce({ message: null, version: 6 });
 
-    await store.clear();
+    await store.clear(4);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(api.read).toHaveBeenCalledTimes(2);
-    await store.save({ icon: 'chat', text: 'Back at 2', clearAfter: 'never' });
-    expect(api.save).toHaveBeenLastCalledWith(expect.anything(), 6, 'u-camille');
+    expect(store.version()).toBe(6);
   });
 
   it('shows the current message and a notice when the message changed elsewhere', async () => {
@@ -259,11 +264,14 @@ describe('StatusMessageStore', () => {
     await start();
     api.read.mockResolvedValueOnce({ message: FOCUS, version: 7 });
 
-    const outcome: StatusMessageWriteOutcome = await store.save({
-      icon: 'car',
-      text: 'Commuting',
-      clearAfter: '30-minutes',
-    });
+    const outcome: StatusMessageWriteOutcome = await store.save(
+      {
+        icon: 'car',
+        text: 'Commuting',
+        clearAfter: '30-minutes',
+      },
+      4,
+    );
 
     expect(outcome).toBe('outdated');
     expect(api.save).toHaveBeenCalledTimes(1);
@@ -279,11 +287,14 @@ describe('StatusMessageStore', () => {
     await start();
     api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
 
-    const outcome: StatusMessageWriteOutcome = await store.save({
-      icon: 'headphones',
-      text: 'Focusing',
-      clearAfter: 'never',
-    });
+    const outcome: StatusMessageWriteOutcome = await store.save(
+      {
+        icon: 'headphones',
+        text: 'Focusing',
+        clearAfter: 'never',
+      },
+      4,
+    );
 
     expect(outcome).toBe('saved');
     expect(api.save).toHaveBeenCalledTimes(1);
@@ -294,11 +305,14 @@ describe('StatusMessageStore', () => {
     api.save.mockRejectedValueOnce(problem(503, 'service.unavailable'));
     await start();
 
-    const outcome: StatusMessageWriteOutcome = await store.save({
-      icon: 'headphones',
-      text: 'Focusing',
-      clearAfter: 'never',
-    });
+    const outcome: StatusMessageWriteOutcome = await store.save(
+      {
+        icon: 'headphones',
+        text: 'Focusing',
+        clearAfter: 'never',
+      },
+      4,
+    );
 
     expect(outcome).toBe('unconfirmed');
     expect(api.save).toHaveBeenCalledTimes(1);
@@ -314,7 +328,7 @@ describe('StatusMessageStore', () => {
     await start();
     api.read.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
 
-    const outcome: StatusMessageWriteOutcome = await store.clear();
+    const outcome: StatusMessageWriteOutcome = await store.clear(4);
 
     expect(outcome).toBe('unknown');
     expect(api.clear).toHaveBeenCalledTimes(1);
@@ -328,11 +342,14 @@ describe('StatusMessageStore', () => {
     api.save.mockRejectedValueOnce(problem(400, 'request.invalid'));
     await start();
 
-    const outcome: StatusMessageWriteOutcome = await store.save({
-      icon: 'chat',
-      text: 'Back at 2',
-      clearAfter: 'never',
-    });
+    const outcome: StatusMessageWriteOutcome = await store.save(
+      {
+        icon: 'chat',
+        text: 'Back at 2',
+        clearAfter: 'never',
+      },
+      4,
+    );
 
     expect(outcome).toBe('failed');
     expect(api.read).toHaveBeenCalledTimes(1);
@@ -347,7 +364,7 @@ describe('StatusMessageStore', () => {
     api.clear.mockRejectedValueOnce(new WriteNotSentError(new Error('locks')));
     await start();
 
-    expect(await store.clear()).toBe('failed');
+    expect(await store.clear(4)).toBe('failed');
     expect(api.read).toHaveBeenCalledTimes(1);
     expect(toasts.error).toHaveBeenCalledWith(
       'The status message could not be cleared',
@@ -359,7 +376,7 @@ describe('StatusMessageStore', () => {
     api.save.mockRejectedValueOnce(new AccountChangedError());
     await start();
 
-    expect(await store.save({ icon: 'chat', text: 'Back at 2', clearAfter: 'never' })).toBe(
+    expect(await store.save({ icon: 'chat', text: 'Back at 2', clearAfter: 'never' }, 4)).toBe(
       'cancelled',
     );
     expect(toasts.error).not.toHaveBeenCalled();
@@ -375,13 +392,16 @@ describe('StatusMessageStore', () => {
     );
     await start();
 
-    const first: Promise<StatusMessageWriteOutcome> = store.save({
-      icon: 'headphones',
-      text: 'Focusing',
-      clearAfter: 'never',
-    });
+    const first: Promise<StatusMessageWriteOutcome> = store.save(
+      {
+        icon: 'headphones',
+        text: 'Focusing',
+        clearAfter: 'never',
+      },
+      4,
+    );
     expect(store.writing()).toBe('save');
-    expect(await store.clear()).toBe('skipped');
+    expect(await store.clear(4)).toBe('skipped');
     finish({ message: FOCUS, version: 5 });
 
     expect(await first).toBe('saved');
@@ -409,7 +429,7 @@ describe('StatusMessageStore', () => {
     );
 
     const reading: Promise<void> = store.load();
-    await store.save({ icon: 'headphones', text: 'Focusing', clearAfter: 'never' });
+    await store.save({ icon: 'headphones', text: 'Focusing', clearAfter: 'never' }, 4);
     answer({ message: MEETING, version: 4 });
     await reading;
 
@@ -437,5 +457,45 @@ describe('StatusMessageStore', () => {
     expect(api.read).toHaveBeenLastCalledWith('u-nora');
     expect(store.message()).toBeNull();
     expect(store.loaded()).toBe(true);
+  });
+
+  it('tells the version the message was read at', async () => {
+    await start();
+
+    expect(store.version()).toBe(4);
+  });
+
+  it('sends the version the draft started from, not a newer one read meanwhile', async () => {
+    api.save.mockRejectedValueOnce(problem(412, 'request.version-mismatch'));
+    await start();
+    api.read.mockResolvedValue({ message: FOCUS, version: 7 });
+    await store.load();
+    expect(store.version()).toBe(7);
+
+    const outcome: StatusMessageWriteOutcome = await store.save(
+      { icon: 'car', text: 'Commuting', clearAfter: '30-minutes' },
+      4,
+    );
+
+    expect(api.save).toHaveBeenCalledWith(
+      { icon: 'car', text: 'Commuting', clearAfter: '30-minutes' },
+      4,
+      'u-camille',
+    );
+    expect(outcome).toBe('outdated');
+    expect(store.message()).toEqual(FOCUS);
+  });
+
+  it('writes nothing before a read confirmed a version', async () => {
+    api.read.mockRejectedValueOnce(problem(503, 'service.unavailable'));
+    await start();
+
+    expect(store.version()).toBeNull();
+    expect(await store.save({ icon: 'chat', text: 'Back at 2', clearAfter: 'never' }, 0)).toBe(
+      'skipped',
+    );
+    expect(await store.clear(0)).toBe('skipped');
+    expect(api.save).not.toHaveBeenCalled();
+    expect(api.clear).not.toHaveBeenCalled();
   });
 });

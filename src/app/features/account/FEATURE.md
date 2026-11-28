@@ -235,8 +235,15 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     hidden at `clearsAt` by a local timer, without a request. A pictogram this version does not
     know shows as `chat`; a `clearAfter` it does not know shows `clearsAt` (`cleared on <date>`)
     and checks no `Clear after` choice, which a save then requires.
-  - Writes run one at a time with `If-Match` on the latest `ETag` (none while unknown). A clear
-    whose `204` exposes no `ETag` reads again to learn the version. An empty text sends `DELETE`.
+  - Each draft (the dialog's, the profile's) keeps the version it started from: it follows a newer
+    read, message and version, only while the person changed nothing. Writes run one at a time
+    with that version as `If-Match` (the menu's clear: the version of the message it shows), never
+    the latest one read, so a message read meanwhile is never overwritten or cleared unseen: the
+    write answers `412`. Nothing is written before a read or a write confirmed a version: until
+    then the editor is read-only and `Save` and `Clear` are disabled, a failed read showing its
+    alert with `Retry`. A clear whose `204` exposes no `ETag` reads again to learn the version. An
+    empty text sends `DELETE`. The editor is read-only while a write is on its way, since its
+    settling may start the draft over.
     The text is checked as the contract does before it is sent: 80 UTF-16 code units at most
     (`maxlength` and the `n / 80` counter), no control, separator or bidirectional character, one
     visible character.

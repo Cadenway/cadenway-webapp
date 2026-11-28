@@ -39,7 +39,7 @@ import {
 import { statusMessageIcon } from '../../../constants/status-message/status-message.constants';
 import type {
   StatusMessageIcon,
-  StatusMessageInput,
+  StatusMessageSubmission,
   StatusMessageWriteOutcome,
 } from '../../../models/status-message/status-message.interface';
 import type { PresencePort } from '../../../ports/presence/presence-port.interface';
@@ -467,19 +467,24 @@ export class UserMenu {
    * Method saveMessage
    *
    * @description
-   * Saves the dialog's message: once saved or cleared the dialog closes; when another message was
-   * found (a `412`, or a lost answer the read did not confirm) the draft starts over from it; a
-   * refusal, or an answer still unknown, keeps the draft. The store toasts every outcome.
+   * Saves the dialog's message with the version its draft started from: once saved or cleared
+   * the dialog closes; when another message was found (a `412`, or a lost answer the read did not
+   * confirm) the draft starts over from the message read; a refusal, or an answer still unknown,
+   * keeps the draft. The editor is read-only meanwhile, so no edit is lost. The store toasts every
+   * outcome.
    *
-   * @param {StatusMessageInput} input - The submitted message.
+   * @param {StatusMessageSubmission} submission - The submitted message and its draft's version.
    * @returns {Promise<void>} Resolves once the write ended.
    */
-  protected async saveMessage(input: StatusMessageInput): Promise<void> {
-    const outcome: StatusMessageWriteOutcome = await this.statusMessage.save(input);
+  protected async saveMessage(submission: StatusMessageSubmission): Promise<void> {
+    const outcome: StatusMessageWriteOutcome = await this.statusMessage.save(
+      submission.input,
+      submission.version,
+    );
     if (outcome === 'saved' || outcome === 'cleared' || outcome === 'cancelled') {
       this.messageDialogOpen.set(false);
     } else if (outcome === 'outdated' || outcome === 'unconfirmed') {
-      this.messageDialog()?.reset();
+      this.messageDialog()?.reset(this.statusMessage.message(), this.statusMessage.version());
     }
   }
 
@@ -487,10 +492,12 @@ export class UserMenu {
    * Method clearMessage
    *
    * @description
-   * Clears the status message from the menu's header; the store toasts the outcome.
+   * Clears the status message shown in the menu's header, with the version it was read at; the
+   * store toasts the outcome.
    */
   protected clearMessage(): void {
-    void this.statusMessage.clear();
+    const version: number | null = this.statusMessage.version();
+    if (version !== null) void this.statusMessage.clear(version);
   }
 
   /**

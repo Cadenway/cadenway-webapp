@@ -24,7 +24,7 @@ import {
 import type {
   StatusMessage,
   StatusMessageDraft,
-  StatusMessageInput,
+  StatusMessageSubmission,
 } from '../../../models/status-message/status-message.interface';
 import {
   draftOf,
@@ -40,13 +40,16 @@ import { StatusMessageEditor } from '../../components/status-message-editor/stat
  * @description
  * The dialog `Set a status message` opens (mockup `App.dc.html` lines 3192-3218): `Status
  * message`, `Visible next to your name in the organization.`, the `StatusMessageEditor` and
- * `Cancel` and `Save`. The draft starts from `message` at each opening, and follows it while the
- * person changed nothing (a read landing after the opening); `reset()` starts it over from the
- * current `message`. `Save` stays enabled while the draft is invalid: an invalid submit shows the
- * error and focuses the text; a valid one emits `saved` with the text trimmed (an empty text
- * clears the message). While `pending` its button spins and the dialog cannot be closed. When the
- * message could not be read, an alert says so with `Retry` (`retried`). Presentational: the
- * caller owns the message and the writes.
+ * `Cancel` and `Save`. The draft starts from `message` and its `version` at each opening, and
+ * follows them while the person changed nothing (a read landing after the opening); `reset()`
+ * starts it over from a given message. A draft keeps the version it started from, which `saved`
+ * carries, so a message read meanwhile is never overwritten unseen (the write answers `412`).
+ * Until a version is confirmed (`version` null: no read answered yet, or it failed, which the
+ * alert with `Retry` says), the editor is read-only and `Save` disabled, so nothing unseen can be
+ * replaced or cleared. `Save` stays enabled while the draft is invalid: an invalid submit shows
+ * the error and focuses the text; a valid one emits `saved` with the text trimmed (an empty text
+ * clears the message). While `pending` its button spins, the editor is read-only and the dialog
+ * cannot be closed. Presentational: the caller owns the message and the writes.
  */
 @Component({
   selector: 'cw-status-message-dialog',
@@ -118,6 +121,7 @@ import { StatusMessageEditor } from '../../components/status-message-editor/stat
           type="submit"
           form="status-message-form"
           data-testid="status-message-save"
+          [disabled]="baseVersion() === null"
           [loading]="pending()"
           i18n="@@account.status-message.save"
         >
@@ -150,6 +154,17 @@ export class StatusMessageDialog {
    * @readonly
    */
   public readonly message: InputSignal<StatusMessage | null> = input<StatusMessage | null>(null);
+
+  /**
+   * Property version
+   *
+   * @description
+   * The confirmed version of `message`, or null while none is.
+   *
+   * @type {InputSignal<number | null>}
+   * @readonly
+   */
+  public readonly version: InputSignal<number | null> = input<number | null>(null);
 
   /**
    * Property pending
@@ -188,12 +203,14 @@ export class StatusMessageDialog {
    * Property saved
    *
    * @description
-   * Emits the message of a valid submit, its text trimmed; an empty text clears.
+   * Emits the message of a valid submit, its text trimmed (an empty text clears), with the
+   * version the draft started from.
    *
-   * @type {OutputEmitterRef<StatusMessageInput>}
+   * @type {OutputEmitterRef<StatusMessageSubmission>}
    * @readonly
    */
-  public readonly saved: OutputEmitterRef<StatusMessageInput> = output<StatusMessageInput>();
+  public readonly saved: OutputEmitterRef<StatusMessageSubmission> =
+    output<StatusMessageSubmission>();
 
   /**
    * Property dismissed
@@ -241,18 +258,29 @@ export class StatusMessageDialog {
   private base: StatusMessageDraft = draftOf(null);
 
   /**
+   * Property baseVersion
+   *
+   * @description
+   * The version the draft started from, sent back with its write; null while none is confirmed.
+   *
+   * @type {WritableSignal<number | null>}
+   * @readonly
+   */
+  protected readonly baseVersion: WritableSignal<number | null> = signal<number | null>(null);
+
+  /**
    * Property messageForm
    *
    * @description
-   * The draft's form, with the contract's rules on the text.
+   * The draft's form, with the contract's rules on the text, read-only while a write is on its way
+   * or no version is confirmed.
    *
    * @type {FieldTree<StatusMessageDraft>}
    * @readonly
    */
-  protected readonly messageForm: FieldTree<StatusMessageDraft> = form(
-    this.model,
-    statusMessageRules,
-  );
+  protected readonly messageForm: FieldTree<StatusMessageDraft> = form(this.model, (path) => {
+    statusMessageRules(path, (): boolean => this.pending() || this.baseVersion() === null);
+  });
   // #endregion
 
   // #region Constructor
@@ -260,8 +288,8 @@ export class StatusMessageDialog {
    * Constructor
    *
    * @description
-   * Starts the draft from the message at each opening, and follows a message read afterwards
-   * while the person changed nothing.
+   * Starts the draft from the message and its version at each opening, and follows a message or
+   * version read afterwards while the person changed nothing.
    *
    * @constructor
    */
@@ -270,8 +298,11 @@ export class StatusMessageDialog {
     effect((): void => {
       const open: boolean = this.open();
       const message: StatusMessage | null = this.message();
+      const version: number | null = this.version();
       untracked((): void => {
-        if (open && (!wasOpen || sameDraft(this.model(), this.base))) this.restart(message);
+        if (open && (!wasOpen || sameDraft(this.model(), this.base))) {
+          this.reset(message, version);
+        }
         wasOpen = open;
       });
     });
@@ -283,10 +314,16 @@ export class StatusMessageDialog {
    * Method reset
    *
    * @description
-   * Starts the draft over from the current message, after a save that found another one.
+   * Starts the draft over from a message and its version, untouched: after a save that found
+   * another message, the caller passes the one read.
+   *
+   * @param {StatusMessage | null} message - The message, or null for none.
+   * @param {number | null} version - Its confirmed version, or null.
    */
-  public reset(): void {
-    this.restart(this.message());
+  public reset(message: StatusMessage | null, version: number | null): void {
+    this.base = draftOf(message);
+    this.baseVersion.set(version);
+    this.messageForm().reset(this.base);
   }
 
   /**
@@ -300,10 +337,11 @@ export class StatusMessageDialog {
    */
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.pending()) return;
+    const version: number | null = this.baseVersion();
+    if (this.pending() || version === null) return;
     await submit(this.messageForm, {
       action: (): Promise<void> => {
-        this.saved.emit(inputOf(this.model()));
+        this.saved.emit({ input: inputOf(this.model()), version });
         return Promise.resolve();
       },
       onInvalid: (fields: FieldTree<StatusMessageDraft>): void => {
@@ -332,19 +370,6 @@ export class StatusMessageDialog {
    */
   protected dismiss(): void {
     if (!this.pending()) this.dismissed.emit();
-  }
-
-  /**
-   * Method restart
-   *
-   * @description
-   * Starts the draft over from a message, untouched.
-   *
-   * @param {StatusMessage | null} message - The message, or null for none.
-   */
-  private restart(message: StatusMessage | null): void {
-    this.base = draftOf(message);
-    this.messageForm().reset(this.base);
   }
   // #endregion
 }

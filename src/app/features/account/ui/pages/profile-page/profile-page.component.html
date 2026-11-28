@@ -184,7 +184,11 @@
               variant="outline"
               type="button"
               data-testid="profile-status-clear"
-              [disabled]="statusMessageEmpty() || statusMessage.writing() === 'save'"
+              [disabled]="
+                statusMessageEmpty() ||
+                statusMessageVersion() === null ||
+                statusMessage.writing() === 'save'
+              "
               [loading]="statusMessage.writing() === 'clear'"
               (click)="clearStatusMessage()"
               i18n="@@account.status-message.clear"
@@ -195,7 +199,11 @@
               cwButton
               type="submit"
               data-testid="profile-status-save"
-              [disabled]="!statusMessageDirty() || statusMessage.writing() === 'clear'"
+              [disabled]="
+                !statusMessageDirty() ||
+                statusMessageVersion() === null ||
+                statusMessage.writing() === 'clear'
+              "
               [loading]="statusMessage.writing() === 'save'"
               i18n="@@account.status-message.save"
             >

@@ -13,11 +13,19 @@ import { draftOf, inputOf, sameDraft, statusMessageRules } from './status-messag
  * A form of a draft with the status message rules.
  *
  * @param {StatusMessageDraft} draft - The draft.
+ * @param {boolean} locked - Whether the draft is read-only.
  * @returns {FieldTree<StatusMessageDraft>} Its form.
  */
-function draftForm(draft: StatusMessageDraft): FieldTree<StatusMessageDraft> {
+function draftForm(
+  draft: StatusMessageDraft,
+  locked: boolean = false,
+): FieldTree<StatusMessageDraft> {
   const model: WritableSignal<StatusMessageDraft> = signal(draft);
-  return TestBed.runInInjectionContext(() => form(model, statusMessageRules));
+  return TestBed.runInInjectionContext(() =>
+    form(model, (path) => {
+      statusMessageRules(path, () => locked);
+    }),
+  );
 }
 
 describe('status message draft', () => {
@@ -63,5 +71,16 @@ describe('status message draft', () => {
       draftForm({ icon: 'chat', text: 'Launch day', clearAfter: null }).clearAfter().errors()[0]
         ?.message,
     ).toBe('Choose when to clear the message.');
+  });
+
+  it('makes the whole draft read-only while locked', () => {
+    const locked: FieldTree<StatusMessageDraft> = draftForm(
+      { icon: 'users', text: 'In a meeting', clearAfter: '1-hour' },
+      true,
+    );
+
+    expect(locked().disabled()).toBe(true);
+    expect(locked.text().disabled()).toBe(true);
+    expect(draftForm(draftOf(null))().disabled()).toBe(false);
   });
 });
