@@ -5,7 +5,9 @@ import {
   ElementRef,
   inject,
   type Signal,
+  signal,
   viewChild,
+  type WritableSignal,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { CwAppRailItem } from '@cadenway/ui/components/app-rail';
@@ -34,8 +36,16 @@ import {
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
 
+import { statusMessageIcon } from '../../../constants/status-message/status-message.constants';
+import type {
+  StatusMessageIcon,
+  StatusMessageSubmission,
+  StatusMessageWriteOutcome,
+} from '../../../models/status-message/status-message.interface';
 import type { PresencePort } from '../../../ports/presence/presence-port.interface';
 import { PRESENCE } from '../../../ports/presence/presence.token';
+import { StatusMessageStore } from '../../../state/status-message/status-message.store';
+import { StatusMessageDialog } from '../../dialogs/status-message-dialog/status-message-dialog.component';
 import { PresenceDot } from '../presence-dot/presence-dot.component';
 
 /**
@@ -129,13 +139,17 @@ const PRESENCE_OPTIONS: readonly PresenceOption[] = [
  * @description
  * The account button at the bottom of the rail and its menu (mockup `App.dc.html` lines 65-68 and
  * 93-136): the person's initials with their presence dot, without a tooltip; a header with their name and address;
- * the `Status` submenu (`Active`, `Do not disturb`, `Away`, `Invisible`) writing `PRESENCE` and
+ * their status message, when they have one, with its pictogram (it opens the status dialog) and
+ * `Clear the status message`; `Set a status message`, which opens `StatusMessageDialog`; the
+ * `Status` submenu (`Active`, `Do not disturb`, `Away`, `Invisible`) writing `PRESENCE` and
  * confirming with a toast; `My profile`, `Security and sign-ins` and `Notifications`, which
  * open `/<slug>/account/<section>`; the `Theme` submenu (`Light`, `Dark`) driving `ThemeService`
  * from the button's centre; and `Sign out`, which goes through Auth's `SignOut` to
  * `/logged-out?reason=signed-out` and shows an error toast when the gateway refuses.
- * The mockup's `Set a status message` item is left out: the backend has no status message yet. It is a
- * slot contribution acting as a widget, so it injects the services it drives. Its host is
+ * The status message comes from Account's `StatusMessageStore` (provided on `/:org`): opening the
+ * menu or the dialog reads it again, and the rail button's name ends with it, as the mockup's does
+ * (`Account of Camille Martin, status: Active — In a meeting`). It is a slot contribution acting
+ * as a widget, so it injects the services and the store it drives. Its host is
  * `display: contents`, so the item joins the rail footer's layout.
  */
 @Component({
@@ -152,6 +166,7 @@ const PRESENCE_OPTIONS: readonly PresenceOption[] = [
     CwMenuTriggerFor,
     NgIcon,
     PresenceDot,
+    StatusMessageDialog,
   ],
   providers: [
     provideCwAvatarLabels(() => ({
@@ -213,6 +228,29 @@ export class UserMenu {
   protected readonly theme: ThemeService = inject(ThemeService);
 
   /**
+   * Property statusMessage
+   *
+   * @description
+   * The person's status message.
+   *
+   * @type {InstanceType<typeof StatusMessageStore>}
+   * @readonly
+   */
+  protected readonly statusMessage: InstanceType<typeof StatusMessageStore> =
+    inject(StatusMessageStore);
+
+  /**
+   * Property messageDialogOpen
+   *
+   * @description
+   * Whether the status dialog is open.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  protected readonly messageDialogOpen: WritableSignal<boolean> = signal(false);
+
+  /**
    * Property router
    *
    * @description
@@ -269,6 +307,18 @@ export class UserMenu {
     string,
     ElementRef<HTMLElement>
   >('trigger', { read: ElementRef });
+
+  /**
+   * Property messageDialog
+   *
+   * @description
+   * The status dialog, whose draft starts over when a save found another message.
+   *
+   * @type {Signal<StatusMessageDialog | undefined>}
+   * @readonly
+   */
+  private readonly messageDialog: Signal<StatusMessageDialog | undefined> =
+    viewChild(StatusMessageDialog);
 
   /**
    * Property current
@@ -330,8 +380,8 @@ export class UserMenu {
    * Property label
    *
    * @description
-   * Accessible name of the rail button, which has no tooltip: the person and, once chosen, their
-   * presence.
+   * Accessible name of the rail button, which has no tooltip: the person, once chosen their
+   * presence, and their status message when they have one.
    *
    * @type {Signal<string>}
    * @readonly
@@ -339,6 +389,12 @@ export class UserMenu {
   protected readonly label: Signal<string> = computed((): string => {
     const current: PresenceOption | null = this.current();
     const name: string = this.workspace.user().name;
+    const message: string | undefined = this.statusMessage.message()?.text;
+    if (message !== undefined) {
+      return current
+        ? $localize`:@@account.user-menu.label-message:Account of ${name}:name:, status: ${current.label}:status: — ${message}:message:`
+        : $localize`:@@account.user-menu.label-no-status-message:Account of ${name}:name: — ${message}:message:`;
+    }
     return current
       ? $localize`:@@account.user-menu.label:Account of ${name}:name:, status: ${current.label}:status:`
       : $localize`:@@account.user-menu.label-no-status:Account of ${name}:name:`;
@@ -386,6 +442,77 @@ export class UserMenu {
   // #endregion
 
   // #region Methods
+  /**
+   * Method menuOpened
+   *
+   * @description
+   * Reads the status message again when the menu opens from the rail button.
+   */
+  protected menuOpened(): void {
+    void this.statusMessage.load();
+  }
+
+  /**
+   * Method openMessageDialog
+   *
+   * @description
+   * Opens the status dialog (the menu has closed) and reads the message again.
+   */
+  protected openMessageDialog(): void {
+    this.messageDialogOpen.set(true);
+    void this.statusMessage.load();
+  }
+
+  /**
+   * Method saveMessage
+   *
+   * @description
+   * Saves the dialog's message with the version its draft started from: once saved or cleared
+   * the dialog closes; after a `412` the draft starts over from the message read; a refusal, or an
+   * outcome still unknown once the store's reads could not confirm it (the write may still land),
+   * keeps the draft and its version. The editor is read-only meanwhile, so no edit is lost. The
+   * store toasts every outcome.
+   *
+   * @param {StatusMessageSubmission} submission - The submitted message and its draft's version.
+   * @returns {Promise<void>} Resolves once the write ended.
+   */
+  protected async saveMessage(submission: StatusMessageSubmission): Promise<void> {
+    const outcome: StatusMessageWriteOutcome = await this.statusMessage.save(
+      submission.input,
+      submission.version,
+    );
+    if (outcome === 'saved' || outcome === 'cleared' || outcome === 'cancelled') {
+      this.messageDialogOpen.set(false);
+    } else if (outcome === 'outdated') {
+      this.messageDialog()?.reset(this.statusMessage.message(), this.statusMessage.version());
+    }
+  }
+
+  /**
+   * Method clearMessage
+   *
+   * @description
+   * Clears the status message shown in the menu's header, with the version it was read at; the
+   * store toasts the outcome.
+   */
+  protected clearMessage(): void {
+    const version: number | null = this.statusMessage.version();
+    if (version !== null) void this.statusMessage.clear(version);
+  }
+
+  /**
+   * Method iconOf
+   *
+   * @description
+   * The Phosphor icon of a message's pictogram.
+   *
+   * @param {StatusMessageIcon} value - The pictogram.
+   * @returns {string} The icon's name.
+   */
+  protected iconOf(value: StatusMessageIcon): string {
+    return statusMessageIcon(value).icon;
+  }
+
   /**
    * Method choosePresence
    *

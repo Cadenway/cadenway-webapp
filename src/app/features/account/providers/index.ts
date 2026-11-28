@@ -7,4 +7,5 @@ export {
   withAccountSettingsLink,
   withAccountSettingsNavigation,
 } from './settings-navigation/settings-navigation.provider';
+export { provideStatusMessage } from './status-message/status-message.provider';
 export { withUserMenu } from './user-menu/user-menu.provider';

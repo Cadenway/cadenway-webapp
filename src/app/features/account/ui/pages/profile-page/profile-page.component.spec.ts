@@ -26,8 +26,13 @@ import { unsavedChangesGuard } from '@shared/unsaved-changes';
 
 import { ProfileApi } from '../../../data-access/services/profile-api/profile-api.service';
 import type { AccountProfile, ProfileChange } from '../../../models/profile/profile.interface';
+import type {
+  StatusMessage,
+  StatusMessageWriteOutcome,
+} from '../../../models/status-message/status-message.interface';
 import { PRESENCE } from '../../../ports/presence/presence.token';
 import { ReauthenticationService } from '../../../reauthentication/reauthentication.service';
+import { StatusMessageStore } from '../../../state/status-message/status-message.store';
 import { ProfilePage } from './profile-page.component';
 
 /**
@@ -168,6 +173,38 @@ async function open(): Promise<RouterTestingHarness> {
 }
 
 /**
+ * Constant MEETING
+ *
+ * @description
+ * Camille's status message of the mockup, `In a meeting` for 1 hour.
+ *
+ * @type {StatusMessage}
+ */
+const MEETING: StatusMessage = {
+  icon: 'users',
+  text: 'In a meeting',
+  clearAfter: '1-hour',
+  clearsAt: Date.parse('2026-11-24T10:00:00Z'),
+};
+
+/**
+ * Function buttonNamed
+ *
+ * @description
+ * Finds a button of the status message by its text.
+ *
+ * @param {RouterTestingHarness} harness - The harness.
+ * @param {string} text - The button's text.
+ * @returns {HTMLButtonElement | undefined} The button.
+ */
+function buttonNamed(harness: RouterTestingHarness, text: string): HTMLButtonElement | undefined {
+  return Array.from(
+    byTestId(harness, 'profile-status-message')?.querySelectorAll<HTMLButtonElement>('button') ??
+      [],
+  ).find((button: HTMLButtonElement) => button.textContent.trim() === text);
+}
+
+/**
  * Constant createObjectURL
  *
  * @description
@@ -195,6 +232,17 @@ describe('ProfilePage', () => {
   let ownStatus: WritableSignal<PresenceStatus | null>;
   let presenceStatus: WritableSignal<'disabled' | 'connected'>;
   let setPresence: Mock;
+  let statusMessage: {
+    message: WritableSignal<StatusMessage | null>;
+    readFailed: WritableSignal<boolean>;
+    reading: WritableSignal<boolean>;
+    version: WritableSignal<number | null>;
+    writing: WritableSignal<'save' | 'clear' | null>;
+    load: Mock;
+    save: Mock;
+    clear: Mock;
+    settled: Mock;
+  };
 
   beforeEach(() => {
     refresh = vi.fn(() => Promise.resolve());
@@ -235,6 +283,17 @@ describe('ProfilePage', () => {
       ),
     };
     toasts = { success: vi.fn(), error: vi.fn(), show: vi.fn(), warning: vi.fn() };
+    statusMessage = {
+      message: signal<StatusMessage | null>(null),
+      readFailed: signal(false),
+      reading: signal(false),
+      version: signal<number | null>(4),
+      writing: signal<'save' | 'clear' | null>(null),
+      load: vi.fn(() => Promise.resolve()),
+      save: vi.fn(() => Promise.resolve<StatusMessageWriteOutcome>('saved')),
+      clear: vi.fn(() => Promise.resolve<StatusMessageWriteOutcome>('cleared')),
+      settled: vi.fn(() => Promise.resolve()),
+    };
     TestBed.configureTestingModule({
       providers: [
         provideCadenwayIcons(),
@@ -273,6 +332,7 @@ describe('ProfilePage', () => {
           provide: PRESENCE,
           useValue: { ownStatus, status: presenceStatus, setPresence },
         },
+        { provide: StatusMessageStore, useValue: statusMessage },
       ],
     });
   });
@@ -329,8 +389,10 @@ describe('ProfilePage', () => {
     expect(text).toContain('Import a photo');
     expect(byTestId(harness, 'profile-unsaved')).toBeNull();
     expect(byTestId(harness, 'profile-save')).toHaveProperty('disabled', true);
-    expect(text).not.toContain('Status message');
-    expect(text).not.toContain('Clear after');
+    expect(text).toContain('Status message');
+    expect(text).toContain('Clear after');
+    expect(byTestId(harness, 'profile-status-save')).toHaveProperty('disabled', true);
+    expect(byTestId(harness, 'profile-status-clear')).toHaveProperty('disabled', true);
     expect(
       presenceCard('Active')?.querySelector('[role="radio"]')?.getAttribute('aria-checked'),
     ).toBe('true');
@@ -713,5 +775,174 @@ describe('ProfilePage', () => {
         'If it was scheduled, this session ends and an email tells you so. Signing in again cancels a scheduled deletion; without that email, try again.',
     });
     expect(signOut.run).not.toHaveBeenCalled();
+  });
+
+  it('reads the status message and shows it with when it is cleared', async () => {
+    statusMessage.message.set(MEETING);
+    const harness: RouterTestingHarness = await open();
+
+    expect(statusMessage.load).toHaveBeenCalledOnce();
+    expect(byTestId(harness, 'profile-status-shown')?.textContent).toContain(
+      'Shown: In a meeting · cleared after 1 h',
+    );
+    expect((byTestId(harness, 'status-message-text') as HTMLInputElement).value).toBe(
+      'In a meeting',
+    );
+    expect(byTestId(harness, 'profile-status-clear')).toHaveProperty('disabled', false);
+  });
+
+  it('saves a suggestion for 1 hour from the profile', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    buttonNamed(harness, 'In a meeting')?.click();
+    buttonNamed(harness, '1 h')?.click();
+    harness.detectChanges();
+    expect(byTestId(harness, 'profile-status-unsaved')?.textContent).toContain('Unsaved message');
+    byTestId(harness, 'profile-status-save')?.click();
+
+    await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
+    expect(statusMessage.save).toHaveBeenCalledWith(
+      { icon: 'users', text: 'In a meeting', clearAfter: '1-hour' },
+      4,
+    );
+  });
+
+  it('clears the status message from the profile', async () => {
+    statusMessage.message.set(MEETING);
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'profile-status-clear')?.click();
+
+    expect(statusMessage.clear).toHaveBeenCalledExactlyOnceWith(4);
+  });
+
+  it('keeps a failed read of the status message inline, with Retry', async () => {
+    statusMessage.readFailed.set(true);
+    const harness: RouterTestingHarness = await open();
+
+    expect(byTestId(harness, 'profile-status-read-failed')?.textContent).toContain(
+      'Your status message could not be loaded.',
+    );
+    buttonNamed(harness, 'Retry')?.click();
+
+    expect(statusMessage.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks before leaving an unsaved status message', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    type(harness, 'status-message-text', 'Back at 2');
+    void TestBed.inject(Router).navigateByUrl('/atelier-nord/account/security');
+
+    await expect
+      .poll(() => document.querySelector('[role="alertdialog"]')?.textContent ?? '')
+      .toContain('Discard unsaved changes?');
+  });
+
+  it('saves an edited draft with the version it started from after a newer read', async () => {
+    const harness: RouterTestingHarness = await open();
+    type(harness, 'status-message-text', 'Back at 2');
+
+    statusMessage.message.set(MEETING);
+    statusMessage.version.set(7);
+    harness.detectChanges();
+    expect((byTestId(harness, 'status-message-text') as HTMLInputElement).value).toBe('Back at 2');
+    byTestId(harness, 'profile-status-save')?.click();
+
+    await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
+    expect(statusMessage.save).toHaveBeenCalledWith(
+      { icon: 'chat', text: 'Back at 2', clearAfter: 'never' },
+      4,
+    );
+  });
+
+  it('follows a newer read and its version while the draft is untouched', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    statusMessage.message.set(MEETING);
+    statusMessage.version.set(7);
+    harness.detectChanges();
+    byTestId(harness, 'profile-status-clear')?.click();
+
+    expect((byTestId(harness, 'status-message-text') as HTMLInputElement).value).toBe(
+      'In a meeting',
+    );
+    expect(statusMessage.clear).toHaveBeenCalledExactlyOnceWith(7);
+  });
+
+  it('keeps the status message read-only, with no save or clear, before a read', async () => {
+    statusMessage.version.set(null);
+    statusMessage.readFailed.set(true);
+    const harness: RouterTestingHarness = await open();
+
+    expect(byTestId(harness, 'status-message-text')).toHaveProperty('disabled', true);
+    expect(byTestId(harness, 'profile-status-save')).toHaveProperty('disabled', true);
+    expect(byTestId(harness, 'profile-status-clear')).toHaveProperty('disabled', true);
+    expect(byTestId(harness, 'profile-status-read-failed')).not.toBeNull();
+
+    statusMessage.version.set(4);
+    statusMessage.readFailed.set(false);
+    harness.detectChanges();
+    expect(byTestId(harness, 'status-message-text')).toHaveProperty('disabled', false);
+  });
+
+  it('keeps the status message read-only while its write is on its way', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    statusMessage.writing.set('save');
+    harness.detectChanges();
+
+    expect(byTestId(harness, 'status-message-text')).toHaveProperty('disabled', true);
+    expect(buttonNamed(harness, 'In a meeting')).toHaveProperty('disabled', true);
+    expect(buttonNamed(harness, '1 h')).toHaveProperty('disabled', true);
+  });
+
+  it('keeps the draft when the outcome stays unknown, whatever the reads showed', async () => {
+    statusMessage.save.mockImplementationOnce(() => {
+      statusMessage.message.set(MEETING);
+      statusMessage.version.set(7);
+      return Promise.resolve<StatusMessageWriteOutcome>('unknown');
+    });
+    const harness: RouterTestingHarness = await open();
+    type(harness, 'status-message-text', 'Back at 2');
+
+    byTestId(harness, 'profile-status-save')?.click();
+    await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
+    harness.detectChanges();
+
+    expect((byTestId(harness, 'status-message-text') as HTMLInputElement).value).toBe('Back at 2');
+    expect(byTestId(harness, 'profile-status-unsaved')).not.toBeNull();
+  });
+
+  it('waits for a status message write on its way before leaving', async () => {
+    let finish: (outcome: StatusMessageWriteOutcome) => void = (): void => undefined;
+    const writing: Promise<StatusMessageWriteOutcome> = new Promise<StatusMessageWriteOutcome>(
+      (resolve: (outcome: StatusMessageWriteOutcome) => void) => {
+        finish = resolve;
+      },
+    );
+    statusMessage.save.mockReturnValueOnce(writing);
+    statusMessage.settled.mockReturnValue(writing.then((): void => undefined));
+    const harness: RouterTestingHarness = await open();
+    type(harness, 'status-message-text', 'Back at 2');
+    byTestId(harness, 'profile-status-save')?.click();
+    await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
+
+    const leaving: Promise<boolean> = TestBed.inject(Router).navigateByUrl(
+      '/atelier-nord/account/security',
+    );
+    await expect.poll(() => statusMessage.settled.mock.calls.length).toBeGreaterThan(0);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    statusMessage.message.set({
+      icon: 'chat',
+      text: 'Back at 2',
+      clearAfter: 'never',
+      clearsAt: null,
+    });
+    statusMessage.version.set(5);
+    finish('saved');
+
+    expect(await leaving).toBe(true);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 });

@@ -1,0 +1,185 @@
+@let fields = form();
+@let card = layout() === 'card';
+@let readOnly = locked();
+<div class="flex flex-col gap-2">
+  @if (card) {
+    <label
+      [for]="idPrefix() + '-text'"
+      class="flex items-center gap-2 text-sm leading-none font-medium select-none"
+    >
+      <ng-container i18n="@@account.status-message.field">Status message</ng-container>
+      <span class="font-normal text-muted-foreground" i18n="@@account.status-message.optional"
+        >(optional)</span
+      >
+    </label>
+  }
+  <cw-input-group [size]="card ? 'sm' : 'default'">
+    <cw-input-group-addon>
+      <button
+        cwInputGroupButton
+        type="button"
+        size="icon-xs"
+        title="Choose the icon"
+        i18n-title="@@account.status-message.icon-tooltip"
+        aria-haspopup="dialog"
+        data-testid="status-message-icon"
+        [disabled]="readOnly"
+        [attr.aria-label]="iconLabel()"
+        [cwPopoverTrigger]="iconPicker"
+      >
+        <ng-icon [name]="icon().icon" aria-hidden="true" />
+      </button>
+    </cw-input-group-addon>
+    @if (!card) {
+      <label [for]="idPrefix() + '-text'" class="sr-only" i18n="@@account.status-message.text-label"
+        >Message</label
+      >
+    }
+    <input
+      cwInputGroupInput
+      type="text"
+      autocomplete="off"
+      placeholder="What are you doing?"
+      i18n-placeholder="@@account.status-message.placeholder"
+      data-testid="status-message-text"
+      [id]="idPrefix() + '-text'"
+      [attr.aria-describedby]="
+        textError() ? idPrefix() + '-count ' + idPrefix() + '-error' : idPrefix() + '-count'
+      "
+      [formField]="fields.text"
+    />
+    <cw-input-group-addon align="inline-end">
+      <cw-input-group-text
+        class="text-xs whitespace-nowrap tabular-nums"
+        data-testid="status-message-count"
+        [id]="idPrefix() + '-count'"
+        >{{ count() }}</cw-input-group-text
+      >
+    </cw-input-group-addon>
+  </cw-input-group>
+  @if (textError(); as error) {
+    <p
+      role="alert"
+      class="flex items-center gap-1 text-xs font-medium text-destructive"
+      [id]="idPrefix() + '-error'"
+    >
+      <ng-icon
+        name="phosphorWarningCircleFill"
+        size="0.875rem"
+        class="shrink-0"
+        aria-hidden="true"
+      />
+      {{ error }}
+    </p>
+  }
+</div>
+
+<cw-popover
+  #iconPicker
+  side="bottom"
+  align="start"
+  width="content"
+  ariaLabel="Message icon"
+  i18n-ariaLabel="@@account.status-message.icon-list"
+>
+  <cw-toggle-group
+    type="single"
+    class="grid! grid-cols-6 gap-0.5"
+    [spacing]="1"
+    ariaLabel="Message icon"
+    i18n-ariaLabel="@@account.status-message.icon-list"
+    data-testid="status-message-icons"
+    [disabled]="readOnly"
+    [value]="fields.icon().value()"
+    (valueChange)="pickIcon($event)"
+  >
+    @for (option of icons; track option.value) {
+      <button
+        cwToggleGroupItem
+        type="button"
+        [value]="option.value"
+        [attr.aria-label]="option.label"
+        [title]="option.label"
+        (click)="closePicker()"
+      >
+        <ng-icon [name]="option.icon" size="1rem" aria-hidden="true" />
+      </button>
+    }
+  </cw-toggle-group>
+</cw-popover>
+
+<div class="flex flex-col gap-1">
+  <p
+    class="text-xs font-medium text-muted-foreground"
+    [id]="idPrefix() + '-suggestions'"
+    i18n="@@account.status-message.suggestions"
+  >
+    Suggestions
+  </p>
+  <div
+    role="group"
+    [attr.aria-labelledby]="idPrefix() + '-suggestions'"
+    [class]="card ? 'grid grid-cols-1 gap-px sm:grid-cols-2 sm:gap-x-3' : 'flex flex-col gap-px'"
+  >
+    @for (preset of presets; track preset.key) {
+      @let pressed = isPreset(preset);
+      <button
+        cwButton
+        type="button"
+        variant="ghost"
+        size="sm"
+        class="w-full min-w-0 justify-start aria-pressed:bg-primary/5 aria-pressed:text-primary"
+        [attr.aria-pressed]="pressed"
+        [disabled]="readOnly"
+        (click)="pickPreset(preset)"
+      >
+        <ng-icon
+          class="text-muted-foreground"
+          size="1rem"
+          aria-hidden="true"
+          [name]="iconOf(preset.icon)"
+        />
+        <span class="truncate">{{ preset.text }}</span>
+        @if (pressed) {
+          <ng-icon name="phosphorCheckBold" class="ml-auto" size="1rem" aria-hidden="true" />
+        }
+      </button>
+    }
+  </div>
+</div>
+
+<div class="flex flex-col gap-2">
+  <span
+    class="text-sm leading-none font-medium select-none"
+    [id]="idPrefix() + '-clear-after'"
+    i18n="@@account.status-message.clear-after"
+    >Clear after</span
+  >
+  <cw-toggle-group
+    type="single"
+    variant="outline"
+    size="xs"
+    class="flex-wrap"
+    data-testid="status-message-clear-after"
+    [spacing]="1"
+    [attr.aria-labelledby]="idPrefix() + '-clear-after'"
+    [disabled]="readOnly"
+    [value]="fields.clearAfter().value()"
+    (valueChange)="pickClearAfter($event)"
+  >
+    @for (option of clearAfterOptions; track option.value) {
+      <button cwToggleGroupItem type="button" [value]="option.value">{{ option.label }}</button>
+    }
+  </cw-toggle-group>
+  @if (clearAfterError(); as error) {
+    <p role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive">
+      <ng-icon
+        name="phosphorWarningCircleFill"
+        size="0.875rem"
+        class="shrink-0"
+        aria-hidden="true"
+      />
+      {{ error }}
+    </p>
+  }
+</div>

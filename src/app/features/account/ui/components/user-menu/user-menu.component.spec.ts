@@ -17,8 +17,129 @@ import {
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
 
+import type {
+  StatusMessage,
+  StatusMessageInput,
+  StatusMessageWriteOutcome,
+} from '../../../models/status-message/status-message.interface';
 import { PRESENCE } from '../../../ports/presence/presence.token';
+import { StatusMessageStore } from '../../../state/status-message/status-message.store';
 import { UserMenu } from './user-menu.component';
+
+/**
+ * Constant MEETING
+ *
+ * @description
+ * Camille's message of the mockup, `In a meeting` for 1 hour.
+ *
+ * @type {StatusMessage}
+ */
+const MEETING: StatusMessage = {
+  icon: 'users',
+  text: 'In a meeting',
+  clearAfter: '1-hour',
+  clearsAt: Date.parse('2026-11-24T10:00:00Z'),
+};
+
+/**
+ * Interface FakeStatusMessageStore
+ *
+ * @description
+ * The signals and methods of `StatusMessageStore` the menu uses.
+ */
+interface FakeStatusMessageStore {
+  // #region Properties
+  /**
+   * Property message
+   *
+   * @description
+   * The message shown.
+   *
+   * @type {WritableSignal<StatusMessage | null>}
+   * @readonly
+   */
+  readonly message: WritableSignal<StatusMessage | null>;
+
+  /**
+   * Property readFailed
+   *
+   * @description
+   * Whether the read failed.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  readonly readFailed: WritableSignal<boolean>;
+
+  /**
+   * Property reading
+   *
+   * @description
+   * Whether a read runs.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  readonly reading: WritableSignal<boolean>;
+
+  /**
+   * Property version
+   *
+   * @description
+   * The confirmed version, or null before a read.
+   *
+   * @type {WritableSignal<number | null>}
+   * @readonly
+   */
+  readonly version: WritableSignal<number | null>;
+
+  /**
+   * Property writing
+   *
+   * @description
+   * The write on its way.
+   *
+   * @type {WritableSignal<'save' | 'clear' | null>}
+   * @readonly
+   */
+  readonly writing: WritableSignal<'save' | 'clear' | null>;
+
+  /**
+   * Property load
+   *
+   * @description
+   * Reads the message again.
+   *
+   * @type {Mock<() => Promise<void>>}
+   * @readonly
+   */
+  readonly load: Mock<() => Promise<void>>;
+
+  /**
+   * Property save
+   *
+   * @description
+   * Saves a message.
+   *
+   * @type {Mock<(input: StatusMessageInput, version: number) => Promise<StatusMessageWriteOutcome>>}
+   * @readonly
+   */
+  readonly save: Mock<
+    (input: StatusMessageInput, version: number) => Promise<StatusMessageWriteOutcome>
+  >;
+
+  /**
+   * Property clear
+   *
+   * @description
+   * Clears the message.
+   *
+   * @type {Mock<(version: number) => Promise<StatusMessageWriteOutcome>>}
+   * @readonly
+   */
+  readonly clear: Mock<(version: number) => Promise<StatusMessageWriteOutcome>>;
+  // #endregion
+}
 
 /**
  * Constant workspace
@@ -75,6 +196,7 @@ describe('UserMenu', () => {
   let setPresence: Mock<(next: PresenceStatus) => void>;
   let connection: WritableSignal<'disabled' | 'connecting' | 'connected' | 'reconnecting'>;
   let fixture: ComponentFixture<UserMenu>;
+  let statusMessage: FakeStatusMessageStore;
 
   beforeEach(async () => {
     status = signal<PresenceStatus | null>(null);
@@ -86,6 +208,16 @@ describe('UserMenu', () => {
     navigate = vi.fn(() => Promise.resolve(true));
     toasts = { show: vi.fn(), error: vi.fn() };
     theme = { set: vi.fn(), resolved: () => 'light' };
+    statusMessage = {
+      message: signal<StatusMessage | null>(null),
+      readFailed: signal(false),
+      reading: signal(false),
+      version: signal<number | null>(4),
+      writing: signal<'save' | 'clear' | null>(null),
+      load: vi.fn(() => Promise.resolve()),
+      save: vi.fn(() => Promise.resolve<StatusMessageWriteOutcome>('saved')),
+      clear: vi.fn(() => Promise.resolve<StatusMessageWriteOutcome>('cleared')),
+    };
     TestBed.configureTestingModule({
       imports: [UserMenu],
       providers: [
@@ -96,6 +228,7 @@ describe('UserMenu', () => {
         { provide: Router, useValue: { navigate } },
         { provide: CwToastService, useValue: toasts },
         { provide: ThemeService, useValue: theme },
+        { provide: StatusMessageStore, useValue: statusMessage },
       ],
     });
     fixture = TestBed.createComponent(UserMenu);
@@ -279,5 +412,219 @@ describe('UserMenu', () => {
     await vi.waitFor(() => {
       expect(toasts.error).toHaveBeenCalledWith('Sign-out failed', expect.anything());
     });
+  });
+
+  it('reads the status message when the menu opens and shows it in the header', async () => {
+    statusMessage.message.set(MEETING);
+    status.set('online');
+    const trigger: HTMLButtonElement = await openMenu();
+
+    expect(statusMessage.load).toHaveBeenCalledOnce();
+    expect(trigger.textContent).toContain(
+      'Account of Camille Martin, status: Active — In a meeting',
+    );
+    expect(document.querySelector('[data-testid="user-menu-message"]')?.textContent).toContain(
+      'In a meeting',
+    );
+  });
+
+  it('names the person and the message before any presence', async () => {
+    statusMessage.message.set(MEETING);
+    const trigger: HTMLButtonElement = await openMenu();
+
+    expect(trigger.textContent).toContain('Account of Camille Martin — In a meeting');
+  });
+
+  it('shows no message row without a message', async () => {
+    await openMenu();
+
+    expect(document.querySelector('[data-testid="user-menu-message"]')).toBeNull();
+    expect(item('Set a status message')).toBeTruthy();
+  });
+
+  it('clears the message from the header', async () => {
+    statusMessage.message.set(MEETING);
+    await openMenu();
+
+    const clear: HTMLButtonElement | null = document.querySelector(
+      '[data-testid="user-menu-message-clear"]',
+    );
+    expect(clear?.getAttribute('aria-label')).toBe('Clear the status message');
+    clear?.click();
+
+    expect(statusMessage.clear).toHaveBeenCalledExactlyOnceWith(4);
+  });
+
+  it('opens the status dialog and saves a message for 1 hour', async () => {
+    await openMenu();
+    item('Set a status message').click();
+    await fixture.whenStable();
+
+    const dialog: HTMLElement | null = document.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain('Status message');
+    expect(statusMessage.load).toHaveBeenCalledTimes(2);
+    const suggestion: HTMLButtonElement | undefined = Array.from(
+      dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    ).find((button: HTMLButtonElement) => button.textContent.trim() === 'In a meeting');
+    suggestion?.click();
+    await fixture.whenStable();
+    expect(suggestion?.getAttribute('aria-pressed')).toBe('true');
+    const hour: HTMLButtonElement | undefined = Array.from(
+      dialog?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [],
+    ).find((button: HTMLButtonElement) => button.textContent.trim() === '1 h');
+    hour?.click();
+    await fixture.whenStable();
+    expect(dialog?.querySelector('[data-testid="status-message-count"]')?.textContent).toContain(
+      '12 / 80',
+    );
+    dialog?.querySelector<HTMLButtonElement>('[data-testid="status-message-save"]')?.click();
+    await fixture.whenStable();
+
+    expect(statusMessage.save).toHaveBeenCalledExactlyOnceWith(
+      { icon: 'users', text: 'In a meeting', clearAfter: '1-hour' },
+      4,
+    );
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-testid="status-message-dialog"] [role="dialog"]'),
+      ).toBeNull();
+    });
+  });
+
+  it('starts the draft over from the message found when the save was outdated', async () => {
+    statusMessage.save.mockImplementationOnce(() => {
+      statusMessage.message.set(MEETING);
+      statusMessage.version.set(7);
+      return Promise.resolve<StatusMessageWriteOutcome>('outdated');
+    });
+    await openMenu();
+    item('Set a status message').click();
+    await fixture.whenStable();
+    const input: HTMLInputElement | null = document.querySelector(
+      '[data-testid="status-message-text"]',
+    );
+    if (!input) throw new Error('No text field');
+    input.value = 'Back at 2';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    document.querySelector<HTMLButtonElement>('[data-testid="status-message-save"]')?.click();
+    await vi.waitFor(() => {
+      expect(input.value).toBe('In a meeting');
+    });
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
+
+  it('keeps the dialog open with the error of an invisible text', async () => {
+    await openMenu();
+    item('Set a status message').click();
+    await fixture.whenStable();
+    const input: HTMLInputElement | null = document.querySelector(
+      '[data-testid="status-message-text"]',
+    );
+    if (!input) throw new Error('No text field');
+    input.value = '\u200b\u200b';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    document.querySelector<HTMLButtonElement>('[data-testid="status-message-save"]')?.click();
+    await fixture.whenStable();
+
+    expect(statusMessage.save).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain(
+      'Enter a visible text.',
+    );
+    expect(document.activeElement).toBe(input);
+  });
+
+  /**
+   * Function openDialog
+   *
+   * @description
+   * Opens the status dialog from the account menu.
+   *
+   * @returns {Promise<HTMLInputElement>} The dialog's text field.
+   */
+  async function openDialog(): Promise<HTMLInputElement> {
+    await openMenu();
+    item('Set a status message').click();
+    await fixture.whenStable();
+    const input: HTMLInputElement | null = document.querySelector(
+      '[data-testid="status-message-text"]',
+    );
+    if (!input) throw new Error('No text field');
+    return input;
+  }
+
+  it('saves a draft with the version it started from after a newer read', async () => {
+    const input: HTMLInputElement = await openDialog();
+    input.value = 'Back at 2';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    statusMessage.message.set(MEETING);
+    statusMessage.version.set(7);
+    await fixture.whenStable();
+    expect(input.value).toBe('Back at 2');
+    document.querySelector<HTMLButtonElement>('[data-testid="status-message-save"]')?.click();
+    await fixture.whenStable();
+
+    expect(statusMessage.save).toHaveBeenCalledExactlyOnceWith(
+      { icon: 'chat', text: 'Back at 2', clearAfter: 'never' },
+      4,
+    );
+  });
+
+  it('keeps the dialog read-only and unable to save or clear before a read', async () => {
+    statusMessage.version.set(null);
+    const input: HTMLInputElement = await openDialog();
+    const save: HTMLButtonElement | null = document.querySelector(
+      '[data-testid="status-message-save"]',
+    );
+
+    expect(input.disabled).toBe(true);
+    expect(save?.disabled).toBe(true);
+    save?.click();
+    await fixture.whenStable();
+    expect(statusMessage.save).not.toHaveBeenCalled();
+    expect(statusMessage.clear).not.toHaveBeenCalled();
+
+    statusMessage.version.set(4);
+    await fixture.whenStable();
+    expect(input.disabled).toBe(false);
+    expect(save?.disabled).toBe(false);
+  });
+
+  it('keeps the draft read-only while its write is on its way', async () => {
+    const input: HTMLInputElement = await openDialog();
+
+    statusMessage.writing.set('save');
+    await fixture.whenStable();
+
+    expect(input.disabled).toBe(true);
+    const suggestion: HTMLButtonElement | undefined = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((button: HTMLButtonElement) => button.textContent.trim() === 'In a meeting');
+    expect(suggestion?.disabled).toBe(true);
+  });
+
+  it('keeps the dialog and its draft when the outcome stays unknown', async () => {
+    statusMessage.save.mockImplementationOnce(() => {
+      statusMessage.message.set(MEETING);
+      statusMessage.version.set(7);
+      return Promise.resolve<StatusMessageWriteOutcome>('unknown');
+    });
+    const input: HTMLInputElement = await openDialog();
+    input.value = 'Back at 2';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    document.querySelector<HTMLButtonElement>('[data-testid="status-message-save"]')?.click();
+    await fixture.whenStable();
+
+    expect(statusMessage.save).toHaveBeenCalledOnce();
+    expect(input.value).toBe('Back at 2');
+    expect(document.querySelector('[data-testid="status-message-dialog"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import { provideCadenwayUiLabels } from '@core/ui-labels';
 import {
   providePresence,
   provideReauthentication,
+  provideStatusMessage,
   withAccountSettingsLink,
   withAccountSettingsNavigation,
   withReauthenticationDialog,
@@ -113,6 +114,7 @@ export const WORKSPACE_ROUTES: Routes = [
       provideWorkspaceContext(),
       ...provideWorkspaceRuntime(),
       providePresence(),
+      provideStatusMessage(),
       provideOrganizationUsage(),
       provideOnboarding(),
       provideSpacesNavigation(),
