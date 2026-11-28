@@ -42,3 +42,14 @@ export const LOCALE_COOKIE: string = 'cw_locale';
  * @type {number}
  */
 export const LOCALE_COOKIE_MAX_AGE: number = 31_536_000;
+
+/**
+ * Constant LEGACY_LOCALE_STORAGE_KEY
+ *
+ * @description
+ * Local storage key under which the former single build remembered the `?lang=` choice. It is
+ * read once to carry that choice over to the `cw_locale` cookie, then removed.
+ *
+ * @type {string}
+ */
+export const LEGACY_LOCALE_STORAGE_KEY: string = 'cadenway-locale';

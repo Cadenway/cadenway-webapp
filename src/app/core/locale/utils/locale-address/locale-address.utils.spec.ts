@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { isAppLocale, localeAddress, localeCookie } from './locale-address.utils';
+import { isAppLocale, localeAddress, localeCookie, readLocaleCookie } from './locale-address.utils';
+
+describe('readLocaleCookie', () => {
+  it('reads the built locale the cookie names, among other cookies', () => {
+    expect(readLocaleCookie('a=1; cw_locale=fr; b=2')).toBe('fr');
+    expect(readLocaleCookie('cw_locale=en')).toBe('en');
+  });
+
+  it('ignores a missing cookie, another locale and a look-alike name', () => {
+    expect(readLocaleCookie('')).toBeNull();
+    expect(readLocaleCookie('cw_locale=de')).toBeNull();
+    expect(readLocaleCookie('xcw_locale=fr')).toBeNull();
+  });
+});
 
 describe('isAppLocale', () => {
   it('accepts the built locales only', () => {

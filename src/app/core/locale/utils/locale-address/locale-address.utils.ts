@@ -84,6 +84,25 @@ export function localeAddress(address: PageAddress, base: string, locale: AppLoc
 }
 
 /**
+ * Function readLocaleCookie
+ *
+ * @description
+ * The locale the `cw_locale` cookie names, read from `document.cookie`.
+ *
+ * @param {string} cookies - The `document.cookie` text (`a=1; cw_locale=fr`).
+ * @returns {AppLocale | null} The locale, or null when the cookie is absent or names no built
+ * locale.
+ */
+export function readLocaleCookie(cookies: string): AppLocale | null {
+  const value: string | undefined = cookies
+    .split(';')
+    .map((cookie: string): string => cookie.trim())
+    .find((cookie: string): boolean => cookie.startsWith(`${LOCALE_COOKIE}=`))
+    ?.slice(LOCALE_COOKIE.length + 1);
+  return isAppLocale(value) ? value : null;
+}
+
+/**
  * Function localeCookie
  *
  * @description
