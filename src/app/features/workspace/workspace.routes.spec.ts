@@ -11,6 +11,7 @@ import {
   NavigationCancel,
   NavigationEnd,
   NavigationError,
+  NavigationStart,
   provideRouter,
   Router,
   withAutoCleanupInjectors,
@@ -259,6 +260,7 @@ describe('WORKSPACE_ROUTES', () => {
           [
             { path: 'login', component: AuthStub },
             { path: 'organizations', component: AuthStub },
+            { path: '', pathMatch: 'full', redirectTo: 'home' },
             ...WORKSPACE_ROUTES,
           ],
           withAutoCleanupInjectors(),
@@ -430,6 +432,7 @@ describe('WORKSPACE_ROUTES', () => {
   afterEach(() => {
     Reflect.deleteProperty(navigator, 'locks');
     vi.unstubAllGlobals();
+    $localize.locale = 'en';
   });
 
   /**
@@ -1616,6 +1619,107 @@ describe('WORKSPACE_ROUTES', () => {
 
     expect(TestBed.inject(Router).url).toBe('/organizations');
     expect(session.switchOrganization).not.toHaveBeenCalled();
+  });
+
+  describe('old links of an organization named like the locale', () => {
+    const named: WorkspaceOrganization = {
+      ...lumen,
+      id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1c51',
+      slug: 'fr',
+      name: 'Fr Studio',
+    };
+
+    /**
+     * Function starts
+     *
+     * @description
+     * Records the address of every navigation the router starts.
+     *
+     * @returns {string[]} The addresses, in order, filled as navigations start.
+     */
+    function starts(): string[] {
+      const urls: string[] = [];
+      TestBed.inject(Router).events.subscribe((event: unknown) => {
+        if (event instanceof NavigationStart) urls.push(event.url);
+      });
+      return urls;
+    }
+
+    beforeEach(() => {
+      $localize.locale = 'fr';
+      session.myOrganizations.mockReturnValue(ok([atelierNord, lumen, named]));
+    });
+
+    it('opens the task link below the organization slug in the French build', async () => {
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: TasksService,
+            useValue: {
+              getTask: () =>
+                throwError(() => new HttpErrorResponse({ status: 404, url: '/tasks/CAD-482' })),
+            },
+          },
+        ],
+      });
+
+      await open('/t/CAD-482?from=mail#activity');
+
+      expect(TestBed.inject(Router).url).toBe('/fr/t/CAD-482?from=mail#activity');
+      expect(session.switchOrganization).toHaveBeenCalledWith(named.id);
+    });
+
+    it.each([['/l/sprint-14'], ['/d/019a7005-4b2c-7d4e-8f5a-6b7c8d9e0f17']])(
+      'redirects %s below the organization slug',
+      async (link: string) => {
+        session.switchOrganization.mockReturnValue(
+          failed({ status: 403, code: 'organization.mfa-required' }),
+        );
+        const urls: string[] = starts();
+
+        await TestBed.inject(Router).navigateByUrl(link);
+
+        expect(urls).toEqual([link, `/fr${link}`, '/organizations']);
+      },
+    );
+
+    it('opens the organization for the bare root of the French build', async () => {
+      await open('');
+
+      expect(TestBed.inject(Router).url).toBe('/fr');
+      expect(session.switchOrganization).toHaveBeenCalledWith(named.id);
+    });
+
+    it('keeps the e-mail link /home on the current organization', async () => {
+      await TestBed.inject(Router).navigateByUrl('/home');
+
+      expect(TestBed.inject(Router).url).toBe('/atelier-nord');
+    });
+
+    it('leaves a real organization address alone', async () => {
+      await open('/atelier-nord');
+
+      expect(TestBed.inject(Router).url).toBe('/atelier-nord');
+      expect(session.myOrganizations).not.toHaveBeenCalled();
+    });
+
+    it('keeps the organization choice for a caller without such an organization', async () => {
+      session.myOrganizations.mockReturnValue(ok([atelierNord, lumen]));
+
+      await open('/t/CAD-482');
+
+      expect(TestBed.inject(Router).url).toBe('/organizations');
+      await TestBed.inject(Router).navigateByUrl('');
+      expect(TestBed.inject(Router).url).toBe('/atelier-nord');
+    });
+
+    it('keeps the organization choice in the English build', async () => {
+      $localize.locale = 'en';
+
+      await open('/t/CAD-482');
+
+      expect(TestBed.inject(Router).url).toBe('/organizations');
+    });
   });
 
   it('sends a refused switch to the organization choice', async () => {
