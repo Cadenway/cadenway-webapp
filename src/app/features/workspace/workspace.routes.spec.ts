@@ -1669,19 +1669,27 @@ describe('WORKSPACE_ROUTES', () => {
       expect(session.switchOrganization).toHaveBeenCalledWith(named.id);
     });
 
-    it.each([
-      ['/l/sprint-14'],
-      ['/d/019a7005-4b2c-7d4e-8f5a-6b7c8d9e0f17'],
-      ['/organization/general'],
-    ])('redirects %s below the organization slug', async (link: string) => {
-      session.switchOrganization.mockReturnValue(
-        failed({ status: 403, code: 'organization.mfa-required' }),
-      );
+    it.each([['/l/sprint-14'], ['/d/019a7005-4b2c-7d4e-8f5a-6b7c8d9e0f17']])(
+      'redirects %s below the organization slug',
+      async (link: string) => {
+        session.switchOrganization.mockReturnValue(
+          failed({ status: 403, code: 'organization.mfa-required' }),
+        );
+        const urls: string[] = starts();
+
+        await TestBed.inject(Router).navigateByUrl(link);
+
+        expect(urls).toEqual([link, `/fr${link}`, '/organizations']);
+      },
+    );
+
+    it('reads a slug-shaped first segment as a slug, never as an old link', async () => {
       const urls: string[] = starts();
 
-      await TestBed.inject(Router).navigateByUrl(link);
+      await open('/organization/general');
 
-      expect(urls).toEqual([link, `/fr${link}`, '/organizations']);
+      expect(urls).toEqual(['/organization/general', '/organizations']);
+      expect(session.switchOrganization).not.toHaveBeenCalled();
     });
 
     it('opens the current organization, not the one named like the locale, at the bare root', async () => {
@@ -1704,32 +1712,24 @@ describe('WORKSPACE_ROUTES', () => {
       },
     );
 
-    it('opens the organization choice for a slug that is also a workspace segment', async () => {
-      const segmentNamed: WorkspaceOrganization = {
+    it('switches to an organization whose slug is a workspace segment and opens its link', async () => {
+      const docs: WorkspaceOrganization = {
         ...lumen,
         id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1c62',
-        slug: 'organization',
+        slug: 'docs',
+        name: 'Docs Guild',
       };
-      session.myOrganizations.mockReturnValue(ok([atelierNord, named, segmentNamed]));
+      session.myOrganizations.mockReturnValue(ok([atelierNord, named, docs]));
 
-      await open('/organization/general');
+      const harness: RouterTestingHarness = await open(
+        '/docs/d/019a7005-4b2c-7d4e-8f5a-6b7c8d9e0f17',
+      );
 
-      expect(TestBed.inject(Router).url).toBe('/organizations');
-      expect(session.switchOrganization).not.toHaveBeenCalled();
-    });
-
-    it('switches to an organization named like a workspace segment without one named like the locale', async () => {
-      const segmentNamed: WorkspaceOrganization = {
-        ...lumen,
-        id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1c62',
-        slug: 'organization',
-      };
-      session.myOrganizations.mockReturnValue(ok([atelierNord, segmentNamed]));
-
-      await open('/organization/general');
-
-      expect(TestBed.inject(Router).url).toBe('/organization/general');
-      expect(session.switchOrganization).toHaveBeenCalledWith(segmentNamed.id);
+      expect(TestBed.inject(Router).url).toBe('/docs/d/019a7005-4b2c-7d4e-8f5a-6b7c8d9e0f17');
+      await expect
+        .poll(() => (harness.fixture.nativeElement as HTMLElement).textContent)
+        .toContain('Onboarding');
+      expect(session.switchOrganization).toHaveBeenCalledExactlyOnceWith(docs.id);
     });
 
     it('leaves a real organization address alone', async () => {

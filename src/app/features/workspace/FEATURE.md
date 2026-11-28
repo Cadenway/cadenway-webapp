@@ -19,17 +19,16 @@ belong to Auth.
 - A slug that is a reserved first segment (`RESERVED_SLUGS` of `@core/routing`) is never opened
   or redirected to: `organizationGuard` and `slugRedirectGuard` send it to `/organizations`, so
   `/home` cannot redirect to itself while organization-service does not refuse such slugs yet.
-- An old link of an organization whose slug is a locale code (`/fr/t/CAD-482` from before the
-  locale segments) reaches that locale's build as `/t/CAD-482`. When `organizationGuard` finds
-  none of the caller's organizations for the slug and one of them has the build's locale
-  (`LocaleService.current`) as its slug, it redirects below that slug within the build
-  (`navigation/locale-slug`, query and fragment kept); the guard then switches to that
-  organization, as the old link meant. Otherwise an unknown slug goes to `/organizations`. A
-  slug that is another organization of the caller and also a fixed workspace segment
-  (`navigation/workspace-segments`, read from the `:org` route table) is ambiguous while an
-  organization is named like the locale: the guard opens `/organizations` without switching. The bare
-  root and the slug-less e-mail routes (`slugRedirectGuard`) are never recovered: they are
-  user-scoped or target the current organization, so they always open the current organization.
+- An old task, list or document link of an organization whose slug is a locale code
+  (`/fr/t/CAD-482` from before the locale segments) reaches that locale's build as `/t/CAD-482`.
+  When the first segment can never be a slug (`isSlugShaped` of `@core/routing` refuses `t`, `l`,
+  `d`), `organizationGuard` finds none of the caller's organizations for it, and one of them has the
+  build's locale (`LocaleService.current`) as its slug, it redirects below that slug within the
+  build (`navigation/locale-slug`, query and fragment kept); the guard then switches to that
+  organization, as the old link meant. A slug-shaped first segment (`organization`, `docs`,
+  `spaces`) is always read as a slug, as on main, since it cannot be told apart from a link of an
+  organization with that slug. The bare root and the slug-less e-mail routes (`slugRedirectGuard`)
+  are never recovered: they always open the current organization.
 - `/:org` runs `sessionGuard`, then `organizationGuard`, then `workspaceResolver`, with
   guards rerun when the slug changes or context revalidation is requested. It is componentless:
   it provides `provideCadenwayIcons()`, Core's `provideCadenwayUiLabels()` (the English texts of

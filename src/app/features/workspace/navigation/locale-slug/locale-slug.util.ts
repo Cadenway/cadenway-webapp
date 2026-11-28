@@ -18,8 +18,8 @@ import type { WorkspaceOrganization } from '../../models/workspace-context/works
  * locale is the slug of one of the caller's organizations, the same address below that slug is
  * returned (`/fr/t/CAD-482` in the `fr` build), query and fragment kept. Null when no
  * organization has that slug, or when the address already starts with it, so a refused or unknown
- * organization never loops. Only `organizationGuard` uses it: the bare root and the slug-less
- * routes always open the current organization.
+ * organization never loops. Only `organizationGuard` uses it, and only for a first segment that
+ * can never be a slug: any other address is read with its first segment as the slug.
  *
  * @param {Router} router - Router that builds the redirect.
  * @param {UrlTree} url - The address being opened, as the router reads it (below the base href).

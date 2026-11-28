@@ -4,6 +4,7 @@ export { RouteFocusService } from './services/route-focus/route-focus.service';
 export { provideAppRouting } from './providers/routing/routing.provider';
 export {
   isReservedSlug,
+  isSlugShaped,
   RESERVED_SLUGS,
   workspacePath,
 } from './constants/reserved-slugs/reserved-slugs.constants';
