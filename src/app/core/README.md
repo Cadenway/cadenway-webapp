@@ -18,7 +18,7 @@ configured in `api/client/`. The shell belongs to
 | `@core/theme`     | Theme preference and document synchronization.                                         |
 | `@core/shortcuts` | Scoped keyboard shortcut registration.                                                 |
 | `@core/routing`   | Route title, focus, reserved first segments, the slug rule and shareable addresses.    |
-| `@core/locale`    | Locale of the build and the switch to another locale build.                            |
+| `@core/locale`    | Locale of the build, the switch to another one, its time parts and retry moments.      |
 | `@core/ui-labels` | The English texts of the `@cadenway/ui` bricks.                                        |
 
 ## Dependencies
@@ -75,6 +75,11 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
   the cookie, and the key is removed either way. It never navigates: the segment of this load wins,
   so an explicit `?lang=` (which the web server turns into the cookie) or a prefixed link is never
   overridden. Inaccessible storage changes nothing.
+- `timeParts` cuts a clock time as the locale writes it (`Intl.DateTimeFormat`, hour and minutes),
+  the application's one time format, for messages to word. `retryMomentOf` reads the instant a
+  refusal gives for sending again (an unvalidated `details.nextAvailableAt`), rounded up to the
+  minute, as `today` or `tomorrow` with its `timeParts`; it returns null for a missing, unreadable
+  or past instant or one after tomorrow, so the caller says to try again later. Neither holds copy.
 - `AppLinkService.absolute()` builds every address given to copy or share (task, list, document,
   public form) from a router path through the location strategy's `prepareExternalUrl`, so it
   carries the base href, the current locale segment, on the page origin. No code writes a locale
