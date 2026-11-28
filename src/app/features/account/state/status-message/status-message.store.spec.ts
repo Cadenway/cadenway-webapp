@@ -763,4 +763,30 @@ describe('StatusMessageStore', () => {
     expect(store.readFailed()).toBe(true);
     expect(store.message()).toEqual(MEETING);
   });
+
+  it('reports the failure of a read when only an older read answered after it started', async () => {
+    let answerOlder: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    let failNewer: (error: unknown) => void = () => undefined;
+    await start();
+    api.read
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          answerOlder = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+          failNewer = reject;
+        }),
+      );
+
+    const older: Promise<void> = store.load();
+    const newer: Promise<void> = store.load();
+    answerOlder({ message: MEETING, version: 4 });
+    await older;
+    failNewer(problem(503, 'service.unavailable'));
+    await newer;
+
+    expect(store.readFailed()).toBe(true);
+  });
 });

@@ -152,17 +152,27 @@ interface StatusMessageState {
   _writes: number;
 
   /**
-   * Property _snapshots
+   * Property _started
    *
    * @description
-   * Moves each time a read or a write establishes the message shown. A read that fails after
-   * another read or a write established one since it started says nothing about the message
-   * shown, so it does not set `_readFailed`; when none did, the message shown is still the one
-   * before it, and the failure shows.
+   * The start sequence of reads and writes: each takes the next number when it starts.
    *
    * @type {number}
    */
-  _snapshots: number;
+  _started: number;
+
+  /**
+   * Property _established
+   *
+   * @description
+   * The greatest start sequence of a read or a write whose answer established the message shown.
+   * A read that fails after one that started later established it says nothing about the message
+   * shown, so it does not set `_readFailed`; an answer of a read or a write that started earlier
+   * does not supersede it, and the failure shows.
+   *
+   * @type {number}
+   */
+  _established: number;
 
   /**
    * Property _epoch
@@ -194,7 +204,8 @@ const initialState: StatusMessageState = {
   _reading: 0,
   _writing: null,
   _writes: 0,
-  _snapshots: 0,
+  _started: 0,
+  _established: 0,
   _epoch: 0,
 };
 
@@ -433,9 +444,20 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         });
       const live: (epoch: number) => boolean = (epoch: number): boolean =>
         !store._life.destroyed && epoch === store._epoch();
-      const apply: (snapshot: StatusMessageSnapshot, epoch: number, writes?: number) => boolean = (
+      const begin: () => number = (): number => {
+        const origin: number = store._started() + 1;
+        patchState(store, { _started: origin });
+        return origin;
+      };
+      const apply: (
         snapshot: StatusMessageSnapshot,
         epoch: number,
+        origin: number,
+        writes?: number,
+      ) => boolean = (
+        snapshot: StatusMessageSnapshot,
+        epoch: number,
+        origin: number,
         writes?: number,
       ): boolean => {
         if (epoch !== store._epoch()) return false;
@@ -453,16 +475,17 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
           _version: snapshot.version,
           _loaded: true,
           _readFailed: false,
-          _snapshots: store._snapshots() + 1,
+          _established: Math.max(store._established(), origin),
         });
         scheduleExpiry(message);
         return true;
       };
-      const applyWrite: (snapshot: StatusMessageSnapshot, epoch: number) => boolean = (
+      const applyWrite: (
         snapshot: StatusMessageSnapshot,
         epoch: number,
-      ): boolean => {
-        if (!apply(snapshot, epoch)) return false;
+        origin: number,
+      ) => boolean = (snapshot: StatusMessageSnapshot, epoch: number, origin: number): boolean => {
+        if (!apply(snapshot, epoch, origin)) return false;
         patchState(store, { _writes: store._writes() + 1 });
         return true;
       };
@@ -474,9 +497,10 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         userId: string,
       ): Promise<StatusMessageSnapshot | null> => {
         const writes: number = store._writes();
+        const origin: number = begin();
         try {
           const snapshot: StatusMessageSnapshot = await store._api.read(userId);
-          return apply(snapshot, epoch, writes) ? snapshot : null;
+          return apply(snapshot, epoch, origin, writes) ? snapshot : null;
         } catch {
           return null;
         }
@@ -486,12 +510,12 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         if (userId === null) return;
         const epoch: number = store._epoch();
         const writes: number = store._writes();
-        const snapshots: number = store._snapshots();
+        const origin: number = begin();
         patchState(store, { _reading: store._reading() + 1 });
         try {
-          apply(await store._api.read(userId), epoch, writes);
+          apply(await store._api.read(userId), epoch, origin, writes);
         } catch (error: unknown) {
-          const superseded: boolean = snapshots !== store._snapshots();
+          const superseded: boolean = store._established() > origin;
           if (epoch === store._epoch() && !superseded && !(error instanceof AccountChangedError)) {
             patchState(store, { _readFailed: true });
           }
@@ -579,18 +603,27 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
       };
       const run: (
         kind: StatusMessageWrite,
-        write: (epoch: number, userId: string) => Promise<StatusMessageWriteOutcome>,
+        write: (
+          epoch: number,
+          userId: string,
+          origin: number,
+        ) => Promise<StatusMessageWriteOutcome>,
       ) => Promise<StatusMessageWriteOutcome> = (
         kind: StatusMessageWrite,
-        write: (epoch: number, userId: string) => Promise<StatusMessageWriteOutcome>,
+        write: (
+          epoch: number,
+          userId: string,
+          origin: number,
+        ) => Promise<StatusMessageWriteOutcome>,
       ): Promise<StatusMessageWriteOutcome> => {
         const userId: string | null = store._userId();
         if (userId === null || !store._loaded() || store._writing() !== null) {
           return Promise.resolve('skipped');
         }
         const epoch: number = store._epoch();
+        const origin: number = begin();
         patchState(store, { _writing: kind, _writes: store._writes() + 1 });
-        const running: Promise<StatusMessageWriteOutcome> = write(epoch, userId).finally(
+        const running: Promise<StatusMessageWriteOutcome> = write(epoch, userId, origin).finally(
           (): void => {
             if (epoch === store._epoch()) patchState(store, { _writing: null });
           },
@@ -601,34 +634,41 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
       const clear: (version: number) => Promise<StatusMessageWriteOutcome> = (
         version: number,
       ): Promise<StatusMessageWriteOutcome> =>
-        run('clear', async (epoch: number, userId: string): Promise<StatusMessageWriteOutcome> => {
-          try {
-            const snapshot: StatusMessageSnapshot = await store._api.clear(version, userId);
-            if (!applyWrite(snapshot, epoch)) return 'cancelled';
-            if (snapshot.version === null) void load();
-            toastCleared();
-            return 'cleared';
-          } catch (error: unknown) {
-            const outcome: Settlement = await settle(
-              error,
-              epoch,
-              userId,
-              (current: StatusMessageSnapshot): boolean =>
-                current.message === null && newer(current, version),
-              (): void => {
-                store._toasts.error(
-                  $localize`:@@account.status-message.clear-failed:The status message could not be cleared`,
-                  {
-                    description: $localize`:@@account.status-message.failed-text:Try again in a moment.`,
-                  },
-                );
-              },
-            );
-            if (outcome !== 'confirmed') return outcome;
-            toastCleared();
-            return 'cleared';
-          }
-        });
+        run(
+          'clear',
+          async (
+            epoch: number,
+            userId: string,
+            origin: number,
+          ): Promise<StatusMessageWriteOutcome> => {
+            try {
+              const snapshot: StatusMessageSnapshot = await store._api.clear(version, userId);
+              if (!applyWrite(snapshot, epoch, origin)) return 'cancelled';
+              if (snapshot.version === null) void load();
+              toastCleared();
+              return 'cleared';
+            } catch (error: unknown) {
+              const outcome: Settlement = await settle(
+                error,
+                epoch,
+                userId,
+                (current: StatusMessageSnapshot): boolean =>
+                  current.message === null && newer(current, version),
+                (): void => {
+                  store._toasts.error(
+                    $localize`:@@account.status-message.clear-failed:The status message could not be cleared`,
+                    {
+                      description: $localize`:@@account.status-message.failed-text:Try again in a moment.`,
+                    },
+                  );
+                },
+              );
+              if (outcome !== 'confirmed') return outcome;
+              toastCleared();
+              return 'cleared';
+            }
+          },
+        );
       return {
         _stopExpiry: stopExpiry,
         _bind: signalMethod<string>((userId: string): void => {
@@ -649,14 +689,18 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
           const sent: StatusMessageInput = { ...input, text };
           return run(
             'save',
-            async (epoch: number, userId: string): Promise<StatusMessageWriteOutcome> => {
+            async (
+              epoch: number,
+              userId: string,
+              origin: number,
+            ): Promise<StatusMessageWriteOutcome> => {
               try {
                 const snapshot: StatusMessageSnapshot = await store._api.save(
                   sent,
                   version,
                   userId,
                 );
-                if (!applyWrite(snapshot, epoch)) return 'cancelled';
+                if (!applyWrite(snapshot, epoch, origin)) return 'cancelled';
                 toastSaved(sent);
                 return 'saved';
               } catch (error: unknown) {
