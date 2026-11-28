@@ -1,7 +1,6 @@
 import { inject, Service } from '@angular/core';
 import {
   AccountService,
-  AuthService,
   type AuthenticatorAppConfigured,
   type CurrentUser,
   type OpenSession,
@@ -18,7 +17,6 @@ import type {
 } from '@simplewebauthn/browser';
 import { defer, firstValueFrom } from 'rxjs';
 
-import { readProblem } from '@core/api';
 import { withSessionLock } from '@features/auth';
 
 import type { AccountSession } from '../../../models/session/session.interface';
@@ -37,6 +35,7 @@ import {
 } from '../../adapters/two-step/two-step.adapter';
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
 import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
+import { SessionAccount } from '../session-account/session-account.service';
 
 /**
  * Constant PAGE_SIZE
@@ -100,15 +99,15 @@ export class IncompleteSessionListError extends Error {
 export class SecurityApi {
   // #region Properties
   /**
-   * Property auth
+   * Property sessionAccount
    *
    * @description
-   * Generated auth operations, for the session's account.
+   * The bounded account check run under the session lock before each request.
    *
-   * @type {AuthService}
+   * @type {SessionAccount}
    * @readonly
    */
-  private readonly auth: AuthService = inject(AuthService);
+  private readonly sessionAccount: SessionAccount = inject(SessionAccount);
 
   /**
    * Property account
@@ -165,7 +164,7 @@ export class SecurityApi {
       withSessionLock(
         () =>
           defer(async (): Promise<SecurityOverview> => {
-            const user: CurrentUser = await this.assertAccount(userId);
+            const user: CurrentUser = await this.sessionAccount.check(userId);
             const [twoStep, sessions]: [TwoStepVerification, AccountSession[]] = await Promise.all([
               firstValueFrom(this.twoStep.getTwoStepVerification()),
               this.allSessions(signal),
@@ -382,7 +381,7 @@ export class SecurityApi {
       return await firstValueFrom(
         withSessionLock(() =>
           defer(async (): Promise<T> => {
-            await this.assertAccount(userId);
+            await this.sessionAccount.check(userId);
             progress.sent = true;
             return send();
           }),
@@ -425,28 +424,6 @@ export class SecurityApi {
       cursor = next;
     }
     throw new IncompleteSessionListError();
-  }
-
-  /**
-   * Method assertAccount
-   *
-   * @description
-   * Checks that the session belongs to the account the page shows.
-   *
-   * @param {string} userId - The account the page shows.
-   * @returns {Promise<CurrentUser>} The session's account.
-   * @throws {AccountChangedError} When another account, or none, holds the session.
-   */
-  private async assertAccount(userId: string): Promise<CurrentUser> {
-    let user: CurrentUser;
-    try {
-      user = await firstValueFrom(this.auth.getCurrentUser());
-    } catch (error: unknown) {
-      if (readProblem(error)?.status === 401) throw new AccountChangedError(error);
-      throw error;
-    }
-    if (user.id !== userId) throw new AccountChangedError();
-    return user;
   }
   // #endregion
 }

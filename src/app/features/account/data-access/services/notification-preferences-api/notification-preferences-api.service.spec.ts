@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { AuthService, NotificationPreferencesService } from '@cadenway/api-client';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError, TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { NotificationPreferences } from '../../../models/notification-preferences/notification-preferences.interface';
@@ -78,6 +78,7 @@ describe('NotificationPreferencesApi', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -145,6 +146,21 @@ describe('NotificationPreferencesApi', () => {
     await expect(api.write({ kind: 'digest', digest: 'never' }, 3, 'u-camille')).rejects.toBe(
       versionMismatch,
     );
+  });
+
+  it('releases the exclusive lock and sends nothing when the account check never answers', async () => {
+    vi.useFakeTimers();
+    auth.getCurrentUser.mockReturnValue(NEVER);
+
+    const writing: Promise<void> = expect(
+      api.write({ kind: 'digest', digest: 'weekly' }, 3, 'u-camille'),
+    ).rejects.toBeInstanceOf(WriteNotSentError);
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    await writing;
+    expect(request.mock.calls[0]?.[1]).toMatchObject({ mode: 'exclusive' });
+    await expect(request.mock.results[0]?.value).rejects.toBeInstanceOf(TimeoutError);
+    expect(service.updateNotificationPreferences).not.toHaveBeenCalled();
   });
 });
 

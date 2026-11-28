@@ -120,6 +120,15 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
 
 ## Invariants
 
+- Every account data-access service (`NotificationPreferencesApi`, `LanguageApi`, `ProfileApi`,
+  `SecurityApi`, `StatusMessageApi`) checks the session's account through `SessionAccount`
+  (`data-access/services/session-account`) under Auth's session lock before each request. The
+  check (`getCurrentUser`) is bounded to 8 s (`ACCOUNT_CHECK_TIMEOUT_MS`): a check that never
+  answers rejects inside the lock callback, which releases the cross-tab lock (exclusive before a
+  write) instead of blocking sign-in, sign-out and the other tabs. Nothing was sent then: the
+  services that tell a write never sent (`WriteNotSentError`: notification preferences, language,
+  security, status message) classify it so; `ProfileApi` does not, so its store treats it as an
+  unknown outcome and reads the account again.
 - `providePresence()` binds `PRESENCE` to the workspace's `RealtimeConnection` (provided by
   Workspace's runtime on `/:org`). `ownStatus` is null until the presence snapshot returns the
   saved preference or the person chooses a presence in this tab. Until then the rail button names the person only, the presence dots are hidden and `Status` checks nothing.
@@ -228,15 +237,15 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     the person signs out. It binds to `WORKSPACE_CONTEXT`'s user: another account resets it and
     reads again, late answers of the previous one are dropped and `message` shows nothing held for
     another account. The API also checks the session's account under the session lock before
-    every call (`AccountChangedError`), which stops a write silently. That check is bounded to 8 s,
-    so a stalled `getCurrentUser` releases the cross-tab lock (exclusive for a write) instead of
-    blocking sign-in, sign-out and the other tabs; it then ends the write as never sent, a plain
-    failure. Organization pins do not apply: the message belongs to the account.
+    every call (`AccountChangedError`), which stops a write silently; a check that does not answer
+    within 8 s (`SessionAccount`) ends the write as never sent, a plain failure. Organization pins do not apply: the message belongs to the account.
   - It reads once bound, when the account menu opens, when the dialog opens and when the profile
     shows. A read never replaces a newer version (the version never goes back), and a read started
     before a write started, or before that write's own answer was applied, is dropped, so a read
     under way cannot bring back a message a clear removed (even one whose `204` exposes no
-    `ETag`, which leaves the editors locked until a read after it tells the version). The message is
+    `ETag`, which leaves the editors locked until a read after it tells the version). The failure
+    of a read that a newer read or a write has since superseded is ignored too: only the latest
+    read's failure shows the alert with `Retry`. The message is
     hidden at `clearsAt` by a local timer, without a request. A pictogram this version does not
     know shows as `chat`; a `clearAfter` it does not know shows `clearsAt` (`cleared on <date>`)
     and checks no `Clear after` choice, which a save then requires.

@@ -32,6 +32,7 @@ import {
   toProfilePatch,
 } from '../../adapters/profile/profile.adapter';
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
+import { SessionAccount } from '../session-account/session-account.service';
 
 /**
  * Constant MAX_ORGANIZATION_PAGES
@@ -87,6 +88,17 @@ export class ProfileApi {
    * @readonly
    */
   private readonly auth: AuthService = inject(AuthService);
+
+  /**
+   * Property sessionAccount
+   *
+   * @description
+   * The bounded account check run under the session lock before each request.
+   *
+   * @type {SessionAccount}
+   * @readonly
+   */
+  private readonly sessionAccount: SessionAccount = inject(SessionAccount);
 
   /**
    * Property account
@@ -443,7 +455,7 @@ export class ProfileApi {
       withSessionLock(
         () =>
           defer(async (): Promise<{ readonly value: T }> => {
-            const user: CurrentUser = await this.sessionUser();
+            const user: CurrentUser = await this.sessionAccount.current();
             if (user.id !== userId) throw new AccountChangedError();
             return { value: await read(user) };
           }),
@@ -473,30 +485,12 @@ export class ProfileApi {
     return firstValueFrom(
       withSessionLock(() =>
         defer(async (): Promise<T> => {
-          const user: CurrentUser = await this.sessionUser();
+          const user: CurrentUser = await this.sessionAccount.current();
           if (user.id !== userId) throw new AccountChangedError();
           return write();
         }),
       ),
     );
-  }
-
-  /**
-   * Method sessionUser
-   *
-   * @description
-   * Reads the account of the session; a `401` means the session holds no account.
-   *
-   * @returns {Promise<CurrentUser>} The account.
-   * @throws {AccountChangedError} When the session holds no account.
-   */
-  private async sessionUser(): Promise<CurrentUser> {
-    try {
-      return await firstValueFrom(this.auth.getCurrentUser());
-    } catch (error: unknown) {
-      if (readProblem(error)?.status === 401) throw new AccountChangedError(error);
-      throw error;
-    }
   }
   // #endregion
 }
