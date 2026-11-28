@@ -80,11 +80,35 @@ export class LocaleService {
    * @param {AppLocale} locale - Locale to switch to.
    */
   public use(locale: AppLocale): void {
-    this.document.cookie = localeCookie(locale, this.document.location.protocol === 'https:');
+    this.write(locale);
     if (locale === this.current) return;
     this.document.location.assign(
       localeAddress(this.platformLocation, this.platformLocation.getBaseHrefFromDOM(), locale),
     );
+  }
+
+  /**
+   * Method remember
+   *
+   * @description
+   * Remembers the locale of this build in the `cw_locale` cookie, before the browser leaves for an
+   * address that comes back without a locale segment (a provider sign-in returns to
+   * `/auth/federated/continue`), so the web server sends it back to the same locale.
+   */
+  public remember(): void {
+    this.write(this.current);
+  }
+
+  /**
+   * Method write
+   *
+   * @description
+   * Writes the `cw_locale` cookie, `Secure` over HTTPS.
+   *
+   * @param {AppLocale} locale - Locale to remember.
+   */
+  private write(locale: AppLocale): void {
+    this.document.cookie = localeCookie(locale, this.document.location.protocol === 'https:');
   }
   // #endregion
 }

@@ -2,19 +2,26 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { expect, test } from '@playwright/test';
-import type { Route } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 /** The French catalog the `fr` build is compiled with, so this spec holds no French text. */
 const french = JSON.parse(
   readFileSync(resolve(__dirname, '../../src/locale/messages.fr.json'), 'utf8'),
 ) as { readonly translations: Readonly<Record<string, string>> };
 
-test('the French build serves the sign-in page in French below /fr/', async ({ page }) => {
+/** Stubs `config.json`, a provider start, and answers every other `/v1/**` call as signed out. */
+async function stubSignedOut(page: Page): Promise<void> {
   await page.route('**/config.json', async (route: Route) => {
     const origin = new URL(route.request().url()).origin;
     await route.fulfill({ json: { apiUrl: origin } });
   });
   await page.route('**/v1/**', async (route: Route) => {
+    if (new URL(route.request().url()).pathname === '/v1/auth/sign-in/federated/start') {
+      await route.fulfill({
+        json: { authorizationUrl: 'https://oauth.provider.example/authorize?state=synthetic' },
+      });
+      return;
+    }
     await route.fulfill({
       status: 401,
       json: {
@@ -25,6 +32,10 @@ test('the French build serves the sign-in page in French below /fr/', async ({ p
       },
     });
   });
+}
+
+test('the French build serves the sign-in page in French below /fr/', async ({ page }) => {
+  await stubSignedOut(page);
 
   await page.goto('login');
 
@@ -33,4 +44,27 @@ test('the French build serves the sign-in page in French below /fr/', async ({ p
   await expect(
     page.getByRole('heading', { name: french.translations['auth.login.heading'] }),
   ).toBeVisible();
+});
+
+test('a provider sign-in comes back to the French build', async ({ page, context, baseURL }) => {
+  await stubSignedOut(page);
+  // The gateway returns to `/auth/federated/continue`, without a locale segment: the image's
+  // nginx sends it below the cw_locale cookie's locale. The dev server serves only below the
+  // segment, so there the provider stub returns below it directly.
+  const back: string =
+    process.env['E2E_BASE_URL'] === undefined
+      ? new URL('auth/federated/continue', baseURL).href
+      : new URL('/auth/federated/continue', baseURL).href;
+  await page.route('https://oauth.provider.example/**', async (route: Route) => {
+    await route.fulfill({ status: 302, headers: { location: back } });
+  });
+  await page.goto('login');
+  await context.addCookies([
+    { name: 'cw_locale', value: 'en', url: new URL(baseURL ?? '').origin },
+  ]);
+
+  await page.getByRole('button', { name: 'GitHub' }).click();
+
+  await page.waitForURL(/\/fr\/auth\/federated\/continue$/);
+  expect((await context.cookies()).find((cookie) => cookie.name === 'cw_locale')?.value).toBe('fr');
 });

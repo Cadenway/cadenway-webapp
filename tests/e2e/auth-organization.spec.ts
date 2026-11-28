@@ -265,6 +265,7 @@ test('an unavailable organization list offers Retry', async ({ page }) => {
 
 test('a provider sign-in starts at the gateway and continues once on return', async ({
   page,
+  context,
   baseURL,
 }) => {
   const gateway = await stubGateway(page);
@@ -286,6 +287,8 @@ test('a provider sign-in starts at the gateway and continues once on return', as
     { provider: 'github', rememberMe: true },
   ]);
   expect(gateway.bodies.get('POST /v1/auth/sign-in/federated/finish')).toEqual([{}]);
+  // Written before leaving for the provider, so the unprefixed return opens the same locale.
+  expect((await context.cookies()).find((cookie) => cookie.name === 'cw_locale')?.value).toBe('en');
 });
 
 test('sign-up verifies the address with its code', async ({ page }) => {

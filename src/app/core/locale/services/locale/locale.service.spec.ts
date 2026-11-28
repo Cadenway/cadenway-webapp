@@ -123,6 +123,15 @@ describe('LocaleService', () => {
     expect(cookies).toEqual(['cw_locale=fr; Path=/; Max-Age=31536000; SameSite=Lax']);
   });
 
+  it('remembers the locale of this build before the browser leaves', () => {
+    const { service, assign, cookies }: Page = setUp('fr');
+
+    service.remember();
+
+    expect(assign).not.toHaveBeenCalled();
+    expect(cookies).toEqual(['cw_locale=fr; Path=/; Max-Age=31536000; SameSite=Lax; Secure']);
+  });
+
   it('remembers the current locale without navigating', () => {
     const { service, assign, cookies }: Page = setUp('fr');
 
