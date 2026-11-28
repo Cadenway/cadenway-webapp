@@ -14,11 +14,12 @@ import type { WorkspaceOrganization } from '../../models/workspace-context/works
  * @description
  * Recovers an old link of an organization whose slug is a locale code. Before the locale
  * segments, the workspace of an organization named `fr` was `/fr/…`; that address now opens the
- * `fr` build, which reads `/t/CAD-482` (or `/l/…`, `/d/…`, nothing for `/fr` alone) without the
- * slug. When the build's locale is the slug of one of the caller's organizations, the same
- * address below that slug is returned (`/fr/t/CAD-482` in the `fr` build), query and fragment
- * kept. Null when no organization has that slug, or when the address already starts with it, so
- * a refused or unknown organization never loops.
+ * `fr` build, which reads `/t/CAD-482` (or `/l/…`, `/d/…`) without the slug. When the build's
+ * locale is the slug of one of the caller's organizations, the same address below that slug is
+ * returned (`/fr/t/CAD-482` in the `fr` build), query and fragment kept. Null when no
+ * organization has that slug, or when the address already starts with it, so a refused or unknown
+ * organization never loops. Only `organizationGuard` uses it: the bare root and the slug-less
+ * routes always open the current organization.
  *
  * @param {Router} router - Router that builds the redirect.
  * @param {UrlTree} url - The address being opened, as the router reads it (below the base href).

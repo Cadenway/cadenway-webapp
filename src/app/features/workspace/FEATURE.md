@@ -21,11 +21,12 @@ belong to Auth.
   `/home` cannot redirect to itself while organization-service does not refuse such slugs yet.
 - An old link of an organization whose slug is a locale code (`/fr/t/CAD-482` from before the
   locale segments) reaches that locale's build as `/t/CAD-482`. When `organizationGuard` finds
-  none of the caller's organizations for the slug, or `slugRedirectGuard` handles a navigation that
-  started at the bare root, and one of the caller's organizations has the build's locale
-  (`LocaleService.current`) as its slug, they redirect below that slug within the build
-  (`navigation/locale-slug`, query and fragment kept). Otherwise nothing changes: an unknown slug
-  goes to `/organizations`, the root to the current organization.
+  none of the caller's organizations for the slug and one of them has the build's locale
+  (`LocaleService.current`) as its slug, it redirects below that slug within the build
+  (`navigation/locale-slug`, query and fragment kept); the guard then switches to that
+  organization, as the old link meant. Otherwise an unknown slug goes to `/organizations`. The bare
+  root and the slug-less e-mail routes (`slugRedirectGuard`) are never recovered: they are
+  user-scoped or target the current organization, so they always open the current organization.
 - `/:org` runs `sessionGuard`, then `organizationGuard`, then `workspaceResolver`, with
   guards rerun when the slug changes or context revalidation is requested. It is componentless:
   it provides `provideCadenwayIcons()`, Core's `provideCadenwayUiLabels()` (the English texts of

@@ -1669,32 +1669,40 @@ describe('WORKSPACE_ROUTES', () => {
       expect(session.switchOrganization).toHaveBeenCalledWith(named.id);
     });
 
-    it.each([['/l/sprint-14'], ['/d/019a7005-4b2c-7d4e-8f5a-6b7c8d9e0f17']])(
-      'redirects %s below the organization slug',
-      async (link: string) => {
-        session.switchOrganization.mockReturnValue(
-          failed({ status: 403, code: 'organization.mfa-required' }),
-        );
-        const urls: string[] = starts();
+    it.each([
+      ['/l/sprint-14'],
+      ['/d/019a7005-4b2c-7d4e-8f5a-6b7c8d9e0f17'],
+      ['/organization/general'],
+    ])('redirects %s below the organization slug', async (link: string) => {
+      session.switchOrganization.mockReturnValue(
+        failed({ status: 403, code: 'organization.mfa-required' }),
+      );
+      const urls: string[] = starts();
 
-        await TestBed.inject(Router).navigateByUrl(link);
+      await TestBed.inject(Router).navigateByUrl(link);
 
-        expect(urls).toEqual([link, `/fr${link}`, '/organizations']);
-      },
-    );
+      expect(urls).toEqual([link, `/fr${link}`, '/organizations']);
+    });
 
-    it('opens the organization for the bare root of the French build', async () => {
+    it('opens the current organization, not the one named like the locale, at the bare root', async () => {
       await open('');
 
-      expect(TestBed.inject(Router).url).toBe('/fr');
-      expect(session.switchOrganization).toHaveBeenCalledWith(named.id);
-    });
-
-    it('keeps the e-mail link /home on the current organization', async () => {
-      await TestBed.inject(Router).navigateByUrl('/home');
-
       expect(TestBed.inject(Router).url).toBe('/atelier-nord');
+      expect(session.switchOrganization).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['/home', '/atelier-nord'],
+      ['/account/profile', '/atelier-nord/account/profile'],
+    ])(
+      'keeps the slug-less old link %s on the current organization',
+      async (link: string, target: string) => {
+        await TestBed.inject(Router).navigateByUrl(link);
+
+        expect(TestBed.inject(Router).url).toBe(target);
+        expect(session.switchOrganization).not.toHaveBeenCalled();
+      },
+    );
 
     it('leaves a real organization address alone', async () => {
       await open('/atelier-nord');
