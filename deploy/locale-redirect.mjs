@@ -66,19 +66,38 @@ function accepted(header) {
   return best;
 }
 
-// The redirect target: `/<locale>`, then the path and query as received, without `lang`.
-function target(r) {
+function split(r) {
   const uri = r.variables.request_uri;
   const mark = uri.indexOf('?');
-  const path = mark < 0 ? uri : uri.slice(0, mark);
-  const parts = mark < 0 ? [] : uri.slice(mark + 1).split('&');
+  return {
+    path: mark < 0 ? uri : uri.slice(0, mark),
+    parts: mark < 0 ? [] : uri.slice(mark + 1).split('&'),
+  };
+}
+
+// The redirect target: `/<locale>`, then the path and query as received, without `lang`.
+function target(r) {
+  const address = split(r);
   const locale =
-    requested(parts) ||
+    requested(address.parts) ||
     supported(r.variables.cookie_cw_locale) ||
     accepted(r.headersIn['Accept-Language']) ||
     DEFAULT_LOCALE;
-  const query = parts.filter((part) => part !== '' && !isLang(part)).join('&');
-  return '/' + locale + path + (query === '' ? '' : '?' + query);
+  const query = address.parts.filter((part) => part !== '' && !isLang(part)).join('&');
+  return '/' + locale + address.path + (query === '' ? '' : '?' + query);
 }
 
-export default { target };
+// The `Set-Cookie` of the redirect: an explicit `?lang=` becomes the remembered choice, with the
+// attributes the application writes, `Secure` when the browser came over HTTPS (TLS ends at
+// Traefik, which sends X-Forwarded-Proto). Empty, so no header, for any other redirect.
+function cookie(r) {
+  const locale = requested(split(r).parts);
+  if (locale === null) return '';
+  const forwarded = (r.headersIn['X-Forwarded-Proto'] || '').split(',')[0].trim().toLowerCase();
+  const secure = forwarded === 'https' || r.variables.scheme === 'https';
+  return (
+    'cw_locale=' + locale + '; Path=/; Max-Age=31536000; SameSite=Lax' + (secure ? '; Secure' : '')
+  );
+}
+
+export default { target, cookie };
