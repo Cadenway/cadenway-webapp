@@ -686,4 +686,60 @@ describe('StatusMessageStore', () => {
       expect.anything(),
     );
   });
+
+  it('ignores the failure of a read a newer read has superseded', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    await start();
+    api.read
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+          fail = reject;
+        }),
+      )
+      .mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+    const older: Promise<void> = store.load();
+    await store.load();
+    fail(problem(503, 'service.unavailable'));
+    await older;
+
+    expect(store.readFailed()).toBe(false);
+    expect(store.message()).toEqual(FOCUS);
+  });
+
+  it('ignores the failure of a read a write has superseded', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    await start();
+    api.read.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+
+    const older: Promise<void> = store.load();
+    expect(await store.save({ icon: 'headphones', text: 'Focusing', clearAfter: 'never' }, 4)).toBe(
+      'saved',
+    );
+    fail(problem(503, 'service.unavailable'));
+    await older;
+
+    expect(store.readFailed()).toBe(false);
+    expect(store.message()).toEqual(FOCUS);
+  });
+
+  it('still reports the failure of the latest read', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    await start();
+    api.read.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+
+    const latest: Promise<void> = store.load();
+    fail(problem(503, 'service.unavailable'));
+    await latest;
+
+    expect(store.readFailed()).toBe(true);
+  });
 });

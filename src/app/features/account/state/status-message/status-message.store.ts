@@ -152,6 +152,17 @@ interface StatusMessageState {
   _writes: number;
 
   /**
+   * Property _reads
+   *
+   * @description
+   * Moves when a read starts: a failed read that a newer read or a write has since superseded
+   * says nothing about the message shown, so it does not set `_readFailed`.
+   *
+   * @type {number}
+   */
+  _reads: number;
+
+  /**
    * Property _epoch
    *
    * @description
@@ -181,6 +192,7 @@ const initialState: StatusMessageState = {
   _reading: 0,
   _writing: null,
   _writes: 0,
+  _reads: 0,
   _epoch: 0,
 };
 
@@ -471,11 +483,14 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         if (userId === null) return;
         const epoch: number = store._epoch();
         const writes: number = store._writes();
-        patchState(store, { _reading: store._reading() + 1 });
+        const read: number = store._reads() + 1;
+        patchState(store, { _reading: store._reading() + 1, _reads: read });
         try {
           apply(await store._api.read(userId), epoch, writes);
         } catch (error: unknown) {
-          if (epoch === store._epoch() && !(error instanceof AccountChangedError)) {
+          const latest: boolean =
+            epoch === store._epoch() && read === store._reads() && writes === store._writes();
+          if (latest && !(error instanceof AccountChangedError)) {
             patchState(store, { _readFailed: true });
           }
         } finally {
