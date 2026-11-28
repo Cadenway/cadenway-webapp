@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { restoreLegacyLocale } from './legacy-locale.utils';
 
@@ -6,7 +6,7 @@ import { restoreLegacyLocale } from './legacy-locale.utils';
  * Interface FakePage
  *
  * @description
- * A window over `/<served>/atelier-nord/home?x=1#y` and what restoring did to it.
+ * A window and what restoring did to it.
  */
 interface FakePage {
   // #region Properties
@@ -20,17 +20,6 @@ interface FakePage {
    * @readonly
    */
   readonly view: Window;
-
-  /**
-   * Property replace
-   *
-   * @description
-   * The recorded `location.replace`.
-   *
-   * @type {Mock}
-   * @readonly
-   */
-  readonly replace: Mock;
 
   /**
    * Property cookies
@@ -60,22 +49,19 @@ interface FakePage {
  * Function fakePage
  *
  * @description
- * Builds a window of the `served` build with a cookie text and a local storage content.
+ * Builds an HTTPS window with a cookie text and a local storage content. It has no `location`
+ * methods: restoring never navigates.
  *
- * @param {string} served - The locale of the build (`$localize.locale`).
  * @param {string} cookie - The `document.cookie` text.
  * @param {Readonly<Record<string, string>>} stored - The local storage content.
  * @param {boolean} blocked - Whether the storage throws on access.
  * @returns {FakePage} The window and its records.
  */
 function fakePage(
-  served: string,
   cookie: string,
   stored: Readonly<Record<string, string>>,
   blocked: boolean = false,
 ): FakePage {
-  $localize.locale = served;
-  const replace: Mock = vi.fn();
   const cookies: string[] = [];
   const storage: Map<string, string> = new Map<string, string>(Object.entries(stored));
   const guard: () => void = (): void => {
@@ -89,9 +75,6 @@ function fakePage(
       set cookie(text: string) {
         cookies.push(text);
       },
-      querySelector: (): { getAttribute: () => string } => ({
-        getAttribute: (): string => `/${served}/`,
-      }),
     },
     localStorage: {
       getItem: (key: string): string | null => {
@@ -103,77 +86,55 @@ function fakePage(
         storage.delete(key);
       },
     },
-    location: {
-      protocol: 'https:',
-      pathname: `/${served}/atelier-nord/home`,
-      search: '?x=1',
-      hash: '#y',
-      replace,
-    },
+    location: { protocol: 'https:' },
   };
-  return { view: view as Window, replace, cookies, storage };
+  return { view: view as Window, cookies, storage };
 }
 
 describe('restoreLegacyLocale', () => {
-  afterEach(() => {
-    $localize.locale = 'en';
-  });
+  it('carries a remembered choice to the cookie and removes the old key', () => {
+    const page: FakePage = fakePage('other=1', { 'cadenway-locale': 'fr' });
 
-  it('carries a remembered French choice to the cookie and opens the French build once', () => {
-    const page: FakePage = fakePage('en', 'other=1', { 'cadenway-locale': 'fr' });
-
-    expect(restoreLegacyLocale(page.view)).toBe(true);
+    restoreLegacyLocale(page.view);
 
     expect(page.cookies).toEqual(['cw_locale=fr; Path=/; Max-Age=31536000; SameSite=Lax; Secure']);
     expect(page.storage.has('cadenway-locale')).toBe(false);
-    expect(page.replace).toHaveBeenCalledExactlyOnceWith('/fr/atelier-nord/home?x=1#y');
-  });
-
-  it('writes the cookie without navigating when the build already shows the choice', () => {
-    const page: FakePage = fakePage('fr', '', { 'cadenway-locale': 'fr' });
-
-    expect(restoreLegacyLocale(page.view)).toBe(false);
-
-    expect(page.cookies).toHaveLength(1);
-    expect(page.storage.has('cadenway-locale')).toBe(false);
-    expect(page.replace).not.toHaveBeenCalled();
-  });
-
-  it('leaves a valid cookie, and the old key, alone', () => {
-    const page: FakePage = fakePage('en', 'cw_locale=en', { 'cadenway-locale': 'fr' });
-
-    expect(restoreLegacyLocale(page.view)).toBe(false);
-
-    expect(page.cookies).toEqual([]);
-    expect(page.storage.get('cadenway-locale')).toBe('fr');
-    expect(page.replace).not.toHaveBeenCalled();
   });
 
   it('replaces a cookie that names no built locale', () => {
-    const page: FakePage = fakePage('en', 'cw_locale=de', { 'cadenway-locale': 'fr' });
+    const page: FakePage = fakePage('cw_locale=de', { 'cadenway-locale': 'fr' });
 
-    expect(restoreLegacyLocale(page.view)).toBe(true);
+    restoreLegacyLocale(page.view);
 
-    expect(page.replace).toHaveBeenCalledWith('/fr/atelier-nord/home?x=1#y');
+    expect(page.cookies).toHaveLength(1);
   });
 
-  it('does nothing without a supported remembered locale', () => {
-    const missing: FakePage = fakePage('en', '', {});
-    const unsupported: FakePage = fakePage('en', '', { 'cadenway-locale': 'de' });
+  it('keeps a valid cookie, an explicit choice, and still removes the old key', () => {
+    const page: FakePage = fakePage('cw_locale=en', { 'cadenway-locale': 'fr' });
 
-    expect(restoreLegacyLocale(missing.view)).toBe(false);
-    expect(restoreLegacyLocale(unsupported.view)).toBe(false);
-
-    expect([...missing.cookies, ...unsupported.cookies]).toEqual([]);
-    expect(unsupported.storage.get('cadenway-locale')).toBe('de');
-  });
-
-  it('does nothing when the storage is inaccessible', () => {
-    const page: FakePage = fakePage('en', '', { 'cadenway-locale': 'fr' }, true);
-
-    expect(restoreLegacyLocale(page.view)).toBe(false);
+    restoreLegacyLocale(page.view);
 
     expect(page.cookies).toEqual([]);
-    expect(page.replace).not.toHaveBeenCalled();
+    expect(page.storage.has('cadenway-locale')).toBe(false);
+  });
+
+  it('removes an unsupported remembered locale without writing a cookie', () => {
+    const page: FakePage = fakePage('', { 'cadenway-locale': 'de' });
+
+    restoreLegacyLocale(page.view);
+
+    expect(page.cookies).toEqual([]);
+    expect(page.storage.has('cadenway-locale')).toBe(false);
+  });
+
+  it('does nothing without a remembered locale or with inaccessible storage', () => {
+    const missing: FakePage = fakePage('', {});
+    const blocked: FakePage = fakePage('', { 'cadenway-locale': 'fr' }, true);
+
+    restoreLegacyLocale(missing.view);
+    restoreLegacyLocale(blocked.view);
+
+    expect([...missing.cookies, ...blocked.cookies]).toEqual([]);
+    expect(blocked.storage.get('cadenway-locale')).toBe('fr');
   });
 });

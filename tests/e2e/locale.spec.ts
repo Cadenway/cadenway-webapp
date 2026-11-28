@@ -1,13 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { expect, test } from '@playwright/test';
-import type { Page, Route } from '@playwright/test';
-
-/** The French catalog the `fr` build is compiled with, so this spec holds no French text. */
-const french = JSON.parse(
-  readFileSync(resolve(__dirname, '../../src/locale/messages.fr.json'), 'utf8'),
-) as { readonly translations: Readonly<Record<string, string>> };
+import type { BrowserContext, Page, Route } from '@playwright/test';
 
 /** Stubs `config.json` and answers every `/v1/**` call as signed out. */
 async function stubSignedOut(page: Page): Promise<void> {
@@ -28,30 +20,50 @@ async function stubSignedOut(page: Page): Promise<void> {
   });
 }
 
-// The other locale build is on the same origin: nginx in the image, the dev server proxy locally.
-test('a French choice remembered by the former build opens the French build once', async ({
+/** The value of the `cw_locale` cookie, if any. */
+async function localeCookie(context: BrowserContext): Promise<string | undefined> {
+  return (await context.cookies()).find((cookie) => cookie.name === 'cw_locale')?.value;
+}
+
+/** Remembers `fr` the way the former single build did, without any cookie. */
+async function rememberLegacyFrench(page: Page, context: BrowserContext): Promise<void> {
+  await context.clearCookies();
+  await page.evaluate(() => {
+    window.localStorage.setItem('cadenway-locale', 'fr');
+  });
+}
+
+test('a choice remembered by the former build becomes the cookie, and this load stays', async ({
   page,
   context,
 }) => {
   await stubSignedOut(page);
   await page.goto('login?next=%2Fhome');
+  await rememberLegacyFrench(page, context);
+
+  await page.reload();
+
+  await expect(page).toHaveURL(/\/en\/login\?next=%2Fhome$/);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await context.clearCookies();
-  await page.evaluate(() => {
-    window.localStorage.setItem('cadenway-locale', 'fr');
-  });
-
-  await page.reload();
-
-  await expect(page).toHaveURL(/\/fr\/login\?next=%2Fhome$/);
-  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
-  await expect(
-    page.getByRole('heading', { name: french.translations['auth.login.heading'] }),
-  ).toBeVisible();
   expect(await page.evaluate(() => window.localStorage.getItem('cadenway-locale'))).toBeNull();
-  expect((await context.cookies()).find((cookie) => cookie.name === 'cw_locale')?.value).toBe('fr');
+  expect(await localeCookie(context)).toBe('fr');
+});
 
-  await page.reload();
+// Only the image's nginx answers an address without a locale segment.
+test('an explicit ?lang= beats the choice remembered by the former build', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  test.skip(process.env['E2E_BASE_URL'] === undefined, 'needs the nginx redirects of the image');
+  await stubSignedOut(page);
+  await page.goto('login');
+  await rememberLegacyFrench(page, context);
 
-  await expect(page).toHaveURL(/\/fr\/login\?next=%2Fhome$/);
+  await page.goto(new URL('/login?lang=en', baseURL).href);
+
+  await expect(page).toHaveURL(/\/en\/login$/);
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  expect(await localeCookie(context)).toBe('en');
+  expect(await page.evaluate(() => window.localStorage.getItem('cadenway-locale'))).toBeNull();
 });

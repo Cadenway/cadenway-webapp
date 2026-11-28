@@ -1,8 +1,6 @@
-import { DEFAULT_LOCALE, LEGACY_LOCALE_STORAGE_KEY } from '../../constants/locale/locale.constants';
-import type { AppLocale } from '../../models/locale/locale.type';
+import { LEGACY_LOCALE_STORAGE_KEY } from '../../constants/locale/locale.constants';
 import {
   isAppLocale,
-  localeAddress,
   localeCookie,
   readLocaleCookie,
 } from '../locale-address/locale-address.utils';
@@ -13,34 +11,24 @@ import {
  * @description
  * Carries over the locale the former single build remembered (`cadenway-locale` in local
  * storage), before the application bootstraps. Without a valid `cw_locale` cookie, a supported
- * remembered locale is written to the cookie and the storage key is removed; when it is not the
- * locale of this build, the same address is opened below its segment with `location.replace`.
- * The navigation happens only once the key is confirmed gone, so the next load finds nothing to
- * carry over and cannot loop. Inaccessible storage leaves everything as it is.
+ * remembered locale is written to the cookie, so the next address without a locale segment opens
+ * in it; the key is removed either way. It never navigates: the segment of this load wins, so an
+ * explicit choice (`?lang=`, a link below `/en/` or `/fr/`) is never overridden. Inaccessible
+ * storage leaves everything as it is.
  *
- * @param {Window} view - Window whose cookie, storage, base href and location are used.
- * @returns {boolean} Whether the page is navigating away, in which case nothing bootstraps.
+ * @param {Window} view - Window whose cookie and storage are used.
  */
-export function restoreLegacyLocale(view: Window): boolean {
-  const document: Document = view.document;
-  if (readLocaleCookie(document.cookie) !== null) return false;
+export function restoreLegacyLocale(view: Window): void {
   let remembered: string | null;
   try {
     remembered = view.localStorage.getItem(LEGACY_LOCALE_STORAGE_KEY);
-  } catch {
-    return false;
-  }
-  if (!isAppLocale(remembered)) return false;
-  document.cookie = localeCookie(remembered, view.location.protocol === 'https:');
-  try {
+    if (remembered === null) return;
     view.localStorage.removeItem(LEGACY_LOCALE_STORAGE_KEY);
-    if (view.localStorage.getItem(LEGACY_LOCALE_STORAGE_KEY) !== null) return false;
   } catch {
-    return false;
+    return;
   }
-  const served: AppLocale = isAppLocale($localize.locale) ? $localize.locale : DEFAULT_LOCALE;
-  if (remembered === served) return false;
-  const base: string = document.querySelector('base')?.getAttribute('href') ?? '/';
-  view.location.replace(localeAddress(view.location, base, remembered));
-  return true;
+  const document: Document = view.document;
+  if (isAppLocale(remembered) && readLocaleCookie(document.cookie) === null) {
+    document.cookie = localeCookie(remembered, view.location.protocol === 'https:');
+  }
 }
