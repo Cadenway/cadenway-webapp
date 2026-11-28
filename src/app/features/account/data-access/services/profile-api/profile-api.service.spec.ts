@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 
 import type { AccountProfile } from '../../../models/profile/profile.interface';
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { ProfileApi } from './profile-api.service';
 
 /**
@@ -208,12 +209,23 @@ describe('ProfileApi', () => {
 
     const writing: Promise<void> = expect(
       api.update({ jobTitle: 'Product lead' }, 3, 'u-camille'),
-    ).rejects.toBeInstanceOf(TimeoutError);
+    ).rejects.toBeInstanceOf(WriteNotSentError);
     await vi.advanceTimersByTimeAsync(8_000);
 
     await writing;
     expect(request.mock.calls[0]?.[1]).toMatchObject({ mode: 'exclusive' });
     await expect(request.mock.results[0]?.value).rejects.toBeInstanceOf(TimeoutError);
     expect(auth.updateCurrentUser).not.toHaveBeenCalled();
+  });
+
+  it('keeps telling a changed account apart from a write never sent', async () => {
+    auth.getCurrentUser.mockReturnValueOnce(of({ ...CAMILLE, id: 'u-lucas' }));
+    await expect(api.scheduleDeletion('u-camille')).rejects.toBeInstanceOf(AccountChangedError);
+
+    auth.getCurrentUser.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 503 })),
+    );
+    await expect(api.scheduleDeletion('u-camille')).rejects.toBeInstanceOf(WriteNotSentError);
+    expect(account.scheduleAccountDeletion).not.toHaveBeenCalled();
   });
 });

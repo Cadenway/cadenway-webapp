@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../../data-access/services/notification-preferences-api/write-not-sent.error';
 import { ProfileApi } from '../../data-access/services/profile-api/profile-api.service';
 import type {
   AccountProfile,
@@ -401,4 +402,38 @@ describe('ProfileStore', () => {
     });
     return withPhoto;
   }
+
+  it('fails a save whose account check timed out, with no read again', async () => {
+    api['update'].mockRejectedValueOnce(new WriteNotSentError(new Error('Timeout has occurred')));
+    const reads: number = api['current'].mock.calls.length;
+
+    expect(await store.save({ jobTitle: 'Product lead' })).toEqual({ outcome: 'failed' });
+    expect(api['current']).toHaveBeenCalledTimes(reads);
+    expect(store.saving()).toBe(false);
+  });
+
+  it('fails a deletion whose account check timed out instead of leaving it unconfirmed', async () => {
+    api['scheduleDeletion'].mockRejectedValueOnce(
+      new WriteNotSentError(new Error('Timeout has occurred')),
+    );
+    const reads: number = api['current'].mock.calls.length;
+
+    expect(await store.scheduleDeletion()).toEqual({ outcome: 'failed' });
+    expect(api['current']).toHaveBeenCalledTimes(reads);
+    expect(store.deleted()).toBe(false);
+  });
+
+  it('fails an e-mail change whose account check timed out, with no read again', async () => {
+    api['requestEmailChange'].mockRejectedValueOnce(
+      new WriteNotSentError(new Error('Timeout has occurred')),
+    );
+    api['confirmEmailChange'].mockRejectedValueOnce(
+      new WriteNotSentError(new Error('Timeout has occurred')),
+    );
+    const reads: number = api['current'].mock.calls.length;
+
+    expect(await store.requestEmailChange('camille@ateliernord.fr')).toEqual({ outcome: 'failed' });
+    expect(await store.confirmEmailChange('731406', 'camille@ateliernord.fr')).toBe('failed');
+    expect(api['current']).toHaveBeenCalledTimes(reads);
+  });
 });

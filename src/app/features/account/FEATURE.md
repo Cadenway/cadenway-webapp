@@ -126,9 +126,10 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   check (`getCurrentUser`) is bounded to 8 s (`ACCOUNT_CHECK_TIMEOUT_MS`): a check that never
   answers rejects inside the lock callback, which releases the cross-tab lock (exclusive before a
   write) instead of blocking sign-in, sign-out and the other tabs. Nothing was sent then: the
-  services that tell a write never sent (`WriteNotSentError`: notification preferences, language,
-  security, status message) classify it so; `ProfileApi` does not, so its store treats it as an
-  unknown outcome and reads the account again.
+  writes reject with `WriteNotSentError` (notification preferences, language, profile, security,
+  status message), which their stores report as a plain failure, never read again: a profile save,
+  photo change, address change or deletion whose account check timed out fails instead of being
+  left unconfirmed.
 - `providePresence()` binds `PRESENCE` to the workspace's `RealtimeConnection` (provided by
   Workspace's runtime on `/:org`). `ownStatus` is null until the presence snapshot returns the
   saved preference or the person chooses a presence in this tab. Until then the rail button names the person only, the presence dots are hidden and `Status` checks nothing.

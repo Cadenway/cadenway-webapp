@@ -32,6 +32,7 @@ import {
   toProfilePatch,
 } from '../../adapters/profile/profile.adapter';
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
 
 /**
@@ -473,24 +474,34 @@ export class ProfileApi {
    *
    * @description
    * Runs a write under the exclusive session lock once the session is checked to belong to the
-   * account it is made for.
+   * account it is made for. A failure before the request left (the lock, an account check that
+   * failed or did not answer within 8 s) rejects with `WriteNotSentError`, so the caller never
+   * takes it for a lost answer of the write.
    *
    * @template T
    * @param {string} userId - The account the write is made for.
    * @param {() => Promise<T>} write - The request.
    * @returns {Promise<T>} The request's result.
    * @throws {AccountChangedError} When the session belongs to another account, or to none.
+   * @throws {WriteNotSentError} When the write could not be sent.
    */
   private async bound<T>(userId: string, write: () => Promise<T>): Promise<T> {
-    return firstValueFrom(
-      withSessionLock(() =>
-        defer(async (): Promise<T> => {
-          const user: CurrentUser = await this.sessionAccount.current();
-          if (user.id !== userId) throw new AccountChangedError();
-          return write();
-        }),
-      ),
-    );
+    const progress: { sent: boolean } = { sent: false };
+    try {
+      return await firstValueFrom(
+        withSessionLock(() =>
+          defer(async (): Promise<T> => {
+            const user: CurrentUser = await this.sessionAccount.current();
+            if (user.id !== userId) throw new AccountChangedError();
+            progress.sent = true;
+            return write();
+          }),
+        ),
+      );
+    } catch (error: unknown) {
+      if (progress.sent || error instanceof AccountChangedError) throw error;
+      throw new WriteNotSentError(error);
+    }
   }
   // #endregion
 }
