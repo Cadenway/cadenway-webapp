@@ -67,12 +67,14 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
   (`Path=/; Max-Age=31536000; SameSite=Lax`, `Secure` over HTTPS, the locale code only), which the
   web server reads for an address without a segment, then, for another locale, opens the same page
   below its segment with a full navigation, query and fragment kept. The account preference calls
-  it once a language is saved, even when that locale is already shown.
+  it once a language is saved, even when that locale is already shown. `remember()` writes the
+  cookie of this build only; Auth calls it before a provider sign-in leaves, since the gateway
+  returns to `/auth/federated/continue` without a segment.
 - Before bootstrap, `main.ts` calls `restoreLegacyLocale`: without a valid `cw_locale` cookie, a
   supported locale the former single build kept in local storage (`cadenway-locale`) is written to
-  the cookie and the key is removed; when it is not the locale served, the address is replaced by
-  the same one below its segment and nothing bootstraps. It navigates only once the key is gone,
-  so it cannot loop; inaccessible storage changes nothing.
+  the cookie, and the key is removed either way. It never navigates: the segment of this load wins,
+  so an explicit `?lang=` (which the web server turns into the cookie) or a prefixed link is never
+  overridden. Inaccessible storage changes nothing.
 - `AppLinkService.absolute()` builds every address given to copy or share (task, list, document,
   public form) from a router path through the location strategy's `prepareExternalUrl`, so it
   carries the base href, the current locale segment, on the page origin. No code writes a locale

@@ -154,15 +154,22 @@ Layouts never import features. Features fill them in three ways:
 - The router works below the base href, so every route keeps its path after the locale segment
   (`/fr/atelier-nord/t/CAD-482`); organization slugs follow the segment, so the locale codes need no
   reserved slug. Organizations whose slug is `en` or `fr` stay valid: their new links are
-  `/fr/en/…` and `/en/fr/…`. Their old unprefixed links (`/en/t/CAD-482` from before the locale
-  segments) are not migrated: they open that locale's application at the remaining path.
+  `/fr/en/…` and `/en/fr/…`. Their old unprefixed links (`/fr/t/CAD-482`, `/fr/l/…`, `/fr/d/…`,
+  `/fr` alone, from before the locale segments) reach that locale's build, which reads them
+  without the slug (`/t/CAD-482`); the workspace guards recover them: when that address names none
+  of the caller's organizations (the first segment is no slug of theirs, or the path is empty) and
+  one of them has the build's locale as its slug, they redirect within the build below that slug
+  (`/fr/t/CAD-482` in the `fr` build), query and fragment kept (`localeSlugRedirect`). A caller
+  without such an organization gets the organization choice, as for any unknown slug.
 - `LocaleService.use()` (`@core/locale`) always remembers a confirmed choice in the first-party
   `cw_locale` cookie (`Path=/; Max-Age=31536000; SameSite=Lax`, `Secure` over HTTPS, the code only)
   and, when it is not the locale shown, opens the same page below the other segment with a full
-  navigation, query and fragment kept. Before bootstrap, `restoreLegacyLocale` carries over the
-  choice the former single build kept in local storage (`cadenway-locale`): without a valid cookie,
-  it writes the cookie, removes the key and, when that locale is not the one served, replaces the
-  address with the same one below its segment, once.
+  navigation, query and fragment kept. `LocaleService.remember()` writes the cookie of this build
+  before a provider sign-in leaves, so the gateway's unprefixed return
+  (`/auth/federated/continue`) opens the same locale. Before bootstrap, `restoreLegacyLocale`
+  carries over the choice the former single build kept in local storage (`cadenway-locale`):
+  without a valid cookie it writes the cookie, and it removes the key. It never navigates: the
+  segment of the load, an explicit choice, wins.
   An address the application gives to copy or share goes through `AppLinkService.absolute()`
   (`@core/routing`, the location strategy's `prepareExternalUrl`), so it carries the current
   segment; the segment is never written by hand.
@@ -172,7 +179,9 @@ Layouts never import features. Features fill them in three ways:
   with a `302` to `/<locale>` plus the path and query, `Vary: Accept-Language, Cookie` and
   `Cache-Control: no-store`. The njs module `deploy/locale-redirect.mjs` (loaded by
   `deploy/nginx-main.conf`) chooses the locale: a supported `lang` query parameter (the former
-  `?lang=` links; the redirect drops only that parameter), else the `cw_locale` cookie when it names
+  `?lang=` links; the redirect drops only that parameter and sets the `cw_locale` cookie to it, with
+  the application's attributes, `Secure` when `X-Forwarded-Proto` or the scheme is `https`), else
+  the `cw_locale` cookie when it names
   a built locale, else the built language (primary subtag) of `Accept-Language` with the highest
   non-zero `q` (`q=0` excludes, ties keep the header order), else English. An address already below
   a segment keeps its `?lang=`: the segment wins. `/en` and `/fr` redirect to `/en/` and `/fr/`.

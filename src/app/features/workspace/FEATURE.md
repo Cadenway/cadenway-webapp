@@ -19,6 +19,13 @@ belong to Auth.
 - A slug that is a reserved first segment (`RESERVED_SLUGS` of `@core/routing`) is never opened
   or redirected to: `organizationGuard` and `slugRedirectGuard` send it to `/organizations`, so
   `/home` cannot redirect to itself while organization-service does not refuse such slugs yet.
+- An old link of an organization whose slug is a locale code (`/fr/t/CAD-482` from before the
+  locale segments) reaches that locale's build as `/t/CAD-482`. When `organizationGuard` finds
+  none of the caller's organizations for the slug, or `slugRedirectGuard` handles a navigation that
+  started at the bare root, and one of the caller's organizations has the build's locale
+  (`LocaleService.current`) as its slug, they redirect below that slug within the build
+  (`navigation/locale-slug`, query and fragment kept). Otherwise nothing changes: an unknown slug
+  goes to `/organizations`, the root to the current organization.
 - `/:org` runs `sessionGuard`, then `organizationGuard`, then `workspaceResolver`, with
   guards rerun when the slug changes or context revalidation is requested. It is componentless:
   it provides `provideCadenwayIcons()`, Core's `provideCadenwayUiLabels()` (the English texts of
@@ -115,7 +122,8 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
   Organization's `utils/plan-label`, bound on `/:org`.
 - The routes of Spaces, Task, My tasks, Dashboards, Goals, Docs, Trash and Archives, mounted under
   `/:org`.
-- `@core/shortcuts` (`?`) and `@core/theme`.
+- `@core/shortcuts` (`?`), `@core/theme` and `@core/locale` (`LocaleService.current`, the build's
+  locale that the old-link recovery compares with the slugs).
 - `@shared/initials` (`initialsOf`) for the organization and user initials of the context.
 - Account's `account.routes` and Organization's `organization.routes`, mounted in the settings
   shell, and Errors' `.` entry (`RouteErrorData`).

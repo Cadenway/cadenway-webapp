@@ -88,8 +88,9 @@ French text. Unit specs run in English, without translations.
 `pnpm e2e` (`tests/e2e/playwright.config.ts`) runs two Playwright projects: `en` runs every spec
 but the `*.fr.spec.ts` ones below `http://localhost:4200/en/`, and `fr` runs the `*.fr.spec.ts`
 specs, which assert the French build, below `http://localhost:4201/fr/`. It starts `pnpm start`
-and `pnpm serve:fr`, or reuses those already running; a spec that crosses to the other locale
-(`locale.spec.ts`) goes through the dev server proxy. Specs navigate to relative paths (`page.goto('login')`) so they stay below
+and `pnpm serve:fr`, or reuses those already running. A spec that needs the nginx redirects of
+an address without a locale segment skips itself without `E2E_BASE_URL` (one in
+`locale.spec.ts`). Specs navigate to relative paths (`page.goto('login')`) so they stay below
 the locale base. With `E2E_BASE_URL` set to the origin of an application that serves both locales
 (the image, or `cadenway-ops`), both projects run there without a dev server, for example
 `E2E_BASE_URL=http://localhost:8080 pnpm e2e`.
