@@ -103,13 +103,16 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "cadenway-webapp:build:production,en"
+              "buildTarget": "cadenway-webapp:build:production,en",
+              "proxyConfig": "dev-proxy.en.json"
             },
             "development": {
-              "buildTarget": "cadenway-webapp:build:development,en"
+              "buildTarget": "cadenway-webapp:build:development,en",
+              "proxyConfig": "dev-proxy.en.json"
             },
             "fr": {
-              "buildTarget": "cadenway-webapp:build:development,fr"
+              "buildTarget": "cadenway-webapp:build:development,fr",
+              "proxyConfig": "dev-proxy.fr.json"
             }
           },
           "defaultConfiguration": "development"
