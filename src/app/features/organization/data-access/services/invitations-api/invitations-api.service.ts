@@ -113,7 +113,10 @@ export class InvitationsApi {
    * `409 idempotency.request-in-progress`, and `503 upstream.unavailable` (with `Retry-After`) while
    * the serving release cannot replay keyed batches yet, nothing being run. Rejects with
    * `429 invitation.daily-limit-reached` when the batch exceeds the daily allowance, nothing being
-   * sent and nothing stored, so the same key may run again.
+   * sent and nothing stored, so the same key may run again; and with
+   * `429 invitation.keyed-batch-limit-reached` when the organization holds too many recent keyed
+   * batches (the replay record budget): nothing is created, sent or stored and the key is not
+   * reserved, so the same key may run again after `Retry-After` (`details.nextAvailableAt`).
    *
    * @param {readonly string[]} emails - Distinct addresses, 1 to 50.
    * @param {AssignableMemberRole} role - Role of every address.

@@ -2,6 +2,7 @@ import {
   computed,
   DestroyRef,
   inject,
+  LOCALE_ID,
   resource,
   type ResourceRef,
   type Signal,
@@ -29,6 +30,7 @@ import {
   OrganizationPin,
   readProblem,
 } from '@core/api';
+import { type RetryMoment, retryMomentOf, type TimeParts } from '@core/locale';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -542,6 +544,37 @@ function refusedAddresses(error: unknown, emails: readonly string[]): readonly s
 }
 
 /**
+ * Function keyedBatchLimitText
+ *
+ * @description
+ * The description of a batch refused with `429 invitation.keyed-batch-limit-reached` (the
+ * organization holds too many recent keyed batches): when the same batch may be sent again, from
+ * the problem's `details.nextAvailableAt` (today or tomorrow, at the application's time format),
+ * or later when it gives no moment that can be said.
+ *
+ * @param {unknown} error - The refusal.
+ * @param {string} locale - The application locale (`LOCALE_ID`).
+ * @returns {string} The description.
+ */
+function keyedBatchLimitText(error: unknown, locale: string): string {
+  const moment: RetryMoment | null = retryMomentOf(
+    readProblem(error)?.details?.['nextAvailableAt'],
+    new Date(),
+    locale,
+  );
+  if (moment === null) {
+    return $localize`:@@organization.members.invite-failed-keyed-limit:Your organization sent many invitations recently: try again later.`;
+  }
+  const { hour, minute, period }: TimeParts = moment.time;
+  const time: string = moment.onTheHour
+    ? $localize`:@@organization.members.invite-retry-hour:${hour}:hour::00${period}:period:`
+    : $localize`:@@organization.members.invite-retry-time:${hour}:hour::${minute}:minute:${period}:period:`;
+  return moment.day === 'today'
+    ? $localize`:@@organization.members.invite-failed-keyed-limit-today:Your organization sent many invitations recently: try again at ${time}:time:.`
+    : $localize`:@@organization.members.invite-failed-keyed-limit-tomorrow:Your organization sent many invitations recently: try again tomorrow at ${time}:time:.`;
+}
+
+/**
  * Function createInvitationsStore
  *
  * @description
@@ -668,6 +701,7 @@ function createInvitationsStore(): Type<InvitationsStoreInstance> {
       let followed: string | null = null;
       const delays: readonly number[] = inject(INVITATION_SETTLE_DELAYS_MS);
       const destroyRef: DestroyRef = inject(DestroyRef);
+      const locale: string = inject(LOCALE_ID);
       // Waits end early once the page is gone, so nothing is sent or read for it afterwards.
       const timers: Set<() => void> = new Set<() => void>();
       // The signals of the writes under way: aborted when the organization changes or the page
@@ -694,7 +728,11 @@ function createInvitationsStore(): Type<InvitationsStoreInstance> {
       // before it: only the invitation read with another expiry proves a resend went out.
       const uncertainResends: Map<string, string> = new Map<string, string>();
       // The `Idempotency-Key` of the last batch body sent (organization, role and addresses, in
-      // order), kept while its outcome is unknown so the same body is sent again under it.
+      // order), kept while its outcome is unknown so the same body is sent again under it. It is
+      // kept after a `429` too, which stores nothing: `invitation.daily-limit-reached` and
+      // `invitation.keyed-batch-limit-reached` (the replay record budget, which does not reserve
+      // the key) both let the same key run again once `Retry-After` has passed, and the body is
+      // unchanged, so renewing it would only spend a new place in the budget.
       let batchKey: { readonly fingerprint: string; readonly key: string } | null = null;
       const keyFor: (fingerprint: string) => string = (fingerprint: string): string => {
         if (batchKey?.fingerprint !== fingerprint) {
@@ -937,7 +975,8 @@ function createInvitationsStore(): Type<InvitationsStoreInstance> {
           } catch (error: unknown) {
             // `422 idempotency.key-reused` means this client sent another body under the key: a
             // fault of its own, never a refusal of the addresses. The key is renewed and the
-            // outcome stays unknown. A `429` stores nothing, so the same key may run again.
+            // outcome stays unknown. A `429` stores nothing, so the same key may run again, the
+            // replay record budget's `invitation.keyed-batch-limit-reached` included.
             const keyReused: boolean = hasProblemCode(error, 'idempotency.key-reused');
             const unknown: boolean = keyReused || isUnknownWriteOutcome(error);
             if (!unknown && readProblem(error)?.status !== 429) forgetKey(key);
@@ -966,13 +1005,19 @@ function createInvitationsStore(): Type<InvitationsStoreInstance> {
               );
               return { kept: emails, uncertain: true };
             }
+            // A batch refused by the replay record budget was not run: a definite refusal of its
+            // addresses, which the dialog keeps, under the same key (see `keyFor`).
+            const description: string | null = hasProblemCode(
+              error,
+              'invitation.daily-limit-reached',
+            )
+              ? $localize`:@@organization.members.invite-failed-limit:The daily invitation limit is reached: try again later.`
+              : hasProblemCode(error, 'invitation.keyed-batch-limit-reached')
+                ? keyedBatchLimitText(error, locale)
+                : null;
             store._toasts.error(
               $localize`:@@organization.members.invite-failed:The invitations could not be sent`,
-              hasProblemCode(error, 'invitation.daily-limit-reached')
-                ? {
-                    description: $localize`:@@organization.members.invite-failed-limit:The daily invitation limit is reached: try again later.`,
-                  }
-                : {},
+              description === null ? {} : { description },
             );
             if (destroyRef.destroyed) return 'dropped';
             return 'failed';

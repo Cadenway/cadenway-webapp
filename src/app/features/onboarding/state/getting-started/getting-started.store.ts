@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { computed, inject, type Signal, type Type } from '@angular/core';
+import { computed, inject, LOCALE_ID, type Signal, type Type } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   NavigationEnd,
@@ -50,6 +50,7 @@ import {
   planInviteBatches,
   type UnresolvedInviteBatch,
 } from '../../utils/invite-batches/invite-batches.util';
+import { keyedBatchLimitText } from '../../utils/invite-limit/invite-limit.util';
 import type {
   OnboardingInvitationOutcome,
   OnboardingProgress,
@@ -522,6 +523,7 @@ function createGettingStartedStore(): Type<GettingStartedStoreInstance> {
         _overlay: inject(ShellOverlay),
         _taskCreate: inject(TaskCreate),
         _toasts: inject(CwToastService),
+        _locale: inject(LOCALE_ID),
         _shownToasts: new Set<string>(),
         _lifecycle: lifecycle,
         _document: inject(DOCUMENT),
@@ -707,6 +709,14 @@ function createGettingStartedStore(): Type<GettingStartedStoreInstance> {
         );
       };
 
+      // The line saying why a batch was refused, when its refusal is a limit: the daily allowance,
+      // or the replay record budget (`invitation.keyed-batch-limit-reached`, with when to try
+      // again). Either refusal ran nothing and kept the batch's key, so the addresses stay to send.
+      const refusalLine: (refusal: unknown) => string | null = (refusal: unknown): string | null =>
+        readProblem(refusal)?.code === 'invitation.daily-limit-reached'
+          ? $localize`:@@onboarding.getting-started.invite-failed-limit:The daily invitation limit is reached: try again later.`
+          : keyedBatchLimitText(refusal, new Date(), store._locale);
+
       // The summary of a send whose host was destroyed while its batches went on: the dialog is
       // gone and cannot keep the addresses left unsent, so the failure toast counts them and says
       // where to invite them again. These toasts outlive the store.
@@ -729,11 +739,8 @@ function createGettingStartedStore(): Type<GettingStartedStoreInstance> {
               : $localize`:@@onboarding.getting-started.invite-skipped:${send.skipped}:count: addresses skipped: already members or invited.`,
           );
         }
-        if (readProblem(send.refusal)?.code === 'invitation.daily-limit-reached') {
-          lines.push(
-            $localize`:@@onboarding.getting-started.invite-failed-limit:The daily invitation limit is reached: try again later.`,
-          );
-        }
+        const limit: string | null = refusalLine(send.refusal);
+        if (limit !== null) lines.push(limit);
         if (unknown) {
           lines.push(
             $localize`:@@onboarding.getting-started.invite-uncertain-later:Sending them again from “Getting started” or the Members page is safe.`,
@@ -817,11 +824,8 @@ function createGettingStartedStore(): Type<GettingStartedStoreInstance> {
         let title: string;
         if (send.refusal !== null) {
           title = $localize`:@@onboarding.getting-started.invite-failed:The invitations could not be sent`;
-          if (readProblem(send.refusal)?.code === 'invitation.daily-limit-reached') {
-            lines.push(
-              $localize`:@@onboarding.getting-started.invite-failed-limit:The daily invitation limit is reached: try again later.`,
-            );
-          }
+          const limit: string | null = refusalLine(send.refusal);
+          if (limit !== null) lines.push(limit);
           if (uncertain) {
             lines.push(
               $localize`:@@onboarding.getting-started.invite-uncertain-part:Some may already have been sent: sending again is safe.`,
@@ -1030,7 +1034,9 @@ function createGettingStartedStore(): Type<GettingStartedStoreInstance> {
                 for (const email of batch) unsure.add(email.toLowerCase());
                 continue;
               }
-              // A definite refusal (a daily limit, a role) would refuse the next batches too.
+              // A definite refusal (a daily limit, the replay record budget, a role) would refuse
+              // the next batches too. A `429` kept the batch's key above: it ran nothing and
+              // stored nothing, so the same body may run again under it.
               send.refusal = error;
               break;
             }

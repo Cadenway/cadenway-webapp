@@ -201,6 +201,23 @@ function problem(status: number, code: string): HttpErrorResponse {
 }
 
 /**
+ * Function keyedLimit
+ *
+ * @description
+ * `429 invitation.keyed-batch-limit-reached`, as `inviteMembers` answers once the organization's
+ * replay record budget is used up.
+ *
+ * @param {Record<string, unknown>} [details] - The problem's `details`.
+ * @returns {HttpErrorResponse} The refusal.
+ */
+function keyedLimit(details?: Record<string, unknown>): HttpErrorResponse {
+  return new HttpErrorResponse({
+    status: 429,
+    error: { code: 'invitation.keyed-batch-limit-reached', ...(details ? { details } : {}) },
+  });
+}
+
+/**
  * Interface Fakes
  *
  * @description
@@ -956,6 +973,78 @@ describe('OnboardingWizardStore', () => {
     });
     expect(fakes.recordInvitation).not.toHaveBeenCalled();
     expect(store.closed()).toBe(true);
+  });
+
+  describe('a batch refused by the replay record budget', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('moves on saying when to try again, then sends the batch again under its key', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 8, 8, 40));
+      const { store, fakes }: Setup = setup(progress(2, { step: 'team' }));
+      fakes.invite
+        .mockRejectedValueOnce(
+          keyedLimit({ nextAvailableAt: new Date(2026, 10, 8, 9, 15).toISOString() }),
+        )
+        .mockResolvedValueOnce({ invited: 1, skipped: 0, alreadyInvited: 0 });
+      store.changeEmails(['ines.robert@ateliernord.fr']);
+
+      await store.next();
+
+      expect(fakes.error).toHaveBeenCalledTimes(1);
+      expect(fakes.error).toHaveBeenCalledWith('The invitations could not be sent', {
+        description: 'Your organization sent many invitations recently: try again at 9:15 AM.',
+      });
+      expect(store.step()).toBe('import');
+      expect(store.emails()).toEqual(['ines.robert@ateliernord.fr']);
+
+      store.back();
+      await store.next();
+
+      expect(fakes.invite).toHaveBeenCalledTimes(2);
+      expect(fakes.invite.mock.calls[1]?.[0]).toEqual(['ines.robert@ateliernord.fr']);
+      expect(fakes.invite.mock.calls[1]?.[1]).toBe(fakes.invite.mock.calls[0]?.[1]);
+    });
+
+    it('says tomorrow when the moment falls on the next day', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 8, 22, 40));
+      const { store, fakes }: Setup = setup(progress(2, { step: 'team' }));
+      fakes.invite.mockRejectedValueOnce(
+        keyedLimit({ nextAvailableAt: new Date(2026, 10, 9, 8, 0).toISOString() }),
+      );
+      store.changeEmails(['ines.robert@ateliernord.fr']);
+
+      await store.next();
+
+      expect(fakes.error).toHaveBeenCalledWith('The invitations could not be sent', {
+        description:
+          'Your organization sent many invitations recently: try again tomorrow at 8:00 AM.',
+      });
+    });
+
+    it('says to try again later without nextAvailableAt, after the batches already invited', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'team' }));
+      const emails: string[] = Array.from(
+        { length: 60 },
+        (_email: unknown, index: number) => `member${String(index)}@ateliernord.fr`,
+      );
+      fakes.invite
+        .mockResolvedValueOnce({ invited: 50, skipped: 0, alreadyInvited: 0 })
+        .mockRejectedValueOnce(keyedLimit());
+      store.changeEmails(emails);
+
+      await store.next();
+
+      expect(fakes.invite).toHaveBeenCalledTimes(2);
+      expect(fakes.error).toHaveBeenCalledTimes(1);
+      expect(fakes.error).toHaveBeenCalledWith('The invitations could not be sent', {
+        description: 'Your organization sent many invitations recently: try again later.',
+      });
+      expect(store.step()).toBe('import');
+    });
   });
 
   it('keeps the team screen after an unknown outcome, then sends only the unsent addresses again', async () => {
