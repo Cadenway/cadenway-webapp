@@ -468,10 +468,10 @@ export class UserMenu {
    *
    * @description
    * Saves the dialog's message with the version its draft started from: once saved or cleared
-   * the dialog closes; when another message was found (a `412`, or a lost answer the read did not
-   * confirm) the draft starts over from the message read; a refusal, or an answer still unknown,
-   * keeps the draft. The editor is read-only meanwhile, so no edit is lost. The store toasts every
-   * outcome.
+   * the dialog closes; after a `412` the draft starts over from the message read; a refusal, or an
+   * outcome still unknown once the store's reads could not confirm it (the write may still land),
+   * keeps the draft and its version. The editor is read-only meanwhile, so no edit is lost. The
+   * store toasts every outcome.
    *
    * @param {StatusMessageSubmission} submission - The submitted message and its draft's version.
    * @returns {Promise<void>} Resolves once the write ended.
@@ -483,7 +483,7 @@ export class UserMenu {
     );
     if (outcome === 'saved' || outcome === 'cleared' || outcome === 'cancelled') {
       this.messageDialogOpen.set(false);
-    } else if (outcome === 'outdated' || outcome === 'unconfirmed') {
+    } else if (outcome === 'outdated') {
       this.messageDialog()?.reset(this.statusMessage.message(), this.statusMessage.version());
     }
   }

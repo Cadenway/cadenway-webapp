@@ -248,14 +248,14 @@ export interface StatusMessageSubmission {
  * Type StatusMessageWriteOutcome
  *
  * @description
- * How a save or a clear ended: `saved` and `cleared` once the gateway (or the read after a lost
- * answer) shows it; `outdated` when the message changed elsewhere (`412`), the current one being
- * shown; `unconfirmed` when the answer was lost and the read again shows something else, which is
- * shown; `unknown` when the answer was lost and the read again failed, the write possibly still
- * applying; `failed` for a refusal; `skipped` while another write runs; `cancelled` when the session's
- * account changed meanwhile, which shows nothing.
+ * How a save or a clear ended: `saved` and `cleared` once the gateway, or a read after a lost
+ * answer, shows it; `outdated` when the message changed elsewhere (`412`), the current one being
+ * shown; `unknown` when the answer was lost and no read again showed the write, which may still
+ * apply (the caller keeps its draft); `failed` for a refusal; `skipped` before a confirmed version
+ * or while another write runs; `cancelled` when the session's account changed meanwhile, which
+ * shows nothing.
  *
- * @type {'saved' | 'cleared' | 'outdated' | 'unconfirmed' | 'unknown' | 'failed' | 'skipped' | 'cancelled'}
+ * @type {'saved' | 'cleared' | 'outdated' | 'unknown' | 'failed' | 'skipped' | 'cancelled'}
  */
 export type StatusMessageWriteOutcome =
-  'saved' | 'cleared' | 'outdated' | 'unconfirmed' | 'unknown' | 'failed' | 'skipped' | 'cancelled';
+  'saved' | 'cleared' | 'outdated' | 'unknown' | 'failed' | 'skipped' | 'cancelled';

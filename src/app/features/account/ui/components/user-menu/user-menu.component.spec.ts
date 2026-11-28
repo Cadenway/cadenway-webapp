@@ -607,4 +607,24 @@ describe('UserMenu', () => {
     ).find((button: HTMLButtonElement) => button.textContent.trim() === 'In a meeting');
     expect(suggestion?.disabled).toBe(true);
   });
+
+  it('keeps the dialog and its draft when the outcome stays unknown', async () => {
+    statusMessage.save.mockImplementationOnce(() => {
+      statusMessage.message.set(MEETING);
+      statusMessage.version.set(7);
+      return Promise.resolve<StatusMessageWriteOutcome>('unknown');
+    });
+    const input: HTMLInputElement = await openDialog();
+    input.value = 'Back at 2';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+
+    document.querySelector<HTMLButtonElement>('[data-testid="status-message-save"]')?.click();
+    await fixture.whenStable();
+
+    expect(statusMessage.save).toHaveBeenCalledOnce();
+    expect(input.value).toBe('Back at 2');
+    expect(document.querySelector('[data-testid="status-message-dialog"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+  });
 });

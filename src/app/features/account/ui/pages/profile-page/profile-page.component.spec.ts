@@ -241,6 +241,7 @@ describe('ProfilePage', () => {
     load: Mock;
     save: Mock;
     clear: Mock;
+    settled: Mock;
   };
 
   beforeEach(() => {
@@ -291,6 +292,7 @@ describe('ProfilePage', () => {
       load: vi.fn(() => Promise.resolve()),
       save: vi.fn(() => Promise.resolve<StatusMessageWriteOutcome>('saved')),
       clear: vi.fn(() => Promise.resolve<StatusMessageWriteOutcome>('cleared')),
+      settled: vi.fn(() => Promise.resolve()),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -893,5 +895,54 @@ describe('ProfilePage', () => {
     expect(byTestId(harness, 'status-message-text')).toHaveProperty('disabled', true);
     expect(buttonNamed(harness, 'In a meeting')).toHaveProperty('disabled', true);
     expect(buttonNamed(harness, '1 h')).toHaveProperty('disabled', true);
+  });
+
+  it('keeps the draft when the outcome stays unknown, whatever the reads showed', async () => {
+    statusMessage.save.mockImplementationOnce(() => {
+      statusMessage.message.set(MEETING);
+      statusMessage.version.set(7);
+      return Promise.resolve<StatusMessageWriteOutcome>('unknown');
+    });
+    const harness: RouterTestingHarness = await open();
+    type(harness, 'status-message-text', 'Back at 2');
+
+    byTestId(harness, 'profile-status-save')?.click();
+    await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
+    harness.detectChanges();
+
+    expect((byTestId(harness, 'status-message-text') as HTMLInputElement).value).toBe('Back at 2');
+    expect(byTestId(harness, 'profile-status-unsaved')).not.toBeNull();
+  });
+
+  it('waits for a status message write on its way before leaving', async () => {
+    let finish: (outcome: StatusMessageWriteOutcome) => void = (): void => undefined;
+    const writing: Promise<StatusMessageWriteOutcome> = new Promise<StatusMessageWriteOutcome>(
+      (resolve: (outcome: StatusMessageWriteOutcome) => void) => {
+        finish = resolve;
+      },
+    );
+    statusMessage.save.mockReturnValueOnce(writing);
+    statusMessage.settled.mockReturnValue(writing.then((): void => undefined));
+    const harness: RouterTestingHarness = await open();
+    type(harness, 'status-message-text', 'Back at 2');
+    byTestId(harness, 'profile-status-save')?.click();
+    await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
+
+    const leaving: Promise<boolean> = TestBed.inject(Router).navigateByUrl(
+      '/atelier-nord/account/security',
+    );
+    await expect.poll(() => statusMessage.settled.mock.calls.length).toBeGreaterThan(0);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    statusMessage.message.set({
+      icon: 'chat',
+      text: 'Back at 2',
+      clearAfter: 'never',
+      clearsAt: null,
+    });
+    statusMessage.version.set(5);
+    finish('saved');
+
+    expect(await leaving).toBe(true);
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 });

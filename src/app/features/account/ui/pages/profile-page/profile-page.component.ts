@@ -981,15 +981,16 @@ export class ProfilePage implements UnsavedChanges {
    * Method confirmDiscard
    *
    * @description
-   * Asks whether to discard the unsaved edits. A save or a photo change already on its way may
-   * still be applied, so the page first waits for it to settle (a photo the page left would be
-   * dropped otherwise): once nothing is unsaved the navigation goes; otherwise the person is asked.
+   * Asks whether to discard the unsaved edits. A save, a photo change or a status message write
+   * already on its way may still be applied, so the page first waits for them to settle (a photo
+   * the page left would be dropped otherwise): once nothing is unsaved the navigation goes;
+   * otherwise the person is asked.
    *
    * @returns {Promise<boolean>} Resolves true on `Discard` or once the edits are saved; false on
    * `Keep editing`.
    */
   public async confirmDiscard(): Promise<boolean> {
-    await this.store.sent();
+    await Promise.all([this.store.sent(), this.statusMessage.settled()]);
     if (!this.hasUnsavedChanges()) return true;
     return this.discard().ask();
   }
@@ -1344,18 +1345,15 @@ export class ProfilePage implements UnsavedChanges {
    *
    * @description
    * Starts the status draft over from the message shown, and its version, once a write settled
-   * what is saved. The editor was read-only during the write, so no edit is dropped.
+   * what is saved (`saved`, `cleared`, or `outdated` after a `412`). An outcome still unknown keeps
+   * the draft and its version, since the write may still land. The editor was read-only during
+   * the write, so no edit is dropped.
    *
    * @param {StatusMessageWriteOutcome} outcome - How the write ended.
    */
   private afterStatusWrite(outcome: StatusMessageWriteOutcome): void {
     if (this.destroyRef.destroyed) return;
-    if (
-      outcome === 'saved' ||
-      outcome === 'cleared' ||
-      outcome === 'outdated' ||
-      outcome === 'unconfirmed'
-    ) {
+    if (outcome === 'saved' || outcome === 'cleared' || outcome === 'outdated') {
       const current: StatusMessageBase = this.statusMessageBase();
       this.statusMessageForm().reset(current.base);
       this.statusMessageVersion.set(current.version);

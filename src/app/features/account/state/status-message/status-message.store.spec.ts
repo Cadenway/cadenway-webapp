@@ -18,6 +18,7 @@ import type {
   StatusMessageSnapshot,
   StatusMessageWriteOutcome,
 } from '../../models/status-message/status-message.interface';
+import { STATUS_MESSAGE_SETTLE_DELAYS_MS } from './status-message-settle-delays.token';
 import { StatusMessageStore } from './status-message.store';
 
 /**
@@ -159,6 +160,7 @@ describe('StatusMessageStore', () => {
     TestBed.configureTestingModule({
       providers: [
         StatusMessageStore,
+        { provide: STATUS_MESSAGE_SETTLE_DELAYS_MS, useValue: [10, 20, 30] },
         { provide: StatusMessageApi, useValue: api },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
         { provide: CwToastService, useValue: toasts },
@@ -301,36 +303,58 @@ describe('StatusMessageStore', () => {
     expect(toasts.success).toHaveBeenCalledWith('Status message set', expect.anything());
   });
 
-  it('tells only what the read shows when a lost save is not there', async () => {
+  it('never takes a read showing another message for a failed save', async () => {
     api.save.mockRejectedValueOnce(problem(503, 'service.unavailable'));
     await start();
 
-    const outcome: StatusMessageWriteOutcome = await store.save(
-      {
-        icon: 'headphones',
-        text: 'Focusing',
-        clearAfter: 'never',
-      },
+    const saving: Promise<StatusMessageWriteOutcome> = store.save(
+      { icon: 'headphones', text: 'Focusing', clearAfter: 'never' },
       4,
     );
+    await vi.advanceTimersByTimeAsync(60);
 
-    expect(outcome).toBe('unconfirmed');
+    expect(await saving).toBe('unknown');
     expect(api.save).toHaveBeenCalledTimes(1);
+    expect(api.read).toHaveBeenCalledTimes(5);
     expect(store.message()).toEqual(MEETING);
     expect(toasts.warning).toHaveBeenCalledWith('Your status message could not be confirmed', {
-      description: 'The message shown is the current one: change it again if needed.',
+      description: 'It may still be applied: check it again in a moment.',
     });
     expect(toasts.error).not.toHaveBeenCalled();
   });
 
-  it('keeps the outcome unknown when the read after a lost answer fails too', async () => {
+  it('confirms a save that lands after the first read again', async () => {
+    api.save.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    await start();
+    api.read
+      .mockResolvedValueOnce({ message: MEETING, version: 4 })
+      .mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+    const saving: Promise<StatusMessageWriteOutcome> = store.save(
+      { icon: 'headphones', text: 'Focusing', clearAfter: 'never' },
+      4,
+    );
+    expect(store.writing()).toBe('save');
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(await saving).toBe('saved');
+    expect(api.save).toHaveBeenCalledTimes(1);
+    expect(api.read).toHaveBeenCalledTimes(3);
+    expect(store.message()).toEqual(FOCUS);
+    expect(store.writing()).toBeNull();
+    expect(toasts.success).toHaveBeenCalledWith('Status message set', expect.anything());
+    expect(toasts.warning).not.toHaveBeenCalled();
+  });
+
+  it('keeps the outcome unknown when the reads after a lost answer fail too', async () => {
     api.clear.mockRejectedValueOnce(new Error('timeout'));
     await start();
-    api.read.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    api.read.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
 
-    const outcome: StatusMessageWriteOutcome = await store.clear(4);
+    const clearing: Promise<StatusMessageWriteOutcome> = store.clear(4);
+    await vi.advanceTimersByTimeAsync(60);
 
-    expect(outcome).toBe('unknown');
+    expect(await clearing).toBe('unknown');
     expect(api.clear).toHaveBeenCalledTimes(1);
     expect(store.message()).toEqual(MEETING);
     expect(toasts.warning).toHaveBeenCalledWith('Your status message could not be confirmed', {
@@ -497,5 +521,51 @@ describe('StatusMessageStore', () => {
     expect(await store.clear(0)).toBe('skipped');
     expect(api.save).not.toHaveBeenCalled();
     expect(api.clear).not.toHaveBeenCalled();
+  });
+
+  it('drops a read started before a clear whose answer tells no version', async () => {
+    let stale: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    let fresh: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    api.clear.mockResolvedValueOnce({ message: null, version: null });
+    await start();
+    api.read
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          stale = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          fresh = resolve;
+        }),
+      );
+    const reading: Promise<void> = store.load();
+
+    expect(await store.clear(4)).toBe('cleared');
+    stale({ message: MEETING, version: 4 });
+    await reading;
+
+    expect(store.message()).toBeNull();
+    expect(store.version()).toBeNull();
+    fresh({ message: null, version: 5 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.version()).toBe(5);
+  });
+
+  it('waits for the write on its way, the reads settling it included', async () => {
+    api.save.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    await start();
+    let settled: boolean = false;
+
+    void store.save({ icon: 'headphones', text: 'Focusing', clearAfter: 'never' }, 4);
+    const waiting: Promise<void> = store.settled().then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(20);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(40);
+    await waiting;
+
+    expect(settled).toBe(true);
   });
 });

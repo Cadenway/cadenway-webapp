@@ -231,7 +231,10 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     every call (`AccountChangedError`), which stops a write silently. Organization pins do not
     apply: the message belongs to the account.
   - It reads once bound, when the account menu opens, when the dialog opens and when the profile
-    shows. A read never replaces a newer version (the version never goes back). The message is
+    shows. A read never replaces a newer version (the version never goes back), and a read started
+    before a write started, or before that write's own answer was applied, is dropped, so a read
+    under way cannot bring back a message a clear removed (even one whose `204` exposes no
+    `ETag`, which leaves the editors locked until a read after it tells the version). The message is
     hidden at `clearsAt` by a local timer, without a request. A pictogram this version does not
     know shows as `chat`; a `clearAfter` it does not know shows `clearsAt` (`cleared on <date>`)
     and checks no `Clear after` choice, which a save then requires.
@@ -250,10 +253,14 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   - `412 request.version-mismatch` reads again, shows the current message (the dialog's or the
     profile's draft starts over from it) and toasts `Your status message changed in the meantime`.
     A write without a known outcome (no answer, a 10 s timeout, `408`, `5xx`) is never sent again:
-    the message is read again and the write counts as done when the read shows it; otherwise a
-    warning says only what the read shows (the current message, the draft starting over from it),
-    or that it may still apply when that read fails too (the draft is kept). A refusal toasts the
-    failure and keeps the draft. The store toasts every outcome.
+    the message is read at once, then 2, 4 and 8 s later (`STATUS_MESSAGE_SETTLE_DELAYS_MS`, as
+    Members settles an invitation), the write staying on its way meanwhile (`Save` spinning, the
+    editor read-only). A read can only confirm it, by showing the message sent (none for a clear);
+    a read showing something else proves nothing, since the write may still land after it, and is
+    only shown as the last known message. When no read confirms it, the outcome stays unknown:
+    the draft and its version are kept and a warning says it may still apply; the next save, with
+    the draft's version, answers `412` if anything landed. A refusal toasts the failure and keeps
+    the draft. The store toasts every outcome.
   - The realtime gateway does not relay `user.status-message-changed.v1` yet, so another tab's or
     device's change shows at the next read.
   - The menu's header shows the message (pictogram and text, which opens the dialog) and
@@ -296,7 +303,9 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   (`Compte.dc.html` lines 139-265): `Photo`, `Personal information`, `Status and availability`
   and `Delete my account`. Below the presence cards, the status message editor (lines 226-258)
   with `Shown: <message>`, the `Unsaved message` mark, `Clear` and `Save` (see Status message
-  above); an unsaved message counts for `unsavedChangesGuard`, and a failed read shows an inline
+  above); an unsaved message counts for `unsavedChangesGuard`, which first waits for a status
+  message write on its way to settle (`StatusMessageStore.settled()`), as it does for the
+  profile's own writes, and a failed read shows an inline
   alert with `Retry`.
 - The read of the account is the primary read, keyed by `WORKSPACE_CONTEXT`'s user; its failure
   reaches the route's error boundary. It checks, under Auth's shared session lock, that the
@@ -481,7 +490,7 @@ Status message (`account.status-message.*`, the mockup's French elsewhere):
 | Unit                                                                           | Reason                                                                                                     |
 | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
 | `outdated`, `outdated-text`                                                    | The mockup draws no message changed elsewhere (`412`); worded as the profile's conflict.                   |
-| `unconfirmed`, `unconfirmed-text`, `unconfirmed-unread-text`                   | The mockup draws no lost answer; these warnings follow the read again.                                     |
+| `unconfirmed`, `unconfirmed-text`                                              | The mockup draws no lost answer; the warning follows the reads again that did not confirm it.              |
 | `failed`, `clear-failed`, `failed-text`                                        | The mockup draws no refused save or clear.                                                                 |
 | `read-failed`, `retry`                                                         | The mockup draws no failed read; `Retry` is the mockup's word.                                             |
 | `text-control`, `text-invisible`, `text-too-long`, `clear-after-required`      | The contract's rules (`StatusMessageText`); the mockup checks nothing.                                     |
