@@ -3152,6 +3152,7 @@
     "task.detail.conflict-text": "Sa dernière version est affichée.",
     "task.detail.convert": "Convertir en sous-tâche de…",
     "task.detail.copy-failed": "Impossible de copier",
+    "task.properties.subtasks-done-one": "{$closed} / {$total} terminée",
     "task.tabs.subtasks-count-one": "{$count} sous-tâche",
     "task.tabs.subtasks-count-other": "{$count} sous-tâches",
     "task.tabs.comments-count-one": "{$count} commentaire",

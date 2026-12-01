@@ -509,8 +509,7 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
   use `formatDuration` (`1 h 30`) in both languages. Dependencies and the time per status (but
   after a status or milestone change) are not read again on another person's change (realtime
   notices read the detail only); the approval is, once that read moves the version.
-  `Since creation` shows only when the history is complete. The subtask count reads
-  `{d} / {n} done` without the singular. Members outside the people list (guests, former
+  `Since creation` shows only when the history is complete. Members outside the people list (guests, former
   members) read `Unknown member`.
 
 - Tabs gaps: the description's `@` menu offers the task's participants (`listTaskParticipants`),

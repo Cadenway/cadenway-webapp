@@ -53,14 +53,16 @@ export class TaskPropertySubtasks {
    * Property label
    *
    * @description
-   * `{d} / {n} done`.
+   * `{d} / {n} done`, in the singular for a single subtask (`App.dc.html` line 6761).
    *
    * @type {Signal<string>}
    * @readonly
    */
   protected readonly label: Signal<string> = computed((): string => {
     const { closed, total }: TaskProgress = this.progress();
-    return $localize`:@@task.properties.subtasks-done:${closed}:closed: / ${total}:total: done`;
+    return total > 1
+      ? $localize`:@@task.properties.subtasks-done:${closed}:closed: / ${total}:total: done`
+      : $localize`:@@task.properties.subtasks-done-one:${closed}:closed: / ${total}:total: done`;
   });
   // #endregion
 }

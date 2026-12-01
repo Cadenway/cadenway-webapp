@@ -3400,6 +3400,7 @@
     "task.properties.status-times-longest": " Longest: {$INTERPOLATION} ({$INTERPOLATION_1}). ",
     "task.properties.subtasks": "Subtasks",
     "task.properties.subtasks-done": "{$closed} / {$total} done",
+    "task.properties.subtasks-done-one": "{$closed} / {$total} done",
     "task.properties.time-none": "None",
     "task.properties.time-meter": "Time spent against the estimate",
     "task.properties.time-dialog": "Add time spent",
