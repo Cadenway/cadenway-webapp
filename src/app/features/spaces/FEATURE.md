@@ -802,9 +802,10 @@ stays because the week view exists and has no other pointer control (the M and S
   jade delivered, with the average delivered by the earlier sprints that have history.
 - `Delivered` and `To carry over`: the counts, the first six tasks with their points and
   `+ n others`; a task closes the report and opens its detail (`TaskDetailOpener`).
-- `cw-dialog` `lg`, scrollable, filling the screen under 768 px.
-- Known gaps: `cw-dialog` has no width between `lg` (`max-w-2xl`) and full screen, so the report
-  is narrower than the mockup's `max-w-4xl` and stacks `Velocity` above the summary. `cw-chart`
+- `cw-dialog` `xl` (the mockup's `max-w-4xl`), scrollable, filling the screen under 768 px. The
+  figures take four columns from 1024 px, two below; `Velocity` sits beside the summary from
+  1024 px (`1fr` and `1.3fr`) and above it below, as in the mockup.
+- Known gaps: `cw-chart`
   colors a series, not a bar: the current sprint's bar is jade like the others (violet in the
   mockup), and the `done / committed` line under each bar is in the tooltip and the chart's data
   table only. The backdrop has no accessible name (`Fermer le rapport` in the mockup).
