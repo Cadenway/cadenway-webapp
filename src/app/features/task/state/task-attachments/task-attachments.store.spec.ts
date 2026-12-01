@@ -231,6 +231,24 @@ describe('TaskAttachmentsStore', () => {
 
       expect(store.items().map((item: TaskAttachment) => item.id)).toEqual(['a1']);
       expect(store.uploads()).toEqual([]);
+      expect(toasts.success).not.toHaveBeenCalledWith('File added', expect.anything());
+      expect(toasts.error).not.toHaveBeenCalled();
+    });
+
+    it('tells the comment composer an attachment removed before its upload answered', async () => {
+      let answerSecond: (attachment: TaskAttachment) => void = (): void => undefined;
+      api['upload'].mockReturnValueOnce(
+        new Promise<TaskAttachment>((resolve: (attachment: TaskAttachment) => void) => {
+          answerSecond = resolve;
+        }),
+      );
+      const attaching: Promise<TaskAttachment | 'removed' | null> = store.attach(file('late.png'));
+      await store.remove(attachment('a4', 'late.png'));
+      answerSecond(attachment('a4', 'late.png'));
+
+      await expect(attaching).resolves.toBe('removed');
+      answerUpload(attachment('a2', 'capture.png'));
+      await sending;
     });
 
     it('keeps one row for an attachment the list already holds', async () => {

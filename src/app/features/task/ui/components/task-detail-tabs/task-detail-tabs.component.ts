@@ -880,7 +880,9 @@ export class TaskDetailTabs {
    *
    * @description
    * Uploads the composer's files to the task's attachments, each chip spinning while it is sent
-   * (the transfer reports no percentage); a refused or failed file shows its error there.
+   * (the transfer reports no percentage); a refused or failed file shows its error there, and a
+   * file whose attachment was removed from the task before its upload answered leaves the chips
+   * (so the posted `Attachments` line never names it).
    *
    * @param {File[]} files - The files.
    */
@@ -907,16 +909,22 @@ export class TaskDetailTabs {
           ),
         );
       };
-      void this.attachments.attach(file).then((attachment: TaskAttachment | null): void => {
-        patch(
-          attachment
-            ? { state: 'done', name: attachment.name }
-            : {
-                state: 'error',
-                error: $localize`:@@task.attachments.upload-failed:Could not attach ${file.name}:name:`,
-              },
-        );
-      });
+      void this.attachments
+        .attach(file)
+        .then((attachment: TaskAttachment | 'removed' | null): void => {
+          if (attachment === 'removed') {
+            this.detachFromComment(id);
+            return;
+          }
+          patch(
+            attachment
+              ? { state: 'done', name: attachment.name }
+              : {
+                  state: 'error',
+                  error: $localize`:@@task.attachments.upload-failed:Could not attach ${file.name}:name:`,
+                },
+          );
+        });
     }
   }
 
