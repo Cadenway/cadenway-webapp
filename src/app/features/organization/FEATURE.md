@@ -40,11 +40,11 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
 - Billing and Quotas are owner only because `billing.yaml` answers the owner only
   (`Organisation.dc.html` line 321); Quotas reads the same `getBillingSubscription`.
 - Each page is a stub (WP0 of steps 7 and 8) showing the mockup's section title in the
-  organization column (`max-w-4xl`); packages O1 to O6 replace them. General (O1) and Security (O5) are built. Integrations and the Audit
-  log stay stubs until their backends exist (B7, B11): each shows the mockup's lead under its
-  title and an outlined "not available yet" state (`organization.integrations.unavailable`,
-  `organization.audit-log.unavailable`). The stubs read no data, so they have no loading or
-  error state yet.
+  organization column (`max-w-4xl`); packages O1 to O6 replace them. General (O1), Security (O5)
+  and the Audit log (O6, on contracts 0.51.0) are built. Integrations stays a stub until its
+  backend exists (B7): it shows the mockup's lead under its title and an outlined "not available
+  yet" state (`organization.integrations.unavailable`). The stub reads no data, so it has no
+  loading or error state yet.
 - A failed primary read of a section renders the default error boundary in the shell, titled
   `Could not load this section` by the mounting route's `data`.
 
@@ -115,6 +115,10 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
 - Billing section: `BillingService` (`listBillingInvoices`, `startBillingCheckout`) through
   `data-access/services/billing-api`; `@cadenway/ui` `button`, `empty`, `skeleton`, `table`,
   `toast` and `tooltip`.
+- Audit log section: `AuditLogService` (`listAuditLog`, `exportAuditLog`) through
+  `data-access/services/audit-log-api` (both pinned with `If-Organization-Match`); Account's
+  `ports/account-preferences` (`injectAccountDatePattern`) for the dates; `@shared/initials`;
+  `@cadenway/ui` `alert`, `button`, `empty`, `select`, `skeleton`, `table` and `toast`.
 
 ## Invariants
 
@@ -574,7 +578,59 @@ February 2027`; the contract's end is the start of the next period) and the amou
 - Below 768 px the invoices become cards (header hidden, number full width, link right) and the
   upgrade button wraps under the plan title.
 
+### Audit log (`audit-log`, package O6, gap B11)
+
+- `AuditLogPage` provides the page-scoped `AuditLogStore`. It shows what `listAuditLog` serves
+  (`Organisation.dc.html` lines 630-652): the title, the lead with the retention of the answer
+  (`retentionDays`: `the last 90 days`, `the last 2 years` on Enterprise), `Export (CSV)`, the
+  table (`Date`, `Author` with initials, `Action` with its icon and muted target, `IP address`,
+  an em dash when none was recorded) and `Show more`. Entries come the most recent first, 50 per
+  page; `Show more` appends the next page by its cursor alone (a cursor carries its filters), each
+  entry once, and a cursor answered back unchanged ends the list.
+- Filters (a product decision: the mockup draws none, the contract serves them and the export's
+  row limit asks for them): `Category` (all, organization, members, invitations, billing),
+  `Period` (whole log, last 24 hours, last 7 or 30 days, counted back from the read and sent as
+  `occurredFrom`) and the author: each author in the table is a button
+  (`Show only the actions of <name>`) that narrows the log to their `actor.id`, shown as a
+  removable `Author: <name>` chip. A filter change reads the first page again and drops the later
+  pages and any page answered for the previous filters. A switch to another organization clears
+  the filters, which never reach another organization's read.
+- The organization's first page is the primary read: the section skeleton until it answers, its
+  failure reaches the route's error boundary. Afterwards a failed read of other filters shows the
+  section's error panel in place with `Retry`, a completed read without entries shows
+  `No action recorded yet` (or `No action matches these filters` with `Clear filters`), and a
+  failed `Show more` keeps the rows with an inline alert and its own `Retry`.
+- Each action the contract lists (`AuditAction`, contracts 0.51.0) has its wording, built from
+  the target and the details (`changed the role of Inès Robert` / `Member → Administrator`,
+  `sent a quota alert` / `Storage at 80%`, `invited` / the address, the link's domain and days);
+  an action a later contract adds keeps its row as `made a change` with its key, an author type
+  a later contract adds shows its id, a deleted account shows `Deleted account`, and the system
+  shows `Cadenway`.
+- `Export (CSV)` downloads `exportAuditLog` with the filters of the page shown (the same
+  `occurredFrom`), saved under the gateway's `Content-Disposition` name with the mockup's
+  `Export ready` toast. `422 audit-log.export-row-limit-reached` toasts
+  `Too many entries to export` with `details.maxRows` and how to narrow it; another refusal
+  toasts `Export failed`; a browser that refuses the download toasts the mockup's
+  `Export not possible`. An export answered after a switch, or once the page is gone, saves and
+  says nothing.
+- The mockup's sign-in, API token, two-step policy, SAML and invoice rows are not recorded by the
+  contract yet (identity-service and billing-service publish no such organization facts); they
+  appear once their producers publish them, with a label to add here then.
+- Below 768 px the rows become cards and the filters wrap.
+
 ## Copy not taken word for word from the mockup
+
+Audit log section (`organization.audit-log.*`):
+
+| Unit                                                                                                                                                                                     | Reason                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `lead`, `lead-year`, `lead-years`                                                                                                                                                        | The mockup's lead with the retention the API answers, listing what the contract records (no sign-ins or tokens yet). |
+| `filters`, `category*`, `period*`, `actor-chip`, `actor-clear`, `filter-author`, `select-*`                                                                                              | The mockup draws no filter.                                                                                          |
+| `organization-created`, `organization-updated`, `logo-changed`, `transfer-*`, `ownership-transferred`, `member-joined`, `member-removed`, `invitation-revoked`, `link-*`, `plan-changed` | Actions of the contract the mockup's rows do not show; worded like its `a changé le rôle de`, `a invité` rows.       |
+| `quota-seats`, `quota-other`, `unknown-action`, `deleted-account`, `actor-automation`, `actor-integration`                                                                               | Values the contract allows and the mockup does not draw.                                                             |
+| `empty-title`, `empty-text`, `empty-filtered`, `clear-filters`, `more`, `more-failed`                                                                                                    | The mockup's eight rows fit one page and draw no empty log.                                                          |
+| `export-too-large`, `export-too-large-text`, `export-too-large-text-generic`, `export-failed`, `export-failed-text`                                                                      | The mockup's export cannot be refused; the limit is the contract's.                                                  |
+| `loading`, `failed-title`, `failed-text`, `retry`                                                                                                                                        | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.                          |
 
 | Unit                               | Reason                                                                       |
 | ---------------------------------- | ---------------------------------------------------------------------------- |

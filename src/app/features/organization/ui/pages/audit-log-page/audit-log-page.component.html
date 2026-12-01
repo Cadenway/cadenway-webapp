@@ -1,0 +1,147 @@
+<div class="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
+  @if (!store.shown()) {
+    <div
+      class="flex flex-col gap-6"
+      role="status"
+      [attr.aria-busy]="!primary()"
+      aria-label="Loading the section"
+      i18n-aria-label="@@organization.audit-log.loading"
+      data-testid="audit-log-skeleton"
+    >
+      <div class="flex items-start gap-4" aria-hidden="true">
+        <div class="flex min-w-0 flex-1 flex-col gap-2">
+          <div cwSkeleton class="h-7 w-56"></div>
+          <div cwSkeleton class="h-3 w-3/4"></div>
+        </div>
+        <div cwSkeleton class="h-8 w-32 rounded-lg"></div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2" aria-hidden="true">
+        <div cwSkeleton class="h-8 w-48 rounded-lg"></div>
+        <div cwSkeleton class="h-8 w-44 rounded-lg"></div>
+      </div>
+      <div class="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
+        @for (line of skeleton; track line) {
+          <div class="flex h-14 items-center gap-3 border-b border-border px-4 last:border-b-0">
+            <div cwSkeleton class="size-8 rounded-full"></div>
+            <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div cwSkeleton class="h-3 w-2/5"></div>
+              <div cwSkeleton class="h-2.5 w-40"></div>
+            </div>
+            <div cwSkeleton class="h-5 w-16 rounded-full"></div>
+          </div>
+        }
+      </div>
+    </div>
+  } @else {
+    <header class="flex flex-wrap items-start gap-4">
+      <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+        <h1
+          class="text-2xl font-semibold tracking-tight"
+          tabindex="-1"
+          data-route-focus
+          i18n="@@organization.audit-log.title"
+        >
+          Audit log
+        </h1>
+        <p class="text-sm text-muted-foreground" data-testid="audit-log-lead">{{ lead() }}</p>
+      </div>
+      <button
+        cwButton
+        type="button"
+        variant="outline"
+        [loading]="store.exporting()"
+        (click)="exportCsv()"
+        data-testid="audit-log-export"
+      >
+        <ng-icon name="phosphorDownloadSimpleBold" aria-hidden="true" />
+        <ng-container i18n="@@organization.audit-log.export">Export (CSV)</ng-container>
+      </button>
+    </header>
+
+    <cw-audit-log-filters
+      [category]="store.category()"
+      [period]="store.period()"
+      [actor]="store.actor()"
+      (categoryChanged)="store.setCategory($event)"
+      (periodChanged)="store.setPeriod($event)"
+      (actorCleared)="store.setActor(null)"
+    />
+
+    @if (store.failed()) {
+      <div
+        class="rounded-xl border border-dashed border-border"
+        role="alert"
+        data-testid="audit-log-failed"
+      >
+        <cw-empty>
+          <cw-empty-header>
+            <cw-empty-media tone="destructive">
+              <ng-icon name="phosphorWarningCircleBold" aria-hidden="true" />
+            </cw-empty-media>
+            <cw-empty-title i18n="@@organization.audit-log.failed-title"
+              >Could not load this section</cw-empty-title
+            >
+            <cw-empty-description i18n="@@organization.audit-log.failed-text"
+              >The server did not answer in time. Your settings are not lost: try again in a
+              moment.</cw-empty-description
+            >
+          </cw-empty-header>
+          <cw-empty-content>
+            <button
+              cwButton
+              type="button"
+              variant="outline"
+              (click)="store.retry()"
+              data-testid="audit-log-retry"
+            >
+              <ng-icon name="phosphorArrowClockwiseBold" aria-hidden="true" />
+              <ng-container i18n="@@organization.audit-log.retry">Retry</ng-container>
+            </button>
+          </cw-empty-content>
+        </cw-empty>
+      </div>
+    } @else {
+      <cw-audit-log-table
+        [rows]="store.rows()"
+        [loading]="store.loading()"
+        [filtered]="store.filtered()"
+        (actorPicked)="pickActor($event)"
+        (filtersCleared)="store.clearFilters()"
+      />
+      @if (store.moreFailed()) {
+        <cw-alert variant="destructive" role="alert" data-testid="audit-log-more-failed">
+          <cw-alert-description i18n="@@organization.audit-log.more-failed"
+            >The next entries could not be loaded.</cw-alert-description
+          >
+          <cw-alert-actions>
+            <button
+              cwButton
+              type="button"
+              variant="outline"
+              size="sm"
+              (click)="store.loadMore()"
+              data-testid="audit-log-more-retry"
+            >
+              <ng-container i18n="@@organization.audit-log.retry">Retry</ng-container>
+            </button>
+          </cw-alert-actions>
+        </cw-alert>
+      } @else if (store.hasMore() && !store.loading()) {
+        <div class="flex justify-center">
+          <button
+            cwButton
+            type="button"
+            variant="outline"
+            size="sm"
+            [loading]="store.moreLoading()"
+            (click)="store.loadMore()"
+            data-testid="audit-log-more"
+            i18n="@@organization.audit-log.more"
+          >
+            Show more
+          </button>
+        </div>
+      }
+    }
+  }
+</div>
