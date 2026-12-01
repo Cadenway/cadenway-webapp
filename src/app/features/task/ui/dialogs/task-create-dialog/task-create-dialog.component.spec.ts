@@ -3,6 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { CwDialog, CwDialogHeader } from '@cadenway/ui/components/dialog';
+import type { CwDropzone } from '@cadenway/ui/components/dropzone';
 import { CwToastService, type CwToastOptions } from '@cadenway/ui/components/toast';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -13,6 +14,7 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { TaskCreateApi } from '../../../data-access/services/task-create-api/task-create-api.service';
+import { TaskSectionsApi } from '../../../data-access/services/task-sections-api/task-sections-api.service';
 import type {
   CreatedTask,
   ListDestination,
@@ -122,12 +124,43 @@ function typeName(name: string): void {
   field.dispatchEvent(new Event('input'));
 }
 
+/**
+ * Function dropzone
+ *
+ * @description
+ * The drop zone of the open dialog.
+ *
+ * @returns {CwDropzone} The drop zone.
+ */
+function dropzone(): CwDropzone {
+  const zone: CwDropzone | undefined = getDebugNode(
+    document.querySelector('[role="dialog"] cw-dropzone'),
+  )?.componentInstance as CwDropzone | undefined;
+  if (!zone) throw new Error('No drop zone');
+  return zone;
+}
+
+/**
+ * Function fileOf
+ *
+ * @description
+ * A file of the given name and size in bytes.
+ *
+ * @param {string} name - File name.
+ * @param {number} size - Size in bytes.
+ * @returns {File} The file.
+ */
+function fileOf(name: string, size: number): File {
+  return new File([new Uint8Array(size)], name, { type: 'image/png' });
+}
+
 describe('TaskCreateDialog', () => {
   let create: Mock<(listId: string, draft: TaskDraft, key: string) => Observable<CreatedTask>>;
   let createSubtask: Mock<(parentKey: string, draft: TaskDraft) => Observable<CreatedTask>>;
   let show: Mock<(title: string, options?: CwToastOptions) => string>;
   let error: Mock<(title: string, options?: CwToastOptions) => string>;
   let openTask: Mock<(taskKey: string) => Promise<boolean>>;
+  let upload: Mock<(taskKey: string, file: File) => Promise<unknown>>;
   let detailOpen: WritableSignal<boolean>;
   let fixture: ComponentFixture<TaskCreateDialog>;
 
@@ -139,6 +172,7 @@ describe('TaskCreateDialog', () => {
     show = vi.fn(() => 't1');
     error = vi.fn(() => 't2');
     openTask = vi.fn(() => Promise.resolve(true));
+    upload = vi.fn((_taskKey: string, file: File) => Promise.resolve({ name: file.name }));
     detailOpen = signal<boolean>(false);
     TestBed.configureTestingModule({
       imports: [TaskCreateDialog],
@@ -159,6 +193,7 @@ describe('TaskCreateDialog', () => {
             createSubtask,
           },
         },
+        { provide: TaskSectionsApi, useValue: { upload } },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
         { provide: CwToastService, useValue: { show, error } },
         { provide: TaskDetailOpener, useValue: { open: openTask, isOpen: detailOpen } },
@@ -390,6 +425,89 @@ describe('TaskCreateDialog', () => {
       expect.any(String),
     );
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('lists the dropped files once and attaches them to the created task', async () => {
+    TestBed.inject(TaskCreate).open({ listId: 'sprint-14' });
+    await fixture.whenStable();
+    const capture: File = fileOf('capture.png', 2048);
+    const log: File = fileOf('console.log', 512);
+    dropzone().filesAdded.emit([capture, log]);
+    dropzone().filesAdded.emit([fileOf('capture.png', 2048)]);
+    await fixture.whenStable();
+
+    const list: HTMLElement | null = document.querySelector('[aria-label="Files to attach"]');
+    expect(list?.querySelectorAll('li')).toHaveLength(2);
+    expect(list?.textContent).toContain('capture.png (2 KB)');
+    document.querySelector<HTMLButtonElement>('[aria-label="Remove console.log (1 KB)"]')?.click();
+    await fixture.whenStable();
+    expect(document.querySelectorAll('[aria-label="Files to attach"] li')).toHaveLength(1);
+
+    typeName('Fix the crash');
+    await fixture.whenStable();
+    buttonNamed('Create the task')?.click();
+    await fixture.whenStable();
+
+    expect(upload).toHaveBeenCalledOnce();
+    expect(upload).toHaveBeenCalledWith('CAD-495', capture);
+    expect(error).not.toHaveBeenCalled();
+    expect(show.mock.calls[0][0]).toBe('Task CAD-495 created');
+  });
+
+  it('keeps the task created and names a file that could not be attached', async () => {
+    upload.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    TestBed.inject(TaskCreate).open({ listId: 'sprint-14' });
+    await fixture.whenStable();
+    dropzone().filesAdded.emit([fileOf('capture.png', 2048)]);
+    typeName('Fix the crash');
+    await fixture.whenStable();
+    buttonNamed('Create the task')?.click();
+    await fixture.whenStable();
+
+    expect(show.mock.calls[0][0]).toBe('Task CAD-495 created');
+    expect(error).toHaveBeenCalledWith('Could not attach capture.png', {
+      description: 'The server did not answer. Try again in a moment.',
+    });
+  });
+
+  it('empties the sent files for `Create more tasks` and starts each opening without files', async () => {
+    TestBed.inject(TaskCreate).open();
+    await fixture.whenStable();
+    document.querySelector<HTMLButtonElement>('#task-create-more')?.click();
+    dropzone().filesAdded.emit([fileOf('capture.png', 2048)]);
+    typeName('First');
+    await fixture.whenStable();
+    buttonNamed('Create the task')?.click();
+    await fixture.whenStable();
+
+    expect(upload).toHaveBeenCalledOnce();
+    expect(document.querySelector('[aria-label="Files to attach"]')).toBeNull();
+
+    dropzone().filesAdded.emit([fileOf('notes.txt', 100)]);
+    await fixture.whenStable();
+    TestBed.inject(TaskCreate).close();
+    await fixture.whenStable();
+    TestBed.inject(TaskCreate).open();
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Files to attach"]')).toBeNull();
+  });
+
+  it('refuses an empty file and a file over 25 MB with their toasts', async () => {
+    TestBed.inject(TaskCreate).open();
+    await fixture.whenStable();
+    dropzone().filesAdded.emit([fileOf('empty.txt', 0)]);
+    const large: File = fileOf('video.mp4', 1);
+    dropzone().filesRejected.emit([{ file: large, reason: 'size' }]);
+    await fixture.whenStable();
+
+    expect(error).toHaveBeenCalledWith('Empty file', {
+      description: 'empty.txt is empty, there is nothing to attach.',
+    });
+    expect(error).toHaveBeenCalledWith('File too large', {
+      description: 'video.mp4 exceeds 25 MB, the per-file limit.',
+    });
+    expect(document.querySelector('[aria-label="Files to attach"]')).toBeNull();
+    expect(dropzone().maxSize()).toBe(26_214_400);
   });
 
   it('keeps the fields and reuses the Idempotency-Key when the creation fails', async () => {

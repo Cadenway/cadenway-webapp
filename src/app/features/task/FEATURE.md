@@ -258,11 +258,23 @@ be done`, `Out of scope`, `Obsolete` and optional `Details`; `Keep the task` cha
   `createSubtask`, which takes no drafted subtasks or checklist. The parent key requires its list id.
 - The create dialog starts each opening afresh: the current user assigned, `To do` and
   `Medium`, unless the presets give a status, a priority or assignees (none for `Unassigned`). `Create more tasks` keeps it open and empties the name, the description,
-  and the subtasks while retaining the template's checklist. Its toast `Open` opens the task's detail over the current page (`TaskDetailOpener`, `?task=<KEY>`).
+  the subtasks and the files sent while retaining the template's checklist. Its toast `Open` opens the task's detail over the current page (`TaskDetailOpener`, `?task=<KEY>`).
   A refused creation's issues (422) stay on their fields until each field changes, and all go when
   another destination list is picked or the dialog opens again. An issue on a field edited, or a
   destination changed, while the creation ran is not shown; when none is left, the toast says the
   creation was refused.
+- The create dialog's drop zone (`App.dc.html` lines 2881-2893, a compact `cw-dropzone`:
+  `Drag files here or browse`, `25 MB max per file`) lists the dropped or browsed files as chips
+  (`capture.png (2 KB)`, `Remove …`), a file of the same name and size once; an empty file
+  (`Empty file`) and a file over 25 MB (`File too large`) are refused with the attachments' toasts.
+  Attachments need the task, so the files are sent once the creation succeeded
+  (`TaskCreateStore.attach`, all at once, through `TaskSectionsApi.upload`): the dialog closes
+  without waiting for them and the creation toast stays the mockup's. A file that could not be
+  attached toasts `Could not attach <name>` (the first one) and the task stays created; once the
+  organization changed nothing is reported. A detail opened before the uploads end shows the
+  files when its attachments are read again (no realtime notice covers attachments). A refused
+  creation keeps the files. The chips sit under the zone, not inside its dashed frame: the brick
+  draws its own frame.
 - The task detail (`App.dc.html` lines 2027-2673):
   - Opening: `TaskDetailOpener.open` merges `?task=<KEY>`; `TaskDetailHost` renders
     `TaskDetailDialog` while the parameter holds a task key (the contracts' `TaskKey` pattern;
@@ -452,8 +464,7 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
     approval card, so a vote cast there shows in the row), unless its own approvers write runs.
     Without the list's `edit` role every row is read-only (no timer, no dependency buttons).
 - Known gaps: the comment count of a row is null (task summaries carry none); the Git chip is left
-  out (B4, no API yet); the dialog's file drop is not built (attachments need the task first); the
-  mockup's built-in templates (`Bug`, `Feature`, `Release`) appear only when the space
+  out (B4, no API yet); the mockup's built-in templates (`Bug`, `Feature`, `Release`) appear only when the space
   returns them from `listTaskTemplates`, and the template menu has no icon or tone (the DTO carries
   none); avatars draw initials (members give an avatar id, no address). The people and label
   triggers show the combobox's own content (the chosen option, `(me)` included, or `n
@@ -537,6 +548,7 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 | `task.status-change.cancel-failed-*`                                                        | The mockup draws no refused cancellation.                                               |
 | `task.title-cell.subtasks`, `task.title-cell.checklist`, `task.title-cell.comments`         | Screen reader texts and tooltips the mockup does not write out.                         |
 | `task.tabs.subtasks-count-*`, `task.tabs.comments-count-*`                                  | Spoken counts of the detail tabs (`cwTab` `countLabel`); the mockup shows bare numbers. |
+| `task.create.files`                                                                         | Accessible name of the file chips, which the mockup does not name.                      |
 | `task.cancel-dialog.close`, `task.create.close`                                             | Close button of the dialog brick.                                                       |
 | `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                      | The mockup draws no refused or conflicting write.                                       |
 | `task.detail.parent.failed`, `task.detail.parent.loading`, `task.detail.list.*`             | The mockup's pickers are popovers without a failed read or search.                      |

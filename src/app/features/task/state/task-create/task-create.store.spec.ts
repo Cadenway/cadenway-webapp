@@ -2,7 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { type Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import { CwToastService } from '@cadenway/ui/components/toast';
+
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
+import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type {
   CreatedTask,
   ListDestination,
@@ -65,9 +68,15 @@ const draft: TaskDraft = {
  * Provides the store with a faked data access.
  *
  * @param {Partial<Record<keyof TaskCreateApi, Mock>>} overrides - Replaced operations.
+ * @param {Mock} [upload] - The attachments' upload.
+ * @param {Mock} [error] - The failure toast.
  * @returns {{ store: InstanceType<typeof TaskCreateStore>; space: Mock<(id: string) => Observable<SpaceSetup>> }} The store and the space read.
  */
-function setup(overrides: Partial<Record<keyof TaskCreateApi, Mock>> = {}): {
+function setup(
+  overrides: Partial<Record<keyof TaskCreateApi, Mock>> = {},
+  upload: Mock = vi.fn(),
+  error: Mock = vi.fn(),
+): {
   store: InstanceType<typeof TaskCreateStore>;
   space: Mock<(id: string) => Observable<SpaceSetup>>;
 } {
@@ -77,6 +86,8 @@ function setup(overrides: Partial<Record<keyof TaskCreateApi, Mock>> = {}): {
   TestBed.configureTestingModule({
     providers: [
       TaskCreateStore,
+      { provide: TaskSectionsApi, useValue: { upload } },
+      { provide: CwToastService, useValue: { error } },
       {
         provide: TaskCreateApi,
         useValue: {
@@ -245,5 +256,35 @@ describe('TaskCreateStore', () => {
     second.next(created);
     await retry;
     expect(store.creating()).toBe(false);
+  });
+
+  it('names the first file that could not be attached, and nothing once the organization changed', async () => {
+    let fail: (reason: unknown) => void = (): void => undefined;
+    const upload: Mock = vi
+      .fn()
+      .mockResolvedValueOnce({ name: 'capture.png' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(
+        new Promise((_resolve: (value: unknown) => void, reject: (reason: unknown) => void) => {
+          fail = reject;
+        }),
+      );
+    const error: Mock = vi.fn();
+    const { store }: ReturnType<typeof setup> = setup({}, upload, error);
+    const capture: File = new File(['a'], 'capture.png');
+    const log: File = new File(['b'], 'console.log');
+
+    await store.attach('CAD-495', [capture, log]);
+    expect(upload).toHaveBeenCalledWith('CAD-495', capture);
+    expect(upload).toHaveBeenCalledWith('CAD-495', log);
+    expect(error).toHaveBeenCalledExactlyOnceWith('Could not attach console.log', {
+      description: 'The server did not answer. Try again in a moment.',
+    });
+
+    const pending: Promise<void> = store.attach('CAD-496', [capture]);
+    store.reset('o2');
+    fail(new Error('offline'));
+    await pending;
+    expect(error).toHaveBeenCalledOnce();
   });
 });

@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   linkedSignal,
+  LOCALE_ID,
   type Signal,
   signal,
   untracked,
@@ -35,6 +36,11 @@ import {
   CwDialogTitle,
   provideCwDialogLabels,
 } from '@cadenway/ui/components/dialog';
+import {
+  CwDropzone,
+  type CwDropzoneRejection,
+  provideCwDropzoneLabels,
+} from '@cadenway/ui/components/dropzone';
 import { CwInput } from '@cadenway/ui/components/input';
 import { CwKbd } from '@cadenway/ui/components/kbd';
 import { CwMenu, CwMenuItem, CwMenuLabel, CwMenuTriggerFor } from '@cadenway/ui/components/menu';
@@ -61,6 +67,10 @@ import type { TaskCancellation } from '../../../models/task-status-change/task-s
 import { TaskCreate } from '../../../services/task-create/task-create.service';
 import { TaskDetailOpener } from '../../../services/task-detail-opener/task-detail-opener.service';
 import { TaskCreateStore } from '../../../state/task-create/task-create.store';
+import {
+  ATTACHMENT_MAX_BYTES,
+  fileSize,
+} from '../../../utils/task-detail-sections/task-detail-sections.util';
 import { statusLabel } from '../../../utils/task-status/task-status.util';
 import { TaskLabelPicker } from '../../components/task-label-picker/task-label-picker.component';
 import { TaskPeoplePicker } from '../../components/task-people-picker/task-people-picker.component';
@@ -294,8 +304,9 @@ function addDays(date: Date, days: number): Date {
  * the bar header and the footer (`padding="none"`, `scrollable`). The header picks the
  * destination list (`in` Product › Sprint 14, with `Retry` when the lists cannot be
  * read), shows the next key and offers the space's saved templates. The body holds the required
- * name, a plain description (the block editor comes in step 5) and the subtask drafts (Enter
- * adds one). The properties are the status split button (`Cancelled` asks its reason first), the
+ * name, a plain description (the block editor comes in step 5), the subtask drafts (Enter
+ * adds one) and the drop zone (`cw-dropzone`, compact, 25 MB per file), whose files show as chips
+ * and are attached once the task is created (`TaskCreateStore.attach`). The properties are the status split button (`Cancelled` asks its reason first), the
  * assignees (the current user by default), the due date, the priority (`Medium`) and the
  * labels. `Create the task` or Ctrl Enter creates the task with an `Idempotency-Key`, then a
  * toast offers `Open`, the task's detail over the page; `Create more tasks` keeps the dialog
@@ -313,6 +324,7 @@ function addDays(date: Date, days: number): Date {
     CwDialogFooter,
     CwDialogHeader,
     CwDialogTitle,
+    CwDropzone,
     CwInput,
     CwKbd,
     CwMenu,
@@ -340,6 +352,18 @@ function addDays(date: Date, days: number): Date {
       time: $localize`:@@task.create.due-time:Time`,
       openCalendar: $localize`:@@task.create.due-calendar:Open the calendar`,
       inputPlaceholder: $localize`:@@task.create.due-input:dd/mm/yyyy`,
+    })),
+    provideCwDropzoneLabels(() => ({
+      title: $localize`:@@task.create.files-title:Drag files here`,
+      browse: $localize`:@@task.create.files-browse:browse`,
+      or: $localize`:@@task.attachments.or:or`,
+      browseAria: $localize`:@@task.attachments.browse-aria:the files`,
+      drop: $localize`:@@task.attachments.drop:Release to attach the files`,
+      reject: $localize`:@@task.attachments.reject:Type not accepted`,
+      limit: $localize`:@@task.attachments.limit:Limit reached`,
+      max: $localize`:@@task.attachments.max:max`,
+      file: $localize`:@@task.attachments.file:file`,
+      files: $localize`:@@task.attachments.files:files`,
     })),
   ],
   templateUrl: './task-create-dialog.component.html',
@@ -567,6 +591,40 @@ export class TaskCreateDialog {
    * @readonly
    */
   protected readonly more: WritableSignal<boolean> = signal(false);
+
+  /**
+   * Property files
+   *
+   * @description
+   * The files dropped or browsed, attached once the task is created; a file of the same name and
+   * size is kept once.
+   *
+   * @type {WritableSignal<readonly File[]>}
+   * @readonly
+   */
+  protected readonly files: WritableSignal<readonly File[]> = signal<readonly File[]>([]);
+
+  /**
+   * Property maxFileBytes
+   *
+   * @description
+   * Largest file the drop zone accepts: 25 MiB, the attachments' limit.
+   *
+   * @type {number}
+   * @readonly
+   */
+  protected readonly maxFileBytes: number = ATTACHMENT_MAX_BYTES;
+
+  /**
+   * Property locale
+   *
+   * @description
+   * Locale of the file sizes.
+   *
+   * @type {string}
+   * @readonly
+   */
+  private readonly locale: string = inject(LOCALE_ID);
 
   /**
    * Property cancelAsk
@@ -899,6 +957,93 @@ export class TaskCreateDialog {
   }
 
   /**
+   * Method addFiles
+   *
+   * @description
+   * The drop zone's accepted files join the list, but an empty file (`Empty file`, the gateway
+   * takes 1 byte at least) and a file already listed with the same name and size.
+   *
+   * @param {readonly File[]} added - The accepted files.
+   */
+  protected addFiles(added: readonly File[]): void {
+    const empty: File | undefined = added.find((file: File): boolean => file.size === 0);
+    if (empty) {
+      const name: string = empty.name;
+      this.toasts.error($localize`:@@task.attachments.empty:Empty file`, {
+        description: $localize`:@@task.attachments.empty-text:${name}:name: is empty, there is nothing to attach.`,
+      });
+    }
+    const kept: File[] = [...this.files()];
+    for (const file of added) {
+      const listed: boolean = kept.some(
+        (other: File): boolean => other.name === file.name && other.size === file.size,
+      );
+      if (file.size > 0 && !listed) kept.push(file);
+    }
+    this.files.set(kept);
+  }
+
+  /**
+   * Method rejectFiles
+   *
+   * @description
+   * A file over 25 MB, refused by the drop zone, toasts `File too large`.
+   *
+   * @param {readonly CwDropzoneRejection[]} rejections - The refused files.
+   */
+  protected rejectFiles(rejections: readonly CwDropzoneRejection[]): void {
+    const tooLarge: CwDropzoneRejection | undefined = rejections.find(
+      (rejection: CwDropzoneRejection): boolean => rejection.reason === 'size',
+    );
+    if (!tooLarge) return;
+    const name: string = tooLarge.file.name;
+    this.toasts.error($localize`:@@task.attachments.too-large:File too large`, {
+      description: $localize`:@@task.attachments.too-large-text:${name}:name: exceeds 25 MB, the per-file limit.`,
+    });
+  }
+
+  /**
+   * Method removeFile
+   *
+   * @description
+   * Takes a file off the list.
+   *
+   * @param {number} index - Its position.
+   */
+  protected removeFile(index: number): void {
+    this.files.update((files: readonly File[]): readonly File[] =>
+      files.filter((_file: File, position: number): boolean => position !== index),
+    );
+  }
+
+  /**
+   * Method fileLabel
+   *
+   * @description
+   * A listed file's chip: `capture.png (1.2 MB)`.
+   *
+   * @param {File} file - The file.
+   * @returns {string} The chip's text.
+   */
+  protected fileLabel(file: File): string {
+    return `${file.name} (${fileSize(file.size, this.locale)})`;
+  }
+
+  /**
+   * Method removeFileLabel
+   *
+   * @description
+   * Accessible name of a file's remove button (`Remove capture.png (1.2 MB)`).
+   *
+   * @param {File} file - The file.
+   * @returns {string} The name.
+   */
+  protected removeFileLabel(file: File): string {
+    const name: string = this.fileLabel(file);
+    return $localize`:@@task.create.file-remove:Remove ${name}:name:`;
+  }
+
+  /**
    * Method templateHint
    *
    * @description
@@ -968,9 +1113,9 @@ export class TaskCreateDialog {
    *
    * @description
    * `Create the task` and Ctrl Enter: an invalid form focuses the name; a valid one is created,
-   * announced and confirmed by a toast with `Open`, then the dialog closes or, with `Create
-   * more tasks`, empties the name, the description and the subtasks. A refusal keeps every
-   * field and shows the failure toast.
+   * announced and confirmed by a toast with `Open`, its files sent in the background, then the
+   * dialog closes or, with `Create more tasks`, empties the name, the description, the subtasks
+   * and the files sent. A refusal keeps every field and file and shows the failure toast.
    *
    * @returns {Promise<void>} Resolves once handled.
    */
@@ -981,8 +1126,10 @@ export class TaskCreateDialog {
         const model: TaskCreateModel = this.model();
         const destination: ListDestination | null = this.store.destination();
         const openingId: number = this.openingId;
+        const files: readonly File[] = this.files();
         try {
           const created: CreatedTask = await this.store.create(this.draft(model), this.parentKey());
+          if (files.length > 0) void this.store.attach(created.key, files);
           if (openingId !== this.openingId || !this.taskCreate.isOpen()) return undefined;
           this.taskCreate.announce(created);
           this.confirm(created, destination);
@@ -994,6 +1141,9 @@ export class TaskCreateDialog {
               subtasks: [],
               subtaskDraft: '',
             });
+            this.files.update((current: readonly File[]): readonly File[] =>
+              current.filter((file: File): boolean => !files.includes(file)),
+            );
             this.createForm().reset();
             this.createForm.name().focusBoundControl();
           } else {
@@ -1144,6 +1294,7 @@ export class TaskCreateDialog {
     this.openingId++;
     this.store.activate(options.listId ?? null);
     this.model.set(this.blank(options));
+    this.files.set([]);
     this.serverIssues.set({});
     this.createForm().reset();
     this.cancelAsk.set(null);

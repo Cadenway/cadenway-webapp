@@ -8,9 +8,11 @@ import {
   withProps,
   withState,
 } from '@ngrx/signals';
+import { CwToastService } from '@cadenway/ui/components/toast';
 import { firstValueFrom } from 'rxjs';
 
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
+import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type { Person } from '../../models/person/person.interface';
 import type { StatusOption } from '../../models/status-option/status-option.interface';
 import type {
@@ -364,6 +366,21 @@ interface TaskCreateStoreInstance {
    * @returns {Promise<CreatedTask>} The created task; rejects when the gateway refuses it.
    */
   create(draft: TaskDraft, parentKey: string | null): Promise<CreatedTask>;
+
+  /**
+   * Method attach
+   *
+   * @description
+   * Attaches the dialog's files to the task just created, all at once, through the attachments'
+   * signed upload. The dialog does not wait for them: the uploads outlive it. A file that could
+   * not be attached toasts `Could not attach <name>` (the first one); the task stays created.
+   * Once the organization changed, nothing is reported.
+   *
+   * @param {string} taskKey - Key of the created task.
+   * @param {readonly File[]} files - The files of the dialog.
+   * @returns {Promise<void>} Resolves once every upload settled.
+   */
+  attach(taskKey: string, files: readonly File[]): Promise<void>;
   // #endregion
 }
 
@@ -444,57 +461,85 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
       spaceFailed: (): boolean => store._space.error() !== undefined,
       templatesFailed: (): boolean => store._templates.error() !== undefined,
     })),
-    withMethods((store, api: TaskCreateApi = inject(TaskCreateApi)) => ({
-      activate(listId: string | null): void {
-        if (store._active()) store._destinations.reload();
-        patchState(store, {
-          _active: true,
-          _listId: listId ?? store._listId(),
-          creating: false,
-        });
-      },
-      reset(organizationId: string): void {
-        patchState(store, { ...initialState, _organizationId: organizationId });
-      },
-      chooseList(listId: string): void {
-        patchState(store, { _listId: listId });
-      },
-      retry(): void {
-        store._destinations.reload();
-      },
-      retrySecondary(read: 'people' | 'labels' | 'space' | 'templates'): void {
-        if (read === 'people') store._people.reload();
-        else if (read === 'labels') store._labels.reload();
-        else if (read === 'space') store._space.reload();
-        else store._templates.reload();
-      },
-      async create(draft: TaskDraft, parentKey: string | null): Promise<CreatedTask> {
-        const listId: string | undefined = store.destination()?.listId;
-        if (!listId && parentKey === null) throw new Error('No destination list.');
-        const body: string = JSON.stringify({ listId, parentKey, draft });
-        const attempt: { readonly key: string; readonly body: string } | null = store._attempt();
-        const key: string = attempt?.body === body ? attempt.key : crypto.randomUUID();
-        const organizationId: string = store._organizationId();
-        const submittedAttempt: { readonly key: string; readonly body: string } = { key, body };
-        patchState(store, { creating: true, _attempt: submittedAttempt });
-        try {
-          const created: CreatedTask = await firstValueFrom(
-            parentKey === null
-              ? api.create(listId ?? '', draft, key)
-              : api.createSubtask(parentKey, draft, key),
-          );
-          if (organizationId === store._organizationId() && store._attempt() === submittedAttempt) {
-            patchState(store, { creating: false, _attempt: null });
-            store._space.reload();
+    withMethods(
+      (
+        store,
+        api: TaskCreateApi = inject(TaskCreateApi),
+        sections: TaskSectionsApi = inject(TaskSectionsApi),
+        toasts: CwToastService = inject(CwToastService),
+      ) => ({
+        activate(listId: string | null): void {
+          if (store._active()) store._destinations.reload();
+          patchState(store, {
+            _active: true,
+            _listId: listId ?? store._listId(),
+            creating: false,
+          });
+        },
+        reset(organizationId: string): void {
+          patchState(store, { ...initialState, _organizationId: organizationId });
+        },
+        chooseList(listId: string): void {
+          patchState(store, { _listId: listId });
+        },
+        retry(): void {
+          store._destinations.reload();
+        },
+        retrySecondary(read: 'people' | 'labels' | 'space' | 'templates'): void {
+          if (read === 'people') store._people.reload();
+          else if (read === 'labels') store._labels.reload();
+          else if (read === 'space') store._space.reload();
+          else store._templates.reload();
+        },
+        async create(draft: TaskDraft, parentKey: string | null): Promise<CreatedTask> {
+          const listId: string | undefined = store.destination()?.listId;
+          if (!listId && parentKey === null) throw new Error('No destination list.');
+          const body: string = JSON.stringify({ listId, parentKey, draft });
+          const attempt: { readonly key: string; readonly body: string } | null = store._attempt();
+          const key: string = attempt?.body === body ? attempt.key : crypto.randomUUID();
+          const organizationId: string = store._organizationId();
+          const submittedAttempt: { readonly key: string; readonly body: string } = { key, body };
+          patchState(store, { creating: true, _attempt: submittedAttempt });
+          try {
+            const created: CreatedTask = await firstValueFrom(
+              parentKey === null
+                ? api.create(listId ?? '', draft, key)
+                : api.createSubtask(parentKey, draft, key),
+            );
+            if (
+              organizationId === store._organizationId() &&
+              store._attempt() === submittedAttempt
+            ) {
+              patchState(store, { creating: false, _attempt: null });
+              store._space.reload();
+            }
+            return created;
+          } catch (error: unknown) {
+            if (organizationId === store._organizationId() && store._attempt() === submittedAttempt)
+              patchState(store, { creating: false });
+            throw error;
           }
-          return created;
-        } catch (error: unknown) {
-          if (organizationId === store._organizationId() && store._attempt() === submittedAttempt)
-            patchState(store, { creating: false });
-          throw error;
-        }
-      },
-    })),
+        },
+        async attach(taskKey: string, files: readonly File[]): Promise<void> {
+          const organizationId: string = store._organizationId();
+          const results: PromiseSettledResult<unknown>[] = await Promise.allSettled(
+            files.map((file: File) => sections.upload(taskKey, file)),
+          );
+          if (organizationId !== store._organizationId()) return;
+          const failed: File | undefined = files.find(
+            (_file: File, index: number): boolean => results[index].status === 'rejected',
+          );
+          if (!failed) return;
+          const name: string = failed.name;
+          toasts.error(
+            $localize`:@@task.attachments.upload-failed:Could not attach ${name}:name:`,
+            {
+              description: $localize`:@@task.detail.failed-text:The server did not answer. Try again in a moment.`,
+            },
+          );
+        },
+      }),
+    ),
   );
 }
 
@@ -505,7 +550,8 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
  * Data of the task create dialog, provided by the dialog so it lives with the shell. It reads the
  * destinations, the people and the labels the first time the dialog opens; the statuses, the
  * next key and the templates follow the chosen destination's space. A failed read of the lists is
- * a flag with a retry, never an empty answer.
+ * a flag with a retry, never an empty answer. The dialog's files are attached once the task is
+ * created (`attach`).
  *
  * @type {Type<TaskCreateStoreInstance>}
  */
