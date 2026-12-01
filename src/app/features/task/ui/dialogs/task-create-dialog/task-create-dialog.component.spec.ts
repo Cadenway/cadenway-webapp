@@ -483,7 +483,7 @@ describe('TaskCreateDialog', () => {
   });
 
   it('keeps the task created and names a file that could not be attached', async () => {
-    upload.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    upload.mockRejectedValueOnce(new HttpErrorResponse({ status: 422 }));
     TestBed.inject(TaskCreate).open({ listId: 'sprint-14' });
     await fixture.whenStable();
     dropzone().filesAdded.emit([fileOf('capture.png', 2048)]);

@@ -279,10 +279,15 @@ be done`, `Out of scope`, `Obsolete` and optional `Details`; `Keep the task` cha
   each request leaves under the pin it checked; a transfer under way is never completed). The
   switch is the person's own action and the task and files are theirs: once it completed, one
   neutral toast names what was left (`2 files were not attached to CAD-495 in Atelier Nord`,
-  `console.log, notes.txt. Attach them again from the task.`); nothing is retried. Otherwise the files that could not be attached are toasted, the task
-  staying created: `Could not attach <name>` for one, `Could not attach <n> files` with their
-  names for several. When some were attached, `TaskCreate.attached` names the task and an open
-  detail of it (opened from the toast's `Open`) reads its attachments again. A refused creation
+  `console.log, notes.txt. Attach them again from the task.`); nothing is retried. Otherwise an
+  upload of unknown outcome (`isUnknownWriteOutcome`: a completion whose answer was lost may have
+  attached its file) is checked against the task's attachments (`listAttachments`, by name):
+  only a file really absent counts as failed; when that read fails, `<name> may not have been
+attached` / `<n> files may not have been attached` warns instead. The failed files are toasted,
+  the task staying created: `Could not attach <name>` for one, `Could not attach <n> files` with
+  their names for several. When some were attached or any outcome was unknown,
+  `TaskCreate.attached` names the task and an open detail of it (opened from the toast's `Open`)
+  reads its attachments again. A refused creation
   keeps the files. The chips sit under the zone, not inside its dashed frame: the brick draws its
   own frame.
 - The task detail (`App.dc.html` lines 2027-2673):
@@ -559,6 +564,7 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 | `task.tabs.subtasks-count-*`, `task.tabs.comments-count-*`                                  | Spoken counts of the detail tabs (`cwTab` `countLabel`); the mockup shows bare numbers. |
 | `task.attachments.upload-failed-many`                                                       | The mockup draws no failed upload.                                                      |
 | `task.create.files-left-*`                                                                  | The mockup has no organization switch during a creation.                                |
+| `task.create.files-unconfirmed-*`                                                           | The mockup draws no lost upload answer.                                                 |
 | `task.create.files`                                                                         | Accessible name of the file chips, which the mockup does not name.                      |
 | `task.cancel-dialog.close`, `task.create.close`                                             | Close button of the dialog brick.                                                       |
 | `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                      | The mockup draws no refused or conflicting write.                                       |

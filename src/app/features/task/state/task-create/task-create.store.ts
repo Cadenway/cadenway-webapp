@@ -11,7 +11,7 @@ import {
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { firstValueFrom, merge, type Subscription } from 'rxjs';
 
-import { OrganizationPin } from '@core/api';
+import { isUnknownWriteOutcome, OrganizationPin } from '@core/api';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -20,6 +20,7 @@ import {
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type { Person } from '../../models/person/person.interface';
+import type { TaskAttachment } from '../../models/task-detail-sections/task-detail-sections.interface';
 import { TaskCreate } from '../../services/task-create/task-create.service';
 import type { StatusOption } from '../../models/status-option/status-option.interface';
 import type {
@@ -456,10 +457,13 @@ interface TaskCreateStoreInstance {
    * longer match, no upload starts and none goes on to its next stage (reservation, transfer,
    * completion); once the switch completed, one neutral toast names the files not attached, the
    * task and its organization (`2 files were not attached to CAD-495 in Atelier Nord`, `Attach
-   * them again from the task.`). Otherwise the files that could not be attached are
-   * toasted (`Could not attach <name>`, or `Could not attach <n> files` with their names), the
-   * task stays created, and when some were attached `TaskCreate.attached` names the task, so an
-   * open detail of it reads its attachments again.
+   * them again from the task.`). Otherwise an upload whose outcome is unknown
+   * (`isUnknownWriteOutcome`: a lost completion may have attached its file) is checked against
+   * the task's attachments, by name: only a file really absent counts as failed, and when that
+   * read fails a warning says the files may not have been attached. The failed files are toasted
+   * (`Could not attach <name>`, or `Could not attach <n> files` with their names), the task stays
+   * created, and when some were attached or any outcome was unknown `TaskCreate.attached` names
+   * the task, so an open detail of it reads its attachments again.
    *
    * @param {TaskDraft} draft - Submitted draft.
    * @param {string | null} parentKey - Parent of a subtask, or null.
@@ -605,21 +609,58 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
           const results: PromiseSettledResult<unknown>[] = await Promise.allSettled(
             files.map((file: File) => sections.upload(taskKey, file, () => !fence.moved())),
           );
-          fence.release();
-          if (fence.moved()) {
-            leftBehind(
-              taskKey,
-              files.filter(
-                (_file: File, index: number): boolean => results[index].status === 'rejected',
-              ),
-              fence,
-            );
-            return;
-          }
-          const failed: readonly File[] = files.filter(
+          const rejected: readonly File[] = files.filter(
             (_file: File, index: number): boolean => results[index].status === 'rejected',
           );
-          if (failed.length < files.length) taskCreate.announceAttached(taskKey);
+          // A completion whose answer was lost (no answer, a timeout, a `5xx`…) may have attached
+          // its file: those are checked against the task's attachments before anything is said.
+          const uncertain: readonly File[] = files.filter((_file: File, index: number): boolean => {
+            const result: PromiseSettledResult<unknown> = results[index];
+            return result.status === 'rejected' && isUnknownWriteOutcome(result.reason);
+          });
+          let absent: readonly File[] = uncertain;
+          let unverified: readonly File[] = [];
+          if (uncertain.length > 0 && !fence.moved()) {
+            try {
+              const present: ReadonlySet<string> = new Set(
+                (await sections.listAttachments(taskKey)).map(
+                  (attachment: TaskAttachment): string => attachment.name,
+                ),
+              );
+              absent = uncertain.filter((file: File): boolean => !present.has(file.name));
+            } catch {
+              absent = [];
+              unverified = uncertain;
+            }
+          }
+          fence.release();
+          const failed: readonly File[] = rejected.filter(
+            (file: File): boolean => !uncertain.includes(file) || absent.includes(file),
+          );
+          if (fence.moved()) {
+            leftBehind(taskKey, [...failed, ...unverified], fence);
+            return;
+          }
+          if (failed.length < files.length || uncertain.length > 0) {
+            taskCreate.announceAttached(taskKey);
+          }
+          if (unverified.length === 1) {
+            const name: string = unverified[0].name;
+            toasts.warning(
+              $localize`:@@task.create.files-unconfirmed-one:${name}:name: may not have been attached`,
+              {
+                description: $localize`:@@task.create.files-unconfirmed-text:The answer was lost. Check the task's attachments.`,
+              },
+            );
+          } else if (unverified.length > 1) {
+            const count: number = unverified.length;
+            toasts.warning(
+              $localize`:@@task.create.files-unconfirmed-many:${count}:count: files may not have been attached`,
+              {
+                description: $localize`:@@task.create.files-unconfirmed-text:The answer was lost. Check the task's attachments.`,
+              },
+            );
+          }
           if (failed.length === 1) {
             const name: string = failed[0].name;
             toasts.error(
