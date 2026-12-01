@@ -340,6 +340,9 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
         patchState(store, { _settings: settings, _readFailed: false });
         return true;
       };
+      // A reread answers the newest settings the store accepted, never its own answer: a load
+      // that applied a newer version meanwhile wins over an older reread, so a 412 or a lost
+      // answer is settled against what the store shows, not against a stale read.
       const reread: (
         epoch: number,
         userId: string,
@@ -348,12 +351,11 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
         userId: string,
       ): Promise<AccountPreferencesSettings | null> => {
         try {
-          const settings: AccountPreferencesSettings = await store._api.read(userId);
-          apply(settings, epoch);
-          return settings;
+          apply(await store._api.read(userId), epoch);
         } catch {
           return null;
         }
+        return live(epoch) ? store._settings() : null;
       };
       const load: () => Promise<void> = async (): Promise<void> => {
         const userId: string | null = store._userId();
