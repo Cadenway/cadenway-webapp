@@ -9,7 +9,6 @@ import type {
   StatusMessageInput,
   StatusMessageSnapshot,
 } from '../../../models/status-message/status-message.interface';
-import type { CurrentStatusMessageDto } from '../../adapters/status-message/status-message-dto.interface';
 import {
   ifMatch,
   toStatusMessageInputDto,
@@ -86,9 +85,7 @@ export class StatusMessageApi {
         () =>
           defer(async (): Promise<StatusMessageSnapshot> => {
             await this.sessionAccount.check(userId);
-            return toStatusMessageSnapshot(
-              await firstValueFrom(this.auth.getStatusMessage<CurrentStatusMessageDto>()),
-            );
+            return toStatusMessageSnapshot(await firstValueFrom(this.auth.getStatusMessage()));
           }),
         'shared',
       ),
@@ -115,7 +112,7 @@ export class StatusMessageApi {
       toStatusMessageSnapshot(
         await firstValueFrom(
           this.auth
-            .setStatusMessage<CurrentStatusMessageDto>(toStatusMessageInputDto(input), {
+            .setStatusMessage(toStatusMessageInputDto(input), {
               headers: ifMatch(version),
             })
             .pipe(timeout({ first: WRITE_TIMEOUT })),
