@@ -111,7 +111,9 @@ interface ValidityOption {
  * create. While on it shows the link, read-only, with `Copy` (`copied`) and `Regenerate`
  * (`regenerated`), `Copy` disabled while a regeneration or a disabling runs, or while a change of
  * unknown outcome is not settled (`unsettled`, with a note), since the token shown may be about
- * to stop working; an expired link says when it expired and that `Regenerate` makes it work
+ * to stop working; while a change is unsettled the switch and `Regenerate` are disabled too (one
+ * uncertain change at a time), and once it is `unconfirmed` a notice, whether the link is shown
+ * or not, offers `Reload` (`reloaded`) and `Try again` (`triedAgain`); an expired link says when it expired and that `Regenerate` makes it work
  * again. While off it offers `Valid for` (1, 7 or 30 days, 7 by default) and, when the person's
  * address has a domain, `Only addresses @<domain>` (checked by default, as the contract has the
  * application propose that domain); the role is `Member`, the only one a link grants. While the
@@ -243,6 +245,28 @@ export class InvitationLinkCard {
    * @readonly
    */
   public readonly reloaded: OutputEmitterRef<void> = output();
+
+  /**
+   * Property repeatable
+   *
+   * @description
+   * Whether the unconfirmed change can be repeated (`Try again`).
+   *
+   * @type {InputSignal<boolean>}
+   * @readonly
+   */
+  public readonly repeatable: InputSignal<boolean> = input<boolean>(false);
+
+  /**
+   * Property triedAgain
+   *
+   * @description
+   * Emits when `Try again` of an unconfirmed change is pressed.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly triedAgain: OutputEmitterRef<void> = output();
 
   /**
    * Property domain

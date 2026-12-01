@@ -394,7 +394,7 @@ describe('MembersPage', () => {
       expect(writeText).toHaveBeenCalledWith(url);
     });
 
-    it('turns the link on with the domain proposed and 7 days, and resends its key after an unknown outcome', async () => {
+    it('turns the link on with the domain proposed and 7 days, and allows no other change while its outcome is unknown', async () => {
       const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render(
         'admin',
         {},
@@ -419,13 +419,13 @@ describe('MembersPage', () => {
       await fixture.whenStable();
       fixture.detectChanges();
       find('invitation-link-switch')?.querySelector('button')?.click();
-      await vi.waitFor(() => {
-        expect(fakes.links.create).toHaveBeenCalledTimes(2);
-      });
+      await fixture.whenStable();
 
-      const [first, second]: unknown[][] = fakes.links.create.mock.calls;
-      expect(first[0]).toEqual({ validityDays: 7, allowedEmailDomain: 'ateliernord.fr' });
-      expect(second[1]).toBe(first[1]);
+      expect(fakes.links.create).toHaveBeenCalledTimes(1);
+      expect(fakes.links.create.mock.calls[0][0]).toEqual({
+        validityDays: 7,
+        allowedEmailDomain: 'ateliernord.fr',
+      });
     });
 
     it('regenerates the link and says the old one no longer works', async () => {
@@ -492,11 +492,11 @@ describe('MembersPage', () => {
         'The last change of the link is being confirmed: Copy is available once it is.',
       );
     });
-    it('says when the last change could not be confirmed, and Reload settles the card', async () => {
+    it('says when the last change could not be confirmed, with Reload and Try again', async () => {
       const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render(
         'admin',
         {},
-        { regenerate: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 0 })) },
+        { regenerate: vi.fn().mockRejectedValueOnce(new HttpErrorResponse({ status: 0 })) },
         [0],
       );
       fixture.detectChanges();
@@ -510,14 +510,47 @@ describe('MembersPage', () => {
         'The last change could not be confirmed.',
       );
       expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(true);
-      expect(fakes.links.regenerate).toHaveBeenCalledTimes(1);
+      expect((find('invitation-link-regenerate') as HTMLButtonElement).disabled).toBe(true);
 
+      fakes.links.current.mockResolvedValueOnce({ ...LINK, id: 'link-2', token: 'Second' });
       find('invitation-link-reload')?.click();
       await vi.waitFor(() => {
         fixture.detectChanges();
         expect(find('invitation-link-unconfirmed')).toBeNull();
       });
       expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(false);
+      expect(fakes.links.regenerate).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers Try again even with no link shown, and repeats the same creation', async () => {
+      const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render(
+        'admin',
+        {},
+        {
+          current: vi.fn(() => Promise.resolve(null)),
+          create: vi
+            .fn()
+            .mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }))
+            .mockResolvedValue(LINK),
+        },
+        [0],
+      );
+      fixture.detectChanges();
+
+      find('invitation-link-switch')?.querySelector('button')?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(find('invitation-link-try-again')).not.toBeNull();
+      });
+      expect(find('invitation-link-url')).toBeNull();
+
+      find('invitation-link-try-again')?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(find('invitation-link-url')).not.toBeNull();
+      });
+      const [first, second]: unknown[][] = fakes.links.create.mock.calls;
+      expect(second).toEqual(first);
     });
     it('shows a failed read inline with Retry', async () => {
       const [fixture]: [ComponentFixture<MembersPage>, Fakes] = await render(

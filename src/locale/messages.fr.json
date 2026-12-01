@@ -1906,6 +1906,7 @@
     "organization.members.link-regenerate": "Régénérer",
     "organization.members.link-unconfirmed": "La dernière modification n’a pas pu être confirmée.",
     "organization.members.link-reload": "Recharger",
+    "organization.members.link-try-again": "Réessayer",
     "organization.members.link-unsettled": "La dernière modification du lien est en cours de confirmation : Copier sera disponible ensuite.",
     "organization.members.link-validity": "Valable",
     "organization.members.link-one-day": "1 jour",

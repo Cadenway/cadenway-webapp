@@ -15,7 +15,7 @@
       ariaLabel="Invitation link"
       i18n-ariaLabel="@@organization.members.link-title"
       [checked]="on()"
-      [disabled]="loading() || failed() || pending() !== null"
+      [disabled]="loading() || failed() || pending() !== null || unsettled()"
       (checkedChange)="toggle($event)"
       data-testid="invitation-link-switch"
     />
@@ -73,7 +73,7 @@
           type="button"
           size="xs"
           class="text-muted-foreground hover:text-foreground"
-          [disabled]="pending() !== null"
+          [disabled]="pending() !== null || unsettled()"
           [attr.aria-busy]="pending() === 'regenerate' || null"
           (click)="regenerated.emit()"
           data-testid="invitation-link-regenerate"
@@ -82,38 +82,6 @@
         </button>
       </cw-input-group-addon>
     </cw-input-group>
-    @if (unconfirmed()) {
-      <cw-alert role="status" data-testid="invitation-link-unconfirmed">
-        <cw-alert-description i18n="@@organization.members.link-unconfirmed"
-          >The last change could not be confirmed.</cw-alert-description
-        >
-        <cw-alert-actions>
-          <button
-            cwButton
-            type="button"
-            variant="outline"
-            size="sm"
-            [loading]="reloading()"
-            (click)="reloaded.emit()"
-            data-testid="invitation-link-reload"
-          >
-            <ng-container i18n="@@organization.members.link-reload">Reload</ng-container>
-          </button>
-        </cw-alert-actions>
-      </cw-alert>
-    } @else if (unsettled()) {
-      <p
-        class="flex items-center gap-1 text-xs text-muted-foreground"
-        role="status"
-        data-testid="invitation-link-unsettled"
-      >
-        <ng-icon name="phosphorInfoBold" size="0.875rem" class="shrink-0" aria-hidden="true" />
-        <ng-container i18n="@@organization.members.link-unsettled"
-          >The last change of the link is being confirmed: Copy is available once it
-          is.</ng-container
-        >
-      </p>
-    }
     @if (expiredText(); as notice) {
       <p
         class="flex items-center gap-1 text-xs font-medium text-destructive"
@@ -165,5 +133,51 @@
         </div>
       }
     </div>
+  }
+  @if (unconfirmed()) {
+    <cw-alert role="status" data-testid="invitation-link-unconfirmed">
+      <cw-alert-description i18n="@@organization.members.link-unconfirmed"
+        >The last change could not be confirmed.</cw-alert-description
+      >
+      <cw-alert-actions>
+        <button
+          cwButton
+          type="button"
+          variant="outline"
+          size="sm"
+          [loading]="reloading()"
+          [disabled]="pending() !== null"
+          (click)="reloaded.emit()"
+          data-testid="invitation-link-reload"
+        >
+          <ng-container i18n="@@organization.members.link-reload">Reload</ng-container>
+        </button>
+        @if (repeatable()) {
+          <button
+            cwButton
+            type="button"
+            variant="outline"
+            size="sm"
+            [loading]="pending() !== null"
+            [disabled]="reloading()"
+            (click)="triedAgain.emit()"
+            data-testid="invitation-link-try-again"
+          >
+            <ng-container i18n="@@organization.members.link-try-again">Try again</ng-container>
+          </button>
+        }
+      </cw-alert-actions>
+    </cw-alert>
+  } @else if (unsettled()) {
+    <p
+      class="flex items-center gap-1 text-xs text-muted-foreground"
+      role="status"
+      data-testid="invitation-link-unsettled"
+    >
+      <ng-icon name="phosphorInfoBold" size="0.875rem" class="shrink-0" aria-hidden="true" />
+      <ng-container i18n="@@organization.members.link-unsettled"
+        >The last change of the link is being confirmed: Copy is available once it is.</ng-container
+      >
+    </p>
   }
 </section>

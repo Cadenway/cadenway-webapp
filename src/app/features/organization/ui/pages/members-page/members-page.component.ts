@@ -722,6 +722,19 @@ export class MembersPage {
   }
 
   /**
+   * Method tryLinkAgain
+   *
+   * @description
+   * `Try again` of an unconfirmed link change: repeats the same action explicitly and says how it
+   * ended, as the first attempt.
+   *
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async tryLinkAgain(): Promise<void> {
+    this.reportLink(await this.link.tryAgain());
+  }
+
+  /**
    * Method copyLink
    *
    * @description
