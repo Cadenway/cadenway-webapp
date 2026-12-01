@@ -343,4 +343,30 @@ describe('AuditLogStore', () => {
 
     expect(await store.exportCsv()).toEqual({ kind: 'dropped' });
   });
+
+  it('drops a later page asked before the filters changed and came back', async () => {
+    const store: AuditLogStoreInstance = await create();
+    const answers: ((page: AuditEntryPageView) => void)[] = [];
+    const deferred: () => Promise<AuditEntryPageView> = (): Promise<AuditEntryPageView> =>
+      new Promise<AuditEntryPageView>((resolve: (page: AuditEntryPageView) => void) => {
+        answers.push(resolve);
+      });
+
+    api.page.mockImplementationOnce(deferred);
+    const first: Promise<void> = store.loadMore();
+    store.setCategory('members');
+    await settle();
+    store.setCategory(null);
+    await settle();
+    api.page.mockImplementationOnce(deferred);
+    const second: Promise<void> = store.loadMore();
+
+    answers[1]({ items: [entry('e1')], nextCursor: 'c3', retentionDays: 90 });
+    await second;
+    answers[0]({ items: [entry('stale')], nextCursor: null, retentionDays: 90 });
+    await first;
+
+    expect(ids(store)).toEqual(['e3', 'e2', 'e1']);
+    expect(store.hasMore()).toBe(true);
+  });
 });

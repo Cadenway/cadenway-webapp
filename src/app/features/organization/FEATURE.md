@@ -677,7 +677,7 @@ February 2027`; the contract's end is the start of the next period) and the amou
   `occurredFrom`) and the author: each author in the table is a button
   (`Show only the actions of <name>`) that narrows the log to their `actor.id`, shown as a
   removable `Author: <name>` chip. A filter change reads the first page again and drops the later
-  pages and any page answered for the previous filters. A switch to another organization clears
+  pages and any page answered for an earlier request, even when the filters came back to the same ones meanwhile (each request, filter change, retry and switch moves a request counter). A switch to another organization clears
   the filters, which never reach another organization's read.
 - The organization's first page is the primary read: the section skeleton until it answers, its
   failure reaches the route's error boundary. Afterwards a failed read of other filters shows the

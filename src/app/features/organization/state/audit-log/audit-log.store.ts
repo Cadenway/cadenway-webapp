@@ -713,9 +713,14 @@ function createAuditLogStore(): Type<AuditLogStoreInstance> {
       // The organization last followed: a switch clears the filters and the later pages, and the
       // next organization's first answer is again the primary read.
       let followed: string | null = null;
+      // The later page under way: each request, filter change, retry or switch moves it, so a page
+      // answered for an earlier request is dropped even when the filters came back to the same
+      // ones meanwhile.
+      let request: number = 0;
       const choose: (change: Partial<AuditLogState>) => void = (
         change: Partial<AuditLogState>,
       ): void => {
+        request += 1;
         const organizationId: string = store._workspace.organization().id;
         const own: boolean = store._organizationId() === organizationId;
         patchState(store, {
@@ -739,6 +744,7 @@ function createAuditLogStore(): Type<AuditLogStoreInstance> {
 
         _follow: signalMethod<string>((organizationId: string): void => {
           if (followed !== null && followed !== organizationId) {
+            request += 1;
             patchState(store, {
               _organizationId: null,
               _category: null,
@@ -765,6 +771,7 @@ function createAuditLogStore(): Type<AuditLogStoreInstance> {
         },
 
         retry(): void {
+          request += 1;
           store.entries.reload();
         },
 
@@ -782,9 +789,14 @@ function createAuditLogStore(): Type<AuditLogStoreInstance> {
             loading: false,
             failed: false,
           };
+          request += 1;
+          const mine: number = request;
           patchState(store, { _more: { ...base, loading: true, failed: false } });
           const stillWanted: () => boolean = (): boolean =>
-            !destroyRef.destroyed && store._extension()?.key === current.key;
+            !destroyRef.destroyed &&
+            request === mine &&
+            store._current() === current &&
+            store._extension()?.key === current.key;
           try {
             const page: AuditEntryPageView = await store._api.page(
               current.query,
