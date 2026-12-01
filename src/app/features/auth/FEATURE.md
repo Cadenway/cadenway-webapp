@@ -111,7 +111,7 @@ was scheduled, whose session the gateway already ended.
   in bodies only (`inspectInvitationLink`, `acceptInvitationLink`), never in a URL or a query.
   The link is read without a session; the session is read on its own (`401` is signed out).
   Signed out, `Sign in to join` and `Create an account` keep `/invite/link` as the path to open
-  once the session opens (`cadenway-sign-in-return`), where the kept token is found again.
+  once the session opens (`cadenway-sign-in-return`), where the kept token is found again; the sign-up screen's link to the sign-in screen passes that path as `?next=` (`AuthFlowStore.returnUrl()`), since the sign-in screen replaces the kept path with its query.
   Signed in, it names the account and warns, before trying, an address outside the domain the
   link is kept to. `Join <organization>` joins (retrying `404 user.not-synchronized` for a few
   seconds; a person already a member gets their membership as it is), then moves the session to
@@ -136,7 +136,7 @@ was scheduled, whose session the gateway already ended.
   transfer no longer pending (`404 ownership-transfer.not-found`,
   `409 ownership-transfer.not-pending`) leaves the list with
   `This transfer of <organization> is no longer pending.`, followed, for an acceptance, by the
-  role the organizations read again show (`Your role in <organization>: Owner.`); a definite
+  role the organizations read again show (`Your role in <organization>: Owner.`); a failed read of the organizations proves no membership, so the notice then says the role could not be confirmed and offers `Retry`, never `You are not a member`; a definite
   refusal keeps it with `Your answer could not be sent. Try again.`.
 - An answer of unknown outcome (`isUnknownWriteOutcome`: no answer, `408`, `5xx`,
   `409 idempotency.request-in-progress`) is never called a failure nor followed by a blind

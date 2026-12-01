@@ -150,12 +150,18 @@
         [loading]="link.loading()"
         [failed]="link.failed()"
         [pending]="link.pending()"
+        [unsettled]="link.unsettled() !== null"
+        [unconfirmed]="link.unconfirmed()"
+        [reloading]="link.reloading()"
+        [repeatable]="link.repeatable()"
         [domain]="linkDomain()"
         (enabled)="enableLink($event)"
         (disabled)="disableLink()"
         (regenerated)="regenerateLink()"
         (copied)="copyLink()"
         (retried)="link.retry()"
+        (reloaded)="link.reload()"
+        (triedAgain)="tryLinkAgain()"
       />
     }
   }

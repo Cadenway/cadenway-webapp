@@ -314,6 +314,17 @@ interface AuthFlowStoreInstance {
   setReturnUrl(next: unknown): void;
 
   /**
+   * Method returnUrl
+   *
+   * @description
+   * The path kept for the tab to open after sign-in, or null; a screen that links to the sign-in
+   * screen passes it as `?next=`, which that screen keeps, so the destination survives the way.
+   *
+   * @returns {string | null} The safe path, or null.
+   */
+  returnUrl(): string | null;
+
+  /**
    * Method signInWithPassword
    *
    * @description
@@ -634,6 +645,9 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           },
           setReturnUrl(next: unknown): void {
             storage.keepReturnUrl(safeReturnUrl(next));
+          },
+          returnUrl(): string | null {
+            return safeReturnUrl(storage.returnUrl());
           },
           signInWithPassword(email: string, password: string): Promise<SessionResult> {
             patchState(store, { email });

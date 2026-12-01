@@ -109,8 +109,11 @@ interface ValidityOption {
  * the owner and administrators. Its switch turns the link on with the settings chosen below it
  * (`enabled`) or off (`disabled`); its hint states the settings of the link, or of the one to
  * create. While on it shows the link, read-only, with `Copy` (`copied`) and `Regenerate`
- * (`regenerated`), `Copy` disabled while a regeneration or a disabling runs, since the token shown is
- * about to stop working; an expired link says when it expired and that `Regenerate` makes it work
+ * (`regenerated`), `Copy` disabled while a regeneration or a disabling runs, or while a change of
+ * unknown outcome is not settled (`unsettled`, with a note), since the token shown may be about
+ * to stop working; while a change is unsettled the switch and `Regenerate` are disabled too (one
+ * uncertain change at a time), and once it is `unconfirmed` a notice, whether the link is shown
+ * or not, offers `Reload` (`reloaded`) and `Try again` (`triedAgain`); an expired link says when it expired and that `Regenerate` makes it work
  * again. While off it offers `Valid for` (1, 7 or 30 days, 7 by default) and, when the person's
  * address has a domain, `Only addresses @<domain>` (checked by default, as the contract has the
  * application propose that domain); the role is `Member`, the only one a link grants. While the
@@ -196,6 +199,74 @@ export class InvitationLinkCard {
    */
   public readonly pending: InputSignal<InvitationLinkAction | null> =
     input<InvitationLinkAction | null>(null);
+
+  /**
+   * Property unsettled
+   *
+   * @description
+   * Whether a change of the link has an unknown outcome: the link shown may be about to stop
+   * working, so `Copy` is disabled and a note says why until the change is settled.
+   *
+   * @type {InputSignal<boolean>}
+   * @readonly
+   */
+  public readonly unsettled: InputSignal<boolean> = input<boolean>(false);
+
+  /**
+   * Property unconfirmed
+   *
+   * @description
+   * Whether the reads after a change of unknown outcome could not confirm it: a notice says so
+   * with `Reload` (`reloaded`), and `Copy` stays disabled.
+   *
+   * @type {InputSignal<boolean>}
+   * @readonly
+   */
+  public readonly unconfirmed: InputSignal<boolean> = input<boolean>(false);
+
+  /**
+   * Property reloading
+   *
+   * @description
+   * Whether `Reload` is reading the link.
+   *
+   * @type {InputSignal<boolean>}
+   * @readonly
+   */
+  public readonly reloading: InputSignal<boolean> = input<boolean>(false);
+
+  /**
+   * Property reloaded
+   *
+   * @description
+   * Emits when `Reload` of an unconfirmed change is pressed.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly reloaded: OutputEmitterRef<void> = output();
+
+  /**
+   * Property repeatable
+   *
+   * @description
+   * Whether the unconfirmed change can be repeated (`Try again`).
+   *
+   * @type {InputSignal<boolean>}
+   * @readonly
+   */
+  public readonly repeatable: InputSignal<boolean> = input<boolean>(false);
+
+  /**
+   * Property triedAgain
+   *
+   * @description
+   * Emits when `Try again` of an unconfirmed change is pressed.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly triedAgain: OutputEmitterRef<void> = output();
 
   /**
    * Property domain

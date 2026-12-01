@@ -16,10 +16,14 @@ import { SignupPage } from './signup-page.component';
  * Renders the sign-up page with a faked sign-up outcome.
  *
  * @param {unknown} result - What the flow store's `signUp` resolves to.
+ * @param {string | null} [returnUrl] - The path kept for after sign-in.
  * @returns {Promise<{ host: HTMLElement; fixture: ComponentFixture<SignupPage>; navigate: Mock; signUp: Mock }>}
  * The page and its fakes.
  */
-async function render(result: unknown): Promise<{
+async function render(
+  result: unknown,
+  returnUrl: string | null = null,
+): Promise<{
   host: HTMLElement;
   fixture: ComponentFixture<SignupPage>;
   navigate: Mock;
@@ -31,7 +35,10 @@ async function render(result: unknown): Promise<{
     providers: [
       provideRouter([]),
       provideCadenwayIcons(),
-      { provide: AuthFlowStore, useValue: { federatedStarting: signal(false), signUp } },
+      {
+        provide: AuthFlowStore,
+        useValue: { federatedStarting: signal(false), signUp, returnUrl: () => returnUrl },
+      },
       {
         provide: RuntimeConfigStore,
         useValue: {
@@ -175,6 +182,19 @@ describe('SignupPage', () => {
 
     expect(host.querySelector('cw-alert')?.textContent).toContain(
       'A newer sign-up replaced this one',
+    );
+  });
+
+  it('keeps the invitation link as the destination of its sign-in link', async () => {
+    const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+      { ok: false, problem: { status: 409, code: 'auth.email-taken', remainingAttempts: null } },
+      '/invite/link',
+    );
+
+    await acceptAndSubmit(host, fixture);
+
+    expect(host.querySelector('#su-email-help a')?.getAttribute('href')).toBe(
+      '/login?next=%2Finvite%2Flink',
     );
   });
 });

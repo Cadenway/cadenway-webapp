@@ -14,6 +14,7 @@ import type {
   InvitationLinkSettings,
   OrganizationInvitationLink,
 } from '../../models/invitation-link/invitation-link.interface';
+import { INVITATION_SETTLE_DELAYS_MS } from '../invitations/invitation-settle-delays.token';
 import { InvitationLinkStore, type InvitationLinkStoreInstance } from './invitation-link.store';
 
 /**
@@ -82,12 +83,16 @@ describe('InvitationLinkStore', () => {
    * @description
    * Creates the store and waits for its read.
    *
+   * @param {readonly number[]} [delays] - Waits before each settling resend.
    * @returns {Promise<InvitationLinkStoreInstance>} The store.
    */
-  async function create(): Promise<InvitationLinkStoreInstance> {
+  async function create(
+    delays: readonly number[] = [60_000],
+  ): Promise<InvitationLinkStoreInstance> {
     TestBed.configureTestingModule({
       providers: [
         InvitationLinkStore,
+        { provide: INVITATION_SETTLE_DELAYS_MS, useValue: delays },
         { provide: InvitationLinkApi, useValue: api },
         {
           provide: WORKSPACE_CONTEXT,
@@ -153,71 +158,91 @@ describe('InvitationLinkStore', () => {
     expect(keys[1]).not.toBe(keys[0]);
   });
 
-  it('sends the same key again when the same action of unknown outcome is repeated', async () => {
+  it('repeats an uncertain creation explicitly under its key, and a later creation gets a new one', async () => {
     api.current.mockResolvedValue(null);
     api.create.mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }));
     const store: InvitationLinkStoreInstance = await create();
 
     expect(await store.enable(SETTINGS)).toBe('uncertain');
-    expect(await store.enable(SETTINGS)).toBe('done');
-
-    expect(api.create.mock.calls[1][1]).toBe(api.create.mock.calls[0][1]);
+    expect(await store.tryAgain()).toBe('done');
+    expect(api.create.mock.calls[1]).toEqual(api.create.mock.calls[0]);
 
     await store.disable();
     await store.enable(SETTINGS);
-
     expect(api.create.mock.calls[2][1]).not.toBe(api.create.mock.calls[0][1]);
   });
 
-  it('sends a new key for other settings after an unknown outcome', async () => {
-    api.current.mockResolvedValue(null);
-    api.create.mockRejectedValueOnce(problem(409, 'idempotency.request-in-progress'));
-    const store: InvitationLinkStoreInstance = await create();
-
-    expect(await store.enable(SETTINGS)).toBe('uncertain');
-    await store.enable({ validityDays: 30, allowedEmailDomain: null });
-
-    expect(api.create.mock.calls[1][1]).not.toBe(api.create.mock.calls[0][1]);
-  });
-
-  it('repeats a regeneration of unknown outcome under its key, even once a reread shows a new link', async () => {
+  it('refuses every other write while one is uncertain', async () => {
     api.regenerate.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
     const store: InvitationLinkStoreInstance = await create();
+
+    expect(await store.regenerate()).toBe('uncertain');
+
+    expect(await store.disable()).toBe('skipped');
+    expect(await store.regenerate()).toBe('skipped');
+    expect(await store.enable(SETTINGS)).toBe('skipped');
+    expect(api.disable).not.toHaveBeenCalled();
+    expect(api.regenerate).toHaveBeenCalledTimes(1);
+  });
+
+  it('repeats an uncertain disabling as a new disabling', async () => {
+    api.disable.mockRejectedValueOnce(new HttpErrorResponse({ status: 502 }));
+    const store: InvitationLinkStoreInstance = await create();
+
+    expect(await store.disable()).toBe('uncertain');
+    expect(store.repeatable()).toBe(true);
+    expect(await store.tryAgain()).toBe('done');
+
+    expect(api.disable).toHaveBeenCalledTimes(2);
+    expect(store.current()).toBeNull();
+    expect(store.unsettled()).toBeNull();
+  });
+
+  it('ends the kept key once a read confirms the regeneration', async () => {
+    api.regenerate.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const store: InvitationLinkStoreInstance = await create([0]);
     api.current.mockResolvedValueOnce({ ...LINK, id: 'link-2', token: 'second' });
 
     expect(await store.regenerate()).toBe('uncertain');
-    await TestBed.inject(ApplicationRef).whenStable();
-    expect(store.current()?.id).toBe('link-2');
+    await vi.waitFor(() => {
+      expect(store.current()?.id).toBe('link-2');
+    });
+    expect(store.unsettled()).toBeNull();
     expect(await store.regenerate()).toBe('done');
 
-    expect(api.regenerate.mock.calls[1][0]).toBe(api.regenerate.mock.calls[0][0]);
+    expect(api.regenerate.mock.calls[1][0]).not.toBe(api.regenerate.mock.calls[0][0]);
   });
 
-  it('keeps the regeneration key through a refused disabling, and drops it after a success', async () => {
-    api.regenerate.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
-    api.disable.mockRejectedValueOnce(problem(403, 'organization.role-forbidden'));
-    const store: InvitationLinkStoreInstance = await create();
+  it('keeps the write uncertain and settling after a refused repetition', async () => {
+    api.regenerate
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+      .mockRejectedValueOnce(problem(403, 'organization.role-forbidden'));
+    const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
 
-    expect(await store.regenerate()).toBe('uncertain');
-    await TestBed.inject(ApplicationRef).whenStable();
-    expect(await store.disable()).toBe('failed');
-    expect(await store.regenerate()).toBe('done');
     await store.regenerate();
+    expect(await store.tryAgain()).toBe('failed');
+    expect(store.unsettled()).toBe('regenerate');
+    api.current.mockResolvedValue({ ...LINK, id: 'link-2', token: 'second' });
 
-    const keys: unknown[] = api.regenerate.mock.calls.map((call: unknown[]) => call[0]);
-    expect(keys[1]).toBe(keys[0]);
-    expect(keys[2]).not.toBe(keys[0]);
+    await vi.waitFor(() => {
+      expect(store.unsettled()).toBeNull();
+    });
+    expect(store.current()?.id).toBe('link-2');
   });
-  it('reads the link again when the replay names a replaced link', async () => {
-    const store: InvitationLinkStoreInstance = await create();
+
+  it('reads the link again when the replay names a replaced link, with nothing to repeat', async () => {
+    const store: InvitationLinkStoreInstance = await create([0]);
     api.regenerate.mockRejectedValueOnce(problem(409, 'invitation-link.replay-superseded'));
     api.current.mockResolvedValueOnce({ ...LINK, id: 'link-3', token: 'current' });
 
     expect(await store.regenerate()).toBe('superseded');
-    await TestBed.inject(ApplicationRef).whenStable();
+    expect(store.unsettled()).toBe('regenerate');
+    expect(store.repeatable()).toBe(false);
+    await vi.waitFor(() => {
+      expect(store.unsettled()).toBeNull();
+    });
 
     expect(store.current()?.token).toBe('current');
-    expect(api.current).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the link after a refusal', async () => {
@@ -246,5 +271,84 @@ describe('InvitationLinkStore', () => {
     const first: Promise<unknown> = store.regenerate();
     expect(await store.disable()).toBe('skipped');
     await first;
+  });
+
+  it('sends no write in the background after an unknown outcome, only reads', async () => {
+    api.regenerate.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
+
+    expect(await store.regenerate()).toBe('uncertain');
+    await vi.waitFor(() => {
+      expect(store.unconfirmed()).toBe(true);
+    });
+
+    expect(api.current).toHaveBeenCalledTimes(4);
+    expect(api.regenerate).toHaveBeenCalledTimes(1);
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.disable).not.toHaveBeenCalled();
+    expect(store.unsettled()).toBe('regenerate');
+  });
+
+  it('settles an uncertain disabling on the first read showing no link', async () => {
+    api.disable.mockRejectedValueOnce(new HttpErrorResponse({ status: 502 }));
+    const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
+    api.current.mockResolvedValueOnce(LINK).mockResolvedValueOnce(null);
+
+    expect(await store.disable()).toBe('uncertain');
+    await vi.waitFor(() => {
+      expect(store.unsettled()).toBeNull();
+    });
+
+    expect(store.current()).toBeNull();
+    expect(api.disable).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a settling read answered after a repetition', async () => {
+    api.regenerate.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const store: InvitationLinkStoreInstance = await create([0]);
+    let answer: (link: OrganizationInvitationLink | null) => void = (): void => undefined;
+    api.current.mockReturnValueOnce(
+      new Promise<OrganizationInvitationLink | null>(
+        (resolve: (link: OrganizationInvitationLink | null) => void) => {
+          answer = resolve;
+        },
+      ),
+    );
+
+    await store.regenerate();
+    await vi.waitFor(() => {
+      expect(api.current).toHaveBeenCalledTimes(2);
+    });
+    expect(await store.tryAgain()).toBe('done');
+    answer({ ...LINK, id: 'link-late', token: 'late' });
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(store.current()?.token).toBe('second');
+    expect(store.unsettled()).toBeNull();
+  });
+
+  it('keeps the card unsettled when Reload reads the same link, and settles on another', async () => {
+    api.regenerate.mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }));
+    const store: InvitationLinkStoreInstance = await create([0]);
+
+    await store.regenerate();
+    await vi.waitFor(() => {
+      expect(store.unconfirmed()).toBe(true);
+    });
+
+    await store.reload();
+    expect(store.unconfirmed()).toBe(true);
+    expect(store.unsettled()).toBe('regenerate');
+
+    api.current.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    await store.reload();
+    expect(store.unsettled()).toBe('regenerate');
+
+    api.current.mockResolvedValueOnce({ ...LINK, id: 'link-2', token: 'second' });
+    await store.reload();
+
+    expect(store.unconfirmed()).toBe(false);
+    expect(store.unsettled()).toBeNull();
+    expect(store.current()?.id).toBe('link-2');
   });
 });

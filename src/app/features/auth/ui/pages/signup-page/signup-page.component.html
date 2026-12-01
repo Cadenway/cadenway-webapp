@@ -82,7 +82,12 @@
             <ng-icon name="phosphorWarningCircleFill" size="0.875rem" aria-hidden="true" />
             <span i18n="@@auth.signup.email-taken-link"
               >An account already uses this address:
-              <a routerLink="/login" class="font-medium underline underline-offset-4">sign in</a
+              <a
+                routerLink="/login"
+                [queryParams]="loginQuery"
+                class="font-medium underline underline-offset-4"
+                data-testid="signup-sign-in"
+                >sign in</a
               >.</span
             >
           </p>

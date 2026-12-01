@@ -151,6 +151,21 @@ export class SignupPage {
   protected readonly flow: AuthFlowStore = inject(AuthFlowStore);
 
   /**
+   * Property loginQuery
+   *
+   * @description
+   * The query of the link to the sign-in screen: the path kept for after sign-in, as `?next=`,
+   * so an invitation link's join page (`/invite/link`) still opens once signed in; none without
+   * one. Read when the page opens, as the sign-up screen keeps the path as it is.
+   *
+   * @type {{ readonly next?: string }}
+   * @readonly
+   */
+  protected readonly loginQuery: { readonly next?: string } = ((
+    next: string | null,
+  ): { readonly next?: string } => (next === null ? {} : { next }))(this.flow.returnUrl());
+
+  /**
    * Property siteUrl
    *
    * @description
