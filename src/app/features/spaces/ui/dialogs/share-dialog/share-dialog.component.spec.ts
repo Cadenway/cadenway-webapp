@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { MembersService } from '@cadenway/api-client';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -70,10 +71,36 @@ const directory: readonly ShareDirectoryEntry[] = [
     name: 'Camille Martin',
     email: 'camille.martin@ateliernord.fr',
     guest: false,
+    memberId: 'cm',
+    status: { memberId: 'cm', status: { message: null, version: 0 } },
   },
-  { userId: 'u-lea', name: 'Léa Petit', email: 'lea.petit@ateliernord.fr', guest: false },
-  { userId: 'u-hugo', name: 'Hugo Dubois', email: 'hugo.dubois@ateliernord.fr', guest: false },
-  { userId: 'u-nadia', name: 'Nadia Benali', email: 'nadia@studio-pixel.fr', guest: true },
+  {
+    userId: 'u-lea',
+    name: 'Léa Petit',
+    email: 'lea.petit@ateliernord.fr',
+    guest: false,
+    memberId: 'lp',
+    status: {
+      memberId: 'lp',
+      status: { message: { icon: 'sun-horizon', text: 'On vacation', clearsAt: null }, version: 2 },
+    },
+  },
+  {
+    userId: 'u-hugo',
+    name: 'Hugo Dubois',
+    email: 'hugo.dubois@ateliernord.fr',
+    guest: false,
+    memberId: 'hd',
+    status: { memberId: 'hd', status: { message: null, version: 0 } },
+  },
+  {
+    userId: 'u-nadia',
+    name: 'Nadia Benali',
+    email: 'nadia@studio-pixel.fr',
+    guest: true,
+    memberId: 'nb',
+    status: { memberId: 'nb', status: null },
+  },
 ];
 
 /**
@@ -230,6 +257,7 @@ describe('ShareDialog', () => {
       providers: [
         provideCadenwayIcons(),
         { provide: ListAccessApi, useValue: api },
+        { provide: MembersService, useValue: { getMember: vi.fn() } },
         { provide: CwToastService, useValue: toasts },
         {
           provide: ListPageStore,
@@ -241,7 +269,9 @@ describe('ShareDialog', () => {
         },
         {
           provide: WORKSPACE_CONTEXT,
-          useValue: { organization: signal({ name: 'Atelier Nord', slug: 'atelier-nord' }) },
+          useValue: {
+            organization: signal({ id: 'o1', name: 'Atelier Nord', slug: 'atelier-nord' }),
+          },
         },
       ],
     });
@@ -263,6 +293,20 @@ describe('ShareDialog', () => {
     expect(text()).toContain('All members of Atelier Nord can see this list');
     expect(buttonNamed("Remove Léa Petit's access")).toBeDefined();
     expect(buttonNamed("Remove Camille Martin's access")).toBeUndefined();
+  });
+
+  it('shows a colleague status message next to their name, and none for the others', async () => {
+    await render();
+
+    const labels: HTMLElement[] = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="share-person"] [data-testid="status-message-label"]',
+      ),
+    ];
+    expect(labels.map((label: HTMLElement) => label.textContent.trim())).toEqual([
+      'Status message: On vacation',
+    ]);
+    expect(labels[0].closest('[data-testid="share-person"]')?.textContent).toContain('Léa Petit');
   });
 
   it('counts several guests in the plural', async () => {

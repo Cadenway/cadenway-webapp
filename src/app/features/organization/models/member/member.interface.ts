@@ -1,3 +1,8 @@
+import type {
+  ColleagueStatusMessage,
+  MemberStatusRead,
+} from '../colleague-status/colleague-status.interface';
+
 /**
  * Type MemberRole
  *
@@ -212,6 +217,17 @@ export interface MemberPage {
   readonly items: readonly OrganizationMember[];
 
   /**
+   * Property statuses
+   *
+   * @description
+   * The status message of each member of `items`, in the same order.
+   *
+   * @type {readonly MemberStatusRead[]}
+   * @readonly
+   */
+  readonly statuses: readonly MemberStatusRead[];
+
+  /**
    * Property total
    *
    * @description
@@ -330,5 +346,17 @@ export interface MemberRow extends OrganizationMember {
    * @readonly
    */
   readonly pending: boolean;
+
+  /**
+   * Property statusMessage
+   *
+   * @description
+   * The member's status message, shown next to the name; null when they have none, it expired or
+   * no read told it.
+   *
+   * @type {ColleagueStatusMessage | null}
+   * @readonly
+   */
+  readonly statusMessage: ColleagueStatusMessage | null;
   // #endregion
 }

@@ -546,6 +546,13 @@ once it was opened, so the store lives with the list page, across closings and r
   the dialog. Grants of the space, which also open the list, are not listed. Guests carry
   `Guest`, and the guest sum follows. Without `edit` on the list, the roles read as words, the
   switch is disabled and the invitation hidden.
+- Each person the directory names shows their status message next to the name (Account's
+  `cw-status-message-label`). The dialog provides Organization's `ColleagueStatusStore` beside
+  its `ListShareStore`: every directory read feeds it, it follows the people listed (none while
+  the dialog is closed), reads a person again for a newer `member.status-message-changed.v1`,
+  merges by version and hides a message at its `clearsAt` (see Organization's FEATURE.md,
+  "Colleagues' status messages"). After a realtime reconnect the directory is read again while
+  the dialog shows a list. A refused directory (`403`) shows no message.
 - Writes are optimistic: a role (`setListGrant`), a removal (`removeListGrant`), the switch
   (`updateList` with `organizationAccess` only). The writes of one list and subject (a person, or
   the switch) are sent one after the other, whether the dialog is open, closed, reopened or shows
@@ -946,6 +953,10 @@ colors with the same words.
 - Organization's `ports/plan-seats` (`PLAN_SEATS`, injected as optional by the sidebar): the plan
   and free seats of `Invite your team`, from the shell's one subscription read, null for the
   roles other than owner.
+- Organization's `colleague-status` (`ColleagueStatusStore` and its models; the directory adapter
+  maps each member to `MemberStatusRead`) and Account's `ui/components/status-message-label`: the
+  status messages of the share dialog's people; `@core/realtime`'s `reconnected` for its
+  directory.
 - `@cadenway/ui` (`alert-dialog`, `app-rail`, `avatar`, `breadcrumb`, `button`, `checkbox`,
   `context-menu`, `data-table`, `date-picker`, `dialog`, `empty`, `priority-icon`, `inline-edit`,
   `input`, `menu`, `popover`, `progress`, `radio-group`, `sidebar`, `skeleton`, `status-icon`,

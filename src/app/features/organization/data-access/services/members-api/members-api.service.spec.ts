@@ -1,11 +1,14 @@
+import { type HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import {
   type Member,
   type MemberPage as MemberPageDto,
   MembersService,
 } from '@cadenway/api-client';
-import { type Observable, of, Subject } from 'rxjs';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
+
+import { PASSIVE_REQUEST } from '@core/api';
 
 import type { MemberPage } from '../../../models/member/member.interface';
 import { MembersApi } from './members-api.service';
@@ -149,5 +152,77 @@ describe('MembersApi', () => {
       { role: 'admin' },
       { headers: { 'If-Match': '"3"' } },
     );
+  });
+
+  it('reads a member passively for its status message and answers null when it is gone', async () => {
+    const getMember: Mock = vi
+      .fn()
+      .mockReturnValueOnce(
+        of({
+          ...member(1),
+          statusMessage: {
+            icon: 'users',
+            text: 'In a meeting',
+            clearAfter: '1-hour',
+            clearsAt: '2026-11-24T10:00:00Z',
+          },
+          statusMessageVersion: 4,
+        }),
+      )
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 404,
+              error: { status: 404, code: 'member.not-found' },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 503 })));
+    TestBed.configureTestingModule({
+      providers: [MembersApi, { provide: MembersService, useValue: { getMember } }],
+    });
+    const api: MembersApi = TestBed.inject(MembersApi);
+
+    await expect(api.status('m1')).resolves.toEqual({
+      memberId: 'm1',
+      status: {
+        message: {
+          icon: 'users',
+          text: 'In a meeting',
+          clearsAt: Date.parse('2026-11-24T10:00:00Z'),
+        },
+        version: 4,
+      },
+    });
+    await expect(api.status('m2')).resolves.toBeNull();
+    await expect(api.status('m3')).rejects.toBeInstanceOf(HttpErrorResponse);
+    const context: HttpContext = (getMember.mock.calls[0] as [string, { context: HttpContext }])[1]
+      .context;
+    expect(context.get(PASSIVE_REQUEST)).toBe(true);
+  });
+
+  it('keeps each status of a complete read, and none for a gateway without the fields', async () => {
+    const listMembers: Mock = vi
+      .fn()
+      .mockReturnValueOnce(of(dto(0, 100, 'c2')))
+      .mockReturnValueOnce(
+        of({
+          ...dto(100, 1, null),
+          items: [{ ...member(100), statusMessage: null, statusMessageVersion: 2 }],
+        }),
+      );
+    TestBed.configureTestingModule({
+      providers: [MembersApi, { provide: MembersService, useValue: { listMembers } }],
+    });
+
+    const page: MemberPage = await TestBed.inject(MembersApi).all({ search: '', roles: [] }, 2000);
+
+    expect(page.statuses).toHaveLength(101);
+    expect(page.statuses[0]).toEqual({ memberId: 'm0', status: null });
+    expect(page.statuses[100]).toEqual({
+      memberId: 'm100',
+      status: { message: null, version: 2 },
+    });
   });
 });

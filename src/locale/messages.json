@@ -204,6 +204,7 @@
     "account.status-message.clear-after": "Clear after",
     "account.status-message.icon-button": "Message icon: {$icon}. Change",
     "account.status-message.count": "{$count} / {$limit}",
+    "account.status-message.colleague-label": "Status message:",
     "account.preferences.theme-light": "Light",
     "account.preferences.theme-dark": "Dark",
     "account.preferences.theme-system": "System",

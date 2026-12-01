@@ -2,10 +2,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CwToastService } from '@cadenway/ui/components/toast';
-import { Observable } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
-import { RealtimeConnection } from '@core/realtime';
+import { type MemberStatusMessageChange, RealtimeConnection } from '@core/realtime';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -14,12 +14,14 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { MembersApi } from '../../data-access/services/members-api/members-api.service';
+import type { MemberStatusRead } from '../../models/colleague-status/colleague-status.interface';
 import type {
   MemberPage,
   MemberQuery,
   MemberRow,
   OrganizationMember,
 } from '../../models/member/member.interface';
+import { ColleagueStatusStore } from '../colleague-status/colleague-status.store';
 import {
   MembersStore,
   type MembersStoreInstance,
@@ -33,9 +35,9 @@ import {
  * @description
  * Fake of the members data access, one mock per method.
  *
- * @type {Record<'page' | 'all' | 'changeRole' | 'remove', Mock>}
+ * @type {Record<'page' | 'all' | 'changeRole' | 'remove' | 'status', Mock>}
  */
-type ApiFake = Record<'page' | 'all' | 'changeRole' | 'remove', Mock>;
+type ApiFake = Record<'page' | 'all' | 'changeRole' | 'remove' | 'status', Mock>;
 
 /**
  * Function person
@@ -118,6 +120,34 @@ const ATELIER_NORD: WorkspaceOrganization = {
 };
 
 /**
+ * Function noStatus
+ *
+ * @description
+ * A member read without a status message, at version 0.
+ *
+ * @param {string} memberId - Membership id.
+ * @returns {MemberStatusRead} The read.
+ */
+function noStatus(memberId: string): MemberStatusRead {
+  return { memberId, status: { message: null, version: 0 } };
+}
+
+/**
+ * Function withStatus
+ *
+ * @description
+ * A member read with a status message of the mockup's suggestions.
+ *
+ * @param {string} memberId - Membership id.
+ * @param {string} text - The text.
+ * @param {number} version - The status message version.
+ * @returns {MemberStatusRead} The read.
+ */
+function withStatus(memberId: string, text: string, version: number): MemberStatusRead {
+  return { memberId, status: { message: { icon: 'users', text, clearsAt: null }, version } };
+}
+
+/**
  * Function page
  *
  * @description
@@ -126,16 +156,22 @@ const ATELIER_NORD: WorkspaceOrganization = {
  * @param {readonly OrganizationMember[]} items - Members of the page.
  * @param {string | null} [nextCursor] - Cursor of the next page.
  * @param {number} [total] - Matching members on every page.
+ * @param {Readonly<Record<string, MemberStatusRead>>} [statuses] - Status messages by member;
+ * none at version 0 for the others.
  * @returns {MemberPage} The page.
  */
 function page(
   items: readonly OrganizationMember[],
   nextCursor: string | null = null,
   total: number = items.length,
+  statuses: Readonly<Record<string, MemberStatusRead>> = {},
 ): MemberPage {
   return {
     items,
     total,
+    statuses: items.map(
+      (item: OrganizationMember): MemberStatusRead => statuses[item.id] ?? noStatus(item.id),
+    ),
     counts: { owner: 1, admin: 2, member: 15, guest: 4 },
     nextCursor,
     truncated: false,
@@ -294,6 +330,28 @@ interface Harness {
    * @readonly
    */
   readonly realtime: { started: number; stopped: number };
+
+  /**
+   * Property notices
+   *
+   * @description
+   * The fake `member.status-message-changed.v1` stream.
+   *
+   * @type {Subject<MemberStatusMessageChange>}
+   * @readonly
+   */
+  readonly notices: Subject<MemberStatusMessageChange>;
+
+  /**
+   * Property reconnects
+   *
+   * @description
+   * The fake reconnection stream.
+   *
+   * @type {Subject<void>}
+   * @readonly
+   */
+  readonly reconnects: Subject<void>;
   // #endregion
 }
 
@@ -313,6 +371,7 @@ async function setup(overrides: Partial<ApiFake>, role: WorkspaceRole = 'owner')
     all: vi.fn(() => Promise.resolve(page([CAMILLE, INES, THEO, NADIA]))),
     changeRole: vi.fn(),
     remove: vi.fn(() => Promise.resolve()),
+    status: vi.fn(() => new Promise<never>(() => undefined)),
     ...overrides,
   };
   const toasts: Record<'success' | 'error' | 'warning', Mock> = {
@@ -331,6 +390,8 @@ async function setup(overrides: Partial<ApiFake>, role: WorkspaceRole = 'owner')
       realtime.stopped += 1;
     };
   });
+  const notices: Subject<MemberStatusMessageChange> = new Subject<MemberStatusMessageChange>();
+  const reconnects: Subject<void> = new Subject<void>();
   const workspace: WorkspaceContextPort = {
     user: signal({
       id: CAMILLE.userId,
@@ -346,16 +407,25 @@ async function setup(overrides: Partial<ApiFake>, role: WorkspaceRole = 'owner')
   };
   TestBed.configureTestingModule({
     providers: [
+      ColleagueStatusStore,
       MembersStore,
       { provide: MembersApi, useValue: api },
       { provide: CwToastService, useValue: toasts },
-      { provide: RealtimeConnection, useValue: { presences, presenceChanges } },
+      {
+        provide: RealtimeConnection,
+        useValue: {
+          presences,
+          presenceChanges,
+          memberStatusMessageChanges: notices,
+          reconnected: reconnects,
+        },
+      },
       { provide: WORKSPACE_CONTEXT, useValue: workspace },
     ],
   });
   const store: MembersStoreInstance = TestBed.inject(MembersStore);
   await settle();
-  return { store, api, toasts, presences, organization, realtime };
+  return { store, api, toasts, presences, organization, realtime, notices, reconnects };
 }
 
 /**
@@ -785,5 +855,72 @@ describe('MembersStore', () => {
     expect(store.rows()).toEqual([]);
     expect(store.total()).toBe(0);
     expect(api.page).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows the status message each member read carries next to the member', async () => {
+    const { store }: Harness = await setup({
+      page: vi.fn(() =>
+        Promise.resolve(
+          page([CAMILLE, INES, THEO], null, 3, { ir: withStatus('ir', 'In a meeting', 2) }),
+        ),
+      ),
+    });
+
+    expect(rowOf(store, 'ir').statusMessage).toEqual({
+      icon: 'users',
+      text: 'In a meeting',
+      clearsAt: null,
+    });
+    expect(rowOf(store, 'tb').statusMessage).toBeNull();
+  });
+
+  it('reads a member again for a newer notice and ignores a repeated one', async () => {
+    const { store, api, notices }: Harness = await setup({
+      page: vi.fn(() =>
+        Promise.resolve(page([INES, THEO], null, 2, { ir: withStatus('ir', 'In a meeting', 2) })),
+      ),
+      status: vi.fn(() => Promise.resolve(withStatus('ir', 'Commuting', 3))),
+    });
+
+    notices.next({ memberId: 'ir', version: 2 });
+    await settle();
+    expect(api.status).not.toHaveBeenCalled();
+    notices.next({ memberId: 'ir', version: 3 });
+    await settle();
+    notices.next({ memberId: 'ir', version: 3 });
+    await settle();
+
+    expect(api.status).toHaveBeenCalledOnce();
+    expect(api.status).toHaveBeenCalledWith('ir');
+    expect(rowOf(store, 'ir').statusMessage?.text).toBe('Commuting');
+  });
+
+  it('hides a member the read after a notice finds gone, even from a later page', async () => {
+    const { store, api, notices }: Harness = await setup({
+      status: vi.fn(() => Promise.resolve(null)),
+    });
+
+    notices.next({ memberId: 'tb', version: 1 });
+    await settle();
+    expect(ids(store)).toEqual(['cm', 'ir', 'ng']);
+    store.retry();
+    await settle();
+
+    expect(api.page).toHaveBeenCalledTimes(2);
+    expect(ids(store)).toEqual(['cm', 'ir', 'ng']);
+    expect(store.total()).toBe(3);
+  });
+
+  it('reads the page shown again after a realtime reconnect', async () => {
+    const { store, api, reconnects }: Harness = await setup({});
+    api.page.mockResolvedValueOnce(
+      page([CAMILLE, INES, THEO, NADIA], null, 4, { ng: withStatus('ng', 'On holiday', 5) }),
+    );
+
+    reconnects.next();
+    await settle();
+
+    expect(api.page).toHaveBeenCalledTimes(2);
+    expect(rowOf(store, 'ng').statusMessage?.text).toBe('On holiday');
   });
 });

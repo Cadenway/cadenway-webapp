@@ -483,6 +483,7 @@
     "account.status-message.cleared-on": "effacé le {$date}",
     "account.status-message.cleared-text": "Vos collègues ne voient plus de message à côté de votre nom.",
     "account.status-message.close": "Fermer",
+    "account.status-message.colleague-label": "Message de statut :",
     "account.status-message.count": "{$count} / {$limit}",
     "account.status-message.description": "Visible à côté de votre nom dans l’organisation.",
     "account.status-message.failed": "Le message de statut n’a pas pu être enregistré",

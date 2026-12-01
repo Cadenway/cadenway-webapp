@@ -6,7 +6,9 @@ The organization settings and their 7 sections with the least role of each, thei
 navigation (the identity row and `Organization` group of the organization settings, and the
 `Organization · <name>` links of the account settings), and the shell's hints about the organization's plan
 and usage: the `Team plan · 18 / 25 seats` line of the sidebar footer (`organization.plan-summary.label`) and
-the `Storage nearly full` banner (`organization.storage-banner.title`). The organizations menu belongs to Workspace; billing is served by Billing.
+the `Storage nearly full` banner (`organization.storage-banner.title`). It also owns which colleagues' status messages are read and kept for the screens that show
+members (`ColleagueStatusStore`), whose label Account draws. The organizations menu belongs to
+Workspace; billing is served by Billing.
 
 ## Routes
 
@@ -54,6 +56,7 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
 | `providers`           | workspace |
 | `utils/plan-label`    | workspace |
 | `ports/plan-seats`    | spaces    |
+| `colleague-status`    | spaces    |
 
 - `providers` publishes `provideOrganizationUsage()` (the shared `SubscriptionStore` and
   `PLAN_SEATS`, on `/:org`),
@@ -66,6 +69,10 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   subscription, as for every role but owner), so other features reuse the one subscription read.
 - `utils/plan-label` publishes `planName(plan)`: `Free`, `Team`, `Enterprise`, or the key
   itself for a later plan.
+- `colleague-status` publishes `ColleagueStatusStore` (see Colleagues' status messages), its
+  models (`ColleagueStatusMessage`, `MemberStatusRead`, `ColleagueStatusFence`). A consumer maps
+  the members of its own reads to `MemberStatusRead` in its data access, since DTO adapters stay
+  with their owner.
 
 ## Dependencies
 
@@ -85,6 +92,9 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   address sent to its own result), `@core/locale`'s `retryMomentOf` (when a batch refused by the replay
   record budget may be sent again).
 - `@cadenway/ui` (`banner`, `button`) and `@cadenway/icons`.
+- Colleagues' status messages: `MembersService.getMember` through `data-access/services/members-api`
+  (`MembersApi.status`, passive and organization-pinned), `RealtimeConnection.memberStatusMessageChanges`
+  and `reconnected` (optional), and Account's `ui/components/status-message-label`.
 - Members section: `MembersService` (`listMembers`, `changeMemberRole`, `removeMember`) and
   `InvitationsService` (`listInvitations`, `inviteMembers`, `getInvitation`, `resendInvitation`,
   `revokeInvitation`) through `data-access/services/{members-api,invitations-api}`; Core's `OrganizationPin`
@@ -256,7 +266,13 @@ be loaded.` with `Retry`, until a read or a save confirms the organization (anot
   silently, which comparing the current organization ids alone would miss.
 - `MembersStore` subscribes to `RealtimeConnection.presenceChanges` for its lifetime, which starts
   the connection on a direct visit; the presence dots and tabs read `presences`. A presence tab's
-  page that live changes leave without rows goes back to the last page with rows.
+  page that live changes leave without rows goes back to the last page with rows. It reads the
+  view shown again after every realtime reconnect, the rows staying meanwhile.
+- Each row shows the member's status message next to the name (desktop and cards below 768 px),
+  from the page's `ColleagueStatusStore`, which every read of the view feeds and which follows the
+  rows shown (see Colleagues' status messages). A member a read after a notice finds gone
+  (`404 member.not-found`) is hidden like a removal, counts included, and no later page brings
+  them back.
 - Search and the role tabs go to `listMembers` (`Administrators` is `role=owner,admin`), 8 per page
   by cursor; the store keeps the cursor of each page reached for `Previous`. The search is sent
   250 ms after the last keystroke; `Clear filters` drops a search still waiting. A presence tab,
@@ -395,6 +411,36 @@ cancelled` / `...resent`) and
   (`Organisation.dc.html` line 1843), then the name once; the avatar is hidden from them.
 - Below 768 px both tables become cards (header hidden, member cell full width, actions right)
   and the remove button stays visible; the search takes the full width and the toolbar wraps.
+
+### Colleagues' status messages
+
+- Contracts 0.49.0 (`members.yaml`, "Status messages"): `GET` and `QUERY /v1/members` and
+  `GET /v1/members/{memberId}` carry each member's `statusMessage` and `statusMessageVersion`,
+  shown next to the name in Members and in `People with access` of Spaces' share dialog. The
+  mockup draws no colleague's message (only the person's own, `App.dc.html` lines 97-103, whose
+  dialog says it is visible next to the name in the organization); the label follows the own
+  message's pictogram and text.
+- `ColleagueStatusStore` (`state/colleague-status`) is provided by the screen that shows members
+  (`MembersPage`, Spaces' `ShareDialog`) and bound to `WORKSPACE_CONTEXT`'s organization: another
+  organization starts over, and an answer issued before is dropped (a fence taken when the read
+  starts, checked when it is merged). It makes no list read: its host merges every member read it
+  makes and names the members it shows, and reads them again after a realtime reconnect.
+- Merges are monotonic by `statusMessageVersion`, whatever order answers and notices arrive in: an
+  equal or greater version replaces the message held, a lower one never does. A member answer
+  without the fields (a gateway before contracts 0.49.0, or an account identity-service no longer
+  knows) tells nothing: it never overwrites the message held, as `realtime-gateway.yaml` asks
+  (`member.status-message-changed.v1`, "Merge"); a member without a held message shows none. A
+  role change's answer carries no status and is not merged.
+- `member.status-message-changed.v1` (`RealtimeConnection.memberStatusMessageChanges`, owners,
+  admins and members only) names a member and the version of the change. A version at or below
+  the one held is ignored (a repeated delivery included); a greater one is remembered and, for a
+  member shown, reads `GET /v1/members/{memberId}`. After any merge, a shown member still behind
+  the version noticed is read once more; a read answering behind it waits for the next notice or
+  reconnect, unless a notice arrived during that read. A failed read changes nothing.
+- `404 member.not-found` drops the member's message and leaves a tombstone (`removed`): no later
+  answer, older or not, brings it back. The read is passive and pinned to the organization shown
+  (`If-Organization-Match`), so a switch elsewhere answers `412`, never a false `404`.
+- A message is hidden at its `clearsAt` by a local timer, without a request.
 
 ### Quotas (`quotas`, package O4)
 

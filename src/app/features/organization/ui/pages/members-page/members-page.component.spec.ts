@@ -1,11 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal, type WritableSignal } from '@angular/core';
+import { type DebugElement, signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { CwToastService } from '@cadenway/ui/components/toast';
+import { NgIcon } from '@ng-icons/core';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { StatusMessageLabel } from '@features/account/ui/components/status-message-label';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -69,6 +71,18 @@ function members(known: boolean): MemberPage {
       person('ir', 'Inès Robert', 'admin', flag(true)),
       person('tb', 'Théo Bernard', 'member', flag(false)),
       person('ng', 'Nadia Garnier', 'guest', flag(true)),
+    ],
+    statuses: [
+      { memberId: 'cm', status: { message: null, version: 0 } },
+      {
+        memberId: 'ir',
+        status: { message: { icon: 'users', text: 'In a meeting', clearsAt: null }, version: 3 },
+      },
+      {
+        memberId: 'tb',
+        status: { message: { icon: 'rocket', text: 'Focusing', clearsAt: null }, version: 1 },
+      },
+      { memberId: 'ng', status: null },
     ],
     total: 4,
     counts: { owner: 1, admin: 1, member: 1, guest: 1 },
@@ -308,6 +322,27 @@ describe('MembersPage', () => {
     ]);
     expect(all('invitation-expiry').map(text)).toEqual(['Expires in 5 days', 'Expired on 2 Nov']);
     expect(find('members-invite')).not.toBeNull();
+  });
+
+  it('shows each colleague status message next to their name, and none when absent', async () => {
+    const [fixture]: [ComponentFixture<MembersPage>, Fakes] = await render('member');
+
+    const rows: HTMLElement[] = all('member-row');
+    const labelOf: (row: HTMLElement) => HTMLElement | null = (row: HTMLElement) =>
+      row.querySelector<HTMLElement>('[data-testid="status-message-label"]');
+    expect(rows.map((row: HTMLElement) => text(labelOf(row)))).toEqual([
+      '',
+      'Status message: In a meeting',
+      'Status message: Focusing',
+      '',
+    ]);
+    expect(labelOf(rows[1])?.getAttribute('title')).toBe('In a meeting');
+    const icons: string[] = fixture.debugElement
+      .queryAll(By.directive(StatusMessageLabel))
+      .map((label: DebugElement) =>
+        String(label.query(By.directive(NgIcon)).injector.get(NgIcon).name()),
+      );
+    expect(icons).toEqual(['phosphorUsersThreeBold', 'phosphorChatCircleBold']);
   });
 
   it('shows a member a read-only list without invitations', async () => {

@@ -1,4 +1,5 @@
 import { computed, inject, LOCALE_ID, type Signal, type Type } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import {
   patchState,
@@ -12,6 +13,7 @@ import {
 } from '@ngrx/signals';
 
 import { isUnknownWriteOutcome } from '@core/api';
+import { RealtimeConnection } from '@core/realtime';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -389,6 +391,8 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
       _locale: inject(LOCALE_ID),
       _delays: inject(STATUS_MESSAGE_SETTLE_DELAYS_MS),
       _expiry: { handle: undefined as ReturnType<typeof setTimeout> | undefined },
+      _realtime: inject(RealtimeConnection, { optional: true }),
+      _notices: { latest: 0, following: false, again: false },
       _life: {
         destroyed: false,
         waits: new Set<() => void>(),
@@ -667,11 +671,42 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
             }
           },
         );
+      const below: (version: number) => boolean = (version: number): boolean =>
+        (store._version() ?? -1) < version;
+      // Whether a notice arrived during the read on its way and the message is still below it.
+      const readAgain: () => boolean = (): boolean =>
+        store._notices.again && !store._life.destroyed && below(store._notices.latest);
+      // Reads the message for a notice; a notice that arrives during the read asks for one more
+      // read once it settles below that notice's version, never a loop without a new notice.
+      const follow: () => Promise<void> = async (): Promise<void> => {
+        if (store._notices.following) {
+          store._notices.again = true;
+          return;
+        }
+        store._notices.following = true;
+        try {
+          do {
+            store._notices.again = false;
+            await load();
+          } while (readAgain());
+        } finally {
+          store._notices.following = false;
+        }
+      };
       return {
         _stopExpiry: stopExpiry,
+        _notice(version: number): void {
+          if (store._userId() === null || !below(version)) return;
+          store._notices.latest = Math.max(store._notices.latest, version);
+          void follow();
+        },
+        _reconnected(): void {
+          void load();
+        },
         _bind: signalMethod<string>((userId: string): void => {
           if (userId === store._userId()) return;
           stopExpiry();
+          store._notices.latest = 0;
           patchState(store, {
             ...initialState,
             _userId: userId,
@@ -732,6 +767,14 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
     withHooks({
       onInit(store): void {
         store._bind(computed((): string => store._workspace.user().id));
+        store._realtime?.ownStatusMessageChanges
+          .pipe(takeUntilDestroyed())
+          .subscribe((version: number): void => {
+            store._notice(version);
+          });
+        store._realtime?.reconnected.pipe(takeUntilDestroyed()).subscribe((): void => {
+          store._reconnected();
+        });
       },
       onDestroy(store): void {
         store._life.destroyed = true;
