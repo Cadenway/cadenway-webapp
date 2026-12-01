@@ -384,6 +384,22 @@ describe('WORKSPACE_ROUTES', () => {
           provide: BillingService,
           useValue: {
             listBillingInvoices: () => of({ items: [], nextCursor: null }),
+            listBillingPlans: () => of({ plans: [] }),
+            getBillingSubscriptionDetails: () =>
+              of({
+                plan: 'team',
+                status: 'active',
+                version: 7,
+                seats: { used: 18, limit: 25, quantity: 25 },
+                price: null,
+                billingPeriod: null,
+                scheduledSeatChange: null,
+                scheduledPlanChange: null,
+                upcomingInvoice: null,
+                paymentMethod: null,
+                billingContact: null,
+                partial: [],
+              }),
             getBillingSubscription: () =>
               of({
                 plan: 'team',

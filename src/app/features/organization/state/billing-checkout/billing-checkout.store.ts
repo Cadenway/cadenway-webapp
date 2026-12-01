@@ -18,6 +18,7 @@ import {
 
 import { BillingApi } from '../../data-access/services/billing-api/billing-api.service';
 import type { OrganizationSubscription } from '../../models/organization-subscription/organization-subscription.interface';
+import { BillingDetailsStore } from '../billing-details/billing-details.store';
 import { InvoicesStore } from '../invoices/invoices.store';
 import { SubscriptionStore } from '../subscription/subscription.store';
 import { CHECKOUT_CONFIRM_DELAYS_MS } from './checkout-confirm-delays.token';
@@ -27,6 +28,8 @@ import {
   isRecent,
   isUsable,
   readCheckoutKey,
+  readCheckoutKeys,
+  sameCheckout,
   sessionStorageOf,
   writeCheckoutKey,
 } from './checkout-key.storage';
@@ -58,17 +61,19 @@ export type CheckoutReturn =
  * @description
  * How a checkout ended: `redirected` to Stripe; `subscribed` when a paid plan already exists;
  * `in-progress` while another Checkout is pending; `pending` while the same request still runs;
- * `failed` for any other refusal or an unknown outcome; `cancelled` once the organization or the
- * page changed; `context-changed` when the workspace recovery takes over; `skipped` while
- * another checkout runs.
+ * `price-unavailable` when Billing has no active price for the interval asked; `failed` for any
+ * other refusal or an unknown outcome; `cancelled` once the organization or the page changed;
+ * `context-changed` when the workspace recovery takes over; `skipped` while another checkout
+ * runs.
  *
- * @type {'redirected' | 'subscribed' | 'in-progress' | 'pending' | 'failed' | 'cancelled' | 'context-changed' | 'skipped'}
+ * @type {'redirected' | 'subscribed' | 'in-progress' | 'pending' | 'price-unavailable' | 'failed' | 'cancelled' | 'context-changed' | 'skipped'}
  */
 export type CheckoutOutcome =
   | 'redirected'
   | 'subscribed'
   | 'in-progress'
   | 'pending'
+  | 'price-unavailable'
   | 'failed'
   | 'cancelled'
   | 'context-changed'
@@ -94,15 +99,16 @@ interface BillingCheckoutState {
   readonly starting: boolean;
 
   /**
-   * Property _key
+   * Property _keys
    *
    * @description
-   * The page's copy of the key, for a browser that refuses `sessionStorage`.
+   * The page's copy of the keys, one per organization, person and interval, for a browser that
+   * refuses `sessionStorage`.
    *
-   * @type {CheckoutKeyRecord | null}
+   * @type {readonly CheckoutKeyRecord[]}
    * @readonly
    */
-  readonly _key: CheckoutKeyRecord | null;
+  readonly _keys: readonly CheckoutKeyRecord[];
 
   /**
    * Property _confirmingFor
@@ -187,11 +193,12 @@ interface BillingCheckoutStoreInstance {
    * Method start
    *
    * @description
-   * Asks Billing for a Checkout of the Team plan and opens it.
+   * Asks Billing for a Checkout of the Team plan at an interval and opens it.
    *
+   * @param {string | null} interval - `month` or `year`, or null for the plan's default.
    * @returns {Promise<CheckoutOutcome>} How the checkout ended.
    */
-  start(): Promise<CheckoutOutcome>;
+  start(interval: string | null): Promise<CheckoutOutcome>;
 
   /**
    * Method returnTarget
@@ -239,6 +246,7 @@ interface BillingCheckoutStoreInstance {
 const DEFINITE_REFUSALS: ReadonlySet<string> = new Set([
   'billing.subscription-active',
   'billing.checkout-in-progress',
+  'billing.price-unavailable',
   'idempotency.key-reused',
   'request.invalid',
   'organization.role-forbidden',
@@ -257,7 +265,7 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
   return signalStore(
     withState<BillingCheckoutState>({
       starting: false,
-      _key: null,
+      _keys: [],
       _confirmingFor: null,
       _unconfirmedFor: null,
     }),
@@ -283,6 +291,9 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
         store,
         api: BillingApi = inject(BillingApi),
         invoices: InstanceType<typeof InvoicesStore> | null = inject(InvoicesStore, {
+          optional: true,
+        }),
+        details: InstanceType<typeof BillingDetailsStore> | null = inject(BillingDetailsStore, {
           optional: true,
         }),
         redirect: CheckoutRedirect = inject(CHECKOUT_REDIRECT),
@@ -311,25 +322,57 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
           (organizationId: string): (() => boolean) =>
           (): boolean =>
             !destroyRef.destroyed && workspace.organization().id === organizationId;
+        // Each checkout (organization, person and interval) keeps its own key: Billing replays a
+        // key with an equivalent body only, so a key is sent again only for its own interval, and
+        // asking for another interval never replaces the key of a checkout still open.
         const keyFor: (
           organizationId: string,
           slug: string,
           userId: string,
+          interval: string | null,
         ) => CheckoutKeyRecord = (
           organizationId: string,
           slug: string,
           userId: string,
+          interval: string | null,
         ): CheckoutKeyRecord => {
           const now: number = Date.now();
-          const stored: CheckoutKeyRecord | null = readCheckoutKey(storage);
-          if (isUsable(stored, organizationId, userId, now)) return stored;
-          const kept: CheckoutKeyRecord | null = store._key();
-          if (isUsable(kept, organizationId, userId, now)) return kept;
-          return { organizationId, slug, userId, key: crypto.randomUUID(), createdAt: now };
+          const usable: (record: CheckoutKeyRecord) => boolean = (
+            record: CheckoutKeyRecord,
+          ): boolean =>
+            isUsable(record, organizationId, userId, now) && record.interval === interval;
+          const found: CheckoutKeyRecord | undefined =
+            readCheckoutKeys(storage).find(usable) ?? store._keys().find(usable);
+          return (
+            found ?? {
+              organizationId,
+              slug,
+              userId,
+              key: crypto.randomUUID(),
+              createdAt: now,
+              interval,
+            }
+          );
         };
-        const forgetKey: () => void = (): void => {
-          clearCheckoutKey(storage);
-          patchState(store, { _key: null });
+        const keepKey: (record: CheckoutKeyRecord) => void = (record: CheckoutKeyRecord): void => {
+          writeCheckoutKey(storage, record);
+          patchState(store, {
+            _keys: [
+              ...store
+                ._keys()
+                .filter((kept: CheckoutKeyRecord): boolean => !sameCheckout(kept, record)),
+              record,
+            ],
+          });
+        };
+        const forgetKey: (key?: string) => void = (key?: string): void => {
+          clearCheckoutKey(storage, key);
+          patchState(store, {
+            _keys:
+              key === undefined
+                ? []
+                : store._keys().filter((kept: CheckoutKeyRecord): boolean => kept.key !== key),
+          });
         };
         // Each confirmation run supersedes the one before, which then stops at its next step.
         let run: number = 0;
@@ -350,6 +393,7 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
               store._unconfirmedFor() === organizationId ? null : store._unconfirmedFor(),
           });
           invoices?.retry();
+          details?.reload();
         };
         const confirm: (waits: readonly number[]) => Promise<void> = async (
           waits: readonly number[],
@@ -397,7 +441,7 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
           patchState(store, { _confirmingFor: null, _unconfirmedFor: organizationId });
         };
         return {
-          async start(): Promise<CheckoutOutcome> {
+          async start(interval: string | null): Promise<CheckoutOutcome> {
             if (store.starting()) return 'skipped';
             // The checkout belongs to the organization shown when it starts: after a switch, or
             // once the page is gone, its answer opens nothing.
@@ -409,17 +453,19 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
               organizationId,
               workspace.organization().slug,
               workspace.user().id,
+              interval,
             );
-            writeCheckoutKey(storage, record);
-            patchState(store, { starting: true, _key: record });
+            keepKey(record);
+            patchState(store, { starting: true });
             try {
-              const url: string = await api.checkout(record.key);
+              const url: string = await api.checkout(record.key, interval);
               if (!stillWanted()) return 'cancelled';
               redirect(url);
               return 'redirected';
             } catch (error: unknown) {
               const code: string | null = readProblem(error)?.code ?? null;
-              if (code !== null && DEFINITE_REFUSALS.has(code)) forgetKey();
+              // A definite refusal ends this interval's key only; the others stay.
+              if (code !== null && DEFINITE_REFUSALS.has(code)) forgetKey(record.key);
               if (!stillWanted()) return 'cancelled';
               if (
                 error instanceof OrganizationSwitchPendingError ||
@@ -430,6 +476,7 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
               if (code === 'billing.subscription-active') return 'subscribed';
               if (code === 'billing.checkout-in-progress') return 'in-progress';
               if (code === 'idempotency.request-in-progress') return 'pending';
+              if (code === 'billing.price-unavailable') return 'price-unavailable';
               return 'failed';
             } finally {
               patchState(store, { starting: false });
@@ -437,7 +484,15 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
           },
 
           returnTarget(): CheckoutReturn {
-            const record: CheckoutKeyRecord | null = readCheckoutKey(storage) ?? store._key();
+            const record: CheckoutKeyRecord | null =
+              readCheckoutKey(storage) ??
+              store
+                ._keys()
+                .reduce<CheckoutKeyRecord | null>(
+                  (latest: CheckoutKeyRecord | null, kept: CheckoutKeyRecord) =>
+                    latest === null || kept.createdAt >= latest.createdAt ? kept : latest,
+                  null,
+                );
             if (!isRecent(record, workspace.user().id, Date.now())) return { kind: 'unknown' };
             return record.organizationId === workspace.organization().id
               ? { kind: 'here' }
@@ -446,7 +501,10 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
 
           confirmPayment(): Promise<void> {
             const organizationId: string = workspace.organization().id;
-            forgetKey();
+            // The payment settles every checkout of the organization; another one's keys stay.
+            for (const kept of [...readCheckoutKeys(storage), ...store._keys()]) {
+              if (kept.organizationId === organizationId) forgetKey(kept.key);
+            }
             writePaymentPending(storage, organizationId, { since: Date.now(), unconfirmed: false });
             return confirm(delays);
           },
@@ -504,10 +562,12 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
  * (`If-Organization-Match`) refuses a request sent for another session organization.
  *
  * The `Idempotency-Key` is kept in `sessionStorage` (`CHECKOUT_KEY_STORAGE`) with the
- * organization, the person and its creation time, so it survives the same-tab round trip to
- * Stripe: a retry, after an unknown outcome or back from a cancelled Checkout, replays the session
- * Billing keeps open rather than being refused for another key. A definite refusal, Stripe's
- * successful return and two hours (`CHECKOUT_KEY_LIFETIME_MS`) drop it.
+ * organization, the person, the interval and its creation time, one per organization, person and
+ * interval, so it survives the same-tab round trip to Stripe: a retry, after an unknown outcome or
+ * back from a cancelled Checkout, replays the session Billing keeps open rather than being refused
+ * for another key, and asking for another interval meanwhile never replaces it. A definite refusal
+ * drops that interval's key; Stripe's successful return drops the organization's keys, and two
+ * hours (`CHECKOUT_KEY_LIFETIME_MS`) any key.
  *
  * Stripe's return carries no organization, so `returnTarget()` matches it against the key
  * record: the organization shown, another organization of the same person (by the slug recorded

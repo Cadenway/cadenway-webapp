@@ -1,0 +1,90 @@
+<section
+  class="flex flex-col gap-3"
+  aria-labelledby="billing-plans-title"
+  data-testid="plan-catalog"
+>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2
+      id="billing-plans-title"
+      class="text-base font-semibold"
+      i18n="@@organization.billing.plans-title"
+    >
+      Change plan
+    </h2>
+    @if (intervals().length > 1) {
+      <cw-toggle-group
+        type="single"
+        variant="outline"
+        size="xs"
+        ariaLabel="Billing interval"
+        i18n-ariaLabel="@@organization.billing.interval-label"
+        [value]="chosen()"
+        (valueChange)="choose($event)"
+        data-testid="plan-interval-toggle"
+      >
+        @for (option of intervals(); track option.value) {
+          <button cwToggleGroupItem type="button" [value]="option.value">
+            {{ option.label }}
+          </button>
+        }
+      </cw-toggle-group>
+    }
+  </div>
+  <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+    @for (card of cards(); track card.plan) {
+      <div
+        [class]="
+          card.current
+            ? 'flex flex-col gap-3 rounded-xl border border-primary/50 bg-primary/5 p-4'
+            : 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4'
+        "
+        [attr.data-testid]="'plan-offer-' + card.plan"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-semibold whitespace-nowrap">{{ card.name }}</h3>
+          @if (card.current) {
+            <span cwBadge variant="outline" class="border-primary/40 text-primary">
+              <ng-icon name="phosphorCheckBold" size="0.75rem" aria-hidden="true" />
+              <ng-container i18n="@@organization.billing.plan-current">Current plan</ng-container>
+            </span>
+          }
+        </div>
+        <p class="text-sm" data-testid="plan-offer-price">
+          @if (card.amount; as amount) {
+            <span class="text-2xl font-semibold tracking-tight">{{ amount }}</span>
+          }
+          @if (card.unit; as unit) {
+            {{ ' ' }}<span class="text-muted-foreground">{{ unit }}</span>
+          }
+        </p>
+        <ul class="flex flex-col gap-1.5 text-sm">
+          @for (line of card.lines; track $index) {
+            <li class="flex items-start gap-2">
+              <ng-icon
+                name="phosphorCheckBold"
+                size="0.875rem"
+                class="mt-0.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              {{ line }}
+            </li>
+          }
+        </ul>
+        @if (card.action !== 'none') {
+          <button
+            cwButton
+            type="button"
+            variant="outline"
+            class="mt-auto w-full"
+            [disabled]="card.disabled"
+            [loading]="card.action === 'upgrade' && upgrading()"
+            (click)="act(card)"
+            [attr.data-testid]="'plan-offer-' + card.plan + '-action'"
+          >
+            {{ card.label }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+</section>

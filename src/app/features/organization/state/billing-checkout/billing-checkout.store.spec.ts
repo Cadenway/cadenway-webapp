@@ -172,9 +172,9 @@ describe('BillingCheckoutStore', () => {
   });
 
   it('replays the open Checkout once back from Stripe, the store created again', async () => {
-    await store().start();
+    await store().start(null);
 
-    await recreated().start();
+    await recreated().start(null);
 
     expect(keysSent()).toHaveLength(2);
     expect(keysSent()[1]).toBe(keysSent()[0]);
@@ -182,44 +182,44 @@ describe('BillingCheckoutStore', () => {
 
   it('sends the same key after an unknown outcome and a reload', async () => {
     api.checkout.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
-    await expect(store().start()).resolves.toBe('failed');
+    await expect(store().start(null)).resolves.toBe('failed');
 
-    await expect(recreated().start()).resolves.toBe('redirected');
+    await expect(recreated().start(null)).resolves.toBe('redirected');
 
     expect(keysSent()[1]).toBe(keysSent()[0]);
   });
 
   it('takes a new key after a definite refusal, even once the store is created again', async () => {
     api.checkout.mockRejectedValueOnce(problem(409, 'billing.checkout-in-progress'));
-    await store().start();
+    await store().start(null);
     expect(sessionStorage.getItem(CHECKOUT_KEY_STORAGE)).toBeNull();
 
-    await recreated().start();
+    await recreated().start(null);
 
     expect(keysSent()[1]).not.toBe(keysSent()[0]);
   });
 
   it('takes a new key two hours after the last one', async () => {
-    await store().start();
-    const stored: CheckoutKeyRecord = JSON.parse(
-      sessionStorage.getItem(CHECKOUT_KEY_STORAGE) ?? '{}',
-    ) as CheckoutKeyRecord;
+    await store().start(null);
+    const [stored]: CheckoutKeyRecord[] = JSON.parse(
+      sessionStorage.getItem(CHECKOUT_KEY_STORAGE) ?? '[]',
+    ) as CheckoutKeyRecord[];
     expect(stored).toMatchObject({ organizationId: 'org-nord', userId: 'user-camille' });
     sessionStorage.setItem(
       CHECKOUT_KEY_STORAGE,
-      JSON.stringify({ ...stored, createdAt: Date.now() - CHECKOUT_KEY_LIFETIME_MS }),
+      JSON.stringify([{ ...stored, createdAt: Date.now() - CHECKOUT_KEY_LIFETIME_MS }]),
     );
 
-    await recreated().start();
+    await recreated().start(null);
 
     expect(keysSent()[1]).not.toBe(keysSent()[0]);
   });
 
   it('takes a new key for another person of the tab', async () => {
-    await store().start();
+    await store().start(null);
     userId = 'user-hugo';
 
-    await recreated().start();
+    await recreated().start(null);
 
     expect(keysSent()[1]).not.toBe(keysSent()[0]);
   });
@@ -231,14 +231,14 @@ describe('BillingCheckoutStore', () => {
     const checkout: InstanceType<typeof BillingCheckoutStore> = store();
     api.checkout.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
 
-    await checkout.start();
-    await checkout.start();
+    await checkout.start(null);
+    await checkout.start(null);
 
     expect(keysSent()[1]).toBe(keysSent()[0]);
   });
 
   it('forgets the key and reads the plan again until it is no longer Free', async () => {
-    await store().start();
+    await store().start(null);
     const checkout: InstanceType<typeof BillingCheckoutStore> = recreated();
     api.subscription.mockResolvedValueOnce(FREE).mockResolvedValueOnce(TEAM);
 
@@ -298,7 +298,7 @@ describe('BillingCheckoutStore', () => {
   it('opens the Checkout Billing answered', async () => {
     const checkout: InstanceType<typeof BillingCheckoutStore> = store();
 
-    const started: Promise<CheckoutOutcome> = checkout.start();
+    const started: Promise<CheckoutOutcome> = checkout.start(null);
     expect(checkout.starting()).toBe(true);
 
     await expect(started).resolves.toBe('redirected');
@@ -309,8 +309,8 @@ describe('BillingCheckoutStore', () => {
   it('sends one checkout at a time', async () => {
     const checkout: InstanceType<typeof BillingCheckoutStore> = store();
 
-    const first: Promise<CheckoutOutcome> = checkout.start();
-    await expect(checkout.start()).resolves.toBe('skipped');
+    const first: Promise<CheckoutOutcome> = checkout.start(null);
+    await expect(checkout.start(null)).resolves.toBe('skipped');
     await first;
 
     expect(api.checkout).toHaveBeenCalledTimes(1);
@@ -324,7 +324,7 @@ describe('BillingCheckoutStore', () => {
       }),
     );
     const checkout: InstanceType<typeof BillingCheckoutStore> = store();
-    const started: Promise<CheckoutOutcome> = checkout.start();
+    const started: Promise<CheckoutOutcome> = checkout.start(null);
 
     shown.set(organization('org-lumen'));
     answer(CHECKOUT_URL);
@@ -341,7 +341,7 @@ describe('BillingCheckoutStore', () => {
       }),
     );
     const checkout: InstanceType<typeof BillingCheckoutStore> = store();
-    const started: Promise<CheckoutOutcome> = checkout.start();
+    const started: Promise<CheckoutOutcome> = checkout.start(null);
 
     TestBed.resetTestingModule();
     answer(CHECKOUT_URL);
@@ -357,10 +357,10 @@ describe('BillingCheckoutStore', () => {
       .mockRejectedValueOnce(problem(409, 'idempotency.request-in-progress'))
       .mockRejectedValueOnce(problem(409, 'billing.checkout-in-progress'));
 
-    await expect(checkout.start()).resolves.toBe('failed');
-    await expect(checkout.start()).resolves.toBe('pending');
-    await expect(checkout.start()).resolves.toBe('in-progress');
-    await expect(checkout.start()).resolves.toBe('redirected');
+    await expect(checkout.start(null)).resolves.toBe('failed');
+    await expect(checkout.start(null)).resolves.toBe('pending');
+    await expect(checkout.start(null)).resolves.toBe('in-progress');
+    await expect(checkout.start(null)).resolves.toBe('redirected');
 
     const keys: string[] = api.checkout.mock.calls.map((call: unknown[]) => String(call[0]));
     expect(keys[1]).toBe(keys[0]);
@@ -371,10 +371,10 @@ describe('BillingCheckoutStore', () => {
   it('takes a new key for another organization', async () => {
     const checkout: InstanceType<typeof BillingCheckoutStore> = store();
     api.checkout.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
-    await checkout.start();
+    await checkout.start(null);
 
     shown.set(organization('org-lumen'));
-    await checkout.start();
+    await checkout.start(null);
 
     const keys: string[] = api.checkout.mock.calls.map((call: unknown[]) => String(call[0]));
     expect(keys[1]).not.toBe(keys[0]);
@@ -388,7 +388,7 @@ describe('BillingCheckoutStore', () => {
   ])('reports a refusal (%#)', async (error: unknown, outcome: string) => {
     api.checkout.mockRejectedValueOnce(error);
 
-    await expect(store().start()).resolves.toBe(outcome);
+    await expect(store().start(null)).resolves.toBe(outcome);
     expect(redirect).not.toHaveBeenCalled();
   });
 
@@ -396,7 +396,7 @@ describe('BillingCheckoutStore', () => {
     const checkout: InstanceType<typeof BillingCheckoutStore> = store();
     expect(checkout.returnTarget()).toEqual({ kind: 'unknown' });
 
-    await checkout.start();
+    await checkout.start(null);
     expect(checkout.returnTarget()).toEqual({ kind: 'here' });
 
     shown.set(organization('org-lumen'));
@@ -471,5 +471,53 @@ describe('BillingCheckoutStore', () => {
     expect(checkout.awaitingPayment()).toBe(false);
     expect(sessionStorage.getItem(PAYMENT_PENDING_STORAGE + 'org-nord')).not.toBeNull();
     expect(sessionStorage.getItem(PAYMENT_PENDING_STORAGE + 'org-lumen')).toBeNull();
+  });
+  it('sends the interval chosen and keeps one key per interval', async () => {
+    const checkout: InstanceType<typeof BillingCheckoutStore> = store();
+    await checkout.start('year');
+    await checkout.start('year');
+    await checkout.start('month');
+
+    expect(api.checkout.mock.calls.map((call: unknown[]) => call[1])).toEqual([
+      'year',
+      'year',
+      'month',
+    ]);
+    expect(keysSent()[1]).toBe(keysSent()[0]);
+    expect(keysSent()[2]).not.toBe(keysSent()[0]);
+  });
+
+  it('keeps the open session key when another interval is refused', async () => {
+    const checkout: InstanceType<typeof BillingCheckoutStore> = store();
+    await checkout.start('year');
+    api.checkout.mockRejectedValueOnce(problem(409, 'billing.checkout-in-progress'));
+    await expect(checkout.start('month')).resolves.toBe('in-progress');
+
+    await checkout.start('year');
+
+    expect(keysSent()[2]).toBe(keysSent()[0]);
+  });
+
+  it('tells a price Billing no longer has', async () => {
+    api.checkout.mockRejectedValueOnce(problem(409, 'billing.price-unavailable'));
+
+    await expect(store().start('month')).resolves.toBe('price-unavailable');
+  });
+
+  it('keeps each interval key while its outcome is unknown, so each replays its own', async () => {
+    const checkout: InstanceType<typeof BillingCheckoutStore> = store();
+    api.checkout
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+
+    await expect(checkout.start('year')).resolves.toBe('failed');
+    await expect(checkout.start('month')).resolves.toBe('failed');
+    const again: InstanceType<typeof BillingCheckoutStore> = recreated();
+    await again.start('year');
+    await again.start('month');
+
+    expect(keysSent()[2]).toBe(keysSent()[0]);
+    expect(keysSent()[3]).toBe(keysSent()[1]);
+    expect(keysSent()[1]).not.toBe(keysSent()[0]);
   });
 });
