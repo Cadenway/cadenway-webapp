@@ -400,67 +400,81 @@ function createJoinLinkStore(): Type<JoinLinkStoreInstance> {
         return domainOf(account.email) !== preview.allowedEmailDomain.toLowerCase();
       },
     })),
-    withMethods((store, destroyRef: DestroyRef = inject(DestroyRef)) => ({
-      start(fragment: string | null): void {
-        const fromLink: string | null = new URLSearchParams(fragment ?? '').get('token');
-        if (fromLink !== null && fromLink !== '') store._storage.keepInvitationLinkToken(fromLink);
-        const token: string | null =
-          fromLink !== null && fromLink !== '' ? fromLink : store._storage.invitationLinkToken();
-        patchState(store, { _token: token, started: true });
-      },
+    withMethods((store, destroyRef: DestroyRef = inject(DestroyRef)) => {
+      // Aborted with the page: a session switch it asked for is withdrawn while it waits for the
+      // session lock or for a retry, and never started afterwards.
+      const leaving: AbortController = new AbortController();
+      destroyRef.onDestroy(() => {
+        leaving.abort(new Error('The join page was left.'));
+      });
+      // Forgets the kept token only while it is still the one this join sent: a link opened in
+      // this tab since keeps its own.
+      const forget: (token: string) => void = (token: string): void => {
+        if (store._storage.invitationLinkToken() === token) {
+          store._storage.keepInvitationLinkToken(null);
+        }
+      };
+      return {
+        start(fragment: string | null): void {
+          const fromLink: string | null = new URLSearchParams(fragment ?? '').get('token');
+          if (fromLink !== null && fromLink !== '')
+            store._storage.keepInvitationLinkToken(fromLink);
+          const token: string | null =
+            fromLink !== null && fromLink !== '' ? fromLink : store._storage.invitationLinkToken();
+          patchState(store, { _token: token, started: true });
+        },
 
-      retry(): void {
-        store.preview.reload();
-        store.account.reload();
-      },
+        retry(): void {
+          store.preview.reload();
+          store.account.reload();
+        },
 
-      keepForSignIn(): void {
-        store._storage.keepReturnUrl(JOIN_LINK_PATH);
-      },
+        keepForSignIn(): void {
+          store._storage.keepReturnUrl(JOIN_LINK_PATH);
+        },
 
-      async join(): Promise<string | null> {
-        const token: string | null = store._token();
-        if (token === null || store.joining()) return null;
-        patchState(store, { joining: true, joinFailure: null, refusedDomain: null });
-        let joined: OrganizationChoice;
-        try {
-          joined = await store._organizations.acceptLink(token);
-        } catch (error: unknown) {
-          if (destroyRef.destroyed) return null;
-          const problem: ApiProblem | null = readProblem(error);
-          if (problem?.status === 401) {
-            patchState(store, { joining: false });
-            store.account.reload();
+        async join(): Promise<string | null> {
+          const token: string | null = store._token();
+          if (token === null || store.joining()) return null;
+          patchState(store, { joining: true, joinFailure: null, refusedDomain: null });
+          let joined: OrganizationChoice;
+          try {
+            joined = await store._organizations.acceptLink(token);
+          } catch (error: unknown) {
+            if (destroyRef.destroyed) return null;
+            const problem: ApiProblem | null = readProblem(error);
+            if (problem?.status === 401) {
+              patchState(store, { joining: false });
+              store.account.reload();
+              return null;
+            }
+            const failure: JoinLinkFailure = failureOf(problem);
+            if (failure === 'not-found' || failure === 'expired') forget(token);
+            const domain: unknown = problem?.details?.['allowedEmailDomain'];
+            patchState(store, {
+              joining: false,
+              joinFailure: failure,
+              refusedDomain: typeof domain === 'string' ? domain : null,
+            });
             return null;
           }
-          const failure: JoinLinkFailure = failureOf(problem);
-          if (failure === 'not-found' || failure === 'expired') {
-            store._storage.keepInvitationLinkToken(null);
+          forget(token);
+          // An acceptance answered once the page is gone joined, but the person left: the session
+          // stays where it is and nothing opens.
+          const left: () => boolean = (): boolean => destroyRef.destroyed;
+          if (left()) return null;
+          try {
+            await store._organizations.choose(joined.id, true, leaving.signal);
+            return left() ? null : workspacePath(joined.slug);
+          } catch {
+            // The membership is there: the chooser lists the organization to open it from.
+            return left() ? null : '/organizations';
+          } finally {
+            if (!left()) patchState(store, { joining: false });
           }
-          const domain: unknown = problem?.details?.['allowedEmailDomain'];
-          patchState(store, {
-            joining: false,
-            joinFailure: failure,
-            refusedDomain: typeof domain === 'string' ? domain : null,
-          });
-          return null;
-        }
-        store._storage.keepInvitationLinkToken(null);
-        // An acceptance answered once the page is gone joined, but the person left: the session
-        // stays where it is and nothing opens.
-        const left: () => boolean = (): boolean => destroyRef.destroyed;
-        if (left()) return null;
-        try {
-          await store._organizations.choose(joined.id, true);
-          return left() ? null : workspacePath(joined.slug);
-        } catch {
-          // The membership is there: the chooser lists the organization to open it from.
-          return left() ? null : '/organizations';
-        } finally {
-          if (!left()) patchState(store, { joining: false });
-        }
-      },
-    })),
+        },
+      };
+    }),
   );
 }
 

@@ -120,7 +120,7 @@ was scheduled, whose session the gateway already ended.
   token), expired (`409 invitation-link.expired`, with its date), is kept to another domain
   (`403 invitation-link.email-domain-mismatch`, naming it) or whose organization has no seat left
   (`409 organization.seat-quota-exceeded`) says why; `429` and an unavailable gateway offer
-  `Retry`. A successful join, and a link that no longer works or expired, forget the kept token.
+  `Retry`. A successful join, and a link that no longer works or expired, forget the kept token, only while it is still the one that join sent (a link opened in the tab since keeps its own). Leaving the page abandons the join: an acceptance answered later neither switches the session nor opens anything, and a session switch already asked for is withdrawn while it waits for the session lock or for a retry (`OrganizationApi.choose` takes an `AbortSignal` aborted with the page), and checked again right before its request.
 
 - The transfers of ownership proposed to the person (contracts 0.51.0, gap B12) are answered on
   the chooser, next to the invitations: the mockup has no page for the proposed owner, and

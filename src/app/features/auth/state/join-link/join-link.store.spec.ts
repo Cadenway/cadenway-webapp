@@ -176,7 +176,7 @@ describe('JoinLinkStore', () => {
 
     expect(await store.join()).toBe('/atelier-nord');
     expect(organizations.acceptLink).toHaveBeenCalledWith('t');
-    expect(organizations.choose).toHaveBeenCalledWith('org-nord', true);
+    expect(organizations.choose).toHaveBeenCalledWith('org-nord', true, expect.any(AbortSignal));
     expect(sessionStorage.getItem('cadenway-invitation-link-token')).toBeNull();
   });
 
@@ -265,5 +265,58 @@ describe('JoinLinkStore', () => {
     moved();
 
     expect(await joining).toBeNull();
+  });
+
+  it('asks the session switch with a signal aborted once the page is left', async () => {
+    organizations.choose.mockReturnValueOnce(new Promise<void>(() => undefined));
+    const store: JoinLinkStoreInstance = await create('token=t');
+
+    const joining: Promise<string | null> = store.join();
+    await vi.waitFor(() => {
+      expect(organizations.choose).toHaveBeenCalled();
+    });
+    const signal: AbortSignal = organizations.choose.mock.calls[0][2] as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    TestBed.resetTestingModule();
+
+    expect(signal.aborted).toBe(true);
+    void joining;
+  });
+
+  it('keeps the token of a link opened since when an older join ends', async () => {
+    let answer: (joined: OrganizationChoice) => void = (): void => undefined;
+    organizations.acceptLink.mockReturnValueOnce(
+      new Promise<OrganizationChoice>((resolve: (joined: OrganizationChoice) => void) => {
+        answer = resolve;
+      }),
+    );
+    const store: JoinLinkStoreInstance = await create('token=link-a');
+
+    const joining: Promise<string | null> = store.join();
+    TestBed.resetTestingModule();
+    sessionStorage.setItem('cadenway-invitation-link-token', 'link-b');
+    answer(JOINED);
+    await joining;
+
+    expect(sessionStorage.getItem('cadenway-invitation-link-token')).toBe('link-b');
+  });
+
+  it('keeps the token of a link opened since when an older join finds its link gone', async () => {
+    let refuse: (error: unknown) => void = (): void => undefined;
+    organizations.acceptLink.mockReturnValueOnce(
+      new Promise<OrganizationChoice>(
+        (_resolve: (joined: OrganizationChoice) => void, reject: (error: unknown) => void) => {
+          refuse = reject;
+        },
+      ),
+    );
+    const store: JoinLinkStoreInstance = await create('token=link-a');
+
+    const joining: Promise<string | null> = store.join();
+    sessionStorage.setItem('cadenway-invitation-link-token', 'link-b');
+    refuse(problem(404, 'invitation-link.not-found'));
+    await joining;
+
+    expect(sessionStorage.getItem('cadenway-invitation-link-token')).toBe('link-b');
   });
 });

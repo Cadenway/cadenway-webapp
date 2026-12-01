@@ -15,7 +15,7 @@ import {
   OwnershipTransferService,
   type ReceivedOwnershipTransferPage,
 } from '@cadenway/api-client';
-import { firstValueFrom, from } from 'rxjs';
+import { firstValueFrom, from, Observable, type Subscriber, type Subscription } from 'rxjs';
 
 import { readProblem } from '@core/api';
 
@@ -71,6 +71,37 @@ function delay(milliseconds: number): Promise<void> {
 }
 
 /**
+ * Function untilAborted
+ *
+ * @description
+ * Mirrors an observable until a signal aborts, then fails with the signal's reason and
+ * unsubscribes, which, for `withSessionLock`, withdraws a lock request still waiting.
+ *
+ * @template T
+ * @param {Observable<T>} source - The observable.
+ * @param {AbortSignal} [signal] - The signal; none mirrors the source as it is.
+ * @returns {Observable<T>} The observable, abandoned on abort.
+ */
+function untilAborted<T>(source: Observable<T>, signal?: AbortSignal): Observable<T> {
+  if (signal === undefined) return source;
+  return new Observable<T>((subscriber: Subscriber<T>) => {
+    if (signal.aborted) {
+      subscriber.error(signal.reason);
+      return undefined;
+    }
+    const abort: () => void = (): void => {
+      subscriber.error(signal.reason);
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    const subscription: Subscription = source.subscribe(subscriber);
+    return (): void => {
+      signal.removeEventListener('abort', abort);
+      subscription.unsubscribe();
+    };
+  });
+}
+
+/**
  * Function retryOn
  *
  * @description
@@ -80,14 +111,19 @@ function delay(milliseconds: number): Promise<void> {
  * @param {() => Promise<T>} call - The call to repeat.
  * @param {(status: number, code: string | null) => boolean} retryable - Which failures to retry.
  * @param {number} attempts - Total attempts.
- * @returns {Promise<T>} The first success, or the last failure.
+ * @param {AbortSignal} [signal] - Stops the attempts: none starts once it is aborted, the wait
+ * before a retry included.
+ * @returns {Promise<T>} The first success, or the last failure; rejects with the signal's reason
+ * once aborted.
  */
 async function retryOn<T>(
   call: () => Promise<T>,
   retryable: (status: number, code: string | null) => boolean,
   attempts: number,
+  signal?: AbortSignal,
 ): Promise<T> {
   for (let attempt: number = 1; ; attempt += 1) {
+    signal?.throwIfAborted();
     try {
       return await call();
     } catch (error: unknown) {
@@ -352,16 +388,31 @@ export class OrganizationApi {
    *
    * @param {string} organizationId - Organization identifier.
    * @param {boolean} justJoined - Whether the caller has just created or joined it.
-   * @returns {Promise<void>} Resolves once the session moved.
+   * @param {AbortSignal} [signal] - Abandons the switch: aborted while it waits for the session
+   * lock or between retries, no switch is sent; it is checked again once the lock is held, right
+   * before the request. A request already sent is not undone.
+   * @returns {Promise<void>} Resolves once the session moved; rejects with the signal's reason once
+   * abandoned.
    */
-  public async choose(organizationId: string, justJoined: boolean = false): Promise<void> {
+  public async choose(
+    organizationId: string,
+    justJoined: boolean = false,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await retryOn(
       () =>
         firstValueFrom(
-          withSessionLock(() => this.organizations.switchOrganization({ organizationId })),
+          untilAborted(
+            withSessionLock(() => {
+              signal?.throwIfAborted();
+              return this.organizations.switchOrganization({ organizationId });
+            }),
+            signal,
+          ),
         ),
       (status: number) => status === 404,
       justJoined ? MEMBERSHIP_ATTEMPTS : 1,
+      signal,
     );
   }
 
