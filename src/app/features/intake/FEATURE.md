@@ -27,7 +27,9 @@ organization slug (`RESERVED_SLUGS`).
 `.` publishes `IntakeForm` (`cw-intake-form`), the renderer: inputs `form`
 (`IntakeFormSettings`: title, description, the mode of each field), `organization`
 (`IntakeOrganization`, the badge, or null), `pending`, `sent` (the title of the request just sent,
-which shows `Request sent`) and `failure`; outputs `submitted` (`IntakeRequest`) and `restarted`.
+which shows `Request sent`), `failure` and `weekStartsOn` (the due date calendar's first day,
+a `CwWeekday`, Monday by default: the public page has no account; the Spaces preview passes the
+viewer's week start); outputs `submitted` (`IntakeRequest`) and `restarted`.
 It provides the English texts of its bricks itself. It also publishes `INTAKE_FIELD_KEYS`,
 `intakeFieldLabels()` and `intakeFieldIcons()` (the mockup's `FORM_FIELDS`), and the models
 `IntakeFieldKey`, `IntakeFieldMode`, `IntakeFormSettings`, `IntakeOrganization` and

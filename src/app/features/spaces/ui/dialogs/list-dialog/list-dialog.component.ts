@@ -41,6 +41,11 @@ import { CwSwitch } from '@cadenway/ui/components/switch';
 import { CwTextarea } from '@cadenway/ui/components/textarea';
 import { NgIcon } from '@ng-icons/core';
 
+import {
+  type CalendarFirstDay,
+  injectCalendarFirstDay,
+} from '@features/account/ports/account-preferences';
+
 import type { LookColor, LookIcon } from '../../../models/look/look.type';
 import type { ListDraft } from '../../../models/task-list/task-list.interface';
 import { todayIso, toLocalDate } from '../../../utils/calendar-date/calendar-date.util';
@@ -267,6 +272,17 @@ export class ListDialog {
    */
   private readonly endPicker: Signal<CwDatePicker | undefined> =
     viewChild<CwDatePicker>('endPicker');
+
+  /**
+   * Property firstDay
+   *
+   * @description
+   * The first day of the pickers' weeks, the account's week start (Sunday, Monday or Saturday).
+   *
+   * @type {Signal<CalendarFirstDay>}
+   * @readonly
+   */
+  protected readonly firstDay: Signal<CalendarFirstDay> = injectCalendarFirstDay();
 
   /**
    * Property sprint

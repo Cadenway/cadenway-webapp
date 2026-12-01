@@ -64,6 +64,7 @@
             <cw-intake-form
               [form]="settings"
               [organization]="organization()"
+              [weekStartsOn]="firstDay()"
               (submitted)="previewSubmitted()"
             />
           </div>

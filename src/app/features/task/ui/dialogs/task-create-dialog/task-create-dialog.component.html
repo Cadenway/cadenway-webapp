@@ -292,6 +292,7 @@
           placeholder="Due date"
           i18n-placeholder="@@task.create.due-empty"
           [format]="dueFormat"
+          [weekStartsOn]="firstDay()"
           [value]="model().due"
           (valueChange)="pickDue($event)"
           [presets]="presets()"

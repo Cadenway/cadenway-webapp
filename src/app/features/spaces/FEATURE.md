@@ -714,7 +714,8 @@ settings could not be saved` (`This status or assignee cannot be used in this li
 
 The `Calendar` view (`ui/pages/calendar-view-page`, `App.dc.html` lines 775-828, logic lines
 6380-6415, day menu lines 7324-7330) shows the list's tasks on their due date in
-`cw-calendar-view`: a Monday-first month grid of six weeks (or the brick's week view), three tasks
+`cw-calendar-view`: a month grid of six weeks starting on the account's week start (Monday until
+the account serves it, Sunday or Saturday) (or the brick's week view), three tasks
 a day, then `+N others`, and the `No due date` panel beside it from 1280 px, below it under (the
 grid keeps 720 px and scrolls across). The grid is the mockup's `outlined` look; its header is the
 `title` toolbar (the month as an `h2`, then `Today` and the arrows in the `Calendar navigation`
@@ -923,10 +924,11 @@ colors with the same words.
 ## Dependencies
 
 - Account's `ports/account-preferences`: the List view's row density and the Board cards'
-  (`injectListDensity`), and the Calendar view's first day (`injectCalendarFirstDay`), which the
-  grid and the due window it reads start on: `calendarWindow` computes a week from any day (0 to
-  6), but the window follows the day `cw-calendar-view` draws, Sunday or Monday, so a Saturday
-  week start keeps a Monday-first grid until the brick takes any day (known gap). The Timesheet and Workload weeks stay Monday-first:
+  (`injectListDensity`), and the week start (`injectCalendarFirstDay`: Sunday, Monday or
+  Saturday): the Calendar view's grid (`cw-calendar-view` `weekStartsOn`) and the due window it
+  reads start on it (`calendarWindow` computes a week from any day, 0 to 6), and the date pickers
+  of the list dialog (sprint start and end) and of the form view preview (Intake's `weekStartsOn`
+  input) start their weeks on it. The Timesheet and Workload weeks stay Monday-first:
   their reads take the Monday of the window (`ReportWeekStart`). Core's `MotionService` tells
   the list rows and the view writes whether motion is reduced (device or account). The dates of
   the views keep their own formats for now: the 29 `formatDate`, `DatePipe` and

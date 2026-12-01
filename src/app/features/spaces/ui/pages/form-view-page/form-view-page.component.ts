@@ -29,6 +29,10 @@ import { NgIcon } from '@ng-icons/core';
 
 import { AppLinkService } from '@core/routing';
 import {
+  type CalendarFirstDay,
+  injectCalendarFirstDay,
+} from '@features/account/ports/account-preferences';
+import {
   INTAKE_FIELD_KEYS,
   type IntakeFieldKey,
   type IntakeFieldMode,
@@ -302,6 +306,18 @@ export class FormViewPage {
     const organization: WorkspaceOrganization = this.workspace.organization();
     return { name: organization.name, initials: organization.initials };
   });
+
+  /**
+   * Property firstDay
+   *
+   * @description
+   * The first day of the preview's due date calendar, the viewer's week start (Sunday, Monday or
+   * Saturday).
+   *
+   * @type {Signal<CalendarFirstDay>}
+   * @readonly
+   */
+  protected readonly firstDay: Signal<CalendarFirstDay> = injectCalendarFirstDay();
 
   /**
    * Property publicLink

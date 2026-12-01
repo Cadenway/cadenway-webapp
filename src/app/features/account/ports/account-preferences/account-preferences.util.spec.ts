@@ -13,7 +13,6 @@ import {
   calendarFirstDay,
   injectCalendarFirstDay,
   injectListDensity,
-  weekFirstDay,
 } from './account-preferences.util';
 import type { ListDensityPreference } from './index';
 
@@ -73,17 +72,16 @@ describe('account preferences helpers', () => {
     await expect(due()).resolves.toBe('8 Nov');
   });
 
-  it('starts the weeks on Sunday or Monday, Saturday on Monday as the bricks allow', () => {
-    expect(weekFirstDay('sunday')).toBe(0);
-    expect(weekFirstDay('monday')).toBe(1);
-    expect(weekFirstDay('saturday')).toBe(6);
+  it('starts the weeks on the account day: Sunday, Monday or Saturday', () => {
     expect(calendarFirstDay('sunday')).toBe(0);
     expect(calendarFirstDay('monday')).toBe(1);
-    expect(calendarFirstDay('saturday')).toBe(1);
+    expect(calendarFirstDay('saturday')).toBe(6);
 
-    preferences.set({ ...DEFAULT_ACCOUNT_PREFERENCES, weekStart: 'sunday' });
+    preferences.set({ ...DEFAULT_ACCOUNT_PREFERENCES, weekStart: 'saturday' });
     const firstDay: Signal<CalendarFirstDay> =
       TestBed.runInInjectionContext(injectCalendarFirstDay);
+    expect(firstDay()).toBe(6);
+    preferences.set({ ...DEFAULT_ACCOUNT_PREFERENCES, weekStart: 'sunday' });
     expect(firstDay()).toBe(0);
     supported.set(false);
     expect(firstDay()).toBe(1);

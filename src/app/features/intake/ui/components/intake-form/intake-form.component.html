@@ -157,6 +157,7 @@
               clearable
               [id]="ids + '-due'"
               [ariaLabel]="labels.dueDate"
+              [weekStartsOn]="weekStartsOn()"
               [formField]="requestForm.dueDate"
             />
             @if (errorOf(requestForm.dueDate); as error) {

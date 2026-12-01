@@ -1,13 +1,19 @@
-import { getDebugNode, signal, type WritableSignal } from '@angular/core';
+import { computed, getDebugNode, signal, type WritableSignal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import type { CwCalendar } from '@cadenway/ui/components/calendar';
 import { CwDialog, CwDialogHeader } from '@cadenway/ui/components/dialog';
 import type { CwDropzone } from '@cadenway/ui/components/dropzone';
 import { CwToastService, type CwToastOptions } from '@cadenway/ui/components/toast';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import {
+  ACCOUNT_PREFERENCES,
+  type AccountPreferences,
+  type WeekStartPreference,
+} from '@features/account/ports/account-preferences';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -25,6 +31,16 @@ import { TaskCreate } from '../../../services/task-create/task-create.service';
 import { TaskDetailOpener } from '../../../services/task-detail-opener/task-detail-opener.service';
 import { defaultStatusOptions } from '../../../utils/task-status/task-status.util';
 import { TaskCreateDialog } from './task-create-dialog.component';
+
+/**
+ * Constant SATURDAY
+ *
+ * @description
+ * A Saturday, 21 November 2026, whose weekday name heads a Saturday-first calendar.
+ *
+ * @type {Date}
+ */
+const SATURDAY: Date = new Date(2026, 10, 21);
 
 /**
  * Constant workspace
@@ -162,6 +178,7 @@ describe('TaskCreateDialog', () => {
   let openTask: Mock<(taskKey: string) => Promise<boolean>>;
   let upload: Mock<(taskKey: string, file: File) => Promise<unknown>>;
   let detailOpen: WritableSignal<boolean>;
+  let weekStart: WritableSignal<WeekStartPreference>;
   let fixture: ComponentFixture<TaskCreateDialog>;
 
   beforeEach(async () => {
@@ -174,6 +191,7 @@ describe('TaskCreateDialog', () => {
     openTask = vi.fn(() => Promise.resolve(true));
     upload = vi.fn((_taskKey: string, file: File) => Promise.resolve({ name: file.name }));
     detailOpen = signal<boolean>(false);
+    weekStart = signal<WeekStartPreference>('monday');
     TestBed.configureTestingModule({
       imports: [TaskCreateDialog],
       providers: [
@@ -195,6 +213,19 @@ describe('TaskCreateDialog', () => {
         },
         { provide: TaskSectionsApi, useValue: { upload } },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
+        {
+          provide: ACCOUNT_PREFERENCES,
+          useValue: {
+            preferences: computed((): AccountPreferences => ({
+              dateFormat: 'numeric',
+              weekStart: weekStart(),
+              listDensity: 'standard',
+              reducedMotion: false,
+              singleKeyShortcuts: true,
+            })),
+            supported: () => true,
+          },
+        },
         { provide: CwToastService, useValue: { show, error } },
         { provide: TaskDetailOpener, useValue: { open: openTask, isOpen: detailOpen } },
       ],
@@ -308,6 +339,25 @@ describe('TaskCreateDialog', () => {
     await fixture.whenStable();
 
     expect(trigger()?.getAttribute('aria-label')).toMatch(/^Due date, .*18/u);
+  });
+
+  it('starts the due date calendar on the account week start, and follows a change', async () => {
+    weekStart.set('saturday');
+    TestBed.inject(TaskCreate).open({ listId: 'sprint-14' });
+    await fixture.whenStable();
+    document.querySelector<HTMLButtonElement>('[role="dialog"] cw-date-picker button')?.click();
+    await fixture.whenStable();
+    const calendar: () => CwCalendar = (): CwCalendar =>
+      getDebugNode(document.querySelector('cw-calendar'))?.componentInstance as CwCalendar;
+
+    expect(calendar().weekStartsOn()).toBe(6);
+    expect(document.querySelector('cw-calendar th[scope="col"]')?.getAttribute('aria-label')).toBe(
+      new Intl.DateTimeFormat(calendar().locale(), { weekday: 'long' }).format(SATURDAY),
+    );
+
+    weekStart.set('sunday');
+    await fixture.whenStable();
+    expect(calendar().weekStartsOn()).toBe(0);
   });
 
   it('ignores N in an editable field and while the dialog is open', async () => {

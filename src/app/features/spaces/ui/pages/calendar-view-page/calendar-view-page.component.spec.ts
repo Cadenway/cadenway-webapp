@@ -1,4 +1,11 @@
-import { Component, input, type InputSignal, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  input,
+  type InputSignal,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import {
@@ -12,10 +19,16 @@ import type { StatusKey } from '@cadenway/contracts';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { CwCalendarView } from '@cadenway/ui/components/calendar-view';
 import { CwToastService } from '@cadenway/ui/components/toast';
+import { provideCwLocale } from '@cadenway/ui/core';
 import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { RealtimeConnection } from '@core/realtime';
+import {
+  ACCOUNT_PREFERENCES,
+  type AccountPreferences,
+  type WeekStartPreference,
+} from '@features/account/ports/account-preferences';
 import {
   type CreatedTask,
   TaskActionsApi,
@@ -422,6 +435,68 @@ describe('CalendarViewPage', () => {
       100,
       expect.anything(),
       { from: '2026-10-26', to: '2026-12-06' },
+    );
+  });
+
+  it('draws a Saturday-first grid for a Saturday week start, and follows a change', async () => {
+    const weekStart: WritableSignal<WeekStartPreference> = signal<WeekStartPreference>('saturday');
+    TestBed.configureTestingModule({
+      providers: [
+        provideCwLocale('en-US'),
+        {
+          provide: ACCOUNT_PREFERENCES,
+          useValue: {
+            preferences: computed((): AccountPreferences => ({
+              dateFormat: 'numeric',
+              weekStart: weekStart(),
+              listDensity: 'standard',
+              reducedMotion: false,
+              singleKeyShortcuts: true,
+            })),
+            supported: () => true,
+          },
+        },
+      ],
+    });
+    const harness: RouterTestingHarness = await open();
+    const headers: () => string[] = (): string[] =>
+      [...hostOf(harness).querySelectorAll('[role="columnheader"] abbr')].map(
+        (header: Element): string => header.getAttribute('title') ?? '',
+      );
+
+    expect(gridOf(harness).weekStartsOn()).toBe(6);
+    expect(headers()).toEqual([
+      'Saturday',
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+    ]);
+    expect(page).toHaveBeenCalledWith(
+      'sprint-14',
+      expect.anything(),
+      null,
+      null,
+      100,
+      expect.anything(),
+      { from: '2026-10-31', to: '2026-12-11' },
+    );
+
+    weekStart.set('sunday');
+    await settle(harness);
+
+    expect(gridOf(harness).weekStartsOn()).toBe(0);
+    expect(headers()[0]).toBe('Sunday');
+    expect(page).toHaveBeenCalledWith(
+      'sprint-14',
+      expect.anything(),
+      null,
+      null,
+      100,
+      expect.anything(),
+      { from: '2026-11-01', to: '2026-12-12' },
     );
   });
 

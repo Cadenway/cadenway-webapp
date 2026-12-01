@@ -205,7 +205,8 @@ function isMenuGesture(event: Event): boolean {
  *
  * @description
  * The `Calendar` view at `/:org/l/:listId/calendar` (`App.dc.html` lines 775-828), below the
- * list frame: `cw-calendar-view`, a Monday-first month grid of six weeks (or one week) with at
+ * list frame: `cw-calendar-view`, a month grid of six weeks (or one week) starting on the
+ * account's week start (Monday until the account serves it, Sunday or Saturday), with at
  * most three tasks a day, then `+N others`, and the `No due date` panel beside it from 1280 px
  * (below it under, the grid keeping 720 px and scrolling across on a phone). It reads through
  * `CalendarViewStore` (the grid's due window and the unwindowed read of the panel) with the view's

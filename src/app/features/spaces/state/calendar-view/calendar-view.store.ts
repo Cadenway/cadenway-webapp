@@ -125,7 +125,7 @@ export interface CalendarViewStoreInstance extends ViewTaskWriter {
    * Property firstDay
    *
    * @description
-   * The first day of the grid's weeks, the account's week start (Sunday or Monday): the grid and
+   * The first day of the grid's weeks, the account's week start (Sunday, Monday or Saturday): the grid and
    * the window it reads start on it.
    *
    * @type {Signal<CalendarFirstDay>}
@@ -148,7 +148,7 @@ export interface CalendarViewStoreInstance extends ViewTaskWriter {
    * Property window
    *
    * @description
-   * The due dates the grid covers (six Monday-first weeks, or the week), which the grid's read
+   * The due dates the grid covers (six weeks from `firstDay`, or the week), which the grid's read
    * keeps.
    *
    * @type {Signal<DueWindow>}
