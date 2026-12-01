@@ -2,11 +2,11 @@ import { inject, Service } from '@angular/core';
 import { AuthService, type CurrentUser } from '@cadenway/api-client';
 import { defer, firstValueFrom } from 'rxjs';
 
-import { readProblem } from '@core/api';
 import { withSessionLock } from '@features/auth';
 
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
 import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
+import { SessionAccount } from '../session-account/session-account.service';
 import type { AccountLanguage, AccountLanguageSettings } from './account-language.interface';
 
 /**
@@ -43,7 +43,7 @@ export function toAccountLanguageSettings(dto: CurrentUser): AccountLanguageSett
  * @description
  * The account's language through `AuthService` (`GET` and `PATCH /v1/me`, session only). The
  * language belongs to whoever holds the browser session, so, as for the notification
- * preferences, every request first checks with `getCurrentUser` that the session still belongs
+ * preferences, every request first checks with `SessionAccount` (bounded to 8 s) that the session still belongs
  * to the account it is made for, under the cross-tab session lock that sign-in and sign-out take.
  * A request for an account that is no longer signed in rejects with `AccountChangedError` and
  * sends nothing. Other failures reject with the gateway's `HttpErrorResponse`; a write stopped
@@ -62,6 +62,17 @@ export class LanguageApi {
    * @readonly
    */
   private readonly auth: AuthService = inject(AuthService);
+
+  /**
+   * Property sessionAccount
+   *
+   * @description
+   * The bounded account check run under the session lock before each request.
+   *
+   * @type {SessionAccount}
+   * @readonly
+   */
+  private readonly sessionAccount: SessionAccount = inject(SessionAccount);
   // #endregion
 
   // #region Methods
@@ -82,7 +93,7 @@ export class LanguageApi {
       withSessionLock(
         () =>
           defer(async (): Promise<AccountLanguageSettings> =>
-            toAccountLanguageSettings(await this.currentUser(userId)),
+            toAccountLanguageSettings(await this.sessionAccount.check(userId)),
           ),
         'shared',
       ),
@@ -125,7 +136,7 @@ export class LanguageApi {
       return await firstValueFrom(
         withSessionLock(() =>
           defer(async (): Promise<AccountLanguageSettings> => {
-            await this.currentUser(userId);
+            await this.sessionAccount.check(userId);
             progress.sent = true;
             return toAccountLanguageSettings(
               await firstValueFrom(
@@ -142,29 +153,6 @@ export class LanguageApi {
       if (progress.sent || error instanceof AccountChangedError) throw error;
       throw new WriteNotSentError(error);
     }
-  }
-
-  /**
-   * Method currentUser
-   *
-   * @description
-   * Reads the session's account and checks it is the expected one: it rejects with
-   * `AccountChangedError` when another account holds the session or none does (`401`), and with
-   * the failure itself when the read could not be made.
-   *
-   * @param {string} userId - The expected account.
-   * @returns {Promise<CurrentUser>} The session's account.
-   */
-  private async currentUser(userId: string): Promise<CurrentUser> {
-    let user: CurrentUser;
-    try {
-      user = await firstValueFrom(this.auth.getCurrentUser());
-    } catch (error: unknown) {
-      if (readProblem(error)?.status === 401) throw new AccountChangedError(error);
-      throw error;
-    }
-    if (user.id !== userId) throw new AccountChangedError();
-    return user;
   }
   // #endregion
 }

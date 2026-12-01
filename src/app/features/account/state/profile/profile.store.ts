@@ -26,6 +26,7 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../../data-access/services/notification-preferences-api/write-not-sent.error';
 import { ProfileApi } from '../../data-access/services/profile-api/profile-api.service';
 import type {
   AccountProfile,
@@ -494,13 +495,18 @@ function isUncertainTransfer(error: unknown): boolean {
  * @description
  * Whether a write ended without telling whether the gateway applied it: no HTTP answer (status 0,
  * or an error that is not one, the account check excepted), a timeout (`408`) or a server failure
- * (`5xx`).
+ * (`5xx`). A write that never left (`WriteNotSentError`: the session lock, or an account check
+ * that failed or did not answer in time) is a definite failure, never read again.
  *
  * @param {unknown} error - The failure.
  * @returns {boolean} True when the change may have been applied.
  */
 function isUnknownOutcome(error: unknown): boolean {
-  if (error instanceof AccountChangedError || error instanceof ReauthenticationCancelledError) {
+  if (
+    error instanceof AccountChangedError ||
+    error instanceof ReauthenticationCancelledError ||
+    error instanceof WriteNotSentError
+  ) {
     return false;
   }
   const status: number | undefined = readProblem(error)?.status;

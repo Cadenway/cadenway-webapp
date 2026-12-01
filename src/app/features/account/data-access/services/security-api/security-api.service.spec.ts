@@ -6,7 +6,7 @@ import {
   SessionsService,
   TwoStepVerificationService,
 } from '@cadenway/api-client';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError, TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { SecurityOverview } from '../../../models/two-step/security-overview.interface';
@@ -126,6 +126,7 @@ describe('SecurityApi', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
     TestBed.resetTestingModule();
   });
 
@@ -189,5 +190,20 @@ describe('SecurityApi', () => {
 
   it('answers how many sessions it closed', async () => {
     await expect(api.revokeOtherSessions('u-camille')).resolves.toBe(3);
+  });
+
+  it('releases the exclusive lock and sends nothing when the account check never answers', async () => {
+    vi.useFakeTimers();
+    auth.getCurrentUser.mockReturnValue(NEVER);
+
+    const writing: Promise<void> = expect(
+      api.revokeSession('u-camille', 's2'),
+    ).rejects.toBeInstanceOf(WriteNotSentError);
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    await writing;
+    expect(request.mock.calls[0]?.[1]).toMatchObject({ mode: 'exclusive' });
+    await expect(request.mock.results[0]?.value).rejects.toBeInstanceOf(TimeoutError);
+    expect(sessions.revokeSession).not.toHaveBeenCalled();
   });
 });

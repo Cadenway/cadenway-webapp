@@ -686,4 +686,138 @@ describe('StatusMessageStore', () => {
       expect.anything(),
     );
   });
+
+  it('ignores the failure of a read a newer read has superseded', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    await start();
+    api.read
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+          fail = reject;
+        }),
+      )
+      .mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+    const older: Promise<void> = store.load();
+    await store.load();
+    fail(problem(503, 'service.unavailable'));
+    await older;
+
+    expect(store.readFailed()).toBe(false);
+    expect(store.message()).toEqual(FOCUS);
+  });
+
+  it('ignores the failure of a read a write has superseded', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    await start();
+    api.read.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+
+    const older: Promise<void> = store.load();
+    expect(await store.save({ icon: 'headphones', text: 'Focusing', clearAfter: 'never' }, 4)).toBe(
+      'saved',
+    );
+    fail(problem(503, 'service.unavailable'));
+    await older;
+
+    expect(store.readFailed()).toBe(false);
+    expect(store.message()).toEqual(FOCUS);
+  });
+
+  it('still reports the failure of the latest read', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    await start();
+    api.read.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+
+    const latest: Promise<void> = store.load();
+    fail(problem(503, 'service.unavailable'));
+    await latest;
+
+    expect(store.readFailed()).toBe(true);
+  });
+
+  it('reports a read failure when the write started after it fails too', async () => {
+    let fail: (error: unknown) => void = () => undefined;
+    api.save.mockRejectedValueOnce(problem(400, 'request.invalid'));
+    await start();
+    api.read.mockReturnValueOnce(
+      new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+        fail = reject;
+      }),
+    );
+
+    const refreshing: Promise<void> = store.load();
+    expect(await store.save({ icon: 'chat', text: 'Back at 2', clearAfter: 'never' }, 4)).toBe(
+      'failed',
+    );
+    fail(problem(503, 'service.unavailable'));
+    await refreshing;
+
+    expect(store.readFailed()).toBe(true);
+    expect(store.message()).toEqual(MEETING);
+  });
+
+  it('reports the failure of a read when only an older read answered after it started', async () => {
+    let answerOlder: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    let failNewer: (error: unknown) => void = () => undefined;
+    await start();
+    api.read
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          answerOlder = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+          failNewer = reject;
+        }),
+      );
+
+    const older: Promise<void> = store.load();
+    const newer: Promise<void> = store.load();
+    answerOlder({ message: MEETING, version: 4 });
+    await older;
+    failNewer(problem(503, 'service.unavailable'));
+    await newer;
+
+    expect(store.readFailed()).toBe(true);
+  });
+
+  it('keeps the failure of a newer read when an older read answers after it', async () => {
+    let answerOlder: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    let failNewer: (error: unknown) => void = () => undefined;
+    await start();
+    api.read
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          answerOlder = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+          failNewer = reject;
+        }),
+      );
+
+    const older: Promise<void> = store.load();
+    const newer: Promise<void> = store.load();
+    failNewer(problem(503, 'service.unavailable'));
+    await newer;
+    expect(store.readFailed()).toBe(true);
+    answerOlder({ message: FOCUS, version: 5 });
+    await older;
+
+    expect(store.readFailed()).toBe(true);
+    expect(store.message()).toEqual(FOCUS);
+    api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
+    await store.load();
+    expect(store.readFailed()).toBe(false);
+  });
 });

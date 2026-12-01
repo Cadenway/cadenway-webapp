@@ -1,7 +1,5 @@
 import { inject, Service } from '@angular/core';
 import {
-  AuthService,
-  type CurrentUser,
   type NotificationChannelSettings,
   type NotificationPreferences as NotificationPreferencesDto,
   type NotificationPreferencesPatch,
@@ -18,6 +16,7 @@ import type {
   NotificationPreferences,
 } from '../../../models/notification-preferences/notification-preferences.interface';
 import { AccountChangedError } from './account-changed.error';
+import { SessionAccount } from '../session-account/session-account.service';
 import { WriteNotSentError } from './write-not-sent.error';
 
 /**
@@ -135,7 +134,7 @@ function ifMatch(version: number): Record<string, string> {
  * The account's notification preferences through `NotificationPreferencesService`
  * (`GET` and `PATCH /v1/me/notification-preferences`, session only, the same for every
  * organization). The preferences belong to whoever holds the browser session, so every request
- * first checks, with `AuthService.getCurrentUser`, that the session still belongs to the account
+ * first checks, with `SessionAccount` (bounded to 8 s), that the session still belongs to the account
  * it is made for, and runs under the cross-tab session lock that sign-in and sign-out take: no
  * other account can sign in between the check and the request. A request for an account that is
  * no longer signed in rejects with `AccountChangedError` and sends nothing. Other failures reject
@@ -159,15 +158,15 @@ export class NotificationPreferencesApi {
   );
 
   /**
-   * Property auth
+   * Property sessionAccount
    *
    * @description
-   * Generated account operations, for the identity of the session.
+   * The bounded account check run under the session lock before each request.
    *
-   * @type {AuthService}
+   * @type {SessionAccount}
    * @readonly
    */
-  private readonly auth: AuthService = inject(AuthService);
+  private readonly sessionAccount: SessionAccount = inject(SessionAccount);
   // #endregion
 
   // #region Methods
@@ -188,7 +187,7 @@ export class NotificationPreferencesApi {
       withSessionLock(
         () =>
           defer(async (): Promise<NotificationPreferences> => {
-            await this.assertAccount(userId);
+            await this.sessionAccount.check(userId);
             return toNotificationPreferences(
               await firstValueFrom(this.preferences.getNotificationPreferences()),
             );
@@ -235,7 +234,7 @@ export class NotificationPreferencesApi {
       return await firstValueFrom(
         withSessionLock(() =>
           defer(async (): Promise<NotificationPreferences> => {
-            await this.assertAccount(userId);
+            await this.sessionAccount.check(userId);
             progress.sent = true;
             return toNotificationPreferences(
               await firstValueFrom(
@@ -251,28 +250,6 @@ export class NotificationPreferencesApi {
       if (progress.sent || error instanceof AccountChangedError) throw error;
       throw new WriteNotSentError(error);
     }
-  }
-
-  /**
-   * Method assertAccount
-   *
-   * @description
-   * Checks that the browser session belongs to an account: it rejects with
-   * `AccountChangedError` when another account holds it or none does (`401`), and with the
-   * failure itself when the check could not be made.
-   *
-   * @param {string} userId - The expected account.
-   * @returns {Promise<void>} Resolves when the session is that account's.
-   */
-  private async assertAccount(userId: string): Promise<void> {
-    let user: CurrentUser;
-    try {
-      user = await firstValueFrom(this.auth.getCurrentUser());
-    } catch (error: unknown) {
-      if (readProblem(error)?.status === 401) throw new AccountChangedError(error);
-      throw error;
-    }
-    if (user.id !== userId) throw new AccountChangedError();
   }
   // #endregion
 }
