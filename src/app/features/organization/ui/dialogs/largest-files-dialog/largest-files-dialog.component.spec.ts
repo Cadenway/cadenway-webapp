@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -7,11 +7,39 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
+  type WorkspaceOrganization,
 } from '@features/workspace/ports/workspace-context';
 
 import { LargestFilesApi } from '../../../data-access/services/largest-files-api/largest-files-api.service';
 import type { LargestFilePage } from '../../../models/largest-file/largest-file.interface';
 import { LargestFilesDialog } from './largest-files-dialog.component';
+
+/**
+ * Constant ATELIER_NORD
+ *
+ * @description
+ * The organization whose owner Camille Martin is signed in.
+ *
+ * @type {WorkspaceOrganization}
+ */
+const ATELIER_NORD: WorkspaceOrganization = {
+  id: 'o1',
+  slug: 'atelier-nord',
+  name: 'Atelier Nord',
+  initials: 'AN',
+  role: 'owner',
+  plan: 'team',
+};
+
+/**
+ * Constant organization
+ *
+ * @description
+ * The organization the workspace shows, switched by some specs.
+ *
+ * @type {WritableSignal<WorkspaceOrganization>}
+ */
+const organization: WritableSignal<WorkspaceOrganization> = signal(ATELIER_NORD);
 
 /**
  * Constant workspace
@@ -30,14 +58,7 @@ const workspace: WorkspaceContextPort = {
     email: 'camille.martin@ateliernord.fr',
     initials: 'CM',
   }),
-  organization: signal({
-    id: 'o1',
-    slug: 'atelier-nord',
-    name: 'Atelier Nord',
-    initials: 'AN',
-    role: 'owner',
-    plan: 'team',
-  }),
+  organization,
   role: signal('owner'),
   can: () => true,
 };
@@ -110,6 +131,7 @@ describe('LargestFilesDialog', () => {
   }
 
   beforeEach(() => {
+    organization.set(ATELIER_NORD);
     page = vi.fn(() => Promise.resolve(FIRST_PAGE));
     TestBed.configureTestingModule({
       providers: [
@@ -150,6 +172,36 @@ describe('LargestFilesDialog', () => {
 
     expect(texts(dialog)).toHaveLength(2);
     expect(dialog.querySelector('[data-testid="largest-files-empty"]')).toBeNull();
+  });
+
+  it('drops the rows of the previous organization at once and lists the new one when the slug changes', async () => {
+    let answer: (value: LargestFilePage) => void = () => undefined;
+    const dialog: HTMLElement = await openDialog();
+    page.mockReturnValueOnce(
+      new Promise<LargestFilePage>((resolve: (value: LargestFilePage) => void) => {
+        answer = resolve;
+      }),
+    );
+
+    organization.set({ ...ATELIER_NORD, id: 'o2', slug: 'studio-sud', name: 'Studio Sud' });
+    fixture.detectChanges();
+
+    expect(texts(dialog)).toEqual([]);
+    expect(dialog.querySelector('[data-testid="largest-files-summary"]')).toBeNull();
+    await vi.waitFor(() => {
+      expect(page).toHaveBeenCalledTimes(2);
+    });
+
+    answer({
+      items: [{ redacted: true, sizeBytes: 1_048_576, uploadedAt: '2026-11-02T09:00:00Z' }],
+      nextCursor: null,
+    });
+    await expect
+      .poll(() => {
+        fixture.detectChanges();
+        return texts(dialog);
+      })
+      .toEqual(['Private fileNov 2, 20261 MB']);
   });
 
   it('says there is no attachment once the list ends empty', async () => {

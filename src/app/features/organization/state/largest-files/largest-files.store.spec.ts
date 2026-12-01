@@ -245,6 +245,35 @@ describe('LargestFilesStore', () => {
     expect(store.failed()).toBe(true);
   });
 
+  it('hides the rows at once on an organization change and reads the new list while open', async () => {
+    await store.start();
+    expect(store.items()).toHaveLength(2);
+    read.mockResolvedValueOnce(page([PRIVATE], null));
+
+    organization.set({ ...ATELIER_NORD, id: 'o2', slug: 'studio-sud', name: 'Studio Sud' });
+
+    expect(store.items()).toEqual([]);
+    expect(store.totalBytes()).toBe(0);
+    TestBed.tick();
+    await vi.waitFor(() => {
+      expect(store.items()).toEqual([PRIVATE]);
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets the rows on an organization change once the dialog closed, reading nothing', async () => {
+    await store.start();
+    store.stop();
+
+    organization.set({ ...ATELIER_NORD, id: 'o2', slug: 'studio-sud', name: 'Studio Sud' });
+    TestBed.tick();
+    organization.set(ATELIER_NORD);
+    TestBed.tick();
+
+    expect(store.items()).toEqual([]);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('drops a read answered after the organization changed', async () => {
     let answer: (value: LargestFilePage) => void = () => undefined;
     read.mockReturnValueOnce(

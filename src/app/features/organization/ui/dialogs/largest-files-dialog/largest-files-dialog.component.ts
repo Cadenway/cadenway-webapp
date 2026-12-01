@@ -262,13 +262,18 @@ export class LargestFilesDialog {
    * Constructor
    *
    * @description
-   * Starts a read each time the dialog opens.
+   * Starts a read each time the dialog opens, and tells the store when it closes, so an
+   * organization switch while it is open reads the new organization's list.
    *
    * @constructor
    */
   public constructor() {
     effect((): void => {
-      if (this.open()) untracked((): void => void this.store.start());
+      const open: boolean = this.open();
+      untracked((): void => {
+        if (open) void this.store.start();
+        else this.store.stop();
+      });
     });
   }
   // #endregion

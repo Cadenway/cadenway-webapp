@@ -1,8 +1,10 @@
 import { computed, inject, type Signal, type Type } from '@angular/core';
 import {
   patchState,
+  signalMethod,
   signalStore,
   withComputed,
+  withHooks,
   withMethods,
   withProps,
   withState,
@@ -52,15 +54,26 @@ export const LARGEST_FILES_MAX_PAGES: number = 10;
 interface LargestFilesState {
   // #region Properties
   /**
-   * Property items
+   * Property _items
    *
    * @description
-   * The files read so far, the largest first.
+   * The files read so far for `_organizationId`, the largest first.
    *
    * @type {readonly LargestFile[]}
    * @readonly
    */
-  readonly items: readonly LargestFile[];
+  readonly _items: readonly LargestFile[];
+
+  /**
+   * Property _active
+   *
+   * @description
+   * Whether the dialog is open: an organization change then reads the new organization's list.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly _active: boolean;
 
   /**
    * Property _cursor
@@ -107,7 +120,7 @@ interface LargestFilesState {
   readonly loading: boolean;
 
   /**
-   * Property failed
+   * Property _failed
    *
    * @description
    * Whether the latest read failed (`503 task.visibility-unavailable` among others).
@@ -115,7 +128,7 @@ interface LargestFilesState {
    * @type {boolean}
    * @readonly
    */
-  readonly failed: boolean;
+  readonly _failed: boolean;
 
   /**
    * Property _organizationId
@@ -139,12 +152,13 @@ interface LargestFilesState {
  * @type {LargestFilesState}
  */
 const initialState: LargestFilesState = {
-  items: [],
+  _items: [],
+  _active: false,
   _cursor: null,
   _ended: false,
   _started: false,
   loading: false,
-  failed: false,
+  _failed: false,
   _organizationId: null,
 };
 
@@ -236,6 +250,15 @@ interface LargestFilesStoreInstance {
   start(): Promise<void>;
 
   /**
+   * Method stop
+   *
+   * @description
+   * Marks the dialog closed: a read under way is dropped and an organization change no longer
+   * reads the list.
+   */
+  stop(): void;
+
+  /**
    * Method more
    *
    * @description
@@ -268,13 +291,18 @@ function createLargestFilesStore(): Type<LargestFilesStoreInstance> {
       const shown: Signal<boolean> = computed(
         (): boolean => store._organizationId() === store._workspace.organization().id,
       );
+      const items: Signal<readonly LargestFile[]> = computed((): readonly LargestFile[] =>
+        shown() ? store._items() : [],
+      );
+      const failed: Signal<boolean> = computed((): boolean => shown() && store._failed());
       return {
-        empty: (): boolean =>
-          shown() && store._ended() && !store.failed() && store.items().length === 0,
+        items,
+        failed,
+        empty: (): boolean => shown() && store._ended() && !failed() && items().length === 0,
         hasMore: (): boolean =>
-          shown() && store._started() && !store._ended() && !store.loading() && !store.failed(),
+          shown() && store._started() && !store._ended() && !store.loading() && !failed(),
         totalBytes: (): number =>
-          store.items().reduce((sum: number, file: LargestFile): number => sum + file.sizeBytes, 0),
+          items().reduce((sum: number, file: LargestFile): number => sum + file.sizeBytes, 0),
       };
     }),
     withMethods((store) => {
@@ -283,9 +311,9 @@ function createLargestFilesStore(): Type<LargestFilesStoreInstance> {
         const organizationId: string = store._workspace.organization().id;
         const live: () => boolean = (): boolean =>
           run === store._run.current && store._workspace.organization().id === organizationId;
-        patchState(store, { loading: true, failed: false, _started: true });
+        patchState(store, { loading: true, _failed: false, _started: true });
         let cursor: string | null = store._cursor();
-        let items: readonly LargestFile[] = store.items();
+        let items: readonly LargestFile[] = store._items();
         let gathered: number = 0;
         try {
           for (let pages: number = 0; pages < LARGEST_FILES_MAX_PAGES; pages += 1) {
@@ -297,21 +325,38 @@ function createLargestFilesStore(): Type<LargestFilesStoreInstance> {
             items = [...items, ...page.items];
             gathered += page.items.length;
             cursor = page.nextCursor;
-            patchState(store, { items, _cursor: cursor, _ended: cursor === null });
+            patchState(store, { _items: items, _cursor: cursor, _ended: cursor === null });
             if (cursor === null || gathered >= LARGEST_FILES_PAGE_SIZE) break;
           }
           patchState(store, { loading: false });
         } catch {
-          if (live()) patchState(store, { loading: false, failed: true });
+          if (live()) patchState(store, { loading: false, _failed: true });
         }
       };
+      const start: () => Promise<void> = async (): Promise<void> => {
+        patchState(store, {
+          ...initialState,
+          _active: true,
+          _organizationId: store._workspace.organization().id,
+        });
+        await read();
+      };
       return {
-        async start(): Promise<void> {
-          patchState(store, {
-            ...initialState,
-            _organizationId: store._workspace.organization().id,
-          });
-          await read();
+        _follow: signalMethod<string>((organizationId: string): void => {
+          if (store._organizationId() === null || store._organizationId() === organizationId) {
+            return;
+          }
+          if (store._active()) {
+            void start();
+            return;
+          }
+          store._run.current += 1;
+          patchState(store, initialState);
+        }),
+        start,
+        stop(): void {
+          store._run.current += 1;
+          patchState(store, { _active: false, loading: false });
         },
         async more(): Promise<void> {
           if (
@@ -324,6 +369,11 @@ function createLargestFilesStore(): Type<LargestFilesStoreInstance> {
           await read();
         },
       };
+    }),
+    withHooks({
+      onInit(store): void {
+        store._follow(computed((): string => store._workspace.organization().id));
+      },
     }),
   );
 }
@@ -340,7 +390,10 @@ function createLargestFilesStore(): Type<LargestFilesStoreInstance> {
  * list. A cursor answered back unchanged fails the read rather than loop. A failed read keeps
  * the rows of the pages already answered and its `Retry` (`more`) reads again the page that
  * failed.
- * A read started for another organization, or before the dialog opened again, is dropped.
+ * A read started for another organization, or before the dialog opened again, is dropped. The
+ * rows, the summary and a failure belong to the organization read: they show nothing as soon as
+ * the workspace shows another one, and the store then reads the new organization's list from its
+ * first page while the dialog is open (or forgets the old rows while it is closed).
  *
  * @type {Type<LargestFilesStoreInstance>}
  */

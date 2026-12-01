@@ -472,7 +472,9 @@ cancelled` / `...resent`) and
   answered back unchanged fails the read. A failed first read (`503 task.visibility-unavailable`
   among others) shows the error panel with `Retry`, which reads from the first page again; a
   failed later read keeps the rows with an inline alert whose `Retry` reads that page again. A
-  read answered after an organization switch or a reopening is dropped.
+  read answered after an organization switch or a reopening is dropped. The rows, the summary
+  and a failure belong to the organization read: an organization switch hides them at once and,
+  while the dialog is open, reads the new organization's list from its first page.
 - Each row shows the icon of its media type, the name, `<task key> · Attachment · <date>` and
   the size (binary KB, MB or GB); the header counts the files read and their size. A redacted
   record (a task the reader cannot open) is `Private file` with a lock, its date and its size
