@@ -445,6 +445,47 @@ describe('ColleagueStatusStore', () => {
     expect(status).toHaveBeenCalledOnce();
   });
 
+  it('follows a notice of the next organization while a read of the previous one is pending', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pending: Deferred = deferred();
+    const status: Mock = vi
+      .fn()
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValue(said('Studio day', 2));
+    const { store, notices, organization }: Harness = await setup(status);
+
+    notices.next({ memberId: 'ir', version: 4 });
+    await vi.advanceTimersByTimeAsync(0);
+    organization.set(STUDIO);
+    TestBed.tick();
+    notices.next({ memberId: 'ir', version: 2 });
+    await vi.advanceTimersByTimeAsync(0);
+    pending.resolve(said('Commuting', 4));
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(textOf(store)).toBe('Studio day');
+  });
+
+  it('follows a notice of the next organization while the previous one waits to read again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const status: Mock = vi
+      .fn()
+      .mockResolvedValueOnce(said('In a meeting', 3))
+      .mockResolvedValue(said('Studio day', 2));
+    const { store, notices, organization }: Harness = await setup(status);
+
+    notices.next({ memberId: 'ir', version: 4 });
+    await vi.advanceTimersByTimeAsync(0);
+    organization.set(STUDIO);
+    TestBed.tick();
+    notices.next({ memberId: 'ir', version: 2 });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(textOf(store)).toBe('Studio day');
+  });
+
   it('reads at once for a newer notice during the waits and starts them over', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const status: Mock = vi
