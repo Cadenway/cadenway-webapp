@@ -292,14 +292,20 @@ export class JoinLinkPage implements OnInit {
    * Method signIn
    *
    * @description
-   * Opens the sign-in or sign-up screen, which come back here once the session opens.
+   * Opens the sign-in or sign-up screen, which come back here once the session opens: the sign-in
+   * screen keeps its `?next=` (and forgets a path kept without it), the sign-up screen the path
+   * kept for the tab.
    *
    * @param {'/login' | '/signup'} path - The screen.
    * @returns {Promise<void>} Resolves once navigated.
    */
   protected async signIn(path: '/login' | '/signup'): Promise<void> {
     this.store.keepForSignIn();
-    await this.router.navigateByUrl(path);
+    if (path === '/login') {
+      await this.router.navigate(['/login'], { queryParams: { next: JOIN_LINK_PATH } });
+    } else {
+      await this.router.navigateByUrl(path);
+    }
   }
 
   /**

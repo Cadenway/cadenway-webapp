@@ -148,6 +148,16 @@ describe('JoinLinkPage', () => {
     expect(sessionStorage.getItem('cadenway-invitation-link-token')).toBe('t');
   });
 
+  it('signs in with the join page as the path to open after', async () => {
+    auth.currentAccount.mockRejectedValue(new HttpErrorResponse({ status: 401 }));
+    const harness: RouterTestingHarness = await RouterTestingHarness.create('/invite/link#token=t');
+    await expect.poll(() => byTestId(harness, 'join-link-sign-in') !== null).toBe(true);
+
+    byTestId(harness, 'join-link-sign-in')?.click();
+
+    await expect.poll(() => TestBed.inject(Router).url).toBe('/login?next=%2Finvite%2Flink');
+  });
+
   it('joins and opens the organization', async () => {
     const harness: RouterTestingHarness = await RouterTestingHarness.create('/invite/link#token=t');
     await expect.poll(() => byTestId(harness, 'join-link-join') !== null).toBe(true);
