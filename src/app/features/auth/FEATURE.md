@@ -28,10 +28,13 @@ its children matches falls through to the next application route.
 | `/logged-out?reason=`      | `signed-out` (default), `expired` or `all-devices`                |                  |
 | `/organizations`           | Organizations and received invitations; `?invitation=` stands out | `requireSession` |
 | `/organizations/new`       | Organization creation                                             | `requireSession` |
+| `/invite/link#token=…`     | Join page of a reusable invitation link                           |                  |
 | `/invite/:invitationId`    | E-mail invitation link; renders nothing                           | `openInvitation` |
 | `/auth/federated/continue` | Provider return imposed by the gateway                            |                  |
 
 `/login?next=<path>` keeps an application path (checked by `safeReturnUrl`) to open after sign-in.
+`invite/link` is declared before `invite/:invitationId`: an invitation id is a UUID, `link` never is
+(`members.yaml`, "Invitation link").
 
 ## Public entry points
 
@@ -51,7 +54,8 @@ was scheduled, whose session the gateway already ended.
 ## Dependencies
 
 - `@cadenway/api-client` (`AuthService`, `OrganizationsService`, `InvitationsService`,
-  `ProfileMediaService`) through `data-access/`; `@simplewebauthn/browser` for the security key.
+  `InvitationLinkService` (`inspectInvitationLink`, `acceptInvitationLink`), `ProfileMediaService`)
+  through `data-access/`; `@simplewebauthn/browser` for the security key.
 - `@layouts/auth-layout` and `@layouts/auth-layout/providers` (root route only), `@core/theme`,
   `@core/config` (`siteUrl`), `@core/api` (`readProblem`), `@core/locale`
   (`LocaleService.remember()` before the login, sign-up and SSO pages hand the browser to a
@@ -97,6 +101,25 @@ was scheduled, whose session the gateway already ended.
   destination's query (built as a `UrlTree`, so it joins `onboarding=start`), which the home screen
   explains.
 
+- The join page (`/invite/link`, contracts 0.51.0, gap B12) is not in the mockup; it follows the
+  chooser's invitation row and the invitation e-mail's `Join <organization>`. `JoinLinkStore` is
+  provided by the page. The token is read from the URL fragment (`#token=<token>`), which no
+  server receives, kept in the tab's `sessionStorage` (`cadenway-invitation-link-token`) and
+  removed from the address bar with a replacing navigation to `/invite/link`; it reaches the API
+  in bodies only (`inspectInvitationLink`, `acceptInvitationLink`), never in a URL or a query.
+  The link is read without a session; the session is read on its own (`401` is signed out).
+  Signed out, `Sign in to join` and `Create an account` keep `/invite/link` as the path to open
+  once the session opens (`cadenway-sign-in-return`), where the kept token is found again.
+  Signed in, it names the account and warns, before trying, an address outside the domain the
+  link is kept to. `Join <organization>` joins (retrying `404 user.not-synchronized` for a few
+  seconds; a person already a member gets their membership as it is), then moves the session to
+  the organization (`choose`, retried while the membership propagates) and opens `/<slug>`, or
+  `/organizations` when the move fails. A link that does not work (`404`, or a page without
+  token), expired (`409 invitation-link.expired`, with its date), is kept to another domain
+  (`403 invitation-link.email-domain-mismatch`, naming it) or whose organization has no seat left
+  (`409 organization.seat-quota-exceeded`) says why; `429` and an unavailable gateway offer
+  `Retry`. A successful join, and a link that no longer works or expired, forget the kept token.
+
 ## Known gaps
 
 - When the creation succeeds but moving the session to the new organization fails, the page opens
@@ -129,4 +152,5 @@ These units have no mockup wording, or adapt it to the contract.
 | `auth.signup-verify.unavailable`                                                                                                                                                                                                                         | A verification failure the mockup does not draw; the sign-in wording does not fit sign-up.                                 |
 | `auth.signup.email-invalid`                                                                                                                                                                                                                              | `Inscription.dc.html` draws no invalid address; the sign-in wording names "your account".                                  |
 | `auth.sso.email-hint`                                                                                                                                                                                                                                    | The mockup lists the recognized domains, which the contract does not expose; the hint reuses the mockup's example address. |
+| `auth.join-link.*`                                                                                                                                                                                                                                       | The mockup draws no join page for an invitation link; `Join <organization>` is the invitation e-mail's button.             |
 | `auth.two-step.key-recognized-generic`                                                                                                                                                                                                                   | The key name is known only when the account has a single key.                                                              |

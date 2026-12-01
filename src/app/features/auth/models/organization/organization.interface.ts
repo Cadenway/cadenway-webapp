@@ -238,3 +238,167 @@ export interface OrganizationDraft {
   readonly logo: File | null;
   // #endregion
 }
+
+/**
+ * Interface InvitationLinkPreview
+ *
+ * @description
+ * What the join page shows of a working invitation link before the person joins.
+ */
+export interface InvitationLinkPreview {
+  // #region Properties
+  /**
+   * Property organizationId
+   *
+   * @description
+   * Id of the organization of the link.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationId: string;
+
+  /**
+   * Property organizationName
+   *
+   * @description
+   * Name of the organization.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationName: string;
+
+  /**
+   * Property description
+   *
+   * @description
+   * Description of the organization, shown on the invitation page; null when there is none.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly description: string | null;
+
+  /**
+   * Property memberCount
+   *
+   * @description
+   * Members that take a seat; guests are not counted.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly memberCount: number;
+
+  /**
+   * Property role
+   *
+   * @description
+   * Role the link grants, `member` today.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly role: string;
+
+  /**
+   * Property allowedEmailDomain
+   *
+   * @description
+   * The domain the link is kept to, or null for anybody.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly allowedEmailDomain: string | null;
+
+  /**
+   * Property expiresAt
+   *
+   * @description
+   * When the link stops working.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly expiresAt: string;
+  // #endregion
+}
+
+/**
+ * Interface ReceivedOwnershipTransfer
+ *
+ * @description
+ * A pending transfer of ownership that proposes to the person to become the owner of an
+ * organization.
+ */
+export interface ReceivedOwnershipTransfer {
+  // #region Properties
+  /**
+   * Property id
+   *
+   * @description
+   * Id of the transfer.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly id: string;
+
+  /**
+   * Property organizationId
+   *
+   * @description
+   * Id of the organization.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationId: string;
+
+  /**
+   * Property organizationName
+   *
+   * @description
+   * Name of the organization.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationName: string;
+
+  /**
+   * Property organizationSlug
+   *
+   * @description
+   * Address of the organization.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationSlug: string;
+
+  /**
+   * Property requesterName
+   *
+   * @description
+   * Name of the owner who asked, or null once their account is deleted.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly requesterName: string | null;
+
+  /**
+   * Property expiresAt
+   *
+   * @description
+   * When the request lapses, 7 days after it was made.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly expiresAt: string;
+  // #endregion
+}

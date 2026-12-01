@@ -1,0 +1,152 @@
+<div class="flex w-full max-w-[440px] flex-col gap-5">
+  <cw-card class="gap-6 p-6 sm:p-8">
+    @if (failure(); as copy) {
+      <div class="flex flex-col items-center gap-3 text-center" data-testid="join-link-failure">
+        <div class="flex size-10 items-center justify-center rounded-lg bg-muted">
+          <ng-icon
+            name="phosphorWarningCircleFill"
+            size="1.25rem"
+            class="text-destructive"
+            aria-hidden="true"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <h1 class="text-2xl font-semibold tracking-tight">{{ copy.title }}</h1>
+          <p class="text-sm text-muted-foreground">{{ copy.text }}</p>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2">
+        @if (copy.retry) {
+          <button
+            cwButton
+            type="button"
+            class="w-full"
+            (click)="store.retry()"
+            data-testid="join-link-retry"
+            i18n="@@auth.retry"
+          >
+            Retry
+          </button>
+        }
+        <a
+          cwButton
+          variant="ghost"
+          class="w-full"
+          routerLink="/organizations"
+          data-testid="join-link-home"
+        >
+          <ng-icon name="phosphorArrowLeftBold" aria-hidden="true" />
+          <span i18n="@@auth.join-link.home">Go to my organizations</span>
+        </a>
+      </div>
+    } @else if (store.loading()) {
+      <div role="status" class="flex flex-col gap-3" data-testid="join-link-loading">
+        <span class="sr-only" i18n="@@auth.join-link.loading">Checking the invitation link</span>
+        <div cwSkeleton class="size-10 rounded-lg"></div>
+        <div cwSkeleton class="h-7 w-3/4"></div>
+        <div cwSkeleton class="h-4 w-1/2"></div>
+        <div cwSkeleton class="h-9 w-full"></div>
+      </div>
+    } @else if (preview(); as organization) {
+      <div class="flex flex-col gap-4">
+        <p class="text-sm text-muted-foreground" i18n="@@auth.join-link.lead">
+          You are invited to join
+        </p>
+        <div class="flex items-center gap-3">
+          <span
+            class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sm font-semibold text-sidebar-primary-foreground"
+            aria-hidden="true"
+            >{{ initials(organization.organizationName) }}</span
+          >
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <h1
+              class="truncate text-2xl font-semibold tracking-tight"
+              data-testid="join-link-organization"
+            >
+              {{ organization.organizationName }}
+            </h1>
+            <p class="text-sm text-muted-foreground tabular-nums" data-testid="join-link-details">
+              {{ details() }}
+            </p>
+          </div>
+        </div>
+        @if (organization.description) {
+          <p class="text-sm" data-testid="join-link-description">{{ organization.description }}</p>
+        }
+        @if (domainNote(); as note) {
+          <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <ng-icon name="phosphorEnvelopeSimpleBold" size="0.875rem" aria-hidden="true" />
+            {{ note }}
+          </p>
+        }
+      </div>
+
+      @if (joinFailure(); as message) {
+        <cw-alert
+          variant="destructive"
+          class="[&>ng-icon]:text-inherit"
+          role="alert"
+          data-testid="join-link-join-failed"
+        >
+          <cw-alert-description>{{ message }}</cw-alert-description>
+        </cw-alert>
+      }
+
+      @if (account(); as signedIn) {
+        <div class="flex flex-col gap-3">
+          <p class="text-sm break-all text-muted-foreground" i18n="@@auth.join-link.signed-in-as">
+            Signed in as <span class="font-medium text-foreground">{{ signedIn.email }}</span
+            >.
+          </p>
+          @if (mismatchNote(); as note) {
+            <p
+              class="flex items-start gap-1.5 text-xs font-medium text-destructive"
+              role="status"
+              data-testid="join-link-mismatch"
+            >
+              <ng-icon
+                name="phosphorWarningCircleFill"
+                size="0.875rem"
+                class="mt-px shrink-0"
+                aria-hidden="true"
+              />
+              {{ note }}
+            </p>
+          }
+          <button
+            cwButton
+            type="button"
+            class="w-full"
+            [loading]="store.joining()"
+            (click)="join()"
+            data-testid="join-link-join"
+          >
+            {{ joinLabel() }}
+          </button>
+        </div>
+      } @else {
+        <div class="flex flex-col gap-2">
+          <button
+            cwButton
+            type="button"
+            class="w-full"
+            (click)="signIn('/login')"
+            data-testid="join-link-sign-in"
+          >
+            <span i18n="@@auth.join-link.sign-in">Sign in to join</span>
+          </button>
+          <button
+            cwButton
+            type="button"
+            variant="outline"
+            class="w-full"
+            (click)="signIn('/signup')"
+            data-testid="join-link-sign-up"
+          >
+            <span i18n="@@auth.join-link.sign-up">Create an account</span>
+          </button>
+        </div>
+      }
+    }
+  </cw-card>
+</div>

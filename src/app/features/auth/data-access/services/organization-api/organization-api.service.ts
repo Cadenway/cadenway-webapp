@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import {
+  InvitationLinkService,
   InvitationsService,
   type JoinedOrganization,
   type MyOrganizationPage,
@@ -11,20 +12,26 @@ import {
   type ProfileMediaUpload,
   type ReceivedInvitation as ReceivedInvitationDto,
   type ReceivedInvitationPage,
+  OwnershipTransferService,
+  type ReceivedOwnershipTransferPage,
 } from '@cadenway/api-client';
 import { firstValueFrom, from } from 'rxjs';
 
 import { readProblem } from '@core/api';
 
 import type {
+  InvitationLinkPreview,
   OrganizationChoice,
   OrganizationDraft,
   ReceivedInvitation,
+  ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
 import { withSessionLock } from '../../../services/session-lock/session-lock.service';
 import {
+  invitationLinkPreview,
   organizationChoice,
   receivedInvitation,
+  receivedOwnershipTransfer,
 } from '../../adapters/organization/organization.adapter';
 
 /**
@@ -127,6 +134,29 @@ export class OrganizationApi {
   private readonly invitations: InvitationsService = inject(InvitationsService);
 
   /**
+   * Property links
+   *
+   * @description
+   * Generated invitation link operations: the inspection and the acceptance.
+   *
+   * @type {InvitationLinkService}
+   * @readonly
+   */
+  private readonly links: InvitationLinkService = inject(InvitationLinkService);
+
+  /**
+   * Property transfers
+   *
+   * @description
+   * Generated transfer of ownership operations: the list, acceptance and decline of the proposed
+   * owner.
+   *
+   * @type {OwnershipTransferService}
+   * @readonly
+   */
+  private readonly transfers: OwnershipTransferService = inject(OwnershipTransferService);
+
+  /**
    * Property media
    *
    * @description
@@ -224,6 +254,93 @@ export class OrganizationApi {
    */
   public async refuseInvitation(invitationId: string): Promise<void> {
     await firstValueFrom(this.invitations.refuseInvitation(invitationId, {}));
+  }
+
+  /**
+   * Method inspectLink
+   *
+   * @description
+   * Reads the organization of an invitation link without a session. The token travels in the
+   * body, never in a URL of the API. An unknown, replaced or disabled token rejects with
+   * `404 invitation-link.not-found`, an expired one with `409 invitation-link.expired`.
+   *
+   * @param {string} token - The token read from the fragment of the link.
+   * @returns {Promise<InvitationLinkPreview>} What the join page shows.
+   */
+  public async inspectLink(token: string): Promise<InvitationLinkPreview> {
+    return invitationLinkPreview(await firstValueFrom(this.links.inspectInvitationLink({ token })));
+  }
+
+  /**
+   * Method acceptLink
+   *
+   * @description
+   * Joins the organization of an invitation link; a person already a member gets their membership
+   * as it is. `404 user.not-synchronized`, right after a sign-up, is retried for a few seconds.
+   * The session does not move to it.
+   *
+   * @param {string} token - The token read from the fragment of the link.
+   * @returns {Promise<OrganizationChoice>} The joined organization.
+   */
+  public async acceptLink(token: string): Promise<OrganizationChoice> {
+    const joined: JoinedOrganization = await retryOn(
+      () => firstValueFrom(this.links.acceptInvitationLink({ token })),
+      (status: number, code: string | null) => status === 404 && code === 'user.not-synchronized',
+      MEMBERSHIP_ATTEMPTS,
+    );
+    return organizationChoice(joined);
+  }
+
+  /**
+   * Method listReceivedTransfers
+   *
+   * @description
+   * Lists the pending transfers of ownership proposed to the caller, from every organization,
+   * most recent first, following the pages.
+   *
+   * @returns {Promise<readonly ReceivedOwnershipTransfer[]>} The transfers.
+   */
+  public async listReceivedTransfers(): Promise<readonly ReceivedOwnershipTransfer[]> {
+    const items: ReceivedOwnershipTransfer[] = [];
+    let cursor: string | undefined;
+    do {
+      const page: ReceivedOwnershipTransferPage = await firstValueFrom(
+        this.transfers.listReceivedOwnershipTransfers({ cursor, limit: 100 }),
+      );
+      items.push(...page.items.map(receivedOwnershipTransfer));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    return items;
+  }
+
+  /**
+   * Method acceptTransfer
+   *
+   * @description
+   * Becomes the owner of the organization of a transfer; the previous owner becomes an
+   * administrator. `404 ownership-transfer.not-found` or `409 ownership-transfer.not-pending`
+   * when it no longer stands.
+   *
+   * @param {string} transferId - The transfer.
+   * @returns {Promise<void>} Resolves once accepted.
+   */
+  public async acceptTransfer(transferId: string): Promise<void> {
+    await firstValueFrom(this.transfers.acceptOwnershipTransfer(transferId, {}));
+  }
+
+  /**
+   * Method declineTransfer
+   *
+   * @description
+   * Declines a transfer; nothing changes in the organization, and its owner may ask again.
+   *
+   * @param {string} transferId - The transfer.
+   * @returns {Promise<void>} Resolves once declined.
+   */
+  public async declineTransfer(transferId: string): Promise<void> {
+    await firstValueFrom(this.transfers.declineOwnershipTransfer(transferId, {}), {
+      defaultValue: undefined,
+    });
   }
 
   /**
