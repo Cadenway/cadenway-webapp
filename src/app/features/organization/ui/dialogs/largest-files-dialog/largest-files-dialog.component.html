@@ -1,0 +1,143 @@
+<cw-dialog [(open)]="open" size="lg" data-testid="largest-files-dialog">
+  <cw-dialog-header>
+    <h2 cwDialogTitle i18n="@@organization.quotas.files-title">Largest files</h2>
+    @if (summary(); as line) {
+      <p cwDialogDescription class="tabular-nums" data-testid="largest-files-summary">
+        {{ line }}
+      </p>
+    }
+  </cw-dialog-header>
+
+  @if (rows().length > 0) {
+    <ul
+      class="-mx-2 flex max-h-[60vh] flex-col overflow-y-auto"
+      aria-label="Largest files"
+      i18n-aria-label="@@organization.quotas.files-title"
+    >
+      @for (row of rows(); track $index) {
+        <li class="flex items-center gap-3 rounded-md px-2 py-2" data-testid="largest-file">
+          <span
+            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary"
+            aria-hidden="true"
+          >
+            <ng-icon [name]="row.icon" size="1rem" />
+          </span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span
+              class="truncate leading-5 font-medium"
+              [class.text-muted-foreground]="row.redacted"
+              >{{ row.name }}</span
+            >
+            <span class="truncate text-xs text-muted-foreground">{{ row.detail }}</span>
+          </span>
+          <span class="shrink-0 text-sm whitespace-nowrap text-muted-foreground tabular-nums">{{
+            row.size
+          }}</span>
+        </li>
+      }
+    </ul>
+    @if (store.failed()) {
+      <cw-alert variant="destructive" role="alert" data-testid="largest-files-more-failed">
+        <cw-alert-description i18n="@@organization.quotas.files-more-failed"
+          >The next files could not be loaded.</cw-alert-description
+        >
+        <cw-alert-actions>
+          <button
+            cwButton
+            variant="outline"
+            size="sm"
+            type="button"
+            (click)="more()"
+            i18n="@@organization.quotas.files-more-retry"
+          >
+            Retry
+          </button>
+        </cw-alert-actions>
+      </cw-alert>
+    }
+  } @else if (store.failed()) {
+    <div
+      class="rounded-xl border border-dashed border-border"
+      role="alert"
+      data-testid="largest-files-failed"
+    >
+      <cw-empty>
+        <cw-empty-header>
+          <cw-empty-media tone="destructive">
+            <ng-icon name="phosphorWarningCircleBold" aria-hidden="true" />
+          </cw-empty-media>
+          <cw-empty-title i18n="@@organization.quotas.files-failed"
+            >Could not load the files</cw-empty-title
+          >
+          <cw-empty-description i18n="@@organization.quotas.files-failed-text"
+            >The server did not answer in time. Try again in a moment.</cw-empty-description
+          >
+        </cw-empty-header>
+        <cw-empty-content>
+          <button cwButton type="button" variant="outline" (click)="retry()">
+            <ng-icon name="phosphorArrowClockwiseBold" aria-hidden="true" />
+            <ng-container i18n="@@organization.quotas.files-retry">Retry</ng-container>
+          </button>
+        </cw-empty-content>
+      </cw-empty>
+    </div>
+  } @else if (store.empty()) {
+    <cw-empty data-testid="largest-files-empty">
+      <cw-empty-header>
+        <cw-empty-media>
+          <ng-icon name="phosphorCheckCircleBold" aria-hidden="true" />
+        </cw-empty-media>
+        <cw-empty-title i18n="@@organization.quotas.files-empty">No attachments</cw-empty-title>
+        <cw-empty-description i18n="@@organization.quotas.files-empty-text"
+          >Files attached to tasks show here, the largest first.</cw-empty-description
+        >
+      </cw-empty-header>
+    </cw-empty>
+  } @else if (store.hasMore()) {
+    <p
+      class="text-sm text-muted-foreground"
+      data-testid="largest-files-none-yet"
+      i18n="@@organization.quotas.files-none-yet"
+    >
+      No file found yet: show more to keep looking.
+    </p>
+  } @else {
+    <div
+      class="flex flex-col gap-1"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading the files"
+      i18n-aria-label="@@organization.quotas.files-loading"
+      data-testid="largest-files-skeleton"
+    >
+      @for (row of skeletonRows; track row) {
+        <div class="flex items-center gap-3 py-2" aria-hidden="true">
+          <div cwSkeleton class="size-8 rounded-lg"></div>
+          <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div cwSkeleton class="h-3 w-1/2"></div>
+            <div cwSkeleton class="h-2.5 w-1/3"></div>
+          </div>
+          <div cwSkeleton class="h-3 w-12"></div>
+        </div>
+      }
+    </div>
+  }
+
+  <cw-dialog-footer>
+    @if (store.hasMore() || (store.loading() && rows().length > 0)) {
+      <button
+        cwButton
+        type="button"
+        variant="ghost"
+        [loading]="store.loading()"
+        (click)="more()"
+        data-testid="largest-files-more"
+      >
+        <ng-container i18n="@@organization.quotas.files-more">Show more</ng-container>
+      </button>
+    }
+    <button cwButton cwDialogClose type="button" variant="outline">
+      <ng-container i18n="@@organization.quotas.files-close">Close</ng-container>
+    </button>
+  </cw-dialog-footer>
+</cw-dialog>

@@ -13,6 +13,7 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { BillingApi } from '../../../data-access/services/billing-api/billing-api.service';
+import { LargestFilesApi } from '../../../data-access/services/largest-files-api/largest-files-api.service';
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
 import { QuotasPage } from './quotas-page.component';
@@ -263,6 +264,31 @@ describe('QuotasPage', () => {
     expect(row(host, 'storage')?.textContent).toContain(
       'High: 15 GB free before new attachments are refused.',
     );
+  });
+
+  it('opens the largest files dialog from See files', async () => {
+    const page: Mock = vi.fn(() =>
+      Promise.resolve({
+        items: [{ redacted: true, sizeBytes: 23_068_672, uploadedAt: '2026-09-03T16:20:00Z' }],
+        nextCursor: null,
+      }),
+    );
+    TestBed.overrideProvider(LargestFilesApi, { useValue: { page } });
+    const { fixture }: Rendered = render(vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))));
+    const host: HTMLElement = await settle(fixture);
+
+    host.querySelector<HTMLButtonElement>('[data-testid="quotas-files"]')?.click();
+
+    await expect
+      .poll(() => {
+        fixture.detectChanges();
+        return document.querySelector('[data-testid="largest-file"]')?.textContent;
+      })
+      .toContain('Private file');
+    expect(page).toHaveBeenCalledWith(null, 20);
+    document.querySelectorAll('.cdk-overlay-container').forEach((node: Element) => {
+      node.remove();
+    });
   });
 
   it('writes the free room of a storage below 80 %', async () => {

@@ -59,32 +59,36 @@ export function daysBetween(from: string, to: string): number {
  * Function weekStart
  *
  * @description
- * The Monday of a plain date's week (the French week, `weekStartsOn` 1).
+ * The first day of a plain date's week, any day of the week: its Monday by default (the French
+ * week, `weekStartsOn` 1), its Sunday (0) or its Saturday (6) when the week starts there.
  *
  * @param {string} iso - Plain date.
- * @returns {string} Its Monday.
+ * @param {number} [firstDay] - The first day of the week, 0 (Sunday) to 6 (Saturday).
+ * @returns {string} The first day of its week.
  */
-export function weekStart(iso: string): string {
-  return addDays(iso, -((toLocalDate(iso).getDay() + 6) % 7));
+export function weekStart(iso: string, firstDay: number = 1): string {
+  return addDays(iso, -((toLocalDate(iso).getDay() + 7 - firstDay) % 7));
 }
 
 /**
  * Function calendarWindow
  *
  * @description
- * The due dates the shown grid covers, both included: the six Monday-first weeks from the week
- * of the first of the month (`App.dc.html` line 6385), or the Monday to Sunday of the week.
+ * The due dates the shown grid covers, both included: the six weeks from the week of the first
+ * of the month (`App.dc.html` line 6385), or the seven days of the week, each week starting on
+ * `firstDay`, which must be the day `cw-calendar-view` draws its weeks from (`weekStartsOn`).
  *
  * @param {CalendarMode} mode - Month or week.
  * @param {string} shown - A day of the month or week shown.
+ * @param {number} [firstDay] - The first day of the week, 0 (Sunday) to 6 (Saturday).
  * @returns {DueWindow} The window the grid reads.
  */
-export function calendarWindow(mode: CalendarMode, shown: string): DueWindow {
+export function calendarWindow(mode: CalendarMode, shown: string, firstDay: number = 1): DueWindow {
   if (mode === 'week') {
-    const from: string = weekStart(shown);
+    const from: string = weekStart(shown, firstDay);
     return { from, to: addDays(from, 6) };
   }
-  const from: string = weekStart(`${shown.slice(0, 8)}01`);
+  const from: string = weekStart(`${shown.slice(0, 8)}01`, firstDay);
   return { from, to: addDays(from, MONTH_GRID_DAYS - 1) };
 }
 

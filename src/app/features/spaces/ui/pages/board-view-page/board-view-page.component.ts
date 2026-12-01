@@ -28,6 +28,7 @@ import {
   CwKanbanCardDef,
   type CwKanbanColumn,
   CwKanbanColumnMenuDef,
+  type CwKanbanDensity,
   type CwKanbanMove,
 } from '@cadenway/ui/components/kanban';
 import { CwMenu, CwMenuItem, CwMenuLabel, CwMenuSeparator } from '@cadenway/ui/components/menu';
@@ -35,6 +36,10 @@ import { CwPriorityIcon } from '@cadenway/ui/components/priority-icon';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 import { NgIcon } from '@ng-icons/core';
 
+import {
+  injectListDensity,
+  type ListDensityPreference,
+} from '@features/account/ports/account-preferences';
 import {
   PRIORITY_LABELS,
   TaskCancelDialog,
@@ -179,6 +184,31 @@ export class BoardViewPage {
    * @readonly
    */
   protected readonly board: BoardViewStoreInstance = inject(BoardViewStore);
+
+  /**
+   * Property density
+   *
+   * @description
+   * The cards' height, the account's `List density`: `compact` cards for `compact`, the
+   * `detailed` ones otherwise (the board has two heights).
+   *
+   * @type {Signal<CwKanbanDensity>}
+   * @readonly
+   */
+  protected readonly density: Signal<CwKanbanDensity> = computed((): CwKanbanDensity =>
+    this.listDensity() === 'compact' ? 'compact' : 'detailed',
+  );
+
+  /**
+   * Property listDensity
+   *
+   * @description
+   * The account's `List density`, `standard` until the account serves it.
+   *
+   * @type {Signal<ListDensityPreference>}
+   * @readonly
+   */
+  private readonly listDensity: Signal<ListDensityPreference> = injectListDensity();
 
   /**
    * Property tasks

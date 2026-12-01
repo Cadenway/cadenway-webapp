@@ -1,6 +1,28 @@
+import { signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import type { StatusKey } from '@cadenway/contracts';
 import { describe, expect, it } from 'vitest';
+
+import {
+  ACCOUNT_PREFERENCES,
+  type AccountPreferences,
+} from '@features/account/ports/account-preferences';
+
+/**
+ * Constant DEFAULT_ACCOUNT_PREFERENCES
+ *
+ * @description
+ * The contract's default preferences, which the specs change one by one.
+ *
+ * @type {AccountPreferences}
+ */
+const DEFAULT_ACCOUNT_PREFERENCES: AccountPreferences = {
+  dateFormat: 'numeric',
+  weekStart: 'monday',
+  listDensity: 'standard',
+  reducedMotion: false,
+  singleKeyShortcuts: true,
+};
 
 import { TaskDueDate } from './task-due-date.component';
 
@@ -37,6 +59,26 @@ describe('TaskDueDate', () => {
   it('shows the short date, with the year only for another year', async () => {
     expect((await render('2026-11-12')).textContent.trim()).toBe('12 Nov');
     expect((await render('2027-01-04')).textContent.trim()).toBe('4 Jan 2027');
+  });
+
+  it.each([
+    ['numeric', '12/11/2026'],
+    ['abbreviated', '12 Nov 2026'],
+    ['iso', '2026-11-12'],
+  ] as const)('writes the date in the account %s format', async (dateFormat, text) => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: ACCOUNT_PREFERENCES,
+          useValue: {
+            preferences: signal({ ...DEFAULT_ACCOUNT_PREFERENCES, dateFormat }),
+            supported: signal(true),
+          },
+        },
+      ],
+    });
+
+    expect((await render('2026-11-12')).textContent.trim()).toBe(text);
   });
 
   it('is late in garnet before today unless the task is closed', async () => {

@@ -48,6 +48,30 @@
     }
 
     <cw-quota-meters [title]="limitsTitle()" [meters]="meters()" />
+
+    <section
+      class="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-4"
+      aria-labelledby="quotas-files-note"
+    >
+      <p
+        id="quotas-files-note"
+        class="min-w-0 flex-1 text-sm text-muted-foreground"
+        i18n="@@organization.quotas.files-note"
+      >
+        The largest attachments of the organization, from the largest to the smallest.
+      </p>
+      <button
+        cwButton
+        type="button"
+        variant="ghost"
+        data-testid="quotas-files"
+        (click)="filesOpen.set(true)"
+        i18n="@@organization.quotas.files-open"
+      >
+        See files
+      </button>
+    </section>
+    <cw-largest-files-dialog [(open)]="filesOpen" />
   } @else if (store.subscription.isLoading()) {
     <div
       class="flex flex-col gap-6"

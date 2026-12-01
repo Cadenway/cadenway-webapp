@@ -18,6 +18,8 @@ import type {
   TaskGitLinkSource,
   TaskGitLinkState,
 } from '../../../models/task-git-link/task-git-link.interface';
+import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
+
 import { initialsOf } from '../../../utils/person/person.util';
 import {
   firstName,
@@ -528,6 +530,18 @@ export class TaskDevelopment {
    * @readonly
    */
   private readonly locale: string = inject(LOCALE_ID);
+
+  /**
+   * Property datePattern
+   *
+   * @description
+   * The pattern of the dates past today, in the account's date format once the account serves
+   * it (`ACCOUNT_PREFERENCES`), otherwise the short date (`28 Oct`).
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  private readonly datePattern: Signal<string> = injectAccountDatePattern('d MMM');
   // #endregion
 
   // #region Methods
@@ -577,7 +591,7 @@ export class TaskDevelopment {
       deletions: diff ? `−${(link.deletions ?? 0).toString()}` : null,
       initials: link.author ? initialsOf(link.author.name ?? link.author.login) : null,
       author,
-      when: relativeInstant(link.createdAt, now, this.locale),
+      when: relativeInstant(link.createdAt, now, this.locale, this.datePattern()),
       source: link.linkSource ? this.sourceLabel(link.linkSource, key) : null,
     };
   }
@@ -659,7 +673,7 @@ export class TaskDevelopment {
     }
     const when: string | null =
       completedAt && checks.state !== 'running'
-        ? relativeInstant(completedAt, now, this.locale)
+        ? relativeInstant(completedAt, now, this.locale, this.datePattern())
         : null;
     return { ...row, title: when ? `${row.label} · ${when}` : row.label };
   }

@@ -880,9 +880,10 @@ export interface TaskDetailStoreInstance {
    * Reads the detail again (`Retry`, after a restore, after a conflict); the shown detail stays
    * until the answer, and pending local values stay over it.
    *
-   * @returns {Promise<void>} Resolves once the read settled.
+   * @returns {Promise<boolean>} Whether the read brought the task back; false when it failed
+   * (the shown detail, now perhaps stale, stays) or no task is open.
    */
-  reload(): Promise<void>;
+  reload(): Promise<boolean>;
 
   /**
    * Method reloadComments
@@ -989,10 +990,11 @@ export interface TaskDetailStoreInstance {
    * again and its next write waits for that read rather than writing against an unseen version.
    *
    * @param {number} version - The task's new version.
-   * @param {Partial<TaskSummary>} [changes] - Fields that write set, shown with the version.
+   * @param {Partial<TaskDetailTask>} [changes] - Fields that write set (a checklist removal sets
+   * the remaining items), shown with the version.
    * @param {string} [key] - Key of the task written, the open task by default.
    */
-  acceptVersion(version: number, changes?: Partial<TaskSummary>, key?: string): void;
+  acceptVersion(version: number, changes?: Partial<TaskDetailTask>, key?: string): void;
 
   /**
    * Method toggleWatch
@@ -1212,7 +1214,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
       let readToken: number = 0;
       let writeCount: number = 0;
       let waiting: { readonly key: string; readonly parts: Set<TaskDetailPart> } | null = null;
-      let detailRead: Promise<void> | null = null;
+      let detailRead: Promise<boolean> | null = null;
       // Both the detail and the comments read carry a first comments page. Each read takes the
       // next number when it starts; a page is shown only when it began after the shown one, so
       // a slower, older read never replaces a newer page whatever order they answer in.
@@ -1283,10 +1285,10 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
         }
       };
 
-      const loadDetail: (key: string, initial: boolean) => Promise<void> = async (
+      const loadDetail: (key: string, initial: boolean) => Promise<boolean> = async (
         key: string,
         initial: boolean,
-      ): Promise<void> => {
+      ): Promise<boolean> => {
         const token: number = ++readToken;
         const revision: number = store.gitRevision();
         const commentsRead: number = ++commentsStarted;
@@ -1294,7 +1296,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
         try {
           const detail: TaskDetail = await store._api.read(key);
           record(detail.task.key, detail.task.version);
-          if (token !== readToken || !current(key)) return;
+          if (token !== readToken || !current(key)) return true;
           const shown: TaskDetail | null = store.detail();
           const task: TaskDetailTask =
             shown?.task.key === detail.task.key && shown.task.version > detail.task.version
@@ -1326,25 +1328,27 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             developmentRevision: revision,
           });
           replayNotices(key);
+          return true;
         } catch (error: unknown) {
-          if (token !== readToken || !current(key)) return;
+          if (token !== readToken || !current(key)) return false;
           if (store.detail() && !initial) {
             patchState(store, { loading: false });
-            return;
+            return false;
           }
           patchState(store, {
             loading: false,
             detail: null,
             error: error instanceof Error ? error : new Error(String(error)),
           });
+          return false;
         }
       };
 
-      const readDetail: (key: string, initial: boolean) => Promise<void> = (
+      const readDetail: (key: string, initial: boolean) => Promise<boolean> = (
         key: string,
         initial: boolean,
-      ): Promise<void> => {
-        const run: Promise<void> = loadDetail(key, initial).finally((): void => {
+      ): Promise<boolean> => {
+        const run: Promise<boolean> = loadDetail(key, initial).finally((): void => {
           if (detailRead === run) detailRead = null;
         });
         detailRead = run;
@@ -1414,11 +1418,11 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
         return run;
       };
 
-      const acceptVersion: (version: number, changes: Partial<TaskSummary>, key: string) => void = (
+      const acceptVersion: (
         version: number,
-        changes: Partial<TaskSummary>,
+        changes: Partial<TaskDetailTask>,
         key: string,
-      ): void => {
+      ) => void = (version: number, changes: Partial<TaskDetailTask>, key: string): void => {
         const known: number | undefined = knownVersion(key);
         if (known === undefined || version <= known) return;
         if (version !== known + 1) {
@@ -1576,10 +1580,10 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
           patchState(store, initialState);
         },
 
-        async reload(): Promise<void> {
+        async reload(): Promise<boolean> {
           const key: string | null = keyOf();
-          if (key === null) return;
-          await readDetail(key, store.detail() === null);
+          if (key === null) return false;
+          return readDetail(key, store.detail() === null);
         },
 
         async reloadComments(): Promise<void> {
@@ -1612,7 +1616,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
           confirm(task);
         },
 
-        acceptVersion(version: number, changes?: Partial<TaskSummary>, key?: string): void {
+        acceptVersion(version: number, changes?: Partial<TaskDetailTask>, key?: string): void {
           const target: string | null = key ?? keyOf();
           if (target !== null) acceptVersion(version, changes ?? {}, target);
         },

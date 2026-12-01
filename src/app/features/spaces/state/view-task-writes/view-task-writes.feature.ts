@@ -1,5 +1,4 @@
-import { MediaMatcher } from '@angular/cdk/layout';
-import { DestroyRef, inject } from '@angular/core';
+import { DestroyRef, inject, type Signal } from '@angular/core';
 import {
   type EmptyFeatureResult,
   patchState,
@@ -10,6 +9,7 @@ import {
   withState,
 } from '@ngrx/signals';
 
+import { MotionService } from '@core/theme';
 import {
   STATUS_SETTLE_MS,
   TaskActionsApi,
@@ -467,12 +467,13 @@ export interface ViewTaskWritesProps {
    * Property _writeReduceMotion
    *
    * @description
-   * Whether reduced motion is requested: a write files its tasks at once.
+   * Whether motion is reduced, by the device or the account's `Reduce motion`: a write files its
+   * tasks at once.
    *
-   * @type {boolean}
+   * @type {Signal<boolean>}
    * @readonly
    */
-  readonly _writeReduceMotion: boolean;
+  readonly _writeReduceMotion: Signal<boolean>;
   // #endregion
 }
 
@@ -1009,8 +1010,7 @@ export function withViewTaskWrites(): SignalStoreFeature<
       _writeFields: inject(ListTasksApi),
       _writeStatus: inject<TaskStatusChangesInstance>(TaskStatusChangesStore),
       _writeDestroyRef: inject(DestroyRef),
-      _writeReduceMotion: inject(MediaMatcher).matchMedia('(prefers-reduced-motion: reduce)')
-        .matches,
+      _writeReduceMotion: inject(MotionService).reduced,
     })),
     withMethods((store) => {
       let source: ViewTaskWriteSource | null = null;
@@ -1552,14 +1552,14 @@ export function withViewTaskWrites(): SignalStoreFeature<
                     until: null,
                     reads: 0,
                     changes: change.changes,
-                    filed: store._writeReduceMotion || change.hidden,
+                    filed: store._writeReduceMotion() || change.hidden,
                     hidden: change.hidden,
                   },
                 ]
               : merged;
           },
         );
-        if (changes.size > 0 && !store._writeReduceMotion) fileLater(seq, [...changes.keys()]);
+        if (changes.size > 0 && !store._writeReduceMotion()) fileLater(seq, [...changes.keys()]);
         for (const key of keys) queued.set(key, entry);
 
         // Each task of the write holds the next write of that task until it is released: once

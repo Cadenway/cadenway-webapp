@@ -19,6 +19,7 @@ import {
   TaskStatusChangesStore,
   type TaskSummary,
 } from '@features/task';
+import { ACCOUNT_PREFERENCES } from '@features/account/ports/account-preferences';
 import { TaskApi } from '@features/task/data-access/services/task-api/task-api.service';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
@@ -387,6 +388,28 @@ describe('ListViewPage', () => {
     expect(table.phoneColumns()).toEqual(['due']);
     expect(table.rowMotion()?.({ entering: true })).toBe('in');
     expect(table.rowMotion()?.({ entering: false })).toBeNull();
+  });
+
+  it.each([
+    ['compact', 'compact'],
+    ['standard', 'default'],
+    ['comfortable', 'comfortable'],
+  ] as const)('sets the %s list density of the account on the rows', async (listDensity, table) => {
+    TestBed.overrideProvider(ACCOUNT_PREFERENCES, {
+      useValue: {
+        preferences: signal({
+          dateFormat: 'numeric',
+          weekStart: 'monday',
+          listDensity,
+          reducedMotion: false,
+          singleKeyShortcuts: true,
+        }),
+        supported: signal(true),
+      },
+    });
+    const host: HTMLElement = (await render()).nativeElement as HTMLElement;
+
+    expect(host.querySelector('cw-data-table')?.getAttribute('data-density')).toBe(table);
   });
 
   it('uses the mockup due-date width on phones', async () => {

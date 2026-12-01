@@ -18,7 +18,7 @@
 </div>
 @for (item of items(); track item.id) {
   <div
-    class="flex min-h-8 items-center gap-2 rounded-md pr-1 pl-0.5 text-sm hover:bg-accent"
+    class="group/item flex min-h-8 items-center gap-2 rounded-md pr-1 pl-0.5 text-sm hover:bg-accent"
     data-testid="task-checklist-item"
   >
     <cw-checkbox
@@ -33,6 +33,25 @@
       [class.text-muted-foreground]="item.done"
       >{{ item.text }}</span
     >
+    @if (canEdit()) {
+      <button
+        cwButton
+        variant="ghost"
+        size="icon-xs"
+        type="button"
+        class="opacity-0 transition-opacity group-focus-within/item:opacity-100 group-hover/item:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 max-md:opacity-100"
+        [attr.aria-label]="menuLabel(item)"
+        [cwMenuTriggerFor]="menu"
+      >
+        <ng-icon name="phosphorDotsThreeBold" aria-hidden="true" />
+      </button>
+      <cw-menu #menu [ariaLabel]="menuLabel(item)">
+        <button cwMenuItem variant="destructive" (triggered)="removed.emit(item)">
+          <ng-icon name="phosphorTrashBold" aria-hidden="true" />
+          <ng-container i18n="@@task.checklist.remove">Remove</ng-container>
+        </button>
+      </cw-menu>
+    }
   </div>
 } @empty {
   <p class="px-2 py-3 text-sm text-muted-foreground" i18n="@@task.checklist.empty">

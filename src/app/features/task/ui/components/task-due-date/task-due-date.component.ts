@@ -3,6 +3,8 @@ import { Component, computed, input, type InputSignal, type Signal } from '@angu
 import type { StatusKey } from '@cadenway/contracts';
 import { NgIcon } from '@ng-icons/core';
 
+import { AccountDatePipe } from '@features/account/ports/account-preferences';
+
 import { isClosedStatus } from '../../../utils/task-status/task-status.util';
 
 /**
@@ -49,13 +51,14 @@ function dayNumber(iso: string): number {
  *
  * @description
  * The due date of a row or a property (`dueInfo` of `App.dc.html`): `Today`, `Tomorrow`,
- * else the short date (`12 Nov`, with the year when it is not the current one), a dash without
+ * else the date in the account's format (`ACCOUNT_PREFERENCES`) once the account serves it, or the
+ * short date (`12 Nov`, with the year when it is not the current one), a dash without
  * a date. A date before today on a task that is not closed is late: garnet with a warning icon;
  * today on an open task is violet; the rest is muted. The full date is its tooltip.
  */
 @Component({
   selector: 'cw-task-due-date',
-  imports: [DatePipe, NgIcon],
+  imports: [AccountDatePipe, DatePipe, NgIcon],
   host: {
     class: 'inline-flex items-center gap-1 text-xs whitespace-nowrap',
     '[class.text-grenat-text]': "tone() === 'late'",
@@ -82,7 +85,7 @@ function dayNumber(iso: string): number {
             <ng-container i18n="@@task.due.tomorrow">Tomorrow</ng-container>
           }
           @default {
-            {{ date | date: (sameYear() ? 'd MMM' : 'd MMM y') }}
+            {{ date | cwAccountDate: (sameYear() ? 'd MMM' : 'd MMM y') }}
           }
         }
       </span>

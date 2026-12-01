@@ -12,7 +12,7 @@ import {
 } from '@ngrx/signals';
 import { CwToastService } from '@cadenway/ui/components/toast';
 
-import { hasProblemCode } from '@core/api';
+import { hasProblemCode, isUnknownWriteOutcome } from '@core/api';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
@@ -22,8 +22,10 @@ import type {
   TaskDetailPatch,
   TaskDetailTask,
 } from '../../models/task-detail/task-detail.interface';
+import { TaskVersionConflict } from '../../models/task-write-error/task-write-error.model';
 import { mentionSpans } from '../../utils/task-detail-sections/task-detail-sections.util';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
+import { CHECKLIST_SETTLE_DELAYS_MS } from './checklist-settle-delays.token';
 
 /**
  * Constant UNVERSIONED_WRITE
@@ -150,6 +152,30 @@ interface TaskDetailSectionsState {
    * @readonly
    */
   readonly checklistPending: Readonly<Record<string, boolean>>;
+
+  /**
+   * Property checklistRemoving
+   *
+   * @description
+   * Items hidden at once while their removal is on its way, by id.
+   *
+   * @type {readonly string[]}
+   * @readonly
+   */
+  readonly checklistRemoving: readonly string[];
+
+  /**
+   * Property checklistRemoved
+   *
+   * @description
+   * Items whose removal the gateway confirmed while the task held no fresh version of it (no
+   * `ETag`, or the item already gone): they stay hidden even when the read that should show the
+   * task without them fails, so a stale task never brings them back.
+   *
+   * @type {readonly string[]}
+   * @readonly
+   */
+  readonly checklistRemoved: readonly string[];
 
   /**
    * Property depth
@@ -375,6 +401,18 @@ export interface TaskDetailSectionsStoreInstance {
   addItem(text: string): Promise<boolean>;
 
   /**
+   * Method removeItem
+   *
+   * @description
+   * Hides a checklist item at once and removes it against the task version; a failure shows it
+   * again with the failure toast, a version conflict reads the task again and warns.
+   *
+   * @param {TaskChecklistItem} item - The item as shown.
+   * @returns {Promise<boolean>} Whether the item is gone.
+   */
+  removeItem(item: TaskChecklistItem): Promise<boolean>;
+
+  /**
    * Method createSubtask
    *
    * @description
@@ -400,6 +438,8 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
   const initialState: TaskDetailSectionsState = {
     people: [],
     checklistPending: {},
+    checklistRemoving: [],
+    checklistRemoved: [],
     depth: null,
     refusedLimit: null,
     restoredDraft: null,
@@ -420,6 +460,8 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
       })(),
       _detail: inject(TaskDetailStore),
       _toasts: inject(CwToastService),
+      _settleDelays: inject(CHECKLIST_SETTLE_DELAYS_MS),
+      _life: { destroyed: false, waits: new Set<() => void>() },
     })),
     withComputed((store) => ({
       peopleById: computed(
@@ -428,10 +470,15 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
       ),
       checklist: computed((): readonly TaskChecklistItem[] => {
         const pending: Readonly<Record<string, boolean>> = store.checklistPending();
-        return (store._detail.task()?.checklistItems ?? []).map(
-          (item: TaskChecklistItem): TaskChecklistItem =>
+        const hidden: readonly string[] = [
+          ...store.checklistRemoving(),
+          ...store.checklistRemoved(),
+        ];
+        return (store._detail.task()?.checklistItems ?? [])
+          .filter((item: TaskChecklistItem): boolean => !hidden.includes(item.id))
+          .map((item: TaskChecklistItem): TaskChecklistItem =>
             item.id in pending ? { ...item, done: pending[item.id] } : item,
-        );
+          );
       }),
       subtaskLimit: computed((): SubtaskLimit | null => {
         const depth: number | null = store.depth();
@@ -445,6 +492,91 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
         store._toasts.error($localize`:@@task.detail.failed:Could not save the change`, {
           description: $localize`:@@task.detail.failed-text:The server did not answer. Try again in a moment.`,
         });
+      };
+      const settleUnknownRemoval: (
+        key: string,
+        item: TaskChecklistItem,
+        settle: () => void,
+      ) => Promise<boolean> = async (
+        key: string,
+        item: TaskChecklistItem,
+        settle: () => void,
+      ): Promise<boolean> => {
+        const left: () => boolean = (): boolean =>
+          store._life.destroyed || store._detail.taskKey() !== key;
+        let answered: boolean = false;
+        for (let attempt: number = 0; attempt <= store._settleDelays.length; attempt += 1) {
+          if (attempt > 0) await pause(store._settleDelays[attempt - 1] ?? 0);
+          if (left()) {
+            settle();
+            return false;
+          }
+          const fresh: boolean = await store._detail.reload();
+          if (left()) {
+            settle();
+            return false;
+          }
+          if (!fresh) continue;
+          answered = true;
+          const present: boolean = (store._detail.task()?.checklistItems ?? []).some(
+            (entry: TaskChecklistItem): boolean => entry.id === item.id,
+          );
+          if (!present) {
+            settle();
+            return true;
+          }
+        }
+        settle();
+        if (!answered) {
+          refreshFailed(key);
+          return false;
+        }
+        store._toasts.warning(
+          $localize`:@@task.checklist.remove-unconfirmed:“${item.text}:item:” may not have been removed`,
+          {
+            description: $localize`:@@task.checklist.remove-unconfirmed-text:The server did not confirm it. Remove it again if it is still there.`,
+          },
+        );
+        return false;
+      };
+      const pause: (ms: number) => Promise<void> = (ms: number): Promise<void> =>
+        new Promise<void>((resolve: () => void): void => {
+          const stop: () => void = (): void => {
+            clearTimeout(timer);
+            store._life.waits.delete(stop);
+            resolve();
+          };
+          const timer: ReturnType<typeof setTimeout> = setTimeout(stop, ms);
+          store._life.waits.add(stop);
+        });
+      const refreshFailed: (key: string) => void = (key: string): void => {
+        store._toasts.error(
+          $localize`:@@task.checklist.refresh-failed:Could not refresh ${key}:key:`,
+          {
+            description: $localize`:@@task.checklist.refresh-failed-text:Its latest version could not be loaded.`,
+            action: {
+              label: $localize`:@@task.checklist.refresh-retry:Retry`,
+              run: (): void => {
+                void refresh(key);
+              },
+            },
+          },
+        );
+      };
+      const refresh: (key: string) => Promise<boolean> = async (key: string): Promise<boolean> => {
+        if (store._detail.taskKey() !== key) return false;
+        const fresh: boolean = await store._detail.reload();
+        if (!fresh && store._detail.taskKey() === key) refreshFailed(key);
+        return fresh;
+      };
+      const removed: (key: string, item: TaskChecklistItem) => Promise<void> = async (
+        key: string,
+        item: TaskChecklistItem,
+      ): Promise<void> => {
+        if (!store.checklistRemoved().includes(item.id)) {
+          patchState(store, { checklistRemoved: [...store.checklistRemoved(), item.id] });
+        }
+        await refresh(key);
       };
       let draft: {
         readonly key: string;
@@ -648,6 +780,75 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
           }
         },
 
+        async removeItem(item: TaskChecklistItem): Promise<boolean> {
+          const key: string | null = store._detail.taskKey();
+          if (key === null || store.checklistRemoving().includes(item.id)) return false;
+          patchState(store, { checklistRemoving: [...store.checklistRemoving(), item.id] });
+          const settle: () => void = (): void => {
+            patchState(store, {
+              checklistRemoving: store
+                .checklistRemoving()
+                .filter((id: string): boolean => id !== item.id),
+            });
+          };
+          try {
+            await store._detail.write(
+              key,
+              async (version: number): Promise<void> => {
+                const tagged: number | null = await store._api.removeChecklistItem(
+                  key,
+                  item.id,
+                  version,
+                );
+                const confirmed: TaskDetailTask | null = store._detail.confirmedTask();
+                if (tagged === null || confirmed?.key !== key) {
+                  await removed(key, item);
+                  return;
+                }
+                const remaining: readonly TaskChecklistItem[] = confirmed.checklistItems.filter(
+                  (entry: TaskChecklistItem): boolean => entry.id !== item.id,
+                );
+                store._detail.acceptVersion(
+                  tagged,
+                  {
+                    checklistItems: remaining,
+                    checklist: {
+                      closed: remaining.filter((entry: TaskChecklistItem): boolean => entry.done)
+                        .length,
+                      total: remaining.length,
+                    },
+                  },
+                  key,
+                );
+              },
+              UNVERSIONED_WRITE,
+            );
+            settle();
+            return true;
+          } catch (error: unknown) {
+            if (hasProblemCode(error, 'checklist-item.not-found')) {
+              await removed(key, item);
+              settle();
+              return true;
+            }
+            if (!(error instanceof TaskVersionConflict) && isUnknownWriteOutcome(error)) {
+              return settleUnknownRemoval(key, item, settle);
+            }
+            settle();
+            if (error instanceof TaskVersionConflict) {
+              store._toasts.warning(
+                $localize`:@@task.detail.conflict:${key}:key: changed elsewhere`,
+                {
+                  description: $localize`:@@task.detail.conflict-text:Its latest version is shown.`,
+                },
+              );
+            } else {
+              failed();
+            }
+            return false;
+          }
+        },
+
         async createSubtask(name: string): Promise<boolean> {
           const parent: TaskDetailTask | null = store._detail.confirmedTask();
           if (!parent || name.trim() === '' || store.creating()) return false;
@@ -755,6 +956,8 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
       },
       onDestroy(store): void {
         store.flushDescription();
+        store._life.destroyed = true;
+        for (const stop of [...store._life.waits]) stop();
       },
     }),
   );
@@ -767,7 +970,18 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
  * The detail tabs' own writes, provided by `cw-task-detail-tabs` so it dies with the open task:
  * the description saved after `DESCRIPTION_SAVE_MS` of quiet through `TaskDetailStore.update`,
  * the checklist ticks shown at once then confirmed (rolled back with the failure toast), checklist
- * additions, subtask creation with its depth and size limits (the depth reads the parent's
+ * additions, checklist removals (hidden at once, sent with `If-Match` on the task version, the
+ * `ETag` adopted with the remaining items; a removal confirmed without a usable `ETag`, or an item
+ * already gone, `404 checklist-item.not-found`, keeps the item hidden for good and reads the task
+ * again, a failed read showing `Could not refresh <KEY>` with `Retry` rather than the stale task's
+ * item (the task's next versioned write then answers `412` and reads it again); a `412` reads it
+ * again and warns; a lost answer (`isUnknownWriteOutcome`: no status, `408`, `5xx`) keeps the
+ * item hidden while the task is read at once, then 2, 4 and 8 s later
+ * (`CHECKLIST_SETTLE_DELAYS_MS`), since the removal may still be under way: reads only confirm,
+ * so the item gone on any read counts as removed, and an item still there after the last read is
+ * unconfirmed, shown again with `“<item>” may not have been removed`, never the failure toast;
+ * when no read succeeds, `Could not refresh <KEY>` and `Retry` show; opening another task stops
+ * the reads; any other failure shows the item again with the failure toast), subtask creation with its depth and size limits (the depth reads the parent's
  * parent, again whenever the task moves under another parent; a refusal names the limit until
  * then or until the subtask count changes; a creation sent again after a failure reuses its
  * `Idempotency-Key`), and the organization's member directory that names

@@ -332,3 +332,61 @@ describe('TaskSectionsApi approval votes', () => {
     );
   });
 });
+
+describe('TaskSectionsApi checklist removal', () => {
+  let tasks: Record<string, Mock>;
+  let api: TaskSectionsApi;
+
+  beforeEach(() => {
+    tasks = {
+      deleteChecklistItem: vi.fn(() =>
+        of(new HttpResponse({ status: 204, headers: new HttpHeaders({ ETag: 'W/"5"' }) })),
+      ),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        { provide: TasksService, useValue: tasks },
+        { provide: AttachmentsService, useValue: {} },
+        { provide: TaskActivityService, useValue: {} },
+        { provide: MembersService, useValue: {} },
+      ],
+    });
+    api = TestBed.inject(TaskSectionsApi);
+  });
+
+  it('removes an item against the task version and reads the new version from the ETag', async () => {
+    await expect(api.removeChecklistItem('CAD-482', 'i1', 4)).resolves.toBe(5);
+
+    expect(tasks['deleteChecklistItem']).toHaveBeenCalledWith('CAD-482', 'i1', {
+      observe: 'response',
+      headers: { 'If-Match': '"4"' },
+    });
+  });
+
+  it('sends no If-Match without a confirmed version and answers null without an ETag', async () => {
+    tasks['deleteChecklistItem'].mockReturnValueOnce(of(new HttpResponse({ status: 204 })));
+
+    await expect(api.removeChecklistItem('CAD-482', 'i1', 0)).resolves.toBeNull();
+
+    expect(tasks['deleteChecklistItem']).toHaveBeenCalledWith('CAD-482', 'i1', {
+      observe: 'response',
+    });
+  });
+
+  it('turns a 412 into a version conflict and keeps a missing item as it is', async () => {
+    tasks['deleteChecklistItem'].mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 412 })),
+    );
+    await expect(api.removeChecklistItem('CAD-482', 'i1', 4)).rejects.toBeInstanceOf(
+      TaskVersionConflict,
+    );
+
+    const missing: HttpErrorResponse = new HttpErrorResponse({
+      status: 404,
+      error: { status: 404, code: 'checklist-item.not-found' },
+    });
+    tasks['deleteChecklistItem'].mockReturnValueOnce(throwError(() => missing));
+    await expect(api.removeChecklistItem('CAD-482', 'i1', 4)).rejects.toBe(missing);
+  });
+});

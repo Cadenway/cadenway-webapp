@@ -15,7 +15,7 @@ configured in `api/client/`. The shell belongs to
 | `@core/config`    | The root `RuntimeConfigStore` and the `RuntimeConfig` model.                           |
 | `@core/api`       | Transport, `OrganizationPin`, validated problem readers and write-outcome classifiers. |
 | `@core/realtime`  | Workspace-scoped connection, rooms, presence, and notices.                             |
-| `@core/theme`     | Theme preference and document synchronization.                                         |
+| `@core/theme`     | Theme preference, reduced motion (`MotionService`) and document synchronization.       |
 | `@core/shortcuts` | Scoped keyboard shortcut registration.                                                 |
 | `@core/routing`   | Route title, focus, reserved first segments, the slug rule and shareable addresses.    |
 | `@core/locale`    | Locale of the build, the switch to another one, its time parts and retry moments.      |

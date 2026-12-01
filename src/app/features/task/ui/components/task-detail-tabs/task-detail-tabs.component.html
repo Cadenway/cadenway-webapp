@@ -67,6 +67,7 @@
             [canEdit]="store.canEdit()"
             (toggled)="toggleItem($event)"
             (added)="addItem($event)"
+            (removed)="removeItem($event)"
           />
           <cw-task-attachments
             [items]="attachments.items()"

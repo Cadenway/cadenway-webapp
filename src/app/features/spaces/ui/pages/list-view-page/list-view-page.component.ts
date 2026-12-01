@@ -30,6 +30,7 @@ import {
   CwCellDef,
   CwDataTable,
   CwDataTableColumn,
+  type CwDataTableDensity,
   CwDataTableEmpty,
   CwDataTableGroup,
   type CwDataTableSelection,
@@ -51,6 +52,10 @@ import { CwToastService } from '@cadenway/ui/components/toast';
 import { NgIcon } from '@ng-icons/core';
 import { map } from 'rxjs';
 
+import {
+  injectListDensity,
+  type ListDensityPreference,
+} from '@features/account/ports/account-preferences';
 import {
   initialsOf,
   type Person,
@@ -90,6 +95,19 @@ import { saveTextFile } from '../../../utils/file-download/file-download.util';
 import { NO_ASSIGNEE_GROUP } from '../../../utils/list-rows/list-rows.util';
 import { BulkBar, type BulkPerson } from '../../components/bulk-bar/bulk-bar.component';
 
+/**
+ * Constant LIST_DENSITY_ROWS
+ *
+ * @description
+ * The table density of each `List density` of the account: 32, 36 or 44 px rows.
+ *
+ * @type {Readonly<Record<ListDensityPreference, CwDataTableDensity>>}
+ */
+const LIST_DENSITY_ROWS: Readonly<Record<ListDensityPreference, CwDataTableDensity>> = {
+  compact: 'compact',
+  standard: 'default',
+  comfortable: 'comfortable',
+};
 /**
  * Constant DEFAULT_STATUS_GROUPS
  *
@@ -273,6 +291,31 @@ export class ListViewPage {
    * @readonly
    */
   protected readonly store: InstanceType<typeof ListPageStore> = inject(ListPageStore);
+
+  /**
+   * Property density
+   *
+   * @description
+   * The row height of the list, the account's `List density`: `compact` 32 px, `standard` 36 px
+   * (the table's `default`), `comfortable` 44 px.
+   *
+   * @type {Signal<CwDataTableDensity>}
+   * @readonly
+   */
+  protected readonly density: Signal<CwDataTableDensity> = computed(
+    (): CwDataTableDensity => LIST_DENSITY_ROWS[this.listDensity()],
+  );
+
+  /**
+   * Property listDensity
+   *
+   * @description
+   * The account's `List density`, `standard` until the account serves it.
+   *
+   * @type {Signal<ListDensityPreference>}
+   * @readonly
+   */
+  private readonly listDensity: Signal<ListDensityPreference> = injectListDensity();
 
   /**
    * Property view

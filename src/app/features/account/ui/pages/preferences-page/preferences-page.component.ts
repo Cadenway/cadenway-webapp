@@ -7,10 +7,14 @@ import {
   type Signal,
 } from '@angular/core';
 import { NgIcon } from '@ng-icons/core';
+import { CwAlert, CwAlertActions, CwAlertDescription } from '@cadenway/ui/components/alert';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard } from '@cadenway/ui/components/card';
+import { CwKbd } from '@cadenway/ui/components/kbd';
 import { CwSelect, CwSelectOption } from '@cadenway/ui/components/select';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
+import { CwSwitch } from '@cadenway/ui/components/switch';
+import { CwToggleGroup, CwToggleGroupItem } from '@cadenway/ui/components/toggle-group';
 
 import { ThemeService } from '@core/theme';
 import {
@@ -24,7 +28,20 @@ import type {
   AccountLanguageOption,
   AccountLanguageSettings,
 } from '../../../data-access/services/language-api/account-language.interface';
+import {
+  type AccountPreferenceOption,
+  DATE_FORMAT_OPTIONS,
+  LIST_DENSITY_OPTIONS,
+  WEEK_START_OPTIONS,
+} from '../../../constants/account-preferences/account-preferences.constants';
+import type {
+  AccountPreferences,
+  DateFormatPreference,
+  ListDensityPreference,
+  WeekStartPreference,
+} from '../../../models/account-preferences/account-preferences.interface';
 import { AccountLanguageSync } from '../../../services/account-language-sync/account-language-sync.service';
+import { AccountPreferencesStore } from '../../../state/account-preferences/account-preferences.store';
 import { ThemeCards, type ThemePick } from '../../components/theme-cards/theme-cards.component';
 
 /**
@@ -74,14 +91,36 @@ const SKELETON_CARDS: readonly {
  *   language. When the outcome of a save could not be confirmed, a neutral note says so, with
  *   `Retry`.
  *
- * The date format, the week start and the `Display and accessibility` card are hidden until the
- * backend stores them (gap B9). While the account loads, the section skeleton shows
- * (`role="status"`, lines 82-121); a failed read throws from the template into the route's error
- * boundary, whose Retry runs the route again. Below 640 px the cards and the select stack.
+ * - `Date format`, `Week start` and the `Display and accessibility` card (`List density`,
+ *   `Reduce motion`, `Single-key shortcuts`): a view over the `/:org`-scoped
+ *   `AccountPreferencesStore`, which the page reads again when it opens. Each control saves
+ *   alone as the person picks it and shows the pick at once; the store puts back the confirmed
+ *   value when the save fails. They show only while the account read carries the preferences
+ *   (an older server neither returns nor saves them); a failed read of them shows an inline
+ *   alert with `Retry`, the rest of the section staying usable.
+ *
+ * While the account loads, the section skeleton shows (`role="status"`, lines 82-121); a failed
+ * read of the language throws from the template into the route's error boundary, whose Retry runs
+ * the route again. Below 640 px the cards and the selects stack.
  */
 @Component({
   selector: 'cw-preferences-page',
-  imports: [CwButton, CwCard, CwSelect, CwSelectOption, CwSkeleton, NgIcon, ThemeCards],
+  imports: [
+    CwAlert,
+    CwAlertActions,
+    CwAlertDescription,
+    CwButton,
+    CwCard,
+    CwKbd,
+    CwSelect,
+    CwSelectOption,
+    CwSkeleton,
+    CwSwitch,
+    CwToggleGroup,
+    CwToggleGroupItem,
+    NgIcon,
+    ThemeCards,
+  ],
   templateUrl: './preferences-page.component.html',
 })
 export class PreferencesPage {
@@ -194,9 +233,159 @@ export class PreferencesPage {
     title: string;
     rows: readonly { width: string; control: string }[];
   }[] = SKELETON_CARDS;
+
+  /**
+   * Property preferences
+   *
+   * @description
+   * The account's date format, week start, list density, reduced motion and single-key
+   * shortcuts, shared with the rest of the workspace.
+   *
+   * @type {InstanceType<typeof AccountPreferencesStore>}
+   * @readonly
+   */
+  protected readonly preferences: InstanceType<typeof AccountPreferencesStore> =
+    inject(AccountPreferencesStore);
+
+  /**
+   * Property shown
+   *
+   * @description
+   * What the preference controls show, or null while they are not offered.
+   *
+   * @type {Signal<AccountPreferences | null>}
+   * @readonly
+   */
+  protected readonly shown: Signal<AccountPreferences | null> = this.preferences.shown;
+
+  /**
+   * Property dateFormatOptions
+   *
+   * @description
+   * The options of `Date format`.
+   *
+   * @type {readonly AccountPreferenceOption<DateFormatPreference>[]}
+   * @readonly
+   */
+  protected readonly dateFormatOptions: readonly AccountPreferenceOption<DateFormatPreference>[] =
+    DATE_FORMAT_OPTIONS;
+
+  /**
+   * Property weekStartOptions
+   *
+   * @description
+   * The options of `Week start`.
+   *
+   * @type {readonly AccountPreferenceOption<WeekStartPreference>[]}
+   * @readonly
+   */
+  protected readonly weekStartOptions: readonly AccountPreferenceOption<WeekStartPreference>[] =
+    WEEK_START_OPTIONS;
+
+  /**
+   * Property densityOptions
+   *
+   * @description
+   * The options of `List density`.
+   *
+   * @type {readonly AccountPreferenceOption<ListDensityPreference>[]}
+   * @readonly
+   */
+  protected readonly densityOptions: readonly AccountPreferenceOption<ListDensityPreference>[] =
+    LIST_DENSITY_OPTIONS;
+  // #endregion
+
+  // #region Constructor
+  /**
+   * Constructor
+   *
+   * @description
+   * Reads the preferences again when the page opens over a copy read earlier in the session, so
+   * a change made on another device shows; a first read still under way is not doubled.
+   *
+   * @constructor
+   */
+  public constructor() {
+    if (this.preferences.loaded() || this.preferences.readFailed()) void this.preferences.load();
+  }
   // #endregion
 
   // #region Methods
+  /**
+   * Method chooseDateFormat
+   *
+   * @description
+   * Saves the picked date format; a value that names no option is ignored.
+   *
+   * @param {string | null} value - Value of the chosen option.
+   */
+  protected chooseDateFormat(value: string | null): void {
+    const option: AccountPreferenceOption<DateFormatPreference> | undefined =
+      DATE_FORMAT_OPTIONS.find(
+        (candidate: AccountPreferenceOption<DateFormatPreference>): boolean =>
+          candidate.value === value,
+      );
+    if (option) this.preferences.choose({ key: 'dateFormat', value: option.value });
+  }
+
+  /**
+   * Method chooseWeekStart
+   *
+   * @description
+   * Saves the picked week start; a value that names no option is ignored.
+   *
+   * @param {string | null} value - Value of the chosen option.
+   */
+  protected chooseWeekStart(value: string | null): void {
+    const option: AccountPreferenceOption<WeekStartPreference> | undefined =
+      WEEK_START_OPTIONS.find(
+        (candidate: AccountPreferenceOption<WeekStartPreference>): boolean =>
+          candidate.value === value,
+      );
+    if (option) this.preferences.choose({ key: 'weekStart', value: option.value });
+  }
+
+  /**
+   * Method chooseDensity
+   *
+   * @description
+   * Saves the picked list density; a value that names no option is ignored.
+   *
+   * @param {string | null | readonly string[]} value - Value of the toggle group.
+   */
+  protected chooseDensity(value: string | null | readonly string[]): void {
+    const option: AccountPreferenceOption<ListDensityPreference> | undefined =
+      LIST_DENSITY_OPTIONS.find(
+        (candidate: AccountPreferenceOption<ListDensityPreference>): boolean =>
+          candidate.value === value,
+      );
+    if (option) this.preferences.choose({ key: 'listDensity', value: option.value });
+  }
+
+  /**
+   * Method changeReducedMotion
+   *
+   * @description
+   * Saves `Reduce motion`.
+   *
+   * @param {boolean} enabled - Whether the switch is on.
+   */
+  protected changeReducedMotion(enabled: boolean): void {
+    this.preferences.choose({ key: 'reducedMotion', value: enabled });
+  }
+
+  /**
+   * Method changeSingleKeyShortcuts
+   *
+   * @description
+   * Saves `Single-key shortcuts`.
+   *
+   * @param {boolean} enabled - Whether the switch is on.
+   */
+  protected changeSingleKeyShortcuts(enabled: boolean): void {
+    this.preferences.choose({ key: 'singleKeyShortcuts', value: enabled });
+  }
+
   /**
    * Method chooseTheme
    *

@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 
 import type { ResolvedTheme, ThemePreference } from '../../models/theme/theme.type';
+import { MotionService } from '../motion/motion.service';
 
 /**
  * Service ThemeService
@@ -41,6 +42,18 @@ export class ThemeService {
    * @readonly
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+
+  /**
+   * Property motion
+   *
+   * @description
+   * Whether the interface animates: the theme changes without its circle transition when motion
+   * is reduced, by the device or by the account.
+   *
+   * @type {MotionService}
+   * @readonly
+   */
+  private readonly motion: MotionService = inject(MotionService);
 
   /**
    * Property media
@@ -159,11 +172,7 @@ export class ThemeService {
       this.apply();
     };
     const view: Window | null = this.document.defaultView;
-    if (
-      !view ||
-      typeof this.document.startViewTransition !== 'function' ||
-      view.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
+    if (!view || typeof this.document.startViewTransition !== 'function' || this.motion.reduced()) {
       change();
       return;
     }

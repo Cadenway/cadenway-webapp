@@ -3,7 +3,7 @@
  *
  * @description
  * Methods and paths whose generated public validators declare If-Organization-Match in
- * @cadenway/contracts 0.46.0. Match full paths so unrelated operations do not gain the header.
+ * @cadenway/contracts 0.50.0. Match full paths so unrelated operations do not gain the header.
  *
  * @type {ReadonlyArray<readonly [string, RegExp]>}
  */
@@ -27,6 +27,7 @@ export const ORGANIZATION_PIN_OPERATIONS: readonly (readonly [string, RegExp])[]
   ['POST', /^\/v1\/tasks\/[^/]+\/unarchive$/],
   ['GET', /^\/v1\/archives\/lists$/],
   ['GET', /^\/v1\/archives\/tasks$/],
+  ['GET', /^\/v1\/attachments\/largest$/],
   ['GET', /^\/v1\/tasks\/[^/]+\/attachments$/],
   ['POST', /^\/v1\/tasks\/[^/]+\/attachments$/],
   ['GET', /^\/v1\/tasks\/[^/]+\/attachments\/[^/]+$/],
@@ -169,6 +170,7 @@ export const ORGANIZATION_PIN_OPERATIONS: readonly (readonly [string, RegExp])[]
   ['POST', /^\/v1\/tasks\/[^/]+\/subtasks$/],
   ['POST', /^\/v1\/tasks\/[^/]+\/checklist-items$/],
   ['PATCH', /^\/v1\/tasks\/[^/]+\/checklist-items\/[^/]+$/],
+  ['DELETE', /^\/v1\/tasks\/[^/]+\/checklist-items\/[^/]+$/],
   ['PUT', /^\/v1\/tasks\/[^/]+\/assignees\/[^/]+$/],
   ['DELETE', /^\/v1\/tasks\/[^/]+\/assignees\/[^/]+$/],
   ['POST', /^\/v1\/tasks\/[^/]+\/labels\/add$/],

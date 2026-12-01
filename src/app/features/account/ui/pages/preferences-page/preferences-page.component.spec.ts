@@ -20,8 +20,79 @@ import type {
   AccountLanguageSettings,
 } from '../../../data-access/services/language-api/account-language.interface';
 import { LanguageApi } from '../../../data-access/services/language-api/language-api.service';
+import {
+  type AccountPreferenceChange,
+  type AccountPreferences,
+  DEFAULT_ACCOUNT_PREFERENCES,
+} from '../../../models/account-preferences/account-preferences.interface';
 import { CONFIRMATION_DELAYS } from '../../../services/account-language-sync/confirmation-delays.token';
+import { AccountPreferencesStore } from '../../../state/account-preferences/account-preferences.store';
 import { PreferencesPage } from './preferences-page.component';
+
+/**
+ * Interface FakePreferencesStore
+ *
+ * @description
+ * The signals and methods of `AccountPreferencesStore` the page reads, faked.
+ */
+interface FakePreferencesStore {
+  // #region Properties
+  /**
+   * Property shown
+   *
+   * @description
+   * What the controls show, or null while not offered.
+   *
+   * @type {WritableSignal<AccountPreferences | null>}
+   * @readonly
+   */
+  readonly shown: WritableSignal<AccountPreferences | null>;
+
+  /**
+   * Property loaded
+   *
+   * @description
+   * Whether the account was read.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  readonly loaded: WritableSignal<boolean>;
+
+  /**
+   * Property readFailed
+   *
+   * @description
+   * Whether the read failed.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  readonly readFailed: WritableSignal<boolean>;
+
+  /**
+   * Property load
+   *
+   * @description
+   * Reads again.
+   *
+   * @type {Mock<() => Promise<void>>}
+   * @readonly
+   */
+  readonly load: Mock<() => Promise<void>>;
+
+  /**
+   * Property choose
+   *
+   * @description
+   * Saves a pick.
+   *
+   * @type {Mock<(change: AccountPreferenceChange) => void>}
+   * @readonly
+   */
+  readonly choose: Mock<(change: AccountPreferenceChange) => void>;
+  // #endregion
+}
 
 /**
  * Component FakeBoundary
@@ -101,8 +172,16 @@ describe('PreferencesPage', () => {
     resolved: WritableSignal<ResolvedTheme>;
     set: Mock;
   };
+  let preferences: FakePreferencesStore;
 
   beforeEach(() => {
+    preferences = {
+      shown: signal<AccountPreferences | null>(null),
+      loaded: signal(false),
+      readFailed: signal(false),
+      load: vi.fn(() => Promise.resolve()),
+      choose: vi.fn(),
+    };
     recorded = { language: 'fr', version: 3 };
     read = vi.fn<LanguageApi['read']>(() => Promise.resolve(recorded));
     write = vi.fn<LanguageApi['write']>((language: AccountLanguage, version: number) => {
@@ -139,6 +218,7 @@ describe('PreferencesPage', () => {
         { provide: ThemeService, useValue: theme },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
         { provide: CONFIRMATION_DELAYS, useValue: [0, 0, 0] },
+        { provide: AccountPreferencesStore, useValue: preferences },
       ],
     });
   });
@@ -262,6 +342,66 @@ describe('PreferencesPage', () => {
     harness.detectChanges();
   }
 
+  /**
+   * Function switchNamed
+   *
+   * @description
+   * A switch found by the text of its label.
+   *
+   * @param {HTMLElement} host - The page.
+   * @param {string} name - The label's text.
+   * @returns {HTMLElement} The switch.
+   */
+  function switchNamed(host: HTMLElement, name: string): HTMLElement {
+    const found: HTMLElement | undefined = Array.from(
+      host.querySelectorAll<HTMLElement>('[role="switch"]'),
+    ).find(
+      (control: HTMLElement) =>
+        host.querySelector(`label[for="${control.id}"]`)?.textContent.trim() === name,
+    );
+    if (!found) throw new Error(`No switch "${name}"`);
+    return found;
+  }
+
+  /**
+   * Function pickOption
+   *
+   * @description
+   * Opens a select found by its test id and picks an option by its text.
+   *
+   * @param {RouterTestingHarness} harness - The harness.
+   * @param {string} testId - The select's test id.
+   * @param {string} label - The option's text.
+   * @param {number} count - The number of options the select lists.
+   * @returns {Promise<void>} Resolves once picked.
+   */
+  async function pickOption(
+    harness: RouterTestingHarness,
+    testId: string,
+    label: string,
+    count: number,
+  ): Promise<void> {
+    hostOf(harness)
+      .querySelector<HTMLButtonElement>(`[data-testid="${testId}"] [role="combobox"]`)
+      ?.click();
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return document.querySelectorAll('[role="option"]').length;
+      })
+      .toBe(count);
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((option: HTMLElement) => option.textContent.trim() === label)
+      ?.click();
+    harness.detectChanges();
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return document.querySelectorAll('[role="option"]').length;
+      })
+      .toBe(0);
+  }
+
   it('shows the section skeleton while the account loads', async () => {
     read.mockReturnValueOnce(new Promise<AccountLanguageSettings>(() => undefined));
     const harness: RouterTestingHarness = await RouterTestingHarness.create();
@@ -283,8 +423,83 @@ describe('PreferencesPage', () => {
     expect(shownLanguage(harness)).toBe('Français');
     expect(read).toHaveBeenCalledWith('u1', expect.any(AbortSignal));
     expect(host.textContent).not.toContain('Date format');
-    expect(host.textContent).not.toContain('Week starts on');
+    expect(host.textContent).not.toContain('Week start');
+    expect(host.textContent).not.toContain('Display and accessibility');
     expect(host.querySelector('[role="switch"]')).toBeNull();
+  });
+
+  it('offers the account preferences once the account read carries them', async () => {
+    preferences.shown.set({ ...DEFAULT_ACCOUNT_PREFERENCES, reducedMotion: true });
+    const harness: RouterTestingHarness = await open();
+    const host: HTMLElement = hostOf(harness);
+
+    expect(
+      host.querySelector('[data-testid="account-date-format"] [role="combobox"]')?.textContent,
+    ).toContain('08/11/2026');
+    expect(
+      host.querySelector('[data-testid="account-week-start"] [role="combobox"]')?.textContent,
+    ).toContain('Monday');
+    expect(
+      host.querySelector('[role="region"][aria-labelledby="account-preferences-display"] h2')
+        ?.textContent,
+    ).toContain('Display and accessibility');
+    const density: HTMLElement | null = host.querySelector('[data-testid="account-list-density"]');
+    expect(density?.getAttribute('role')).toBe('radiogroup');
+    expect(density?.getAttribute('aria-labelledby')).toBe('account-preferences-density');
+    const checked: HTMLElement | undefined = Array.from(
+      density?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [],
+    ).find((radio: HTMLElement) => radio.getAttribute('aria-checked') === 'true');
+    expect(checked?.textContent.trim()).toBe('Standard');
+    expect(switchNamed(host, 'Reduce motion').getAttribute('aria-checked')).toBe('true');
+    expect(switchNamed(host, 'Single-key shortcuts').getAttribute('aria-checked')).toBe('true');
+    expect(host.textContent).toContain('to create a task,');
+  });
+
+  it('saves each preference alone as it is picked', async () => {
+    preferences.shown.set(DEFAULT_ACCOUNT_PREFERENCES);
+    const harness: RouterTestingHarness = await open();
+    const host: HTMLElement = hostOf(harness);
+
+    await pickOption(harness, 'account-date-format', '8 Nov 2026', 3);
+    await pickOption(harness, 'account-week-start', 'Sunday', 3);
+    Array.from(
+      host.querySelectorAll<HTMLElement>('[data-testid="account-list-density"] [role="radio"]'),
+    )
+      .find((radio: HTMLElement) => radio.textContent.trim() === 'Compact')
+      ?.click();
+    switchNamed(host, 'Reduce motion').click();
+    switchNamed(host, 'Single-key shortcuts').click();
+    harness.detectChanges();
+
+    expect(preferences.choose.mock.calls).toEqual([
+      [{ key: 'dateFormat', value: 'abbreviated' }],
+      [{ key: 'weekStart', value: 'sunday' }],
+      [{ key: 'listDensity', value: 'compact' }],
+      [{ key: 'reducedMotion', value: true }],
+      [{ key: 'singleKeyShortcuts', value: false }],
+    ]);
+  });
+
+  it('reads the preferences again when it opens over a copy read earlier', async () => {
+    preferences.loaded.set(true);
+    preferences.shown.set(DEFAULT_ACCOUNT_PREFERENCES);
+    await open();
+
+    expect(preferences.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a failed read of the preferences inline, and reads again on Retry', async () => {
+    preferences.readFailed.set(true);
+    const harness: RouterTestingHarness = await open();
+    const alert: HTMLElement | null = hostOf(harness).querySelector(
+      '[data-testid="account-preferences-read-failed"]',
+    );
+
+    expect(alert?.textContent).toContain('Your display settings could not be loaded.');
+    expect(shownLanguage(harness)).toBe('Français');
+    alert?.querySelector('button')?.click();
+
+    expect(preferences.load).toHaveBeenCalledTimes(2);
   });
 
   it('applies a theme at once, spreading from its card', async () => {
