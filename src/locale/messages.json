@@ -2856,6 +2856,8 @@
     "spaces.workload.minutes": "{$minutes} min",
     "spaces.workload.hours-minutes": "{$hours} h {$minutes}",
     "spaces.workload.spent": "Spent: {$duration}",
+    "spaces.activity.just-now": "Just now",
+    "spaces.activity.minutes-ago": "{$count} min ago",
     "spaces.calendar.rescheduled-due-today": "Due: Today, {$date}.",
     "spaces.calendar.rescheduled-due-late": "Due: {$date} (late).",
     "spaces.calendar.rescheduled-due": "Due: {$date}.",

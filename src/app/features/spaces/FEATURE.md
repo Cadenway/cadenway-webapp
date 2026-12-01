@@ -475,7 +475,9 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
   An entry shows its actor (a member's avatar; an icon for an automation, the Git provider or a
   service), the verb and its details (statuses from and to with their icons and the space's
   names, the new priority with its icon, the due dates), the comment's plain excerpt, the task
-  chip (status, key, name) and the time of day. The chip opens Task's detail
+  chip (status, key, name) and the time (`activityTime`, line 7713: `Just now` within the minute, `N min ago` within the
+  hour, then the time of day; the feed's `now` ticks every 30 s, so the times and the `Today`
+  heading follow the clock). The chip opens Task's detail
   (`TaskDetailOpener.open(key)`, no preview: the entry does not say whether the task is a
   milestone).
 - Task menu: the chip of a task the list holds opens the shared `cw-task-menu` (right click, Menu
@@ -517,7 +519,6 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
     of a task the caller no longer sees, archived or in the trash; the chip always links.
   - Comments made in another tab appear on the next refresh only: `comment.created.v1` goes to
     task rooms, not to the list's room.
-  - Times are times of day: the mockup's `Just now` and `N min ago` are not written.
 - Copy not taken word for word from the mockup: `spaces.activity.read-failed`,
   `spaces.activity.more-failed`, `spaces.activity.show-more` (the mockup draws no failed read and
   no paging), `spaces.activity.unknown-person`, `spaces.activity.automation`,

@@ -268,6 +268,11 @@ describe('ActivityViewPage', () => {
     expect(
       harness.routeNativeElement?.querySelector('[data-testid="activity-count"]')?.textContent,
     ).toContain('4 events');
+    const times: string[] = Array.from(
+      harness.routeNativeElement?.querySelectorAll('time') ?? [],
+      (time: Element): string => time.textContent.trim(),
+    );
+    expect(times).toEqual(['Just now', 'Just now', 'Just now', 'Just now']);
   });
 
   it("opens a task's detail from its chip", async () => {
