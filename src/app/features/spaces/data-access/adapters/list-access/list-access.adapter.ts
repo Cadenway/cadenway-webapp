@@ -5,12 +5,59 @@ import type {
   TaskList as TaskListDto,
 } from '@cadenway/api-client';
 
+import type { MemberStatusRead } from '@features/organization/colleague-status';
+
 import type {
   ListAccess,
   ShareDirectoryEntry,
   ShareGrant,
   ShareRole,
 } from '../../../models/list-share/list-share.interface';
+
+/**
+ * Function toClearsAt
+ *
+ * @description
+ * The expiry instant of a status message in milliseconds since the epoch; null for `never` or an
+ * unreadable instant.
+ *
+ * @param {string | null} value - The read `clearsAt`.
+ * @returns {number | null} The instant, or null.
+ */
+function toClearsAt(value: string | null): number | null {
+  if (value === null) return null;
+  const instant: number = Date.parse(value);
+  return Number.isNaN(instant) ? null : instant;
+}
+
+/**
+ * Function toMemberStatusRead
+ *
+ * @description
+ * What a member of the directory says about its status message, for Organization's
+ * `ColleagueStatusStore`. The contract sends `statusMessage` and `statusMessageVersion` together;
+ * an answer missing either carries no status. The pictogram stays the contract's value.
+ *
+ * @param {Member} dto - Gateway member.
+ * @returns {MemberStatusRead} The member's status, or none.
+ */
+export function toMemberStatusRead(dto: Member): MemberStatusRead {
+  const version: number | undefined = dto.statusMessageVersion;
+  if (dto.statusMessage === undefined || version === undefined) {
+    return { memberId: dto.id, status: null };
+  }
+  const message: NonNullable<Member['statusMessage']> | null = dto.statusMessage;
+  return {
+    memberId: dto.id,
+    status: {
+      message:
+        message === null
+          ? null
+          : { icon: message.icon, text: message.text, clearsAt: toClearsAt(message.clearsAt) },
+      version,
+    },
+  };
+}
 
 /**
  * Function toShareRole
@@ -48,7 +95,14 @@ export function toShareGrant(dto: Grant): ShareGrant {
  * @returns {ShareDirectoryEntry} The directory entry.
  */
 export function toShareDirectoryEntry(dto: Member): ShareDirectoryEntry {
-  return { userId: dto.userId, name: dto.name, email: dto.email, guest: dto.role === 'guest' };
+  return {
+    userId: dto.userId,
+    name: dto.name,
+    email: dto.email,
+    guest: dto.role === 'guest',
+    memberId: dto.id,
+    status: toMemberStatusRead(dto),
+  };
 }
 
 /**

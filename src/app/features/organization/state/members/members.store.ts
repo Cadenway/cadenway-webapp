@@ -29,6 +29,11 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { MembersApi } from '../../data-access/services/members-api/members-api.service';
+import type {
+  ColleagueStatusFence,
+  ColleagueStatusMessage,
+} from '../../models/colleague-status/colleague-status.interface';
+import { ColleagueStatusStore } from '../colleague-status/colleague-status.store';
 import { memberRoleLabel } from '../../models/member/member-role-label.util';
 import type {
   AssignableMemberRole,
@@ -908,6 +913,8 @@ function createMembersStore(): Type<MembersStoreInstance> {
     withProps((store) => {
       const api: MembersApi = inject(MembersApi);
       const workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
+      const colleagueStatus: InstanceType<typeof ColleagueStatusStore> =
+        inject(ColleagueStatusStore);
       const issued: { count: number } = { count: 0 };
       const read: Signal<MembersRead> = computed(
         (): MembersRead => {
@@ -930,6 +937,7 @@ function createMembersStore(): Type<MembersStoreInstance> {
         _workspace: workspace,
         _toasts: inject(CwToastService),
         _realtime: inject(RealtimeConnection, { optional: true }),
+        _colleagueStatus: colleagueStatus,
         _issued: issued,
         _read: read,
         members: resource({
@@ -943,9 +951,11 @@ function createMembersStore(): Type<MembersStoreInstance> {
           }): Promise<MembersSnapshot> => {
             issued.count += 1;
             const seq: number = issued.count;
+            const fence: ColleagueStatusFence = colleagueStatus.fence();
             const page: MemberPage = params.complete
               ? await api.all(params.query, PRESENCE_READ_LIMIT, abortSignal)
               : await api.page(params.query, MEMBERS_PAGE_SIZE, params.cursor, abortSignal);
+            colleagueStatus.merge(fence, page.statuses);
             return { read: params, seq, page };
           },
         }),
@@ -973,7 +983,10 @@ function createMembersStore(): Type<MembersStoreInstance> {
         snapshot: MembersSnapshot,
       ): Applied => {
         const roles: Readonly<Record<string, AssignableMemberRole>> = store._roles();
-        const removing: ReadonlySet<string> = new Set<string>(store._removing());
+        const removing: ReadonlySet<string> = new Set<string>([
+          ...store._removing(),
+          ...store._colleagueStatus.removed(),
+        ]);
         const confirmed: ReadonlyMap<string, ConfirmedWrite> = new Map<string, ConfirmedWrite>(
           store
             ._confirmed()
@@ -1010,11 +1023,14 @@ function createMembersStore(): Type<MembersStoreInstance> {
         const userId: string = store._workspace.user().id;
         const presences: ReadonlyMap<string, MemberPresence> =
           store._realtime?.presences() ?? new Map<string, MemberPresence>();
+        const messages: ReadonlyMap<string, ColleagueStatusMessage> =
+          store._colleagueStatus.messages();
         let rows: MemberRow[] = applied.items.map((member: OrganizationMember): MemberRow => ({
           ...member,
           presence: presences.get(member.id) ?? 'offline',
           me: member.userId === userId,
           pending: applied.pending.has(member.id),
+          statusMessage: messages.get(member.id) ?? null,
         }));
         if (!snapshot.read.complete) return rows;
         const search: string = fold(store.search().trim());
@@ -1325,6 +1341,12 @@ function createMembersStore(): Type<MembersStoreInstance> {
         store._keepRange(store._freshRange);
         store._clampPage(store._presenceMatches);
         store._realtime?.presenceChanges.pipe(takeUntilDestroyed()).subscribe();
+        store._realtime?.reconnected.pipe(takeUntilDestroyed()).subscribe((): void => {
+          store.retry();
+        });
+        store._colleagueStatus.show(
+          computed((): readonly string[] => store.rows().map((row: MemberRow): string => row.id)),
+        );
         store._followOrganization(computed((): string => store._workspace.organization().id));
       },
     }),
@@ -1346,7 +1368,9 @@ function createMembersStore(): Type<MembersStoreInstance> {
  * goes back to the last page with rows. Role changes and removals are optimistic; a confirmed write is applied to every read issued
  * before it settled, until a read issued after it lands, and the view is read again when the
  * answer shown cannot hold it. While a read is under way the counts and the range keep their last
- * values.
+ * values. Every read feeds the page's `ColleagueStatusStore`, which follows the rows shown and
+ * gives each row its status message; a member it finds gone is hidden like a removal. The view is
+ * read again after a realtime reconnect.
  *
  * @type {Type<MembersStoreInstance>}
  */

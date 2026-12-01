@@ -12,6 +12,7 @@ export {
 } from './realtime.token';
 export type {
   MemberPresenceChange,
+  MemberStatusMessageChange,
   PersonalNotice,
   PresenceStatus,
   RealtimeChange,

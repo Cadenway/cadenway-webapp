@@ -41,6 +41,40 @@ export interface MemberPresenceChange {
 }
 
 /**
+ * Interface MemberStatusMessageChange
+ *
+ * @description
+ * A member of the organization whose status message changed (`member.status-message-changed.v1`),
+ * an invalidation without the message itself: the member routes answer it.
+ */
+export interface MemberStatusMessageChange {
+  // #region Properties
+  /**
+   * Property memberId
+   *
+   * @description
+   * Identifier of the membership in the current organization.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly memberId: string;
+
+  /**
+   * Property version
+   *
+   * @description
+   * The envelope's `version`: the version of the status message after the change, which the
+   * member routes answer as `statusMessageVersion`.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly version: number;
+  // #endregion
+}
+
+/**
  * Type RealtimeRoom
  *
  * @description

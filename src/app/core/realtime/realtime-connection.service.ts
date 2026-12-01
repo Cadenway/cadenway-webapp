@@ -18,6 +18,8 @@ import {
   parseChange,
   parsePresence,
   parsePresencePage,
+  parseMemberStatusMessageChange,
+  parseOwnStatusMessageChange,
   parsePersonalNotice,
 } from './realtime-protocol.util';
 import {
@@ -29,6 +31,7 @@ import {
 } from './realtime.token';
 import {
   type MemberPresenceChange,
+  type MemberStatusMessageChange,
   type PersonalNotice,
   type PresenceStatus,
   type RealtimeChange,
@@ -294,6 +297,29 @@ export class RealtimeConnection {
    * @readonly
    */
   private readonly personal: Subject<PersonalNotice> = new Subject<PersonalNotice>();
+
+  /**
+   * Property memberStatusMessages
+   *
+   * @description
+   * Validated `member.status-message-changed.v1` notices of the organization room.
+   *
+   * @type {Subject<MemberStatusMessageChange>}
+   * @readonly
+   */
+  private readonly memberStatusMessages: Subject<MemberStatusMessageChange> =
+    new Subject<MemberStatusMessageChange>();
+
+  /**
+   * Property ownStatusMessages
+   *
+   * @description
+   * Versions of validated `user.status-message-changed.v1` notices of the person's own room.
+   *
+   * @type {Subject<number>}
+   * @readonly
+   */
+  private readonly ownStatusMessages: Subject<number> = new Subject<number>();
 
   /**
    * Property reconnects
@@ -566,6 +592,41 @@ export class RealtimeConnection {
     ? new Observable((subscriber) => {
         this.start();
         return this.presence.subscribe(subscriber);
+      })
+    : EMPTY;
+
+  /**
+   * Property memberStatusMessageChanges
+   *
+   * @description
+   * Members of the organization whose status message changed, with the version of the change;
+   * deduplicated by envelope id only, so a redelivery past the deduplication window repeats, which
+   * a consumer tolerates by the version. Guests receive none. Subscribing starts the connection.
+   *
+   * @type {Observable<MemberStatusMessageChange>}
+   * @readonly
+   */
+  public readonly memberStatusMessageChanges: Observable<MemberStatusMessageChange> = this.url
+    ? new Observable((subscriber) => {
+        this.start();
+        return this.memberStatusMessages.subscribe(subscriber);
+      })
+    : EMPTY;
+
+  /**
+   * Property ownStatusMessageChanges
+   *
+   * @description
+   * The version of the person's own status message after each change, made in this tab, another
+   * tab or another device; it may repeat. Subscribing starts the connection.
+   *
+   * @type {Observable<number>}
+   * @readonly
+   */
+  public readonly ownStatusMessageChanges: Observable<number> = this.url
+    ? new Observable((subscriber) => {
+        this.start();
+        return this.ownStatusMessages.subscribe(subscriber);
       })
     : EMPTY;
   // #endregion
@@ -1140,8 +1201,11 @@ export class RealtimeConnection {
     const change: RealtimeChange | null = parseChange(notice);
     const presence: MemberPresenceChange | null = parsePresence(notice);
     const personal: PersonalNotice | null = parsePersonalNotice(notice);
+    const memberStatusMessage: MemberStatusMessageChange | null =
+      parseMemberStatusMessageChange(notice);
+    const ownStatusMessage: number | null = parseOwnStatusMessageChange(notice);
     if (
-      (!change && !presence && !personal) ||
+      (!change && !presence && !personal && !memberStatusMessage && ownStatusMessage === null) ||
       !notice ||
       typeof notice !== 'object' ||
       !('id' in notice) ||
@@ -1159,6 +1223,8 @@ export class RealtimeConnection {
       this.presence.next(presence);
     }
     if (personal) this.personal.next(personal);
+    if (memberStatusMessage) this.memberStatusMessages.next(memberStatusMessage);
+    if (ownStatusMessage !== null) this.ownStatusMessages.next(ownStatusMessage);
     if (change) for (const entry of this.rooms.values()) entry.changes.next(change);
   }
 
@@ -1228,6 +1294,8 @@ export class RealtimeConnection {
     this.rooms.clear();
     this.presence.complete();
     this.personal.complete();
+    this.memberStatusMessages.complete();
+    this.ownStatusMessages.complete();
     this.reconnects.complete();
   }
   // #endregion

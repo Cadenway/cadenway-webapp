@@ -8,7 +8,8 @@ reauthentication every guarded operation of the settings goes through, and the a
 the application shell: the rail's account button with the person's presence, the status message
 and its dialog, the `Status` and `Theme` submenus, the links to the account sections and
 `Sign out`. It owns the person's own presence port (`PRESENCE`) and status message
-(`StatusMessageStore`). Sign-out itself belongs to Auth; the realtime connection belongs to
+(`StatusMessageStore`), and the label that draws a colleague's status message; which colleagues'
+messages are read and shown belongs to Organization. Sign-out itself belongs to Auth; the realtime connection belongs to
 `core`; the settings shell and its back link belong to the layout and Workspace.
 
 ## Routes
@@ -52,12 +53,13 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
 
 ## Public entry points
 
-| Entry point        | Consumers    |
-| ------------------ | ------------ |
-| `account.routes`   | workspace    |
-| `providers`        | workspace    |
-| `ports/presence`   | inbox        |
-| `reauthentication` | organization |
+| Entry point                          | Consumers            |
+| ------------------------------------ | -------------------- |
+| `account.routes`                     | workspace            |
+| `providers`                          | workspace            |
+| `ports/presence`                     | inbox                |
+| `reauthentication`                   | organization         |
+| `ui/components/status-message-label` | organization, spaces |
 
 - `providers` publishes `withUserMenu()` (the `railFooter` contribution, order 20),
   `providePresence()`, which provides `PRESENCE` on the `/:org` route, `provideStatusMessage()`,
@@ -74,6 +76,8 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   more, whose result or rejection `run` returns. Closing the dialog rejects with
   `ReauthenticationCancelledError`, which the caller shows nothing for. The service is provided by
   `provideReauthentication()` on the settings route, so the pages below it and the dialog share it.
+- `ui/components/status-message-label` publishes `StatusMessageLabel`, which draws a colleague's
+  status message from its contract pictogram and text (see Status message).
 - `ports/presence` publishes `PRESENCE` (`PresencePort`: `ownStatus`, `setPresence`) and
   `PresenceStatus` (re-exported from `@core/realtime`), the subset of `RealtimeConnection` the
   shell needs.
@@ -87,9 +91,9 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   `checkbox`, `radio-group`, `skeleton`, `switch` and `table` for that section.
 - Status message: `@cadenway/api-client` `AuthService` (`getStatusMessage`, `setStatusMessage`,
   `clearStatusMessage`), each after `getCurrentUser` under Auth's `withSessionLock`, through
-  `data-access/`. `@cadenway/api-client` 1.7.0 declares `CurrentStatusMessage` and
-  `StatusMessage` without exporting them, so `data-access/adapters/status-message` names the
-  read shape and derives the body from `setStatusMessage`'s parameter. `@cadenway/ui` `alert`,
+  `data-access/`, with the `CurrentStatusMessage`, `StatusMessage` and `StatusMessageInput` types
+  `@cadenway/api-client` exports since 1.8.0; `@core/realtime`'s `ownStatusMessageChanges` and
+  `reconnected`. `@cadenway/ui` `alert`,
   `dialog`, `input-group`, `popover` and `toggle-group`; the design system has no icon picker
   brick, so the picker composes `cw-popover` and `cw-toggle-group`.
 - Auth's `.` entry (`SignOut`, `withSessionLock`), Workspace's `ports/workspace-context`, Errors' `errors.routes`,
@@ -277,8 +281,17 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     the draft and its version are kept and a warning says it may still apply; the next save, with
     the draft's version, answers `412` if anything landed. A refusal toasts the failure and keeps
     the draft. The store toasts every outcome.
-  - The realtime gateway does not relay `user.status-message-changed.v1` yet, so another tab's or
-    device's change shows at the next read.
+  - The store hears `RealtimeConnection.ownStatusMessageChanges` (`user.status-message-changed.v1`
+    of the personal room, with the version of the change) for its lifetime: a notice whose version
+    is not above the one held is ignored (a repeated delivery, or this tab's own write), a greater
+    one reads the message again. A notice that arrives while that read is on its way reads once
+    more after it when the read answered below the notice's version; otherwise a read answering
+    below it waits for the next notice or reconnect, never in a loop. It reads again after every
+    realtime reconnect (`reconnected`), since notices are not replayed.
+  - `ui/components/status-message-label` (`StatusMessageLabel`, `cw-status-message-label`) draws a
+    colleague's message for Organization and Spaces: its pictogram (`chat` for an unknown one),
+    then its text on one truncated line, muted, with the full text as the title; screen readers
+    hear `Status message: <text>`. The caller decides whether a message exists and is valid.
   - The menu's header shows the message (pictogram and text, which opens the dialog) and
     `Clear the status message`, then `Set a status message`; the rail button's name ends with
     the message (`Account of Camille Martin, status: Active — In a meeting`). Both header
@@ -515,6 +528,7 @@ Status message (`account.status-message.*`, the mockup's French elsewhere):
 | `close`                                                                        | Name of the dialog's close button, the brick's text.                                                       |
 | `count`, `summary`, `shown`, `cleared-after`, `after-*-inline`                 | The mockup's concatenations (`n / 80`, `Affiché : …`, `… · effacé après 1 h`) as placeholders.             |
 | `account.user-menu.label-message`, `account.user-menu.label-no-status-message` | The mockup's rail name with the message; the second without a known presence.                              |
+| `colleague-label`                                                              | The mockup draws no colleague's message; `Message de statut`, its field label, as the spoken prefix.       |
 
 Profile section (`account.profile.*`):
 

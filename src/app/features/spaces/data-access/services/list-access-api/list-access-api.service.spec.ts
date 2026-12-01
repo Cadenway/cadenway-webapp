@@ -64,19 +64,36 @@ const directory: readonly Record<string, unknown>[] = [
   {
     items: [
       {
+        id: 'm-camille',
         userId: 'u-camille',
         name: 'Camille Martin',
         email: 'camille@ateliernord.fr',
         role: 'owner',
+        statusMessage: null,
+        statusMessageVersion: 0,
       },
-      { userId: 'u-lea', name: 'Léa Petit', email: 'lea@ateliernord.fr', role: 'member' },
+      {
+        id: 'm-lea',
+        userId: 'u-lea',
+        name: 'Léa Petit',
+        email: 'lea@ateliernord.fr',
+        role: 'member',
+        statusMessage: { icon: 'users', text: 'In a meeting', clearAfter: 'never', clearsAt: null },
+        statusMessageVersion: 3,
+      },
     ],
     nextCursor: 'next',
     total: 3,
   },
   {
     items: [
-      { userId: 'u-nadia', name: 'Nadia Benali', email: 'nadia@studio-pixel.fr', role: 'guest' },
+      {
+        id: 'm-nadia',
+        userId: 'u-nadia',
+        name: 'Nadia Benali',
+        email: 'nadia@studio-pixel.fr',
+        role: 'guest',
+      },
     ],
     nextCursor: null,
     total: 3,
@@ -164,9 +181,31 @@ describe('ListAccessApi', () => {
         name: 'Camille Martin',
         email: 'camille@ateliernord.fr',
         guest: false,
+        memberId: 'm-camille',
+        status: { memberId: 'm-camille', status: { message: null, version: 0 } },
       },
-      { userId: 'u-lea', name: 'Léa Petit', email: 'lea@ateliernord.fr', guest: false },
-      { userId: 'u-nadia', name: 'Nadia Benali', email: 'nadia@studio-pixel.fr', guest: true },
+      {
+        userId: 'u-lea',
+        name: 'Léa Petit',
+        email: 'lea@ateliernord.fr',
+        guest: false,
+        memberId: 'm-lea',
+        status: {
+          memberId: 'm-lea',
+          status: {
+            message: { icon: 'users', text: 'In a meeting', clearsAt: null },
+            version: 3,
+          },
+        },
+      },
+      {
+        userId: 'u-nadia',
+        name: 'Nadia Benali',
+        email: 'nadia@studio-pixel.fr',
+        guest: true,
+        memberId: 'm-nadia',
+        status: { memberId: 'm-nadia', status: null },
+      },
     ]);
     expect(members['listMembers']).toHaveBeenLastCalledWith({ limit: 100, cursor: 'next' });
   });

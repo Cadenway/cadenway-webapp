@@ -1,7 +1,16 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { type Member, MembersService } from '@cadenway/api-client';
 import { CwToastService } from '@cadenway/ui/components/toast';
-import type { Observable } from 'rxjs';
+import { type Observable, of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+
+import { type MemberStatusMessageChange, RealtimeConnection } from '@core/realtime';
+import {
+  ColleagueStatusStore,
+  type MemberStatusRead,
+} from '@features/organization/colleague-status';
+import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { ListAccessApi } from '../../data-access/services/list-access-api/list-access-api.service';
 import type {
@@ -66,18 +75,56 @@ const sprint14Access: ListAccess = {
 };
 
 /**
+ * Function entryOf
+ *
+ * @description
+ * A person of the member directory, without a status message unless one is given.
+ *
+ * @param {string} memberId - Membership id.
+ * @param {Pick<ShareDirectoryEntry, 'userId' | 'name' | 'email' | 'guest'>} person - The person.
+ * @param {MemberStatusRead['status']} [status] - The status message read with the directory.
+ * @returns {ShareDirectoryEntry} The entry.
+ */
+function entryOf(
+  memberId: string,
+  person: Pick<ShareDirectoryEntry, 'userId' | 'name' | 'email' | 'guest'>,
+  status: MemberStatusRead['status'] = { message: null, version: 0 },
+): ShareDirectoryEntry {
+  return { ...person, memberId, status: { memberId, status } };
+}
+
+/**
  * Constant directory
  *
  * @description
- * The members of Atelier Nord; Hugo Dubois is a member without a grant.
+ * The members of Atelier Nord; Hugo Dubois is a member without a grant, Léa Petit is in a meeting.
  *
  * @type {readonly ShareDirectoryEntry[]}
  */
 const directory: readonly ShareDirectoryEntry[] = [
-  { userId: 'u-camille', name: 'Camille Martin', email: 'camille@ateliernord.fr', guest: false },
-  { userId: 'u-lea', name: 'Léa Petit', email: 'lea@ateliernord.fr', guest: false },
-  { userId: 'u-hugo', name: 'Hugo Dubois', email: 'hugo.dubois@ateliernord.fr', guest: false },
-  { userId: 'u-nadia', name: 'Nadia Benali', email: 'nadia@studio-pixel.fr', guest: true },
+  entryOf('cm', {
+    userId: 'u-camille',
+    name: 'Camille Martin',
+    email: 'camille@ateliernord.fr',
+    guest: false,
+  }),
+  entryOf(
+    'lp',
+    { userId: 'u-lea', name: 'Léa Petit', email: 'lea@ateliernord.fr', guest: false },
+    { message: { icon: 'users', text: 'In a meeting', clearsAt: null }, version: 3 },
+  ),
+  entryOf('hd', {
+    userId: 'u-hugo',
+    name: 'Hugo Dubois',
+    email: 'hugo.dubois@ateliernord.fr',
+    guest: false,
+  }),
+  entryOf('nb', {
+    userId: 'u-nadia',
+    name: 'Nadia Benali',
+    email: 'nadia@studio-pixel.fr',
+    guest: true,
+  }),
 ];
 
 /**
@@ -164,6 +211,9 @@ describe('ListShareStore', () => {
     members: { reload: Mock };
   };
   let store: ListShareStoreInstance;
+  let members: { getMember: Mock };
+  let notices: Subject<MemberStatusMessageChange>;
+  let reconnects: Subject<void>;
 
   /**
    * Function open
@@ -187,6 +237,9 @@ describe('ListShareStore', () => {
       setOrganizationAccess: vi.fn(() => Promise.resolve({ version: 7 })),
     };
     toasts = { show: vi.fn(), error: vi.fn() };
+    members = { getMember: vi.fn() };
+    notices = new Subject<MemberStatusMessageChange>();
+    reconnects = new Subject<void>();
     edits = [];
     listPage = {
       list: { hasValue: () => true, value: () => sprint14 },
@@ -199,8 +252,20 @@ describe('ListShareStore', () => {
     };
     TestBed.configureTestingModule({
       providers: [
+        ColleagueStatusStore,
         ListShareStore,
         { provide: ListAccessApi, useValue: api },
+        { provide: MembersService, useValue: members },
+        {
+          provide: RealtimeConnection,
+          useValue: { memberStatusMessageChanges: notices, reconnected: reconnects },
+        },
+        {
+          provide: WORKSPACE_CONTEXT,
+          useValue: {
+            organization: signal({ id: 'o1', name: 'Atelier Nord', slug: 'atelier-nord' }),
+          },
+        },
         { provide: CwToastService, useValue: toasts },
         { provide: ListPageStore, useValue: listPage },
       ],
@@ -433,5 +498,49 @@ describe('ListShareStore', () => {
     expect(store.invite('hugo.dubois@ateliernord.fr', 'edit')).toBe('ignored');
     await expect(store.setOrganizationAccess(false)).resolves.toBe(false);
     expect(api['setOrganizationAccess']).not.toHaveBeenCalled();
+  });
+
+  it('gives each person with access the status message the directory read', async () => {
+    await open();
+
+    expect(
+      store.people().map((person: SharePerson) => [person.userId, person.statusMessage?.text]),
+    ).toEqual([
+      ['u-camille', undefined],
+      ['u-lea', 'In a meeting'],
+      ['u-nadia', undefined],
+    ]);
+  });
+
+  it('reads a person shown again for a newer notice, and nobody it does not show', async () => {
+    const lea: Member = {
+      id: 'lp',
+      userId: 'u-lea',
+      name: 'Léa Petit',
+      email: 'lea@ateliernord.fr',
+      role: 'member',
+      joinedAt: '2026-03-01T09:00:00Z',
+      version: 1,
+      statusMessage: { icon: 'headphones', text: 'Focusing', clearAfter: 'never', clearsAt: null },
+      statusMessageVersion: 4,
+    };
+    members.getMember.mockReturnValue(of(lea));
+    await open();
+
+    notices.next({ memberId: 'hd', version: 2 });
+    notices.next({ memberId: 'lp', version: 3 });
+    notices.next({ memberId: 'lp', version: 4 });
+    await expect.poll(() => store.people()[1]?.statusMessage?.text).toBe('Focusing');
+
+    expect(members.getMember).toHaveBeenCalledOnce();
+    expect(members.getMember).toHaveBeenCalledWith('lp', expect.anything());
+  });
+
+  it('reads the directory again after a realtime reconnect', async () => {
+    await open();
+
+    reconnects.next();
+
+    await expect.poll(() => api['directory'].mock.calls.length).toBe(2);
   });
 });

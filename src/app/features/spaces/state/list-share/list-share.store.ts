@@ -8,6 +8,7 @@ import {
   type Signal,
   type Type,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import {
   patchState,
@@ -20,6 +21,13 @@ import {
   withState,
 } from '@ngrx/signals';
 import { Subject } from 'rxjs';
+
+import { RealtimeConnection } from '@core/realtime';
+import {
+  type ColleagueStatusFence,
+  type ColleagueStatusMessage,
+  ColleagueStatusStore,
+} from '@features/organization/colleague-status';
 
 import { ListAccessApi } from '../../data-access/services/list-access-api/list-access-api.service';
 import type {
@@ -362,12 +370,14 @@ function withoutList<T>(record: Readonly<Record<string, T>>, listId: string): Re
  * @param {string} userId - The person.
  * @param {ShareRole | 'owner'} role - Their role.
  * @param {ReadonlyMap<string, ShareDirectoryEntry>} directory - The directory by account.
+ * @param {ReadonlyMap<string, ColleagueStatusMessage>} messages - Status messages by membership.
  * @returns {SharePerson} The row.
  */
 function personOf(
   userId: string,
   role: ShareRole | 'owner',
   directory: ReadonlyMap<string, ShareDirectoryEntry>,
+  messages: ReadonlyMap<string, ColleagueStatusMessage>,
 ): SharePerson {
   const entry: ShareDirectoryEntry | undefined = directory.get(userId);
   return {
@@ -376,6 +386,7 @@ function personOf(
     email: entry?.email ?? null,
     guest: entry?.guest ?? false,
     role,
+    statusMessage: entry === undefined ? null : (messages.get(entry.memberId) ?? null),
   };
 }
 
@@ -398,11 +409,15 @@ function createListShareStore(): Type<ListShareStoreInstance> {
     withState(initialState),
     withProps((store) => {
       const api: ListAccessApi = inject(ListAccessApi);
+      const colleagueStatus: InstanceType<typeof ColleagueStatusStore> =
+        inject(ColleagueStatusStore);
       return {
         _api: api,
         _toasts: inject(CwToastService),
         _listPage: inject(ListPageStore),
         _destroyRef: inject(DestroyRef),
+        _colleagueStatus: colleagueStatus,
+        _realtime: inject(RealtimeConnection, { optional: true }),
         _versions: new Subject<TaskList>(),
         access: resource({
           params: () => store.target() ?? undefined,
@@ -419,11 +434,19 @@ function createListShareStore(): Type<ListShareStoreInstance> {
             const target: ShareTarget | null = store.target();
             return target ? { listId: target.listId } : undefined;
           },
-          loader: ({
+          loader: async ({
             abortSignal,
           }: {
             abortSignal: AbortSignal;
-          }): Promise<readonly ShareDirectoryEntry[] | null> => api.directory(abortSignal),
+          }): Promise<readonly ShareDirectoryEntry[] | null> => {
+            const fence: ColleagueStatusFence = colleagueStatus.fence();
+            const entries: readonly ShareDirectoryEntry[] | null = await api.directory(abortSignal);
+            colleagueStatus.merge(
+              fence,
+              (entries ?? []).map((entry: ShareDirectoryEntry) => entry.status),
+            );
+            return entries;
+          },
         }),
       };
     }),
@@ -440,21 +463,23 @@ function createListShareStore(): Type<ListShareStoreInstance> {
           string,
           ShareDirectoryEntry
         >((entries() ?? []).map((entry: ShareDirectoryEntry) => [entry.userId, entry]));
+        const messages: ReadonlyMap<string, ColleagueStatusMessage> =
+          store._colleagueStatus.messages();
         const granted: Set<string> = new Set<string>(
           access.grants.map((grant: ShareGrant): string => grant.userId),
         );
-        const rows: SharePerson[] = [personOf(access.ownerId, 'owner', directory)];
+        const rows: SharePerson[] = [personOf(access.ownerId, 'owner', directory, messages)];
         for (const grant of access.grants) {
           const key: string = keyOf(access.listId, grant.userId);
           const role: ShareRole | null = key in roles ? (roles[key] ?? null) : grant.role;
-          if (role !== null) rows.push(personOf(grant.userId, role, directory));
+          if (role !== null) rows.push(personOf(grant.userId, role, directory, messages));
         }
         const prefix: string = keyOf(access.listId, '');
         for (const key of store._added()) {
           const userId: string = key.slice(prefix.length);
           const role: ShareRole | null = roles[key] ?? null;
           if (key.startsWith(prefix) && !granted.has(userId) && role !== null) {
-            rows.push(personOf(userId, role, directory));
+            rows.push(personOf(userId, role, directory, messages));
           }
         }
         return rows;
@@ -474,6 +499,18 @@ function createListShareStore(): Type<ListShareStoreInstance> {
         privateSpace: computed((): boolean => read()?.privateSpace ?? false),
         _read: computed(read),
         _entries: computed(entries),
+        _shownMembers: computed((): readonly string[] => {
+          const byUser: ReadonlyMap<string, string> = new Map<string, string>(
+            (entries() ?? []).map((entry: ShareDirectoryEntry): [string, string] => [
+              entry.userId,
+              entry.memberId,
+            ]),
+          );
+          return people().flatMap((person: SharePerson): string[] => {
+            const memberId: string | undefined = byUser.get(person.userId);
+            return memberId === undefined ? [] : [memberId];
+          });
+        }),
       };
     }),
     withMethods((store) => {
@@ -706,6 +743,10 @@ function createListShareStore(): Type<ListShareStoreInstance> {
       onInit(store): void {
         store._listPage.followListEdits(store._versions);
         store._onRead(store.access.status);
+        store._colleagueStatus.show(store._shownMembers);
+        store._realtime?.reconnected.pipe(takeUntilDestroyed()).subscribe((): void => {
+          if (store.target() !== null) store.directory.reload();
+        });
       },
     }),
   );
@@ -730,6 +771,10 @@ function createListShareStore(): Type<ListShareStoreInstance> {
  * send the current `If-Match`; a grant change also reads the header's members again. Once the
  * last change of a list ends, its access is read again if the dialog shows it, and the read
  * replaces the changes it covers.
+ *
+ * Each directory read feeds Organization's `ColleagueStatusStore`, provided beside it, which
+ * follows the people listed and gives each their status message; the directory is read again
+ * after a realtime reconnect while the dialog shows a list.
  *
  * @type {Type<ListShareStoreInstance>}
  */

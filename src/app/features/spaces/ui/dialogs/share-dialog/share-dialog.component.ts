@@ -47,6 +47,8 @@ import { CwToastService } from '@cadenway/ui/components/toast';
 import { NgIcon } from '@ng-icons/core';
 
 import { AppLinkService } from '@core/routing';
+import { StatusMessageLabel } from '@features/account/ui/components/status-message-label';
+import { ColleagueStatusStore } from '@features/organization/colleague-status';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -211,8 +213,9 @@ interface RoleOption {
     CwSwitch,
     FormField,
     NgIcon,
+    StatusMessageLabel,
   ],
-  providers: [ListShareStore],
+  providers: [ColleagueStatusStore, ListShareStore],
   templateUrl: './share-dialog.component.html',
 })
 export class ShareDialog {

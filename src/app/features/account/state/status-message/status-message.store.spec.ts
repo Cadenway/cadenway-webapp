@@ -3,8 +3,10 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '@cadenway/api-client';
 import { CwToastService } from '@cadenway/ui/components/toast';
-import { NEVER, of } from 'rxjs';
+import { NEVER, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+
+import { RealtimeConnection } from '@core/realtime';
 
 import {
   WORKSPACE_CONTEXT,
@@ -819,5 +821,82 @@ describe('StatusMessageStore', () => {
     api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
     await store.load();
     expect(store.readFailed()).toBe(false);
+  });
+
+  describe('with realtime', () => {
+    let notices: Subject<number>;
+    let reconnects: Subject<void>;
+
+    beforeEach(() => {
+      notices = new Subject<number>();
+      reconnects = new Subject<void>();
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: RealtimeConnection,
+            useValue: { ownStatusMessageChanges: notices, reconnected: reconnects },
+          },
+        ],
+      });
+    });
+
+    it('reads the message again for a newer notice and ignores a repeated or older one', async () => {
+      await start();
+      api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+      notices.next(4);
+      notices.next(5);
+      await vi.advanceTimersByTimeAsync(0);
+      notices.next(5);
+      notices.next(3);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(api.read).toHaveBeenCalledTimes(2);
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(5);
+    });
+
+    it('reads once more for a notice that arrives during a read answered behind it', async () => {
+      let first: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+      await start();
+      api.read
+        .mockReturnValueOnce(
+          new Promise<StatusMessageSnapshot>((resolve) => {
+            first = resolve;
+          }),
+        )
+        .mockResolvedValueOnce({ message: null, version: 6 });
+
+      notices.next(5);
+      notices.next(6);
+      first({ message: FOCUS, version: 5 });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(api.read).toHaveBeenCalledTimes(3);
+      expect(store.message()).toBeNull();
+      expect(store.version()).toBe(6);
+    });
+
+    it('does not loop when the read answers behind the notice', async () => {
+      await start();
+
+      notices.next(9);
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(api.read).toHaveBeenCalledTimes(2);
+      expect(store.version()).toBe(4);
+    });
+
+    it('reads the message again after a reconnect', async () => {
+      await start();
+      api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+      reconnects.next();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(api.read).toHaveBeenCalledTimes(2);
+      expect(store.message()).toEqual(FOCUS);
+    });
   });
 });
