@@ -22,6 +22,7 @@ import { MembersApi } from '../../../data-access/services/members-api/members-ap
 import type { InvitationList } from '../../../models/invitation/invitation.interface';
 import type { OrganizationInvitationLink } from '../../../models/invitation-link/invitation-link.interface';
 import type { MemberPage, OrganizationMember } from '../../../models/member/member.interface';
+import { INVITATION_SETTLE_DELAYS_MS } from '../../../state/invitations/invitation-settle-delays.token';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
 import { MembersTable } from '../../components/members-table/members-table.component';
 import { InviteDialog } from '../../dialogs/invite-dialog/invite-dialog.component';
@@ -216,12 +217,14 @@ interface Fakes {
  * @param {Partial<Record<'page' | 'all' | 'changeRole' | 'remove', Mock>>} [overrides] - Fakes.
  * @param {Partial<Record<'current' | 'create' | 'regenerate' | 'disable', Mock>>} [links] - Link
  * fakes.
+ * @param {readonly number[]} [delays] - Waits of the settling reads of an uncertain link change.
  * @returns {Promise<[ComponentFixture<MembersPage>, Fakes]>} The page and its fakes.
  */
 async function render(
   role: WorkspaceRole,
   overrides: Partial<Record<'page' | 'all' | 'changeRole' | 'remove', Mock>> = {},
   links: Partial<Record<'current' | 'create' | 'regenerate' | 'disable', Mock>> = {},
+  delays: readonly number[] = [60_000],
 ): Promise<[ComponentFixture<MembersPage>, Fakes]> {
   const ranks: readonly WorkspaceRole[] = ['guest', 'member', 'admin', 'owner'];
   const fakes: Fakes = {
@@ -293,6 +296,7 @@ async function render(
       { provide: InvitationsApi, useValue: fakes.invitations },
       { provide: CwToastService, useValue: fakes.toasts },
       { provide: InvitationLinkApi, useValue: fakes.links },
+      { provide: INVITATION_SETTLE_DELAYS_MS, useValue: delays },
     ],
   });
   const fixture: ComponentFixture<MembersPage> = TestBed.createComponent(MembersPage);
@@ -487,6 +491,33 @@ describe('MembersPage', () => {
       expect(text(find('invitation-link-unsettled'))).toBe(
         'The last change of the link is being confirmed: Copy is available once it is.',
       );
+    });
+    it('says when the last change could not be confirmed, and Reload settles the card', async () => {
+      const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render(
+        'admin',
+        {},
+        { regenerate: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 0 })) },
+        [0],
+      );
+      fixture.detectChanges();
+
+      find('invitation-link-regenerate')?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(find('invitation-link-unconfirmed')).not.toBeNull();
+      });
+      expect(text(find('invitation-link-unconfirmed'))).toContain(
+        'The last change could not be confirmed.',
+      );
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(true);
+      expect(fakes.links.regenerate).toHaveBeenCalledTimes(1);
+
+      find('invitation-link-reload')?.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(find('invitation-link-unconfirmed')).toBeNull();
+      });
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(false);
     });
     it('shows a failed read inline with Retry', async () => {
       const [fixture]: [ComponentFixture<MembersPage>, Fakes] = await render(

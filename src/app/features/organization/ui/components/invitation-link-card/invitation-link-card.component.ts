@@ -211,16 +211,38 @@ export class InvitationLinkCard {
   public readonly unsettled: InputSignal<boolean> = input<boolean>(false);
 
   /**
-   * Property newerLink
+   * Property unconfirmed
    *
    * @description
-   * Whether a disabling of unknown outcome found a newer link another person created meanwhile:
-   * a note says it is the link shown.
+   * Whether the reads after a change of unknown outcome could not confirm it: a notice says so
+   * with `Reload` (`reloaded`), and `Copy` stays disabled.
    *
    * @type {InputSignal<boolean>}
    * @readonly
    */
-  public readonly newerLink: InputSignal<boolean> = input<boolean>(false);
+  public readonly unconfirmed: InputSignal<boolean> = input<boolean>(false);
+
+  /**
+   * Property reloading
+   *
+   * @description
+   * Whether `Reload` is reading the link.
+   *
+   * @type {InputSignal<boolean>}
+   * @readonly
+   */
+  public readonly reloading: InputSignal<boolean> = input<boolean>(false);
+
+  /**
+   * Property reloaded
+   *
+   * @description
+   * Emits when `Reload` of an unconfirmed change is pressed.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly reloaded: OutputEmitterRef<void> = output();
 
   /**
    * Property domain

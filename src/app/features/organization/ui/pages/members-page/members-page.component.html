@@ -151,13 +151,15 @@
         [failed]="link.failed()"
         [pending]="link.pending()"
         [unsettled]="link.unsettled() !== null"
-        [newerLink]="link.newerLink()"
+        [unconfirmed]="link.unconfirmed()"
+        [reloading]="link.reloading()"
         [domain]="linkDomain()"
         (enabled)="enableLink($event)"
         (disabled)="disableLink()"
         (regenerated)="regenerateLink()"
         (copied)="copyLink()"
         (retried)="link.retry()"
+        (reloaded)="link.reload()"
       />
     }
   }
