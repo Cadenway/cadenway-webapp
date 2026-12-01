@@ -411,7 +411,9 @@ your unsaved changes are restored from this device.`) and offers `Keep my versio
     through the task's write path, the `ETag` adopted with the remaining items (`acceptVersion`;
     without one the task is read again); `404 checklist-item.not-found` is an item already gone,
     so the task is read again and nothing is toasted; a `412` reads the task again with the
-    `<KEY> changed elsewhere` warning; any other refusal, `409 task.archived` included, shows the
+    `<KEY> changed elsewhere` warning; a lost answer (no status, `408`, `5xx`) reads the task
+    again and lets the read decide: the item gone counts as removed, the item still there comes
+    back with the failure toast; any other refusal, `409 task.archived` included, shows the
     item again with the failure toast; no undo, like the other checklist writes), the
     attachments (`cw-attachment` tiles, `Add` and the drop zone, 25 MB refused with `File too
 large` and an empty file with `Empty file`, a name already attached skipped, files being sent

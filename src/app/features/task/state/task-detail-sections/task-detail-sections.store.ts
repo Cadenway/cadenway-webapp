@@ -12,7 +12,7 @@ import {
 } from '@ngrx/signals';
 import { CwToastService } from '@cadenway/ui/components/toast';
 
-import { hasProblemCode } from '@core/api';
+import { hasProblemCode, isUnknownWriteOutcome } from '@core/api';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
@@ -473,6 +473,31 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
           description: $localize`:@@task.detail.failed-text:The server did not answer. Try again in a moment.`,
         });
       };
+      const settleUnknownRemoval: (
+        key: string,
+        item: TaskChecklistItem,
+        settle: () => void,
+      ) => Promise<boolean> = async (
+        key: string,
+        item: TaskChecklistItem,
+        settle: () => void,
+      ): Promise<boolean> => {
+        if (store._detail.taskKey() !== key) {
+          settle();
+          return false;
+        }
+        try {
+          await store._detail.reload();
+        } catch {
+          // The task shown stays the one read before; it decides below.
+        }
+        settle();
+        const kept: boolean = (store._detail.task()?.checklistItems ?? []).some(
+          (entry: TaskChecklistItem): boolean => entry.id === item.id,
+        );
+        if (kept) failed();
+        return !kept;
+      };
       let draft: {
         readonly key: string;
         readonly markdown: string;
@@ -726,6 +751,9 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
               settle();
               return true;
             }
+            if (!(error instanceof TaskVersionConflict) && isUnknownWriteOutcome(error)) {
+              return settleUnknownRemoval(key, item, settle);
+            }
             settle();
             if (error instanceof TaskVersionConflict) {
               store._toasts.warning(
@@ -862,8 +890,10 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
  * the checklist ticks shown at once then confirmed (rolled back with the failure toast), checklist
  * additions, checklist removals (hidden at once, sent with `If-Match` on the task version, the
  * `ETag` adopted with the remaining items; an item already gone, `404 checklist-item.not-found`,
- * counts as removed and reads the task again; a `412` reads it again and warns; any other failure
- * shows the item again with the failure toast), subtask creation with its depth and size limits (the depth reads the parent's
+ * counts as removed and reads the task again; a `412` reads it again and warns; a lost answer
+ * (`isUnknownWriteOutcome`: no status, `408`, `5xx`) reads the task again and lets the read
+ * decide, the item gone counting as removed and the item still there coming back with the
+ * failure toast; any other failure shows the item again with the failure toast), subtask creation with its depth and size limits (the depth reads the parent's
  * parent, again whenever the task moves under another parent; a refusal names the limit until
  * then or until the subtask count changes; a creation sent again after a failure reuses its
  * `Idempotency-Key`), and the organization's member directory that names

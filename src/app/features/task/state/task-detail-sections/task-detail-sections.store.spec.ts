@@ -302,6 +302,30 @@ describe('TaskDetailSectionsStore', () => {
       expect(detail['reload']).not.toHaveBeenCalled();
     });
 
+    it('reads the task again after a lost answer and takes the item gone as removed', async () => {
+      api['removeChecklistItem'].mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+      (detail['reload'] as Mock).mockImplementation(() => {
+        task.set({ ...TASK, version: 5, checklistItems: [TASK.checklistItems[1]] });
+        return Promise.resolve();
+      });
+
+      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(true);
+
+      expect(detail['reload']).toHaveBeenCalledTimes(1);
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      expect(toasts.error).not.toHaveBeenCalled();
+    });
+
+    it('shows the item again with the failure toast when the read after a lost answer still has it', async () => {
+      api['removeChecklistItem'].mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+
+      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(false);
+
+      expect(detail['reload']).toHaveBeenCalledTimes(1);
+      expect(store.checklist()).toHaveLength(2);
+      expect(toasts.error).toHaveBeenCalledTimes(1);
+    });
+
     it('reads the task again when the answer carries no version', async () => {
       api['removeChecklistItem'].mockResolvedValue(null);
 
