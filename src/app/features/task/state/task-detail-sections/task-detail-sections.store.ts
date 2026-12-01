@@ -502,15 +502,17 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
         item: TaskChecklistItem,
         settle: () => void,
       ): Promise<boolean> => {
+        const left: () => boolean = (): boolean =>
+          store._life.destroyed || store._detail.taskKey() !== key;
         let answered: boolean = false;
         for (let attempt: number = 0; attempt <= store._settleDelays.length; attempt += 1) {
           if (attempt > 0) await pause(store._settleDelays[attempt - 1] ?? 0);
-          if (store._life.destroyed || store._detail.taskKey() !== key) {
+          if (left()) {
             settle();
             return false;
           }
           const fresh: boolean = await store._detail.reload();
-          if (store._life.destroyed || store._detail.taskKey() !== key) {
+          if (left()) {
             settle();
             return false;
           }
