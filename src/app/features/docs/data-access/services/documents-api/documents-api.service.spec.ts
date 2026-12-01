@@ -4,6 +4,7 @@ import {
   type DocumentDetail as DocumentDetailDto,
   type DocumentPage as DocumentPageDto,
   DocumentsService,
+  ListsService,
   MembersService,
 } from '@cadenway/api-client';
 import { of, throwError } from 'rxjs';
@@ -71,6 +72,7 @@ describe('DocumentsApi', () => {
     deleteDocument: Mock;
   };
   let members: { listMembers: Mock };
+  let lists: { getList: Mock };
 
   beforeEach(() => {
     documents = {
@@ -81,10 +83,12 @@ describe('DocumentsApi', () => {
       deleteDocument: vi.fn(),
     };
     members = { listMembers: vi.fn() };
+    lists = { getList: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         { provide: DocumentsService, useValue: documents },
         { provide: MembersService, useValue: members },
+        { provide: ListsService, useValue: lists },
       ],
     });
   });
@@ -180,6 +184,17 @@ describe('DocumentsApi', () => {
       NotFoundRouteError,
     );
     expect(documents.getDocument).not.toHaveBeenCalled();
+  });
+
+  it('reads the space of a list without the HTTP cache, and lets a failure reject', async () => {
+    lists.getList.mockReturnValueOnce(of({ id: 'l-research', spaceId: 's3' }));
+    await expect(TestBed.inject(DocumentsApi).listSpace('l-research')).resolves.toBe('s3');
+    expect(lists.getList).toHaveBeenCalledWith('l-research', { cache: 'no-store' });
+
+    lists.getList.mockReturnValueOnce(throwError(() => problem(503, 'service.unavailable')));
+    await expect(TestBed.inject(DocumentsApi).listSpace('l-research')).rejects.toBeInstanceOf(
+      HttpErrorResponse,
+    );
   });
 
   it('names the authors from every page of the member directory', async () => {

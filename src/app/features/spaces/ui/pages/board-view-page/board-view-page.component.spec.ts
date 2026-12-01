@@ -431,8 +431,8 @@ describe('BoardViewPage', () => {
       expect.any(Function),
     );
     expect(columnOf('In progress').textContent).toContain('Redesign the SSO sign-in screen');
-    expect(toasts['show']).toHaveBeenCalledWith('CAD-482 · In progress', {
-      description: 'Status changed.',
+    expect(toasts['show']).toHaveBeenCalledWith('CAD-482 moved', {
+      description: 'Status: In progress.',
       undo: expect.any(Function) as () => void,
     });
     const undo: () => void = (toasts['show'].mock.calls[0][1] as { undo: () => void }).undo;
@@ -504,8 +504,8 @@ describe('BoardViewPage', () => {
       expect.any(Function),
     );
     await expect.poll(() => toasts['show'].mock.calls.length).toBe(1);
-    expect(toasts['show']).toHaveBeenCalledWith('CAD-482 · In progress', {
-      description: 'Status changed.',
+    expect(toasts['show']).toHaveBeenCalledWith('CAD-482 moved', {
+      description: 'Status: In progress.',
       undo: expect.any(Function) as () => void,
     });
     expect(refreshCounts).toHaveBeenCalled();

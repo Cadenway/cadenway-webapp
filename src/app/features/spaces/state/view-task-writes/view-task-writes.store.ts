@@ -41,6 +41,8 @@ import {
   bulkMovedText,
   bulkPartialText,
   bulkUpdatedText,
+  droppedText,
+  droppedTitle,
   undoConflictText,
   undoConflictTitle,
 } from '../../constants/bulk-copy/bulk-copy.constants';
@@ -522,12 +524,20 @@ export interface ViewTaskWritesStoreInstance {
    * @description
    * `Status` of the task menu: sets the status of its tasks at once. `Cancelled` asks the reason
    * first (`cancelKeys`), for the tasks not cancelled already, and only when there is one.
+   * A board drop (`moved`) toasts the mockup's `CAD-482 moved` / `Status: In progress.` instead
+   * of `CAD-482 · In progress` / `Status changed.`.
    *
    * @param {readonly TaskSummary[]} tasks - The tasks of the menu.
    * @param {StatusKey} status - The status.
    * @param {boolean} milestone - Whether every task is a milestone (the status word).
+   * @param {boolean} [moved] - Whether a card was dropped in the status's column.
    */
-  setStatus(tasks: readonly TaskSummary[], status: StatusKey, milestone: boolean): void;
+  setStatus(
+    tasks: readonly TaskSummary[],
+    status: StatusKey,
+    milestone: boolean,
+    moved?: boolean,
+  ): void;
 
   /**
    * Method confirmCancel
@@ -1044,7 +1054,12 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
           keepRefused = keep;
         },
         open,
-        setStatus(tasks: readonly TaskSummary[], status: StatusKey, milestone: boolean): void {
+        setStatus(
+          tasks: readonly TaskSummary[],
+          status: StatusKey,
+          milestone: boolean,
+          moved: boolean = false,
+        ): void {
           if (status === 'cancelled') {
             const pending: readonly TaskSummary[] = tasks.filter(
               (task: TaskSummary): boolean => writer.shownStatus(task) !== 'cancelled',
@@ -1062,11 +1077,16 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
             changed,
             { type: 'status', status },
             (done: readonly TaskBulkEntry[], outcome: ViewTaskOutcome) => ({
-              title: $localize`:@@spaces.rows.status-toast:${label}:label: · ${word}:status:`,
+              title:
+                moved && tasks.length === 1
+                  ? droppedTitle(label)
+                  : $localize`:@@spaces.rows.status-toast:${label}:label: · ${word}:status:`,
               description:
-                tasks.length > 1
-                  ? bulkUpdatedText(done.length)
-                  : $localize`:@@spaces.rows.status-changed:Status changed.`,
+                moved && tasks.length === 1
+                  ? droppedText(word)
+                  : tasks.length > 1
+                    ? bulkUpdatedText(done.length)
+                    : $localize`:@@spaces.rows.status-changed:Status changed.`,
               undo: (): void => {
                 undoStatuses(outcome);
               },

@@ -106,3 +106,29 @@ export function undoConflictText(count: number): string {
     ? $localize`:@@spaces.undo.conflict-one-text:Undo skipped it: its latest values are shown.`
     : $localize`:@@spaces.undo.conflict-many-text:Undo skipped them: their latest values are shown.`;
 }
+
+/**
+ * Function droppedTitle
+ *
+ * @description
+ * Title of the toast of a board card dropped in another column: `CAD-482 moved`.
+ *
+ * @param {string} key - Key of the task.
+ * @returns {string} The localized toast title.
+ */
+export function droppedTitle(key: string): string {
+  return $localize`:@@spaces.rows.moved-one:${key}:key: moved`;
+}
+
+/**
+ * Function droppedText
+ *
+ * @description
+ * Second line of the toast of a board card dropped in another column: `Status: In progress.`.
+ *
+ * @param {string} status - The status word.
+ * @returns {string} The localized toast description.
+ */
+export function droppedText(status: string): string {
+  return $localize`:@@spaces.board.moved-status:Status: ${status}:status:.`;
+}

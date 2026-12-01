@@ -21,6 +21,8 @@ import {
 import { type Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { OrganizationSwitchPendingError } from '@core/api';
+
 import type { TaskAttachment } from '../../../models/task-detail-sections/task-detail-sections.interface';
 import { TaskVersionConflict } from '../../../models/task-write-error/task-write-error.model';
 import { TaskSectionsApi } from './task-sections-api.service';
@@ -145,6 +147,28 @@ describe('TaskSectionsApi', () => {
     sent.error(new ProgressEvent('error'), { status: 0 });
 
     await expect(done).resolves.toMatchObject({ id: 'a1' });
+  });
+
+  it('sends nothing once its guard refuses before the reservation', async () => {
+    const file: File = new File(['png'], 'maquette-sso.png', { type: 'image/png' });
+
+    await expect(api.upload('CAD-482', file, () => false)).rejects.toBeInstanceOf(
+      OrganizationSwitchPendingError,
+    );
+    expect(attachments['startTaskAttachmentUpload']).not.toHaveBeenCalled();
+  });
+
+  it('never completes a transfer once its guard refuses after it', async () => {
+    const file: File = new File(['png'], 'maquette-sso.png', { type: 'image/png' });
+    let allowed: boolean = true;
+
+    const done: Promise<TaskAttachment> = api.upload('CAD-482', file, () => allowed);
+    const sent: TestRequest = await vi.waitFor(() => http.expectOne('https://storage.test/upload'));
+    allowed = false;
+    sent.flush('');
+
+    await expect(done).rejects.toBeInstanceOf(OrganizationSwitchPendingError);
+    expect(attachments['completeTaskAttachmentUpload']).not.toHaveBeenCalled();
   });
 });
 

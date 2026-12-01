@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type { TaskAttachment } from '../../models/task-detail-sections/task-detail-sections.interface';
+import { TaskCreate } from '../../services/task-create/task-create.service';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
 import { TaskAttachmentsStore, type TaskAttachmentsStoreInstance } from './task-attachments.store';
 
@@ -165,5 +166,58 @@ describe('TaskAttachmentsStore', () => {
 
     await expect(store.attach(file('brief.pdf'))).resolves.toMatchObject({ id: 'a1' });
     expect(api['upload']).not.toHaveBeenCalled();
+  });
+
+  it('keeps the latest read when an older one answers after it', async () => {
+    await vi.waitFor(() => {
+      expect(store.items()).toHaveLength(1);
+    });
+    let answerOlder: (items: TaskAttachment[]) => void = (): void => undefined;
+    let answerNewer: (items: TaskAttachment[]) => void = (): void => undefined;
+    api['listAttachments']
+      .mockReturnValueOnce(
+        new Promise<TaskAttachment[]>((resolve: (items: TaskAttachment[]) => void) => {
+          answerOlder = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<TaskAttachment[]>((resolve: (items: TaskAttachment[]) => void) => {
+          answerNewer = resolve;
+        }),
+      );
+
+    const older: Promise<void> = store.load();
+    const newer: Promise<void> = store.load();
+    answerNewer([attachment('a1', 'brief.pdf'), attachment('a3', 'capture.png')]);
+    await newer;
+    answerOlder([attachment('a1', 'brief.pdf')]);
+    await older;
+
+    expect(store.items().map((item: TaskAttachment) => item.name)).toEqual([
+      'brief.pdf',
+      'capture.png',
+    ]);
+    expect(store.loading()).toBe(false);
+  });
+
+  it('reads the list again when the create dialog attached files to the open task only', async () => {
+    await vi.waitFor(() => {
+      expect(store.items()).toHaveLength(1);
+    });
+    api['listAttachments'].mockResolvedValue([
+      attachment('a1', 'brief.pdf'),
+      attachment('a3', 'capture.png'),
+    ]);
+
+    TestBed.inject(TaskCreate).announceAttached('CAD-999');
+    expect(api['listAttachments']).toHaveBeenCalledOnce();
+
+    TestBed.inject(TaskCreate).announceAttached('CAD-482');
+    await vi.waitFor(() => {
+      expect(store.items().map((item: TaskAttachment) => item.name)).toEqual([
+        'brief.pdf',
+        'capture.png',
+      ]);
+    });
   });
 });

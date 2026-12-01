@@ -63,7 +63,11 @@ import {
 } from '../../../state/view-task-writes/view-task-writes.store';
 import { VIEW_TASK_WRITER } from '../../../state/view-task-writes/view-task-writer.token';
 import { todayIso, toLocalDate } from '../../../utils/calendar-date/calendar-date.util';
-import { formatLongDay, rescheduleChanges } from '../../../utils/calendar-view/calendar-view.util';
+import {
+  formatLongDay,
+  rescheduleChanges,
+  rescheduledDueText,
+} from '../../../utils/calendar-view/calendar-view.util';
 import { TaskCard } from '../../components/task-card/task-card.component';
 
 /**
@@ -703,7 +707,7 @@ export class CalendarViewPage {
     if (!changes) return;
     void this.writes.updateFields(task, changes, {
       title: $localize`:@@spaces.calendar.rescheduled:${task.key}:key: rescheduled`,
-      description: $localize`:@@spaces.calendar.rescheduled-due:Due: ${formatLongDay(due, this.locale)}:date:.`,
+      description: rescheduledDueText(due, task, this.locale),
     });
   }
 

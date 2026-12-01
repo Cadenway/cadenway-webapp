@@ -1,4 +1,4 @@
-<cw-dialog [(open)]="open" size="lg" scrollable data-testid="sprint-report-dialog">
+<cw-dialog [(open)]="open" size="xl" scrollable data-testid="sprint-report-dialog">
   <cw-dialog-header>
     <h2 cwDialogTitle>{{ title() }}</h2>
     @if (subtitle()) {
@@ -36,7 +36,7 @@
       </cw-empty>
     } @else {
       <div class="flex flex-col gap-5 py-2">
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
           @for (figure of report.figures; track figure.key) {
             <cw-stat
               [label]="figure.label"
@@ -69,105 +69,111 @@
           />
         </section>
 
-        <section
-          class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
-          aria-labelledby="sprint-report-velocity"
-        >
-          <h3
-            id="sprint-report-velocity"
-            class="text-sm font-semibold"
-            i18n="@@spaces.sprint-report.velocity"
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
+          <section
+            class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+            aria-labelledby="sprint-report-velocity"
           >
-            Velocity
-          </h3>
-          <cw-chart
-            type="bar"
-            x="sprint"
-            [legend]="false"
-            [data]="report.velocity"
-            [series]="velocitySeries"
-            [ariaLabel]="report.velocityLabel"
-            [categoryFormat]="velocityCategory"
-            [categoryHeader]="sprintHeader"
-          />
-          <p class="text-xs text-muted-foreground">{{ report.velocityNote }}</p>
-        </section>
+            <h3
+              id="sprint-report-velocity"
+              class="text-sm font-semibold"
+              i18n="@@spaces.sprint-report.velocity"
+            >
+              Velocity
+            </h3>
+            <cw-chart
+              type="bar"
+              x="sprint"
+              [legend]="false"
+              [data]="report.velocity"
+              [series]="velocitySeries"
+              [ariaLabel]="report.velocityLabel"
+              [categoryFormat]="velocityCategory"
+              [categoryHeader]="sprintHeader"
+            />
+            <p class="text-xs text-muted-foreground">{{ report.velocityNote }}</p>
+          </section>
 
-        <section
-          class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
-          aria-label="Sprint summary"
-          i18n-aria-label="@@spaces.sprint-report.summary"
-        >
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div class="flex min-w-0 flex-col gap-2" data-testid="sprint-report-delivered-tasks">
-              <h3 class="flex items-center gap-2 text-sm font-semibold">
-                <ng-icon
-                  name="phosphorCheckCircleFill"
-                  class="text-jade"
-                  size="1rem"
-                  aria-hidden="true"
-                />
-                <ng-container i18n="@@spaces.sprint-report.delivered-title">Delivered</ng-container>
-                <span class="text-xs font-normal text-muted-foreground tabular-nums">{{
-                  report.delivered.count
-                }}</span>
-              </h3>
-              <ul class="flex flex-col">
-                @for (task of report.delivered.tasks; track task.key) {
-                  <li>
-                    <button
-                      type="button"
-                      class="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-                      (click)="openTask(task)"
-                    >
-                      <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
-                      <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{
-                        points(task.points)
-                      }}</span>
-                    </button>
-                  </li>
+          <section
+            class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
+            aria-label="Sprint summary"
+            i18n-aria-label="@@spaces.sprint-report.summary"
+          >
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div class="flex min-w-0 flex-col gap-2" data-testid="sprint-report-delivered-tasks">
+                <h3 class="flex items-center gap-2 text-sm font-semibold">
+                  <ng-icon
+                    name="phosphorCheckCircleFill"
+                    class="text-jade"
+                    size="1rem"
+                    aria-hidden="true"
+                  />
+                  <ng-container i18n="@@spaces.sprint-report.delivered-title"
+                    >Delivered</ng-container
+                  >
+                  <span class="text-xs font-normal text-muted-foreground tabular-nums">{{
+                    report.delivered.count
+                  }}</span>
+                </h3>
+                <ul class="flex flex-col">
+                  @for (task of report.delivered.tasks; track task.key) {
+                    <li>
+                      <button
+                        type="button"
+                        class="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                        (click)="openTask(task)"
+                      >
+                        <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
+                        <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{
+                          points(task.points)
+                        }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+                @if (report.delivered.more) {
+                  <p class="px-1.5 text-xs text-muted-foreground">{{ report.delivered.more }}</p>
                 }
-              </ul>
-              @if (report.delivered.more) {
-                <p class="px-1.5 text-xs text-muted-foreground">{{ report.delivered.more }}</p>
-              }
-            </div>
-            <div class="flex min-w-0 flex-col gap-2" data-testid="sprint-report-remaining-tasks">
-              <h3 class="flex items-center gap-2 text-sm font-semibold">
-                <ng-icon
-                  name="phosphorArrowBendDownRightBold"
-                  class="text-balise"
-                  size="1rem"
-                  aria-hidden="true"
-                />
-                <ng-container i18n="@@spaces.sprint-report.carry-over">To carry over</ng-container>
-                <span class="text-xs font-normal text-muted-foreground tabular-nums">{{
-                  report.remaining.count
-                }}</span>
-              </h3>
-              <ul class="flex flex-col">
-                @for (task of report.remaining.tasks; track task.key) {
-                  <li>
-                    <button
-                      type="button"
-                      class="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
-                      (click)="openTask(task)"
-                    >
-                      <cw-status-icon [status]="task.status" size="3.5" />
-                      <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
-                      <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{
-                        points(task.points)
-                      }}</span>
-                    </button>
-                  </li>
+              </div>
+              <div class="flex min-w-0 flex-col gap-2" data-testid="sprint-report-remaining-tasks">
+                <h3 class="flex items-center gap-2 text-sm font-semibold">
+                  <ng-icon
+                    name="phosphorArrowBendDownRightBold"
+                    class="text-balise"
+                    size="1rem"
+                    aria-hidden="true"
+                  />
+                  <ng-container i18n="@@spaces.sprint-report.carry-over"
+                    >To carry over</ng-container
+                  >
+                  <span class="text-xs font-normal text-muted-foreground tabular-nums">{{
+                    report.remaining.count
+                  }}</span>
+                </h3>
+                <ul class="flex flex-col">
+                  @for (task of report.remaining.tasks; track task.key) {
+                    <li>
+                      <button
+                        type="button"
+                        class="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                        (click)="openTask(task)"
+                      >
+                        <cw-status-icon [status]="task.status" size="3.5" />
+                        <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
+                        <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{
+                          points(task.points)
+                        }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+                @if (report.remaining.more) {
+                  <p class="px-1.5 text-xs text-muted-foreground">{{ report.remaining.more }}</p>
                 }
-              </ul>
-              @if (report.remaining.more) {
-                <p class="px-1.5 text-xs text-muted-foreground">{{ report.remaining.more }}</p>
-              }
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
 
         <p class="text-xs text-muted-foreground" i18n="@@spaces.sprint-report.foot">
           Points: the task's “Points” field, otherwise estimated from its duration. Subtasks and
@@ -177,7 +183,7 @@
     }
   } @else {
     <div class="flex flex-col gap-5 py-2" aria-busy="true" data-testid="sprint-report-loading">
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         @for (figure of skeletonFigures; track figure) {
           <cw-stat label="" value="" loading />
         }

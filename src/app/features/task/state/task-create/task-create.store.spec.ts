@@ -1,14 +1,22 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { type Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import { CwToastService } from '@cadenway/ui/components/toast';
+
+import { OrganizationPin } from '@core/api';
+import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
+
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
+import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type {
   CreatedTask,
   ListDestination,
   SpaceSetup,
   TaskDraft,
 } from '../../models/task-create/task-create.interface';
+import { TaskCreate } from '../../services/task-create/task-create.service';
 import { TaskCreateStore } from './task-create.store';
 
 /**
@@ -65,9 +73,17 @@ const draft: TaskDraft = {
  * Provides the store with a faked data access.
  *
  * @param {Partial<Record<keyof TaskCreateApi, Mock>>} overrides - Replaced operations.
+ * @param {Mock} [upload] - The attachments' upload.
+ * @param {Mock} [error] - The failure toast.
+ * @param {Mock} [show] - The neutral toast.
  * @returns {{ store: InstanceType<typeof TaskCreateStore>; space: Mock<(id: string) => Observable<SpaceSetup>> }} The store and the space read.
  */
-function setup(overrides: Partial<Record<keyof TaskCreateApi, Mock>> = {}): {
+function setup(
+  overrides: Partial<Record<keyof TaskCreateApi, Mock>> = {},
+  upload: Mock = vi.fn(),
+  error: Mock = vi.fn(),
+  show: Mock = vi.fn(),
+): {
   store: InstanceType<typeof TaskCreateStore>;
   space: Mock<(id: string) => Observable<SpaceSetup>>;
 } {
@@ -77,6 +93,12 @@ function setup(overrides: Partial<Record<keyof TaskCreateApi, Mock>> = {}): {
   TestBed.configureTestingModule({
     providers: [
       TaskCreateStore,
+      { provide: TaskSectionsApi, useValue: { upload } },
+      { provide: CwToastService, useValue: { error, show } },
+      {
+        provide: WORKSPACE_CONTEXT,
+        useValue: { organization: signal({ id: 'o1', name: 'Atelier Nord' }) },
+      },
       {
         provide: TaskCreateApi,
         useValue: {
@@ -245,5 +267,151 @@ describe('TaskCreateStore', () => {
     second.next(created);
     await retry;
     expect(store.creating()).toBe(false);
+  });
+
+  describe('with files', () => {
+    const capture: File = new File(['a'], 'capture.png');
+    const log: File = new File(['b'], 'console.log');
+    const notes: File = new File(['c'], 'notes.txt');
+
+    /**
+     * Function opened
+     *
+     * @description
+     * The store of Atelier Nord, pinned, with its first list chosen.
+     *
+     * @param {Partial<Record<keyof TaskCreateApi, Mock>>} overrides - Replaced operations.
+     * @param {Mock} upload - The attachments' upload.
+     * @param {Mock} error - The failure toast.
+     * @param {Mock} [show] - The neutral toast.
+     * @returns {Promise<InstanceType<typeof TaskCreateStore>>} The store.
+     */
+    async function opened(
+      overrides: Partial<Record<keyof TaskCreateApi, Mock>>,
+      upload: Mock,
+      error: Mock,
+      show: Mock = vi.fn(),
+    ): Promise<InstanceType<typeof TaskCreateStore>> {
+      const { store }: ReturnType<typeof setup> = setup(overrides, upload, error, show);
+      TestBed.inject(OrganizationPin).set('o1');
+      store.reset('o1');
+      store.activate(null);
+      await vi.waitFor(() => {
+        expect(store.destination()?.listId).toBe('backlog');
+      });
+      return store;
+    }
+
+    it('attaches the files once created, names a failed one and announces the attached task', async () => {
+      const upload: Mock = vi
+        .fn()
+        .mockResolvedValueOnce({ name: 'capture.png' })
+        .mockRejectedValueOnce(new Error('offline'));
+      const error: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error);
+      const attached: string[] = [];
+      TestBed.inject(TaskCreate).attached.subscribe((key: string) => attached.push(key));
+
+      await store.create(draft, null, [capture, log]);
+
+      await vi.waitFor(() => {
+        expect(error).toHaveBeenCalledExactlyOnceWith('Could not attach console.log', {
+          description: 'The server did not answer. Try again in a moment.',
+        });
+      });
+      expect(upload).toHaveBeenCalledWith('CAD-495', capture, expect.any(Function));
+      expect(upload).toHaveBeenCalledWith('CAD-495', log, expect.any(Function));
+      expect(attached).toEqual(['CAD-495']);
+    });
+
+    it('names every file that could not be attached in one toast', async () => {
+      const upload: Mock = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce({ name: 'console.log' })
+        .mockRejectedValueOnce(new Error('offline'));
+      const error: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error);
+
+      await store.create(draft, null, [capture, log, notes]);
+
+      await vi.waitFor(() => {
+        expect(error).toHaveBeenCalledExactlyOnceWith('Could not attach 2 files', {
+          description: 'capture.png, notes.txt',
+        });
+      });
+    });
+
+    it('starts no upload when another organization is committed while the creation runs, and says so', async () => {
+      const creation: Subject<CreatedTask> = new Subject<CreatedTask>();
+      const upload: Mock = vi.fn();
+      const error: Mock = vi.fn();
+      const show: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened(
+        { create: vi.fn(() => creation) },
+        upload,
+        error,
+        show,
+      );
+
+      const created: Promise<CreatedTask> = store.create(draft, null, [capture]);
+      const pin: OrganizationPin = TestBed.inject(OrganizationPin);
+      pin.set('o2');
+      pin.set('o1');
+      creation.next({ key: 'CAD-495', listId: 'backlog', status: 'todo', subtasks: 0 });
+      await created;
+      await Promise.resolve();
+
+      expect(upload).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      expect(show).toHaveBeenCalledExactlyOnceWith(
+        '1 file was not attached to CAD-495 in Atelier Nord',
+        { description: 'capture.png. Attach it again from the task.' },
+      );
+    });
+
+    it('stops the next stage on a switch and names the files left once the switch completed', async () => {
+      let proceed: () => boolean = (): boolean => true;
+      const failures: ((reason: unknown) => void)[] = [];
+      const upload: Mock = vi
+        .fn()
+        .mockResolvedValueOnce({ name: 'capture.png' })
+        .mockImplementation(
+          (_key: string, _file: File, guard: () => boolean) =>
+            new Promise((_resolve: (value: unknown) => void, reject: (reason: unknown) => void) => {
+              proceed = guard;
+              failures.push(reject);
+            }),
+        );
+      const error: Mock = vi.fn();
+      const show: Mock = vi.fn();
+      const attached: string[] = [];
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, show);
+      TestBed.inject(TaskCreate).attached.subscribe((key: string) => attached.push(key));
+
+      await store.create(draft, null, [capture, log, notes]);
+      expect(proceed()).toBe(true);
+      const pin: OrganizationPin = TestBed.inject(OrganizationPin);
+      pin.beginSwitch();
+      expect(proceed()).toBe(false);
+      for (const fail of failures) fail(new Error('dropped'));
+      await vi.waitFor(() => {
+        expect(failures).toHaveLength(2);
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(show).not.toHaveBeenCalled();
+
+      pin.set('o2');
+      await vi.waitFor(() => {
+        expect(show).toHaveBeenCalledExactlyOnceWith(
+          '2 files were not attached to CAD-495 in Atelier Nord',
+          { description: 'console.log, notes.txt. Attach them again from the task.' },
+        );
+      });
+      expect(proceed()).toBe(false);
+      expect(error).not.toHaveBeenCalled();
+      expect(attached).toEqual([]);
+    });
   });
 });

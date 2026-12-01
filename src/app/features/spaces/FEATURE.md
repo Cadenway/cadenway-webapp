@@ -139,7 +139,9 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   Escape cancels), moves the card at once (`BoardViewStore.stage`: a waiting move per task, kept
   with the task it started from, which a read of the tasks never replaces) and writes it through
   `ViewTaskWritesStore.setStatus` `STATUS_SETTLE_MS` (460 ms) after the task's last move: quick
-  moves write only the last status and a move back to the confirmed status writes nothing.
+  moves write only the last status and a move back to the confirmed status writes nothing. A
+  written drop toasts the mockup's `CAD-482 moved` / `Status: In progress.` (`App.dc.html` line
+  6373, `setStatus`'s `moved`); a status picked in the task menu keeps the rows' status toast.
   Another query (a filter, the search) writes the waiting moves at once, from the task each
   started from when the new read no longer holds it. Leaving the view writes them with
   `TaskActionsApi.bulk` (root-provided, so it outlives the view; `BoardViewStore.leave`), each
@@ -153,7 +155,7 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   write in flight, then takes the confirmed status: the status the last settled write left, or
   the read's when it is newer or no write settled. A move equal to it sends nothing. A sent move
   reads the counts of its list when it is still shown (`ListPageStore.refreshCounts`, inert once
-  the list page is left, since its resources are destroyed) and shows the same status toast,
+  the list page is left, since its resources are destroyed) and shows the same drop toast,
   whose `Undo` writes that confirmed status back with `TaskActionsApi` at the version the move
   left (a refusal warns `CAD-482 changed since`); no `Undo` is offered when the write before it
   has an unknown outcome. An unknown outcome of the move itself warns
@@ -175,9 +177,7 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   create dialog with the column's status; N elsewhere creates in this list.
 - Known gaps: no manual order within a column (G1: no rank field or reorder operation); no
   work-in-progress limit (G2: the mockup's `progress` limit of 2 is not kept); no Git chip on the
-  cards (G3); the drop's toast is `ViewTaskWritesStore`'s status toast (`CAD-482 · In progress`,
-  `Status changed.`), not the mockup's `CAD-482 déplacée` / `Statut : En cours.`, since
-  `setStatus` takes no toast wording; no selection bar on the board: the Ctrl click selection
+  cards (G3); no selection bar on the board: the Ctrl click selection
   reaches the task menu only, and the bulk bar of the `List` view is a follow-up; the
   mockup's folded column says `Déplier la colonne X`, the brick adds the count. A card has no
   visible trigger for its menu: `cw-kanban` 0.10.0 offers no card actions slot, and a button in
@@ -475,7 +475,9 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
   An entry shows its actor (a member's avatar; an icon for an automation, the Git provider or a
   service), the verb and its details (statuses from and to with their icons and the space's
   names, the new priority with its icon, the due dates), the comment's plain excerpt, the task
-  chip (status, key, name) and the time of day. The chip opens Task's detail
+  chip (status, key, name) and the time (`activityTime`, line 7713: `Just now` within the minute, `N min ago` within the
+  hour, then the time of day; the feed's `now` ticks every 30 s, so the times and the `Today`
+  heading follow the clock). The chip opens Task's detail
   (`TaskDetailOpener.open(key)`, no preview: the entry does not say whether the task is a
   milestone).
 - Task menu: the chip of a task the list holds opens the shared `cw-task-menu` (right click, Menu
@@ -517,7 +519,6 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
     of a task the caller no longer sees, archived or in the trash; the chip always links.
   - Comments made in another tab appear on the next refresh only: `comment.created.v1` goes to
     task rooms, not to the list's room.
-  - Times are times of day: the mockup's `Just now` and `N min ago` are not written.
 - Copy not taken word for word from the mockup: `spaces.activity.read-failed`,
   `spaces.activity.more-failed`, `spaces.activity.show-more` (the mockup draws no failed read and
   no paging), `spaces.activity.unknown-person`, `spaces.activity.automation`,
@@ -743,7 +744,9 @@ stays because the week view exists and has no other pointer control (the M and S
   `ViewTaskWritesStore.updateFields` with `rescheduleChanges`: the due date alone for a dated task
   (the gateway moves the start by the same days), plus the start for an undated task whose start
   would come after the new day. The task moves at once; the toast `<key> rescheduled` /
-  `Due: <long day>.` offers `Undo`; a refusal puts the task back with the failure toast.
+  `Due: <long day>.` (`Due: Today, <day>.` for today, `Due: <long day> (late).` for a past day of an
+  open task, `rescheduledDueText`; the mockup marks any past day late) offers `Undo`; a refusal
+  puts the task back with the failure toast.
 - A task's click or Enter opens its detail (`TaskDetailOpener`). A right click, the Menu key or
   Shift F10 on a task opens `cw-task-menu`: on the panel through `[cwContextMenuTriggerFor]`, on
   the grid and in the `+N others` popover (a CDK overlay, whose rows render the view's item
@@ -763,7 +766,6 @@ stays because the week view exists and has no other pointer control (the M and S
   - A write patches the read that shows the task; the other read shows it after the reads that
     follow the write. An `Undo` that takes a due date away hides the task from the grid at once,
     and the panel shows it once the unwindowed read answers.
-  - The toast's day leaves out the mockup's `Today, …` and `(late)` variants of `dueInfo().long`.
   - The brick's week view and its texts are not in the mockup.
 - Copy not taken word for word from the mockup:
 
@@ -800,9 +802,10 @@ stays because the week view exists and has no other pointer control (the M and S
   jade delivered, with the average delivered by the earlier sprints that have history.
 - `Delivered` and `To carry over`: the counts, the first six tasks with their points and
   `+ n others`; a task closes the report and opens its detail (`TaskDetailOpener`).
-- `cw-dialog` `lg`, scrollable, filling the screen under 768 px.
-- Known gaps: `cw-dialog` has no width between `lg` (`max-w-2xl`) and full screen, so the report
-  is narrower than the mockup's `max-w-4xl` and stacks `Velocity` above the summary. `cw-chart`
+- `cw-dialog` `xl` (the mockup's `max-w-4xl`), scrollable, filling the screen under 768 px. The
+  figures take four columns from 1024 px, two below; `Velocity` sits beside the summary from
+  1024 px (`1fr` and `1.3fr`) and above it below, as in the mockup.
+- Known gaps: `cw-chart`
   colors a series, not a bar: the current sprint's bar is jade like the others (violet in the
   mockup), and the `done / committed` line under each bar is in the tooltip and the chart's data
   table only. The backdrop has no accessible name (`Fermer le rapport` in the mockup).
@@ -886,7 +889,12 @@ the caller's role on the space itself (`edit`, `comment`, `view`, or null when o
 lists are shared with the caller) — in sidebar order), computed from the navigation's spaces read
 (which its first injection starts),
 for the documents' space names and `New document`, the space of an archived list and the goals a
-member may create. An absent gateway role reads as `edit`, an unknown one as `view`.
+member may create. An absent gateway role reads as `edit`, an unknown one as `view`. Its
+`currentSpaceId` (optional in the port) is the space of the last spaces address the rail item
+remembered (`lastSpacesUrl`): the overview's space, or the space whose overview holds the list
+(null until the overviews hold it); `currentListId` (optional too) is the list of that address
+when it is a list, so a consumer can read the list's space itself; an organization switch clears
+both.
 
 `ports/navigation-refresh` publishes `NAVIGATION_REFRESH` (`NavigationRefreshPort`): `refresh()`
 reads the spaces (the overviews follow them), the favorites and the trash and archive counts

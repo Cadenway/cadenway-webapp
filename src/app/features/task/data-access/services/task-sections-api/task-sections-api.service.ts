@@ -25,7 +25,7 @@ import {
 } from '@cadenway/api-client';
 import { firstValueFrom, lastValueFrom, tap } from 'rxjs';
 
-import { hasProblemCode } from '@core/api';
+import { hasProblemCode, OrganizationSwitchPendingError } from '@core/api';
 
 import type {
   TaskActivityPage,
@@ -482,11 +482,26 @@ export class TaskSectionsApi {
    * (status `0` once the request was sent), completion is still tried before failing, as the
    * contract asks; a request refused before it was sent fails without completing.
    *
+   * `proceed`, when given, is asked synchronously before each stage (the reservation, the
+   * transfer and the completion), so each request leaves under the organization pin it checked:
+   * once it answers false nothing more is sent, and the upload rejects with
+   * `OrganizationSwitchPendingError` (a dropped write). A transfer already under way is not
+   * completed.
+   *
    * @param {string} taskKey - Key of the task.
    * @param {File} file - The file, from 1 byte to 25 MiB.
+   * @param {() => boolean} [proceed] - Whether the upload may go on.
    * @returns {Promise<TaskAttachment>} The ready attachment.
    */
-  public async upload(taskKey: string, file: File): Promise<TaskAttachment> {
+  public async upload(
+    taskKey: string,
+    file: File,
+    proceed: () => boolean = (): boolean => true,
+  ): Promise<TaskAttachment> {
+    const stage: () => void = (): void => {
+      if (!proceed()) throw new OrganizationSwitchPendingError();
+    };
+    stage();
     const upload: StartTaskAttachmentUploadClientResult = await firstValueFrom(
       this.attachments.startTaskAttachmentUpload(
         taskKey,
@@ -502,6 +517,7 @@ export class TaskSectionsApi {
     for (const [name, value] of Object.entries(upload.fields)) body.append(name, value);
     body.append('file', file);
     const transfer: { sent: boolean } = { sent: false };
+    stage();
     try {
       await lastValueFrom(
         this.http.post(upload.url, body, { observe: 'events', responseType: 'text' }).pipe(
@@ -515,6 +531,7 @@ export class TaskSectionsApi {
         throw error;
       }
     }
+    stage();
     const ready: CompleteTaskAttachmentUploadClientResult = await firstValueFrom(
       this.attachments.completeTaskAttachmentUpload(taskKey, upload.id),
     );

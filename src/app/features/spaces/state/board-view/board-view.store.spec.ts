@@ -609,8 +609,8 @@ describe('BoardViewStore', () => {
       await vi.advanceTimersByTimeAsync(0);
 
       expect(bulk).toHaveBeenCalledTimes(1);
-      expect(show).toHaveBeenCalledWith('CAD-461 · In review', {
-        description: 'Status changed.',
+      expect(show).toHaveBeenCalledWith('CAD-461 moved', {
+        description: 'Status: In review.',
       });
     });
 
@@ -736,8 +736,8 @@ describe('BoardViewStore', () => {
       await vi.advanceTimersByTimeAsync(0);
 
       expect(refreshCounts).toHaveBeenCalledTimes(1);
-      expect(show).toHaveBeenCalledWith('CAD-461 · In review', {
-        description: 'Status changed.',
+      expect(show).toHaveBeenCalledWith('CAD-461 moved', {
+        description: 'Status: In review.',
         undo: expect.any(Function) as () => void,
       });
       const undo: () => void = (show.mock.calls[0][1] as { undo: () => void }).undo;

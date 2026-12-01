@@ -1,5 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { CwDialog } from '@cadenway/ui/components/dialog';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { TaskDetailOpener } from '@features/task';
@@ -166,6 +168,19 @@ describe('SprintReportDialog', () => {
     expect(byTestId('sprint-report-delivered-tasks')?.textContent).toContain('+ 5 others');
     expect(byTestId('sprint-report-remaining-tasks')?.textContent).toContain('Account lockout');
     expect(byTestId('sprint-report-remaining-tasks')?.textContent).toContain('+ 8 others');
+  });
+
+  it('opens at the mockup width, with the velocity beside the summary from 1024 px', async () => {
+    await show();
+
+    const dialog: CwDialog = fixture.debugElement.query(By.directive(CwDialog))
+      .componentInstance as CwDialog;
+    expect(dialog.size()).toBe('xl');
+    const velocity: Element | null | undefined = document
+      .querySelector('#sprint-report-velocity')
+      ?.closest('section')?.parentElement;
+    expect(velocity?.className).toContain('lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]');
+    expect(velocity?.querySelector('[aria-label="Sprint summary"]')).not.toBeNull();
   });
 
   it('shows an inline error whose Retry reads the report again', async () => {

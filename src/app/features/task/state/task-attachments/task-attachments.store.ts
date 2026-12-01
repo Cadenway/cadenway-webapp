@@ -7,10 +7,13 @@ import {
   withProps,
   withState,
 } from '@ngrx/signals';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CwToastService } from '@cadenway/ui/components/toast';
+import { filter } from 'rxjs';
 
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type { TaskAttachment } from '../../models/task-detail-sections/task-detail-sections.interface';
+import { TaskCreate } from '../../services/task-create/task-create.service';
 import {
   ATTACHMENT_MAX_BYTES,
   fileSize,
@@ -323,6 +326,10 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
           throw error;
         }
       };
+      // Each read takes the next number; only the last one started may settle the list, so an
+      // older read answering late never replaces a newer one (the refresh after the create
+      // dialog's uploads included).
+      let reads: number = 0;
       const named: (name: string) => TaskAttachment | undefined = (
         name: string,
       ): TaskAttachment | undefined =>
@@ -331,13 +338,15 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
         async load(): Promise<void> {
           const key: string | null = store._detail.taskKey();
           if (key === null) return;
+          const read: number = ++reads;
+          const latest: () => boolean = (): boolean =>
+            read === reads && store._detail.taskKey() === key;
           patchState(store, { loading: true, failed: false });
           try {
             const items: readonly TaskAttachment[] = await store._api.listAttachments(key);
-            if (store._detail.taskKey() === key) patchState(store, { items, loading: false });
+            if (latest()) patchState(store, { items, loading: false });
           } catch {
-            if (store._detail.taskKey() === key)
-              patchState(store, { loading: false, failed: true });
+            if (latest()) patchState(store, { loading: false, failed: true });
           }
         },
 
@@ -443,6 +452,14 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
     withHooks({
       onInit(store): void {
         void store.load();
+        inject(TaskCreate)
+          .attached.pipe(
+            filter((taskKey: string): boolean => taskKey === store._detail.taskKey()),
+            takeUntilDestroyed(),
+          )
+          .subscribe((): void => {
+            void store.load();
+          });
       },
     }),
   );
@@ -457,7 +474,8 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
  * the form post to object storage and the completion; the ready attachment joins the list at the
  * top. Removal waits for the confirmation dialog and for the gateway (no optimistic removal: a
  * refused one keeps the file with the failure toast). The section's additions and the comment
- * composer's files share the list and its upload queue.
+ * composer's files share the list and its upload queue. Files the create dialog attached to the
+ * open task after its creation (`TaskCreate.attached`) read the list again.
  *
  * @type {Type<TaskAttachmentsStoreInstance>}
  */

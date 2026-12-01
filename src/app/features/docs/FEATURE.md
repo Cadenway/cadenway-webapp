@@ -81,10 +81,16 @@ is shown, whatever the query parameters.
 - Rights (gap G-C2): the caller may edit and delete a document when its role on the document's
   space (`SPACE_DIRECTORY.callerRole`) is `edit`; otherwise `Edit`, `Delete` and `?mode=edit` are
   absent. The gateway may still refuse (`403`), which a toast reports.
-- `New document` (gap G-C3) creates `Untitled` in the first space the caller may edit and opens it
-  in edit mode with an empty title field (a never edited `Untitled` document at version 1). The
-  mockup's "current space" is not available to this page: the last space shown in the tab is held
-  by Spaces' navigation store, which no port publishes yet.
+- `New document` creates `Untitled` in the mockup's current space, the space last shown in the
+  tab (`SPACE_DIRECTORY.currentSpaceId`: the last space overview or list opened in this
+  organization), and opens it in edit mode with an empty title field (a never edited `Untitled`
+  document at version 1). When the last address was a list whose space the sidebar's overviews
+  do not hold yet (`currentListId`, overviews loading or failed), the list is read
+  (`DocumentsApi.listSpace`, `ListsService.getList`) while `New document` shows its pending state;
+  if that read fails, nothing is created and `The document could not be created` / `The space of
+the list last shown could not be read.` offers `Retry`. Only without any space or list shown,
+  or when the caller may not edit the space shown, does it create in the first space they may
+  edit.
 - `Untitled` is stored in the caller's language: the contract's `DocumentTitle` requires a
   non-blank title (`minLength: 1`, `pattern: \S`) on creation and on save, so the title cannot be
   left empty and rendered with a localized fallback until the contract allows it.
@@ -132,6 +138,7 @@ is shown, whatever the query parameters.
 | Unit                                                    | Reason                                                                       |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | `docs.route.document`                                   | The route's fallback title until the document is read.                       |
+| `docs.toast.space-failed-text`, `docs.toast.retry`      | The mockup's current space is always known.                                  |
 | `docs.document.empty-read-only`                         | The mockup's empty line asks to choose `Edit`, which a reader does not have. |
 | `docs.document.meta-no-author`                          | The mockup always knows the author.                                          |
 | `docs.date.*`                                           | The mockup writes the dates as fixed strings (`Hier, 17:20`, `4 nov.`).      |

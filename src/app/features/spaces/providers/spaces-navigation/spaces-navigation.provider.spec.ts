@@ -112,6 +112,33 @@ describe('provideSpacesNavigation', () => {
     ]);
   });
 
+  it('names the space of the last space overview or list shown', async () => {
+    spacesApi.overview.mockImplementation((spaceId: string) =>
+      Promise.resolve({
+        spaceId,
+        taskCount: 0,
+        lists:
+          spaceId === 'sp-design'
+            ? [{ list: { id: 'l-research', name: 'Research' }, counts: {} }]
+            : [],
+      }),
+    );
+    const directory: SpaceDirectoryPort = TestBed.inject(SPACE_DIRECTORY);
+    const store: InstanceType<typeof SpacesNavigationStore> = TestBed.inject(SpacesNavigationStore);
+    TestBed.tick();
+    expect(directory.currentSpaceId?.()).toBeNull();
+
+    store.rememberSpacesUrl('/atelier-nord/spaces/sp-product?tab=lists');
+    expect(directory.currentSpaceId?.()).toBe('sp-product');
+    expect(directory.currentListId?.()).toBeNull();
+
+    store.rememberSpacesUrl('/atelier-nord/l/l-research/board');
+    expect(directory.currentSpaceId?.()).toBeNull();
+    expect(directory.currentListId?.()).toBe('l-research');
+    store.request(['overviews']);
+    await expect.poll(() => directory.currentSpaceId?.()).toBe('sp-design');
+  });
+
   it('lists no space when the read failed', async () => {
     spacesApi.spaces.mockImplementation(() => Promise.reject(new Error('unavailable')));
     const directory: SpaceDirectoryPort = TestBed.inject(SPACE_DIRECTORY);

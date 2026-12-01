@@ -8,10 +8,19 @@ import {
   withProps,
   withState,
 } from '@ngrx/signals';
-import { firstValueFrom } from 'rxjs';
+import { CwToastService } from '@cadenway/ui/components/toast';
+import { firstValueFrom, merge, type Subscription } from 'rxjs';
+
+import { OrganizationPin } from '@core/api';
+import {
+  WORKSPACE_CONTEXT,
+  type WorkspaceContextPort,
+} from '@features/workspace/ports/workspace-context';
 
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
+import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type { Person } from '../../models/person/person.interface';
+import { TaskCreate } from '../../services/task-create/task-create.service';
 import type { StatusOption } from '../../models/status-option/status-option.interface';
 import type {
   CreatedTask,
@@ -115,6 +124,87 @@ const initialState: TaskCreateState = {
  */
 function valueOf<T>(resource: ResourceRef<T | undefined>, fallback: T): T {
   return resource.hasValue() ? (resource.value() ?? fallback) : fallback;
+}
+
+/**
+ * Interface CreationFence
+ *
+ * @description
+ * The organization a creation with files is bound to, from the moment it starts until its
+ * uploads settle.
+ */
+interface CreationFence {
+  // #region Properties
+  /**
+   * Property organizationName
+   *
+   * @description
+   * Name of the organization the creation started in, for the person.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationName: string;
+  // #endregion
+
+  // #region Methods
+  /**
+   * Method moved
+   *
+   * @description
+   * Whether the creation's organization is no longer the one shown: another organization was
+   * committed since it started (sticky, so a switch away and back still counts), a switch is
+   * under way, or the pin or the dialog's organization changed.
+   *
+   * @returns {boolean} Whether the uploads must stop.
+   */
+  moved(): boolean;
+
+  /**
+   * Method release
+   *
+   * @description
+   * Stops listening for organization changes; `moved` keeps its last answer for a committed
+   * change.
+   */
+  release(): void;
+  // #endregion
+}
+
+/**
+ * Function fenceCreation
+ *
+ * @description
+ * Binds a creation to the organization pinned when it starts. The pin's revision is not compared:
+ * it also moves when the same organization is verified again, which must not drop the files.
+ *
+ * @param {OrganizationPin} pin - The workspace's organization pin.
+ * @param {() => string} organization - The dialog's organization now.
+ * @param {string} organizationName - Name of that organization, for the person.
+ * @returns {CreationFence} The fence.
+ */
+function fenceCreation(
+  pin: OrganizationPin,
+  organization: () => string,
+  organizationName: string,
+): CreationFence {
+  const pinned: string | null = pin.current();
+  const organizationId: string = organization();
+  let switched: boolean = false;
+  const changes: Subscription = pin.organizationChanges.subscribe((): void => {
+    switched = true;
+  });
+  return {
+    organizationName,
+    moved: (): boolean =>
+      switched ||
+      pin.isSwitching() ||
+      pin.current() !== pinned ||
+      organization() !== organizationId,
+    release: (): void => {
+      changes.unsubscribe();
+    },
+  };
 }
 
 /**
@@ -359,11 +449,24 @@ interface TaskCreateStoreInstance {
    * with the same body reuses its `Idempotency-Key`, so a retry never creates a second task. On
    * success the next key is read again.
    *
+   * The files are then attached to the created task in the background, all at once, through the
+   * attachments' signed upload; the returned promise does not wait for them. The creation is
+   * bound to the organization pinned when it starts: once another organization is committed (a
+   * switch away and back included), a switch begins, or the pin or the dialog's organization no
+   * longer match, no upload starts and none goes on to its next stage (reservation, transfer,
+   * completion); once the switch completed, one neutral toast names the files not attached, the
+   * task and its organization (`2 files were not attached to CAD-495 in Atelier Nord`, `Attach
+   * them again from the task.`). Otherwise the files that could not be attached are
+   * toasted (`Could not attach <name>`, or `Could not attach <n> files` with their names), the
+   * task stays created, and when some were attached `TaskCreate.attached` names the task, so an
+   * open detail of it reads its attachments again.
+   *
    * @param {TaskDraft} draft - Submitted draft.
    * @param {string | null} parentKey - Parent of a subtask, or null.
+   * @param {readonly File[]} [files] - Files to attach once it is created.
    * @returns {Promise<CreatedTask>} The created task; rejects when the gateway refuses it.
    */
-  create(draft: TaskDraft, parentKey: string | null): Promise<CreatedTask>;
+  create(draft: TaskDraft, parentKey: string | null, files?: readonly File[]): Promise<CreatedTask>;
   // #endregion
 }
 
@@ -444,57 +547,165 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
       spaceFailed: (): boolean => store._space.error() !== undefined,
       templatesFailed: (): boolean => store._templates.error() !== undefined,
     })),
-    withMethods((store, api: TaskCreateApi = inject(TaskCreateApi)) => ({
-      activate(listId: string | null): void {
-        if (store._active()) store._destinations.reload();
-        patchState(store, {
-          _active: true,
-          _listId: listId ?? store._listId(),
-          creating: false,
-        });
-      },
-      reset(organizationId: string): void {
-        patchState(store, { ...initialState, _organizationId: organizationId });
-      },
-      chooseList(listId: string): void {
-        patchState(store, { _listId: listId });
-      },
-      retry(): void {
-        store._destinations.reload();
-      },
-      retrySecondary(read: 'people' | 'labels' | 'space' | 'templates'): void {
-        if (read === 'people') store._people.reload();
-        else if (read === 'labels') store._labels.reload();
-        else if (read === 'space') store._space.reload();
-        else store._templates.reload();
-      },
-      async create(draft: TaskDraft, parentKey: string | null): Promise<CreatedTask> {
-        const listId: string | undefined = store.destination()?.listId;
-        if (!listId && parentKey === null) throw new Error('No destination list.');
-        const body: string = JSON.stringify({ listId, parentKey, draft });
-        const attempt: { readonly key: string; readonly body: string } | null = store._attempt();
-        const key: string = attempt?.body === body ? attempt.key : crypto.randomUUID();
-        const organizationId: string = store._organizationId();
-        const submittedAttempt: { readonly key: string; readonly body: string } = { key, body };
-        patchState(store, { creating: true, _attempt: submittedAttempt });
-        try {
-          const created: CreatedTask = await firstValueFrom(
-            parentKey === null
-              ? api.create(listId ?? '', draft, key)
-              : api.createSubtask(parentKey, draft, key),
-          );
-          if (organizationId === store._organizationId() && store._attempt() === submittedAttempt) {
-            patchState(store, { creating: false, _attempt: null });
-            store._space.reload();
+    withMethods(
+      (
+        store,
+        api: TaskCreateApi = inject(TaskCreateApi),
+        sections: TaskSectionsApi = inject(TaskSectionsApi),
+        toasts: CwToastService = inject(CwToastService),
+        pin: OrganizationPin = inject(OrganizationPin),
+        taskCreate: TaskCreate = inject(TaskCreate),
+        workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT),
+      ) => {
+        // Files an organization switch kept from the task they were dropped for: never sent under
+        // another organization, but the switch is the person's own action and the task and
+        // files are theirs, so one neutral toast names them once the switch completed.
+        const leftBehind: (
+          taskKey: string,
+          files: readonly File[],
+          fence: CreationFence,
+        ) => void = (taskKey: string, files: readonly File[], fence: CreationFence): void => {
+          if (files.length === 0) return;
+          const organization: string = fence.organizationName;
+          const count: number = files.length;
+          const names: string = files.map((file: File): string => file.name).join(', ');
+          const tell: () => void = (): void => {
+            toasts.show(
+              count === 1
+                ? $localize`:@@task.create.files-left-one:1 file was not attached to ${taskKey}:key: in ${organization}:organization:`
+                : $localize`:@@task.create.files-left-many:${count}:count: files were not attached to ${taskKey}:key: in ${organization}:organization:`,
+              {
+                description:
+                  count === 1
+                    ? $localize`:@@task.create.files-left-text-one:${names}:names:. Attach it again from the task.`
+                    : $localize`:@@task.create.files-left-text-many:${names}:names:. Attach them again from the task.`,
+              },
+            );
+          };
+          if (!pin.isSwitching()) {
+            tell();
+            return;
           }
-          return created;
-        } catch (error: unknown) {
-          if (organizationId === store._organizationId() && store._attempt() === submittedAttempt)
-            patchState(store, { creating: false });
-          throw error;
-        }
+          void firstValueFrom(merge(pin.organizationChanges, pin.organizationVerified)).then(tell);
+        };
+        const attach: (
+          taskKey: string,
+          files: readonly File[],
+          fence: CreationFence,
+        ) => Promise<void> = async (
+          taskKey: string,
+          files: readonly File[],
+          fence: CreationFence,
+        ): Promise<void> => {
+          if (fence.moved()) {
+            fence.release();
+            leftBehind(taskKey, files, fence);
+            return;
+          }
+          const results: PromiseSettledResult<unknown>[] = await Promise.allSettled(
+            files.map((file: File) => sections.upload(taskKey, file, () => !fence.moved())),
+          );
+          fence.release();
+          if (fence.moved()) {
+            leftBehind(
+              taskKey,
+              files.filter(
+                (_file: File, index: number): boolean => results[index].status === 'rejected',
+              ),
+              fence,
+            );
+            return;
+          }
+          const failed: readonly File[] = files.filter(
+            (_file: File, index: number): boolean => results[index].status === 'rejected',
+          );
+          if (failed.length < files.length) taskCreate.announceAttached(taskKey);
+          if (failed.length === 1) {
+            const name: string = failed[0].name;
+            toasts.error(
+              $localize`:@@task.attachments.upload-failed:Could not attach ${name}:name:`,
+              {
+                description: $localize`:@@task.detail.failed-text:The server did not answer. Try again in a moment.`,
+              },
+            );
+          } else if (failed.length > 1) {
+            const count: number = failed.length;
+            toasts.error(
+              $localize`:@@task.attachments.upload-failed-many:Could not attach ${count}:count: files`,
+              { description: failed.map((file: File): string => file.name).join(', ') },
+            );
+          }
+        };
+        return {
+          activate(listId: string | null): void {
+            if (store._active()) store._destinations.reload();
+            patchState(store, {
+              _active: true,
+              _listId: listId ?? store._listId(),
+              creating: false,
+            });
+          },
+          reset(organizationId: string): void {
+            patchState(store, { ...initialState, _organizationId: organizationId });
+          },
+          chooseList(listId: string): void {
+            patchState(store, { _listId: listId });
+          },
+          retry(): void {
+            store._destinations.reload();
+          },
+          retrySecondary(read: 'people' | 'labels' | 'space' | 'templates'): void {
+            if (read === 'people') store._people.reload();
+            else if (read === 'labels') store._labels.reload();
+            else if (read === 'space') store._space.reload();
+            else store._templates.reload();
+          },
+          async create(
+            draft: TaskDraft,
+            parentKey: string | null,
+            files: readonly File[] = [],
+          ): Promise<CreatedTask> {
+            const listId: string | undefined = store.destination()?.listId;
+            if (!listId && parentKey === null) throw new Error('No destination list.');
+            const body: string = JSON.stringify({ listId, parentKey, draft });
+            const attempt: { readonly key: string; readonly body: string } | null =
+              store._attempt();
+            const key: string = attempt?.body === body ? attempt.key : crypto.randomUUID();
+            const organizationId: string = store._organizationId();
+            const submittedAttempt: { readonly key: string; readonly body: string } = { key, body };
+            const fence: CreationFence | null =
+              files.length > 0
+                ? fenceCreation(pin, () => store._organizationId(), workspace.organization().name)
+                : null;
+            patchState(store, { creating: true, _attempt: submittedAttempt });
+            try {
+              const created: CreatedTask = await firstValueFrom(
+                parentKey === null
+                  ? api.create(listId ?? '', draft, key)
+                  : api.createSubtask(parentKey, draft, key),
+              );
+              if (
+                organizationId === store._organizationId() &&
+                store._attempt() === submittedAttempt
+              ) {
+                patchState(store, { creating: false, _attempt: null });
+                store._space.reload();
+              }
+              if (fence) void attach(created.key, files, fence);
+              return created;
+            } catch (error: unknown) {
+              fence?.release();
+              if (
+                organizationId === store._organizationId() &&
+                store._attempt() === submittedAttempt
+              )
+                patchState(store, { creating: false });
+              throw error;
+            }
+          },
+        };
       },
-    })),
+    ),
   );
 }
 
@@ -505,7 +716,8 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
  * Data of the task create dialog, provided by the dialog so it lives with the shell. It reads the
  * destinations, the people and the labels the first time the dialog opens; the statuses, the
  * next key and the templates follow the chosen destination's space. A failed read of the lists is
- * a flag with a retry, never an empty answer.
+ * a flag with a retry, never an empty answer. The dialog's files are attached once the task is
+ * created (`attach`).
  *
  * @type {Type<TaskCreateStoreInstance>}
  */

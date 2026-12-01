@@ -62,7 +62,13 @@
         </div>
       }
       @if (store.current() || store.loading()) {
-        <cw-activity-feed groupByDay [entries]="feed()" [loading]="store.loading()">
+        <cw-activity-feed
+          groupByDay
+          [entries]="feed()"
+          [loading]="store.loading()"
+          [now]="now()"
+          [timeFormat]="timeFormat()"
+        >
           <ng-template cwActivitySummary [cwActivitySummaryOf]="feed()" let-data="data">
             @if (data) {
               <span class="text-muted-foreground">{{ data.verb }}</span>

@@ -1,4 +1,4 @@
-import type { TaskSummary } from '@features/task';
+import { isClosedStatus, type TaskSummary } from '@features/task';
 
 import type { CalendarMode } from '../../models/calendar-view/calendar-view.interface';
 import type { DueWindow } from '../../models/list-tasks/list-tasks.interface';
@@ -121,12 +121,59 @@ export function rescheduleChanges(task: TaskSummary, due: string): TaskFieldChan
  * @returns {string} The formatted day.
  */
 export function formatLongDay(iso: string, locale: string, now: Date = new Date()): string {
+  const text: string = longDayText(iso, locale, now);
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+}
+
+/**
+ * Function rescheduledDueText
+ *
+ * @description
+ * Second line of a rescheduled task's toast, the mockup's `Échéance : <dueInfo(…).long>.`:
+ * `Due: Today, Monday, November 30.` for today, `Due: Friday, November 27 (late).` for a past
+ * day of a task still open, otherwise `Due: Monday, November 30.`.
+ *
+ * @param {string} due - The new due date.
+ * @param {TaskSummary} task - The task, for whether it is closed.
+ * @param {string} locale - Application locale.
+ * @param {Date} [now] - Current instant.
+ * @returns {string} The text.
+ */
+export function rescheduledDueText(
+  due: string,
+  task: TaskSummary,
+  locale: string,
+  now: Date = new Date(),
+): string {
+  const today: string = todayIso(now);
+  if (due === today) {
+    const day: string = longDayText(due, locale, now);
+    return $localize`:@@spaces.calendar.rescheduled-due-today:Due: Today, ${day}:date:.`;
+  }
+  const date: string = formatLongDay(due, locale, now);
+  return due < today && !isClosedStatus(task.status)
+    ? $localize`:@@spaces.calendar.rescheduled-due-late:Due: ${date}:date: (late).`
+    : $localize`:@@spaces.calendar.rescheduled-due:Due: ${date}:date:.`;
+}
+
+/**
+ * Function longDayText
+ *
+ * @description
+ * The weekday, the day and the month (the year when it is not the current one), as the locale
+ * writes them, uncapitalized in French (`lundi 30 novembre`).
+ *
+ * @param {string} iso - Plain date.
+ * @param {string} locale - Application locale.
+ * @param {Date} now - Current instant, for the current year.
+ * @returns {string} The formatted day.
+ */
+function longDayText(iso: string, locale: string, now: Date): string {
   const date: Date = toLocalDate(iso);
-  const text: string = new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     ...(date.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
   }).format(date);
-  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
 }

@@ -2,6 +2,7 @@ import { formatDate } from '@angular/common';
 import {
   Component,
   computed,
+  DestroyRef,
   inject,
   LOCALE_ID,
   linkedSignal,
@@ -69,6 +70,18 @@ import {
   type ViewTaskWritesStoreInstance,
 } from '../../../state/view-task-writes/view-task-writes.store';
 import { VIEW_TASK_WRITER } from '../../../state/view-task-writes/view-task-writer.token';
+import { activityTime } from '../../../utils/activity-time/activity-time.util';
+
+/**
+ * Constant NOW_TICK_MS
+ *
+ * @description
+ * How often the relative times (`Just now`, `N min ago`) and the day headings are brought up to
+ * date, in milliseconds.
+ *
+ * @type {number}
+ */
+const NOW_TICK_MS: number = 30_000;
 
 /**
  * Constant EVERYONE
@@ -634,6 +647,34 @@ export class ActivityViewPage {
    * @readonly
    */
   private readonly locale: string = inject(LOCALE_ID);
+
+  /**
+   * Property now
+   *
+   * @description
+   * The current instant, ticking every 30 s while the view lives, against which the feed writes
+   * its relative times and its `Today` and `Yesterday` headings.
+   *
+   * @type {WritableSignal<Date>}
+   * @readonly
+   */
+  protected readonly now: WritableSignal<Date> = signal(new Date());
+
+  /**
+   * Property timeFormat
+   *
+   * @description
+   * The feed's entry times: `Just now`, `N min ago`, then the time of day (`activityTime`).
+   *
+   * @type {Signal<(at: Date) => string>}
+   * @readonly
+   */
+  protected readonly timeFormat: Signal<(at: Date) => string> = computed(
+    (): ((at: Date) => string) => {
+      const now: Date = this.now();
+      return (at: Date): string => activityTime(at, now, this.locale);
+    },
+  );
   // #endregion
 
   // #region Constructor
@@ -643,11 +684,17 @@ export class ActivityViewPage {
    * @description
    * Reads the first page again when the error boundary runs the route again after a failed first
    * read, and reads every task of the list, unfiltered, for the task menu (its failure only leaves
-   * the chips without a menu).
+   * the chips without a menu). Brings `now` up to date every 30 s until the view is destroyed.
    *
    * @constructor
    */
   public constructor() {
+    const tick: ReturnType<typeof setInterval> = setInterval((): void => {
+      this.now.set(new Date());
+    }, NOW_TICK_MS);
+    inject(DestroyRef).onDestroy((): void => {
+      clearInterval(tick);
+    });
     if (this.store.primary.error()) this.store.reload();
     this.tasks.load(
       computed((): ListTasksRead => ({

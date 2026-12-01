@@ -508,7 +508,7 @@ export class BoardViewPage {
       this.selection.set(taskKeys);
     });
     this.board.settleWith((task: TaskSummary, status: StatusKey): void => {
-      this.writes.setStatus([task], status, task.milestone);
+      this.writes.setStatus([task], status, task.milestone, true);
     });
     destroyRef.onDestroy((): void => {
       this.board.leave();
