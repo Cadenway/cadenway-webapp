@@ -1,11 +1,33 @@
 import { Component, signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { provideCwLocale } from '@cadenway/ui/core';
 import { beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  ACCOUNT_PREFERENCES,
+  type AccountPreferences,
+} from '@features/account/ports/account-preferences';
 
 import type { ListDraft } from '../../../models/task-list/task-list.interface';
 import { todayIso } from '../../../utils/calendar-date/calendar-date.util';
 import { addDays, ListDialog } from './list-dialog.component';
+
+/**
+ * Constant DEFAULT_ACCOUNT_PREFERENCES
+ *
+ * @description
+ * The contract's default preferences, which the specs change one by one.
+ *
+ * @type {AccountPreferences}
+ */
+const DEFAULT_ACCOUNT_PREFERENCES: AccountPreferences = {
+  dateFormat: 'numeric',
+  weekStart: 'monday',
+  listDensity: 'standard',
+  reducedMotion: false,
+  singleKeyShortcuts: true,
+};
 
 /**
  * Component ListDialogHost
@@ -80,12 +102,34 @@ class ListDialogHost {
 
 describe('ListDialog', () => {
   let fixture: ComponentFixture<ListDialogHost>;
+  let preferences: WritableSignal<AccountPreferences>;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideCadenwayIcons()] });
+    preferences = signal(DEFAULT_ACCOUNT_PREFERENCES);
+    TestBed.configureTestingModule({
+      providers: [
+        provideCadenwayIcons(),
+        provideCwLocale('en-US'),
+        { provide: ACCOUNT_PREFERENCES, useValue: { preferences, supported: () => true } },
+      ],
+    });
     fixture = TestBed.createComponent(ListDialogHost);
     fixture.detectChanges();
   });
+
+  /**
+   * Function weekdayHeaders
+   *
+   * @description
+   * The full names of the weekday columns of the open date picker's calendar, in order.
+   *
+   * @returns {string[]} The names.
+   */
+  function weekdayHeaders(): string[] {
+    return [...document.querySelectorAll('[role="dialog"] [role="grid"] th[scope="col"]')].map(
+      (header: Element): string => header.getAttribute('aria-label') ?? '',
+    );
+  }
 
   /**
    * Function element
@@ -150,6 +194,36 @@ describe('ListDialog', () => {
         sprint: { startDate: today, endDate: addDays(today, 13), goal: null },
       },
     ]);
+  });
+
+  it('starts the date pickers on the account week start, and follows a change', async () => {
+    preferences.set({ ...DEFAULT_ACCOUNT_PREFERENCES, weekStart: 'saturday' });
+    fixture.componentInstance.initial.set({
+      name: 'Sprint 14',
+      icon: 'lightning',
+      color: 'violet',
+      sprint: { startDate: '2026-11-03', endDate: '2026-11-16', goal: null },
+    });
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+
+    document.querySelector<HTMLButtonElement>('cw-date-picker button')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(weekdayHeaders()).toEqual([
+      'Saturday',
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+    ]);
+
+    preferences.set({ ...DEFAULT_ACCOUNT_PREFERENCES, weekStart: 'sunday' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(weekdayHeaders()[0]).toBe('Sunday');
   });
 
   it('refuses a sprint that ends before it starts', () => {

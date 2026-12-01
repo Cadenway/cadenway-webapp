@@ -261,7 +261,7 @@ export class TaskPropertyDue {
    * Property firstDay
    *
    * @description
-   * The first day of the calendar's weeks, the account's week start (Sunday or Monday).
+   * The first day of the calendar's weeks, the account's week start (Sunday, Monday or Saturday).
    *
    * @type {Signal<CalendarFirstDay>}
    * @readonly

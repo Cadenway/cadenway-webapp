@@ -12,12 +12,13 @@ import { ACCOUNT_PREFERENCES } from './account-preferences.token';
  * Type CalendarFirstDay
  *
  * @description
- * The first day of a week as `cw-calendar` and `cw-calendar-view` take it: Sunday (0) or
- * Monday (1).
+ * The day an account's weeks start on, as `Date.getDay()` numbers it and as the calendar bricks
+ * (`cw-calendar`, `cw-calendar-view`, `cw-date-picker`) take it in `weekStartsOn`: Sunday (0),
+ * Monday (1) or Saturday (6).
  *
- * @type {0 | 1}
+ * @type {0 | 1 | 6}
  */
-export type CalendarFirstDay = 0 | 1;
+export type CalendarFirstDay = 0 | 1 | 6;
 
 /**
  * Constant ACCOUNT_DATE_PATTERNS
@@ -66,59 +67,31 @@ export function injectAccountDatePattern(fallback: string): Signal<string> {
 }
 
 /**
- * Type WeekFirstDay
- *
- * @description
- * The day an account's weeks start on, as `Date.getDay()` numbers it: Sunday (0), Monday (1) or
- * Saturday (6).
- *
- * @type {0 | 1 | 6}
- */
-export type WeekFirstDay = 0 | 1 | 6;
-
-/**
- * Constant WEEK_FIRST_DAYS
+ * Constant CALENDAR_FIRST_DAYS
  *
  * @description
  * The day number of each week start.
  *
- * @type {Readonly<Record<WeekStartPreference, WeekFirstDay>>}
+ * @type {Readonly<Record<WeekStartPreference, CalendarFirstDay>>}
  */
-const WEEK_FIRST_DAYS: Readonly<Record<WeekStartPreference, WeekFirstDay>> = {
+const CALENDAR_FIRST_DAYS: Readonly<Record<WeekStartPreference, CalendarFirstDay>> = {
   sunday: 0,
   monday: 1,
   saturday: 6,
 };
 
 /**
- * Function weekFirstDay
- *
- * @description
- * The day an account's weeks start on, for the week computations the application owns.
- *
- * @param {WeekStartPreference} weekStart - The account's week start.
- * @returns {WeekFirstDay} Sunday (0), Monday (1) or Saturday (6).
- */
-export function weekFirstDay(weekStart: WeekStartPreference): WeekFirstDay {
-  return WEEK_FIRST_DAYS[weekStart];
-}
-
-/**
  * Function calendarFirstDay
  *
  * @description
- * The first day a calendar brick (`cw-calendar`, `cw-calendar-view`) starts its weeks on. Their
- * `weekStartsOn` takes Sunday (0) or Monday (1) only, so a `saturday` week start keeps their
- * Monday default rather than drawing a week the account did not choose: a known gap until
- * `@cadenway/ui` takes any day (`weekStartsOn` 0 to 6). The computations that must match a brick's
- * grid use this day, not `weekFirstDay`.
+ * The day an account's weeks start on: the day the calendar bricks draw their weeks from
+ * (`weekStartsOn`), and the day the week computations that must match their grid start from.
  *
  * @param {WeekStartPreference} weekStart - The account's week start.
- * @returns {CalendarFirstDay} Sunday (0) or Monday (1).
+ * @returns {CalendarFirstDay} Sunday (0), Monday (1) or Saturday (6).
  */
 export function calendarFirstDay(weekStart: WeekStartPreference): CalendarFirstDay {
-  const day: WeekFirstDay = weekFirstDay(weekStart);
-  return day === 0 ? 0 : 1;
+  return CALENDAR_FIRST_DAYS[weekStart];
 }
 
 /**
@@ -126,9 +99,10 @@ export function calendarFirstDay(weekStart: WeekStartPreference): CalendarFirstD
  *
  * @description
  * The first day of the calendars and date pickers, following the account: Monday until the
- * account serves its preferences. Call it in an injection context.
+ * account serves its preferences (and outside the workspace, where the token answers the
+ * defaults, not supported). Call it in an injection context.
  *
- * @returns {Signal<CalendarFirstDay>} Sunday (0) or Monday (1).
+ * @returns {Signal<CalendarFirstDay>} Sunday (0), Monday (1) or Saturday (6).
  */
 export function injectCalendarFirstDay(): Signal<CalendarFirstDay> {
   const port: AccountPreferencesPort = inject(ACCOUNT_PREFERENCES);

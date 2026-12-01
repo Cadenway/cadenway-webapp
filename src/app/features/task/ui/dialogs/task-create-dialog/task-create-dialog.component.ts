@@ -52,6 +52,10 @@ import { NgIcon } from '@ng-icons/core';
 import { ShortcutsService } from '@core/shortcuts';
 import { hasProblemCode, readProblem, type ApiProblem } from '@core/api';
 import {
+  type CalendarFirstDay,
+  injectCalendarFirstDay,
+} from '@features/account/ports/account-preferences';
+import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
@@ -700,6 +704,18 @@ export class TaskCreateDialog {
     day: 'numeric',
     month: 'short',
   };
+
+  /**
+   * Property firstDay
+   *
+   * @description
+   * The first day of the due date calendar's weeks, the account's week start (Sunday, Monday or
+   * Saturday).
+   *
+   * @type {Signal<CalendarFirstDay>}
+   * @readonly
+   */
+  protected readonly firstDay: Signal<CalendarFirstDay> = injectCalendarFirstDay();
 
   /**
    * Property presets

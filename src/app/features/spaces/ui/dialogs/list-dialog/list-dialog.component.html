@@ -74,6 +74,7 @@
               ariaLabel="Start date"
               i18n-ariaLabel="@@spaces.list-dialog.start-date"
               [invalid]="!start()"
+              [weekStartsOn]="firstDay()"
               [value]="startDate()"
               (valueChange)="pickStart($event)"
             />
@@ -88,6 +89,7 @@
               ariaLabel="End date"
               i18n-ariaLabel="@@spaces.list-dialog.end-date"
               [invalid]="datesInvalid()"
+              [weekStartsOn]="firstDay()"
               [value]="endDate()"
               (valueChange)="pickEnd($event)"
             />

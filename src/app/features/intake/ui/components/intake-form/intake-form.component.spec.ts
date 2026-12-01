@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { CwDropzone } from '@cadenway/ui/components/dropzone';
+import { provideCwLocale } from '@cadenway/ui/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -72,7 +73,7 @@ describe('IntakeForm', () => {
   beforeEach(async () => {
     TestBed.configureTestingModule({
       imports: [IntakeForm],
-      providers: [provideCadenwayIcons()],
+      providers: [provideCadenwayIcons(), provideCwLocale('en-US')],
     });
     fixture = TestBed.createComponent(IntakeForm);
     fixture.componentRef.setInput('form', form);
@@ -136,6 +137,34 @@ describe('IntakeForm', () => {
       },
     ]);
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('starts the due date calendar on Monday, or on the week start it is given', async () => {
+    fixture.componentRef.setInput('form', {
+      ...form,
+      fields: { ...form.fields, dueDate: 'optional' },
+    });
+    await fixture.whenStable();
+    const weekdays: () => string[] = (): string[] =>
+      [...document.querySelectorAll('[role="dialog"] [role="grid"] th[scope="col"]')].map(
+        (header: Element): string => header.getAttribute('aria-label') ?? '',
+      );
+    host.querySelector<HTMLButtonElement>('cw-date-picker button')?.click();
+    await fixture.whenStable();
+    expect(weekdays()[0]).toBe('Monday');
+
+    fixture.componentRef.setInput('weekStartsOn', 6);
+    await fixture.whenStable();
+
+    expect(weekdays()).toEqual([
+      'Saturday',
+      'Sunday',
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+    ]);
   });
 
   it('requires a file when the form requires attachments', async () => {

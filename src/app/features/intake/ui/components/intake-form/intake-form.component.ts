@@ -24,6 +24,7 @@ import {
   type ValidationError,
 } from '@angular/forms/signals';
 import { CwButton } from '@cadenway/ui/components/button';
+import type { CwWeekday } from '@cadenway/ui/components/calendar';
 import { CwDatePicker } from '@cadenway/ui/components/date-picker';
 import { CwDropzone, type CwDropzoneRejection } from '@cadenway/ui/components/dropzone';
 import { CwInput } from '@cadenway/ui/components/input';
@@ -257,6 +258,19 @@ export class IntakeForm {
    * @readonly
    */
   public readonly unconfirmed: InputSignal<string | null> = input<string | null>(null);
+
+  /**
+   * Property weekStartsOn
+   *
+   * @description
+   * The first day of the due date calendar's weeks, as `Date.getDay()` numbers it: Monday (1) by
+   * default, as on the public page, where no account is signed in; the Spaces preview passes the
+   * viewer's week start.
+   *
+   * @type {InputSignal<CwWeekday>}
+   * @readonly
+   */
+  public readonly weekStartsOn: InputSignal<CwWeekday> = input<CwWeekday>(1);
 
   /**
    * Property submitted
