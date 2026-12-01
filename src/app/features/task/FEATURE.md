@@ -276,8 +276,10 @@ be done`, `Out of scope`, `Obsolete` and optional `Details`; `Keep the task` cha
   once another organization is committed (a switch away and back included), a switch begins, or
   the pin or the dialog's organization no longer match, no upload starts, none goes on to its next
   stage (`upload`'s `proceed`, asked before the reservation, the transfer and the completion, so
-  each request leaves under the pin it checked; a transfer under way is never completed), and
-  nothing is reported. Otherwise the files that could not be attached are toasted, the task
+  each request leaves under the pin it checked; a transfer under way is never completed). The
+  switch is the person's own action and the task and files are theirs: once it completed, one
+  neutral toast names what was left (`2 files were not attached to CAD-495 in Atelier Nord`,
+  `console.log, notes.txt. Attach them again from the task.`); nothing is retried. Otherwise the files that could not be attached are toasted, the task
   staying created: `Could not attach <name>` for one, `Could not attach <n> files` with their
   names for several. When some were attached, `TaskCreate.attached` names the task and an open
   detail of it (opened from the toast's `Open`) reads its attachments again. A refused creation
@@ -556,6 +558,7 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 | `task.title-cell.subtasks`, `task.title-cell.checklist`, `task.title-cell.comments`         | Screen reader texts and tooltips the mockup does not write out.                         |
 | `task.tabs.subtasks-count-*`, `task.tabs.comments-count-*`                                  | Spoken counts of the detail tabs (`cwTab` `countLabel`); the mockup shows bare numbers. |
 | `task.attachments.upload-failed-many`                                                       | The mockup draws no failed upload.                                                      |
+| `task.create.files-left-*`                                                                  | The mockup has no organization switch during a creation.                                |
 | `task.create.files`                                                                         | Accessible name of the file chips, which the mockup does not name.                      |
 | `task.cancel-dialog.close`, `task.create.close`                                             | Close button of the dialog brick.                                                       |
 | `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                      | The mockup draws no refused or conflicting write.                                       |

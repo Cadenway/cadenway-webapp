@@ -9,9 +9,13 @@ import {
   withState,
 } from '@ngrx/signals';
 import { CwToastService } from '@cadenway/ui/components/toast';
-import { firstValueFrom, type Subscription } from 'rxjs';
+import { firstValueFrom, merge, type Subscription } from 'rxjs';
 
 import { OrganizationPin } from '@core/api';
+import {
+  WORKSPACE_CONTEXT,
+  type WorkspaceContextPort,
+} from '@features/workspace/ports/workspace-context';
 
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
@@ -130,6 +134,19 @@ function valueOf<T>(resource: ResourceRef<T | undefined>, fallback: T): T {
  * uploads settle.
  */
 interface CreationFence {
+  // #region Properties
+  /**
+   * Property organizationName
+   *
+   * @description
+   * Name of the organization the creation started in, for the person.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationName: string;
+  // #endregion
+
   // #region Methods
   /**
    * Method moved
@@ -163,9 +180,14 @@ interface CreationFence {
  *
  * @param {OrganizationPin} pin - The workspace's organization pin.
  * @param {() => string} organization - The dialog's organization now.
+ * @param {string} organizationName - Name of that organization, for the person.
  * @returns {CreationFence} The fence.
  */
-function fenceCreation(pin: OrganizationPin, organization: () => string): CreationFence {
+function fenceCreation(
+  pin: OrganizationPin,
+  organization: () => string,
+  organizationName: string,
+): CreationFence {
   const pinned: string | null = pin.current();
   const organizationId: string = organization();
   let switched: boolean = false;
@@ -173,6 +195,7 @@ function fenceCreation(pin: OrganizationPin, organization: () => string): Creati
     switched = true;
   });
   return {
+    organizationName,
     moved: (): boolean =>
       switched ||
       pin.isSwitching() ||
@@ -431,7 +454,9 @@ interface TaskCreateStoreInstance {
    * bound to the organization pinned when it starts: once another organization is committed (a
    * switch away and back included), a switch begins, or the pin or the dialog's organization no
    * longer match, no upload starts and none goes on to its next stage (reservation, transfer,
-   * completion), and nothing is reported. Otherwise the files that could not be attached are
+   * completion); once the switch completed, one neutral toast names the files not attached, the
+   * task and its organization (`2 files were not attached to CAD-495 in Atelier Nord`, `Attach
+   * them again from the task.`). Otherwise the files that could not be attached are
    * toasted (`Could not attach <name>`, or `Could not attach <n> files` with their names), the
    * task stays created, and when some were attached `TaskCreate.attached` names the task, so an
    * open detail of it reads its attachments again.
@@ -530,7 +555,39 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
         toasts: CwToastService = inject(CwToastService),
         pin: OrganizationPin = inject(OrganizationPin),
         taskCreate: TaskCreate = inject(TaskCreate),
+        workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT),
       ) => {
+        // Files an organization switch kept from the task they were dropped for: never sent under
+        // another organization, but the switch is the person's own action and the task and
+        // files are theirs, so one neutral toast names them once the switch completed.
+        const leftBehind: (
+          taskKey: string,
+          files: readonly File[],
+          fence: CreationFence,
+        ) => void = (taskKey: string, files: readonly File[], fence: CreationFence): void => {
+          if (files.length === 0) return;
+          const organization: string = fence.organizationName;
+          const count: number = files.length;
+          const names: string = files.map((file: File): string => file.name).join(', ');
+          const tell: () => void = (): void => {
+            toasts.show(
+              count === 1
+                ? $localize`:@@task.create.files-left-one:1 file was not attached to ${taskKey}:key: in ${organization}:organization:`
+                : $localize`:@@task.create.files-left-many:${count}:count: files were not attached to ${taskKey}:key: in ${organization}:organization:`,
+              {
+                description:
+                  count === 1
+                    ? $localize`:@@task.create.files-left-text-one:${names}:names:. Attach it again from the task.`
+                    : $localize`:@@task.create.files-left-text-many:${names}:names:. Attach them again from the task.`,
+              },
+            );
+          };
+          if (!pin.isSwitching()) {
+            tell();
+            return;
+          }
+          void firstValueFrom(merge(pin.organizationChanges, pin.organizationVerified)).then(tell);
+        };
         const attach: (
           taskKey: string,
           files: readonly File[],
@@ -542,13 +599,23 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
         ): Promise<void> => {
           if (fence.moved()) {
             fence.release();
+            leftBehind(taskKey, files, fence);
             return;
           }
           const results: PromiseSettledResult<unknown>[] = await Promise.allSettled(
             files.map((file: File) => sections.upload(taskKey, file, () => !fence.moved())),
           );
           fence.release();
-          if (fence.moved()) return;
+          if (fence.moved()) {
+            leftBehind(
+              taskKey,
+              files.filter(
+                (_file: File, index: number): boolean => results[index].status === 'rejected',
+              ),
+              fence,
+            );
+            return;
+          }
           const failed: readonly File[] = files.filter(
             (_file: File, index: number): boolean => results[index].status === 'rejected',
           );
@@ -607,7 +674,9 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
             const organizationId: string = store._organizationId();
             const submittedAttempt: { readonly key: string; readonly body: string } = { key, body };
             const fence: CreationFence | null =
-              files.length > 0 ? fenceCreation(pin, () => store._organizationId()) : null;
+              files.length > 0
+                ? fenceCreation(pin, () => store._organizationId(), workspace.organization().name)
+                : null;
             patchState(store, { creating: true, _attempt: submittedAttempt });
             try {
               const created: CreatedTask = await firstValueFrom(
