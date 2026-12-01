@@ -1,3 +1,4 @@
+import { HttpContext } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import {
   type ListMembersParams,
@@ -7,12 +8,16 @@ import {
 } from '@cadenway/api-client';
 import { firstValueFrom, fromEvent, type Observable, takeUntil } from 'rxjs';
 
+import { hasProblemCode, PASSIVE_REQUEST } from '@core/api';
+
+import type { MemberStatusRead } from '../../../models/colleague-status/colleague-status.interface';
 import type {
   AssignableMemberRole,
   MemberPage,
   MemberQuery,
   OrganizationMember,
 } from '../../../models/member/member.interface';
+import { toMemberStatusRead } from '../../adapters/colleague-status/colleague-status.adapter';
 import { toMemberPage, toOrganizationMember } from '../../adapters/member/member.adapter';
 
 /**
@@ -137,15 +142,43 @@ export class MembersApi {
    */
   public async all(query: MemberQuery, limit: number, signal?: AbortSignal): Promise<MemberPage> {
     const items: OrganizationMember[] = [];
+    const statuses: MemberStatusRead[] = [];
     let cursor: string | null = null;
     let last: MemberPage;
     do {
       const size: number = Math.min(COMPLETE_READ_LIMIT, limit - items.length);
       last = await this.page(query, size, cursor, signal);
       items.push(...last.items);
+      statuses.push(...last.statuses);
       cursor = last.nextCursor;
     } while (cursor !== null && items.length < limit);
-    return { ...last, items, nextCursor: null, truncated: cursor !== null };
+    return { ...last, items, statuses, nextCursor: null, truncated: cursor !== null };
+  }
+
+  /**
+   * Method status
+   *
+   * @description
+   * Reads one member again for its status message (`getMember`), after a realtime notice named it.
+   * The read is passive: it is refused locally while the organization pin is stale, and pinned to
+   * the organization shown, so `404 member.not-found` means the member left that organization.
+   *
+   * @param {string} memberId - The membership.
+   * @returns {Promise<MemberStatusRead | null>} Its status message, or null when the member is not
+   * found. Rejects on any other failure.
+   */
+  public async status(memberId: string): Promise<MemberStatusRead | null> {
+    try {
+      const member: Member = await firstValueFrom(
+        this.members.getMember(memberId, {
+          context: new HttpContext().set(PASSIVE_REQUEST, true),
+        }),
+      );
+      return toMemberStatusRead(member);
+    } catch (error: unknown) {
+      if (hasProblemCode(error, 'member.not-found')) return null;
+      throw error;
+    }
   }
 
   /**

@@ -1,7 +1,7 @@
+import type { CurrentStatusMessage as CurrentStatusMessageDto } from '@cadenway/api-client';
 import { describe, expect, it } from 'vitest';
 
 import type { StatusMessageSnapshot } from '../../../models/status-message/status-message.interface';
-import type { CurrentStatusMessageDto } from './status-message-dto.interface';
 import {
   ifMatch,
   toStatusMessageInputDto,

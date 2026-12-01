@@ -33,14 +33,21 @@
               </span>
               <span class="sr-only" data-testid="member-status">{{ statusLabel(member) }}</span>
               <span class="flex min-w-0 flex-col">
-                <span class="flex items-center gap-1.5 truncate leading-5 font-medium"
-                  >{{ member.name }}
+                <span class="flex min-w-0 items-center gap-1.5 leading-5">
+                  <span class="truncate font-medium">{{ member.name }}</span>
                   @if (member.me) {
                     <span
-                      class="text-xs font-normal text-muted-foreground"
+                      class="shrink-0 text-xs text-muted-foreground"
                       i18n="@@organization.members.you"
                       >(you)</span
                     >
+                  }
+                  @if (member.statusMessage; as message) {
+                    <cw-status-message-label
+                      class="max-w-60"
+                      [icon]="message.icon"
+                      [text]="message.text"
+                    />
                   }
                 </span>
                 <span class="truncate text-xs text-muted-foreground">{{ member.email }}</span>

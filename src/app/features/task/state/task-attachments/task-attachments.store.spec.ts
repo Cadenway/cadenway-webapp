@@ -200,6 +200,66 @@ describe('TaskAttachmentsStore', () => {
     expect(store.loading()).toBe(false);
   });
 
+  describe('an upload answering after a read already showed its attachment', () => {
+    let answerUpload: (attachment: TaskAttachment) => void = (): void => undefined;
+    let sending: Promise<void> = Promise.resolve();
+
+    beforeEach(async () => {
+      await vi.waitFor(() => {
+        expect(store.items()).toHaveLength(1);
+      });
+      api['upload'].mockReturnValueOnce(
+        new Promise<TaskAttachment>((resolve: (attachment: TaskAttachment) => void) => {
+          answerUpload = resolve;
+        }),
+      );
+      sending = store.add([file('capture.png')]);
+      api['listAttachments'].mockResolvedValueOnce([
+        attachment('a2', 'capture.png'),
+        attachment('a1', 'brief.pdf'),
+      ]);
+      await store.load();
+      expect(store.items().map((item: TaskAttachment) => item.id)).toEqual(['a2', 'a1']);
+    });
+
+    it('never shows again an attachment removed before its upload answered', async () => {
+      await store.remove(attachment('a2', 'capture.png'));
+      expect(store.items().map((item: TaskAttachment) => item.id)).toEqual(['a1']);
+
+      answerUpload(attachment('a2', 'capture.png'));
+      await sending;
+
+      expect(store.items().map((item: TaskAttachment) => item.id)).toEqual(['a1']);
+      expect(store.uploads()).toEqual([]);
+      expect(toasts.success).not.toHaveBeenCalledWith('File added', expect.anything());
+      expect(toasts.error).not.toHaveBeenCalled();
+    });
+
+    it('tells the comment composer an attachment removed before its upload answered', async () => {
+      let answerSecond: (attachment: TaskAttachment) => void = (): void => undefined;
+      api['upload'].mockReturnValueOnce(
+        new Promise<TaskAttachment>((resolve: (attachment: TaskAttachment) => void) => {
+          answerSecond = resolve;
+        }),
+      );
+      const attaching: Promise<TaskAttachment | 'removed' | null> = store.attach(file('late.png'));
+      await store.remove(attachment('a4', 'late.png'));
+      answerSecond(attachment('a4', 'late.png'));
+
+      await expect(attaching).resolves.toBe('removed');
+      answerUpload(attachment('a2', 'capture.png'));
+      await sending;
+    });
+
+    it('keeps one row for an attachment the list already holds', async () => {
+      answerUpload(attachment('a2', 'capture.png'));
+      await sending;
+
+      expect(store.items().map((item: TaskAttachment) => item.id)).toEqual(['a2', 'a1']);
+      expect(store.uploads()).toEqual([]);
+    });
+  });
+
   describe('a refresh overlapping a write', () => {
     let answer: (items: TaskAttachment[]) => void = (): void => undefined;
 

@@ -1,3 +1,8 @@
+import type {
+  ColleagueStatusMessage,
+  MemberStatusRead,
+} from '@features/organization/colleague-status';
+
 /**
  * Type ShareRole
  *
@@ -59,6 +64,28 @@ export interface ShareDirectoryEntry {
    * @readonly
    */
   readonly guest: boolean;
+
+  /**
+   * Property memberId
+   *
+   * @description
+   * Membership identifier, which status message notices name.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly memberId: string;
+
+  /**
+   * Property status
+   *
+   * @description
+   * What the directory read says about the person's status message.
+   *
+   * @type {MemberStatusRead}
+   * @readonly
+   */
+  readonly status: MemberStatusRead;
   // #endregion
 }
 
@@ -232,6 +259,18 @@ export interface SharePerson {
    * @readonly
    */
   readonly role: ShareRole | 'owner';
+
+  /**
+   * Property statusMessage
+   *
+   * @description
+   * Their status message, shown next to the name; null when they have none, it expired, or the
+   * directory does not list them.
+   *
+   * @type {ColleagueStatusMessage | null}
+   * @readonly
+   */
+  readonly statusMessage: ColleagueStatusMessage | null;
   // #endregion
 }
 

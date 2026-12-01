@@ -1,5 +1,6 @@
 import type {
   MemberPresenceChange,
+  MemberStatusMessageChange,
   PersonalNotice,
   PresencePage,
   PresenceStatus,
@@ -239,4 +240,49 @@ export function parsePersonalNotice(value: unknown): PersonalNotice | null {
   )
     return null;
   return { type: 'reminder.due.v1', reminderId: data['reminderId'], taskId: data['taskId'] };
+}
+
+/**
+ * Function parseMemberStatusMessageChange
+ *
+ * @description
+ * Validates `member.status-message-changed.v1`, whose data carries only the membership; the
+ * envelope's `version` is the version of the member's status message after the change.
+ *
+ * @param {unknown} value - Untrusted change packet.
+ * @returns {MemberStatusMessageChange | null} The member and the version, or null when invalid.
+ */
+export function parseMemberStatusMessageChange(value: unknown): MemberStatusMessageChange | null {
+  if (
+    !envelope(value) ||
+    value['type'] !== 'member.status-message-changed.v1' ||
+    !record(value['data'])
+  )
+    return null;
+  const data: Record<string, unknown> = value['data'];
+  const memberId: unknown = data['memberId'];
+  if (!exactKeys(data, ['memberId']) || typeof memberId !== 'string' || !UUID.test(memberId))
+    return null;
+  return { memberId, version: value['version'] as number };
+}
+
+/**
+ * Function parseOwnStatusMessageChange
+ *
+ * @description
+ * Validates `user.status-message-changed.v1`, delivered to the person's own room with empty data.
+ *
+ * @param {unknown} value - Untrusted change packet.
+ * @returns {number | null} The version of the person's status message after the change, or null
+ * when the packet is not that notice.
+ */
+export function parseOwnStatusMessageChange(value: unknown): number | null {
+  if (
+    !envelope(value) ||
+    value['type'] !== 'user.status-message-changed.v1' ||
+    !record(value['data']) ||
+    !exactKeys(value['data'], [])
+  )
+    return null;
+  return value['version'] as number;
 }

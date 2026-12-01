@@ -765,6 +765,58 @@ describe('RealtimeConnection', () => {
     ]);
   });
 
+  it('emits validated status message notices with their version, once per envelope id', async () => {
+    const { connection, sockets }: { connection: RealtimeConnection; sockets: FakeSocket[] } =
+      setup();
+    const members: Mock = vi.fn();
+    const own: Mock = vi.fn();
+    const personal: Mock = vi.fn();
+    connection.memberStatusMessageChanges.subscribe(members);
+    connection.ownStatusMessageChanges.subscribe(own);
+    connection.personalNotices.subscribe(personal);
+    await flush();
+    const socket: FakeSocket = sockets[0];
+    socket.trigger('hello', hello);
+    await flush();
+    const memberNotice: object = {
+      ...change,
+      id: '0715f805-b71b-57aa-af8f-7507b3fb7344',
+      type: 'member.status-message-changed.v1',
+      version: 4,
+      data: { memberId: organization },
+    };
+    socket.trigger('change', memberNotice);
+    socket.trigger('change', memberNotice);
+    socket.trigger('change', {
+      ...change,
+      id: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d61',
+      type: 'member.status-message-changed.v1',
+      data: { memberId: organization, text: 'In a meeting' },
+    });
+    socket.trigger('change', {
+      ...change,
+      id: '019a7005-6f7a-7b8c-9d0e-1f2a3b4c5d62',
+      type: 'member.status-message-changed.v1',
+      data: { memberId: 'invalid' },
+    });
+    socket.trigger('change', {
+      ...change,
+      id: '019a7a10-3b4c-7d5e-8f6a-1b2c3d4e5f60',
+      type: 'user.status-message-changed.v1',
+      version: 7,
+      data: {},
+    });
+    socket.trigger('change', {
+      ...change,
+      id: '019a7a10-3b4c-7d5e-8f6a-1b2c3d4e5f61',
+      type: 'user.status-message-changed.v1',
+      data: { userId: organization },
+    });
+    expect(members.mock.calls).toEqual([[{ memberId: organization, version: 4 }]]);
+    expect(own.mock.calls).toEqual([[7]]);
+    expect(personal).not.toHaveBeenCalled();
+  });
+
   it('emits validated presence notices and broadcasts to distinct watched rooms', async () => {
     const { connection, sockets }: { connection: RealtimeConnection; sockets: FakeSocket[] } =
       setup();

@@ -377,4 +377,44 @@ describe('TaskDetailTabs', () => {
     });
     expect(api['activityPage']).toHaveBeenCalledWith('CAD-482', null);
   });
+
+  it('drops from the comment a file whose attachment was removed before its upload answered', async () => {
+    const tabs: {
+      readonly attachments: { attach(file: File): Promise<unknown> };
+      readonly comments: { send(body: string, replyTo: unknown): Promise<boolean> };
+      readonly drafts: () => readonly { readonly name: string; readonly state: string }[];
+      attachToComment(files: File[]): void;
+      send(submit: { readonly markdown: string }): Promise<void>;
+    } = fixture.componentInstance as unknown as typeof tabs;
+    const brief: File = new File(['a'], 'brief.pdf');
+    const capture: File = new File(['b'], 'capture.png');
+    vi.spyOn(tabs.attachments, 'attach').mockImplementation((file: File) =>
+      Promise.resolve(
+        file === capture
+          ? 'removed'
+          : {
+              id: 'a1',
+              name: 'brief.pdf',
+              contentType: 'application/pdf',
+              size: 1,
+              authorId: 'u1',
+              uploadedAt: '2026-11-06T09:00:00Z',
+              version: 1,
+            },
+      ),
+    );
+    const send: Mock = vi.fn(() => Promise.resolve(true));
+    vi.spyOn(tabs.comments, 'send').mockImplementation(send);
+
+    tabs.attachToComment([brief, capture]);
+    await vi.waitFor(() => {
+      expect(tabs.drafts().map((draft: { readonly name: string }) => draft.name)).toEqual([
+        'brief.pdf',
+      ]);
+    });
+    expect(tabs.drafts()[0].state).toBe('done');
+    await tabs.send({ markdown: 'Ready for review' });
+
+    expect(send).toHaveBeenCalledWith('Ready for review\n\nAttachments: brief.pdf', null);
+  });
 });

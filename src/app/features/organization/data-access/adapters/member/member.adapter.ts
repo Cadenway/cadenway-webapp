@@ -1,5 +1,6 @@
 import type { Member, MemberPage as MemberPageDto } from '@cadenway/api-client';
 
+import { toMemberStatusRead } from '../colleague-status/colleague-status.adapter';
 import type {
   MemberPage,
   MemberRole,
@@ -63,6 +64,7 @@ export function toOrganizationMember(member: Member): OrganizationMember {
 export function toMemberPage(page: MemberPageDto): MemberPage {
   return {
     items: page.items.map(toOrganizationMember),
+    statuses: page.items.map(toMemberStatusRead),
     total: page.total,
     counts: {
       owner: page.counts.owner,

@@ -34,6 +34,8 @@ import {
 import { CwTooltip } from '@cadenway/ui/components/tooltip';
 import { NgIcon } from '@ng-icons/core';
 
+import { StatusMessageLabel } from '@features/account/ui/components/status-message-label';
+
 import { memberRoleLabel } from '../../../models/member/member-role-label.util';
 import { takesSingular } from '../../../models/member/plural-form.util';
 import type {
@@ -143,6 +145,7 @@ const AVATAR_PRESENCE: Readonly<Record<MemberRow['presence'], CwAvatarPresence>>
     CwTableRow,
     CwTooltip,
     NgIcon,
+    StatusMessageLabel,
   ],
   host: { class: 'flex flex-col gap-3' },
   templateUrl: './members-table.component.html',

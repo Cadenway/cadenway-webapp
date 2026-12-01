@@ -1,3 +1,9 @@
+import type {
+  CurrentStatusMessage as CurrentStatusMessageDto,
+  StatusMessage as StatusMessageDto,
+  StatusMessageInput as StatusMessageInputDto,
+} from '@cadenway/api-client';
+
 import { STATUS_MESSAGE_ICONS } from '../../../constants/status-message/status-message.constants';
 import type {
   StatusMessage,
@@ -6,11 +12,6 @@ import type {
   StatusMessageInput,
   StatusMessageSnapshot,
 } from '../../../models/status-message/status-message.interface';
-import type {
-  CurrentStatusMessageDto,
-  StatusMessageDto,
-  StatusMessageInputDto,
-} from './status-message-dto.interface';
 
 /**
  * Constant CLEAR_AFTER_VALUES

@@ -43,6 +43,7 @@ import {
 import type { MemberRoleCounts, MemberRow } from '../../../models/member/member.interface';
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
 import { takesSingular } from '../../../models/member/plural-form.util';
+import { ColleagueStatusStore } from '../../../state/colleague-status/colleague-status.store';
 import { type InviteResult, InvitationsStore } from '../../../state/invitations/invitations.store';
 import { MembersStore } from '../../../state/members/members.store';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
@@ -100,6 +101,7 @@ import {
     NgIcon,
   ],
   providers: [
+    ColleagueStatusStore,
     MembersStore,
     InvitationsStore,
     provideCwAvatarLabels(() => ({

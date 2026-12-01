@@ -143,6 +143,13 @@
                   @if (person.guest) {
                     <span cwBadge variant="outline" i18n="@@spaces.share.guest">Guest</span>
                   }
+                  @if (person.statusMessage; as message) {
+                    <cw-status-message-label
+                      class="max-w-48"
+                      [icon]="message.icon"
+                      [text]="message.text"
+                    />
+                  }
                 </span>
                 @if (person.email) {
                   <span class="truncate text-xs text-muted-foreground">{{ person.email }}</span>

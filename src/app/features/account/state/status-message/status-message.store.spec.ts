@@ -3,8 +3,10 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '@cadenway/api-client';
 import { CwToastService } from '@cadenway/ui/components/toast';
-import { NEVER, of } from 'rxjs';
+import { NEVER, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+
+import { RealtimeConnection } from '@core/realtime';
 
 import {
   WORKSPACE_CONTEXT,
@@ -819,5 +821,199 @@ describe('StatusMessageStore', () => {
     api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
     await store.load();
     expect(store.readFailed()).toBe(false);
+  });
+
+  describe('with realtime', () => {
+    let notices: Subject<number>;
+    let reconnects: Subject<void>;
+
+    beforeEach(() => {
+      notices = new Subject<number>();
+      reconnects = new Subject<void>();
+      TestBed.configureTestingModule({
+        providers: [
+          {
+            provide: RealtimeConnection,
+            useValue: { ownStatusMessageChanges: notices, reconnected: reconnects },
+          },
+        ],
+      });
+    });
+
+    it('reads the message again for a newer notice and ignores a repeated or older one', async () => {
+      await start();
+      api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+      notices.next(4);
+      notices.next(5);
+      await vi.advanceTimersByTimeAsync(0);
+      notices.next(5);
+      notices.next(3);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(api.read).toHaveBeenCalledTimes(2);
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(5);
+    });
+
+    it('reads once more for a notice that arrives during a read answered behind it', async () => {
+      let first: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+      await start();
+      api.read
+        .mockReturnValueOnce(
+          new Promise<StatusMessageSnapshot>((resolve) => {
+            first = resolve;
+          }),
+        )
+        .mockResolvedValueOnce({ message: null, version: 6 });
+
+      notices.next(5);
+      notices.next(6);
+      first({ message: FOCUS, version: 5 });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(api.read).toHaveBeenCalledTimes(3);
+      expect(store.message()).toBeNull();
+      expect(store.version()).toBe(6);
+    });
+
+    it('tries a read behind the notice again after each wait, then stops at the bound', async () => {
+      await start();
+
+      notices.next(9);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.read).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(api.read).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(20);
+      expect(api.read).toHaveBeenCalledTimes(4);
+      await vi.advanceTimersByTimeAsync(30);
+      expect(api.read).toHaveBeenCalledTimes(5);
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.read).toHaveBeenCalledTimes(5);
+      expect(store.version()).toBe(4);
+    });
+
+    it('tries a failed read for a notice again and shows what the retry answers', async () => {
+      await start();
+      api.read
+        .mockRejectedValueOnce(problem(503, 'service.unavailable'))
+        .mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+      notices.next(5);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.message()).toEqual(MEETING);
+      await vi.advanceTimersByTimeAsync(10);
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.read).toHaveBeenCalledTimes(3);
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(5);
+    });
+
+    it('tries again a notice read dropped by an overlapping save, never undoing the save', async () => {
+      let answer: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+      await start();
+      api.read
+        .mockReturnValueOnce(
+          new Promise<StatusMessageSnapshot>((resolve) => {
+            answer = resolve;
+          }),
+        )
+        .mockResolvedValue({ message: null, version: 6 });
+
+      notices.next(6);
+      await vi.advanceTimersByTimeAsync(0);
+      await store.save({ icon: 'headphones', text: 'Focusing', clearAfter: 'never' }, 4);
+      answer({ message: MEETING, version: 6 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(5);
+      await vi.advanceTimersByTimeAsync(10);
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.read).toHaveBeenCalledTimes(3);
+      expect(store.message()).toBeNull();
+      expect(store.version()).toBe(6);
+    });
+
+    it('stops trying again once a save reaches the noticed version', async () => {
+      let answer: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+      await start();
+      api.read.mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          answer = resolve;
+        }),
+      );
+
+      notices.next(5);
+      await vi.advanceTimersByTimeAsync(0);
+      await store.save({ icon: 'headphones', text: 'Focusing', clearAfter: 'never' }, 4);
+      answer({ message: MEETING, version: 4 });
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.read).toHaveBeenCalledTimes(2);
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(5);
+    });
+
+    it('reads the message again after a reconnect', async () => {
+      await start();
+      api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+      reconnects.next();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(api.read).toHaveBeenCalledTimes(2);
+      expect(store.message()).toEqual(FOCUS);
+    });
+
+    it('follows a notice of a new account while a read of the previous one is pending', async () => {
+      let late: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+      await start();
+      api.read.mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          late = resolve;
+        }),
+      );
+      notices.next(5);
+      await vi.advanceTimersByTimeAsync(0);
+      api.read
+        .mockResolvedValueOnce({ message: null, version: 2 })
+        .mockResolvedValueOnce({ message: FOCUS, version: 3 });
+
+      user.set(NORA);
+      TestBed.tick();
+      notices.next(3);
+      await vi.advanceTimersByTimeAsync(0);
+      late({ message: MEETING, version: 5 });
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.read).toHaveBeenCalledTimes(4);
+      expect(api.read).toHaveBeenLastCalledWith('u-nora');
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(3);
+    });
+
+    it('follows a notice of a new account while the previous one waits to read again', async () => {
+      await start();
+      notices.next(9);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.read).toHaveBeenCalledTimes(2);
+      api.read
+        .mockResolvedValueOnce({ message: null, version: 2 })
+        .mockResolvedValueOnce({ message: FOCUS, version: 3 });
+
+      user.set(NORA);
+      TestBed.tick();
+      notices.next(3);
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.read).toHaveBeenCalledTimes(4);
+      expect(api.read).toHaveBeenLastCalledWith('u-nora');
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(3);
+    });
   });
 });

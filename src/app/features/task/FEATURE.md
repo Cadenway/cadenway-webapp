@@ -418,7 +418,10 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
     shown with a spinner (the fetch backend reports no upload progress), `Remove “<name>”?` confirmed then toasted; a
     read that started before an addition or a removal applied is dropped and made again at once,
     without waiting for the writes still running (a stalled upload never holds the list on its
-    skeleton), and only the last read started settles the list; the
+    skeleton), and only the last read started settles the list; an upload answer never puts back
+    an attachment whose removal was confirmed since (by id) nor repeats one a read already
+    shows, and such a removed file is no success: the section toasts no `File added` for it and
+    the comment composer drops its chip, so the `Attachments` line never names it; the
     preview dialog with previous and next, arrow keys and `Download`, raster images drawn from
     their signed address) and the Development panel (`cw-task-development`, `App.dc.html` lines
     2192-2268, with `TaskGitLinksStore`, provided by the tabs: it shows the first page of links
