@@ -69,12 +69,18 @@ describe('ReceivedTransfersStore', () => {
     };
   });
 
-  it('lists nothing, without an error, while the transfers are not served', async () => {
+  it('shows a 503 as unavailable with Retry, never as an empty list', async () => {
     api.listReceivedTransfers.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
     const store: ReceivedTransfersStoreInstance = await create();
 
-    expect(store.pending()).toEqual([]);
+    expect(store.failed()).toBe(true);
+    expect(store.unavailable()).toBe(true);
+
+    store.reload();
+    await TestBed.inject(ApplicationRef).whenStable();
+
     expect(store.failed()).toBe(false);
+    expect(store.pending()).toEqual([TRANSFER]);
   });
 
   it('tells another failed list from an empty one', async () => {
@@ -103,12 +109,43 @@ describe('ReceivedTransfersStore', () => {
     expect(store.pending()).toEqual([]);
   });
 
-  it('keeps a transfer whose answer failed', async () => {
-    api.acceptTransfer.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+  it('keeps a transfer whose answer was refused', async () => {
+    api.acceptTransfer.mockRejectedValueOnce(problem(403, 'auth.csrf-rejected'));
     const store: ReceivedTransfersStoreInstance = await create();
 
     expect(await store.accept(TRANSFER)).toBe('failed');
     expect(store.pending()).toEqual([TRANSFER]);
     expect(store.pendingId()).toBeNull();
+  });
+
+  it('reads the transfers again after an acceptance of unknown outcome, and keeps one still pending', async () => {
+    api.acceptTransfer.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const store: ReceivedTransfersStoreInstance = await create();
+
+    expect(await store.accept(TRANSFER)).toBe('unsettled-pending');
+    expect(api.listReceivedTransfers).toHaveBeenCalledTimes(2);
+    expect(store.pending()).toEqual([TRANSFER]);
+  });
+
+  it('drops a transfer the reread no longer lists after an answer of unknown outcome', async () => {
+    api.declineTransfer.mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }));
+    api.listReceivedTransfers.mockResolvedValueOnce([TRANSFER]).mockResolvedValueOnce([]);
+    const store: ReceivedTransfersStoreInstance = await create();
+
+    expect(await store.decline(TRANSFER)).toBe('unsettled-gone');
+    expect(store.pending()).toEqual([]);
+  });
+
+  it('settles nothing when the reread fails too, and reads the list again', async () => {
+    api.acceptTransfer.mockRejectedValueOnce(problem(409, 'idempotency.request-in-progress'));
+    api.listReceivedTransfers
+      .mockResolvedValueOnce([TRANSFER])
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const store: ReceivedTransfersStoreInstance = await create();
+
+    expect(await store.accept(TRANSFER)).toBe('unsettled');
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(api.listReceivedTransfers).toHaveBeenCalledTimes(3);
+    expect(store.pending()).toEqual([TRANSFER]);
   });
 });

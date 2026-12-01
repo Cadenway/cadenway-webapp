@@ -126,15 +126,25 @@ was scheduled, whose session the gateway already ended.
   the chooser, next to the invitations: the mockup has no page for the proposed owner, and
   notification-service tells them of it. This is the minimal place proposed for it, to confirm
   with design. `ReceivedTransfersStore` (provided by the page) reads every page of
-  `listReceivedOwnershipTransfers`; while organization-service does not serve the transfers
-  (`503 upstream.unavailable`) the list is empty without an error, another failure shows an
-  inline error with `Retry`. Each row reads, as the contract words it,
-  `<owner> offers you to become the owner of <organization>`, with its expiry, `Decline` and
-  `Accept`; one answer runs at a time. An acceptance reads the organizations again, which then
-  show the person as owner, and says `You are now the owner of <organization>.`; a transfer no
-  longer pending (`404 ownership-transfer.not-found`, `409 ownership-transfer.not-pending`)
-  leaves the list with `This transfer of <organization> is no longer pending.`; another failure
-  keeps it with `Your answer could not be sent. Try again.`.
+  `listReceivedOwnershipTransfers`. A failed read shows an inline error with `Retry`, never an
+  empty list; a `503` says `The transfers of ownership are unavailable right now`: the gateway
+  answers a route organization-service does not serve yet (`upstream.unavailable` with
+  `details.service`) exactly as an outage, so the two are not told apart. Each row reads, as the
+  contract words it, `<owner> offers you to become the owner of <organization>`, with its expiry,
+  `Decline` and `Accept`; one answer runs at a time. An acceptance reads the organizations again,
+  which then show the person as owner, and says `You are now the owner of <organization>.`; a
+  transfer no longer pending (`404 ownership-transfer.not-found`,
+  `409 ownership-transfer.not-pending`) leaves the list with
+  `This transfer of <organization> is no longer pending.`, followed, for an acceptance, by the
+  role the organizations read again show (`Your role in <organization>: Owner.`); a definite
+  refusal keeps it with `Your answer could not be sent. Try again.`.
+- An answer of unknown outcome (`isUnknownWriteOutcome`: no answer, `408`, `5xx`,
+  `409 idempotency.request-in-progress`) is never called a failure nor followed by a blind
+  `Try again`: the transfers are read again, and only that read settles it. Still listed, the
+  row stays with `Your answer about <organization> may not be recorded yet: the transfer still
+shows as pending.`; no longer listed, it leaves as above, an acceptance adding the role the
+  organizations read again show; a failed reread says the answer may not have been recorded and
+  reads the transfers (and, for an acceptance, the organizations) again.
 
 ## Known gaps
 

@@ -45,6 +45,50 @@ import {
 } from '../../../state/received-transfers/received-transfers.store';
 
 /**
+ * Interface TransferNotice
+ *
+ * @description
+ * How the last answer to a transfer of ownership ended.
+ */
+interface TransferNotice {
+  // #region Properties
+  /**
+   * Property text
+   *
+   * @description
+   * What happened.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly text: string;
+
+  /**
+   * Property error
+   *
+   * @description
+   * Whether it reads as an error.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly error: boolean;
+
+  /**
+   * Property roleOf
+   *
+   * @description
+   * The organization whose role in it the notice adds, from the organizations read again; null
+   * for none.
+   *
+   * @type {{ readonly id: string; readonly name: string } | null}
+   * @readonly
+   */
+  readonly roleOf: { readonly id: string; readonly name: string } | null;
+  // #endregion
+}
+
+/**
  * Component OrganizationsPage
  *
  * @description
@@ -234,15 +278,42 @@ export class OrganizationsPage {
    * Property transferNotice
    *
    * @description
-   * How the last answer to a transfer ended, or null; `error` for a failure.
+   * How the last answer to a transfer ended, or null; `error` for a failure, `roleOf` the
+   * organization whose role the organizations read again must tell.
    *
-   * @type {WritableSignal<{ readonly text: string; readonly error: boolean } | null>}
+   * @type {WritableSignal<TransferNotice | null>}
    * @readonly
    */
-  protected readonly transferNotice: WritableSignal<{
-    readonly text: string;
-    readonly error: boolean;
-  } | null> = signal(null);
+  protected readonly transferNotice: WritableSignal<TransferNotice | null> = signal(null);
+
+  /**
+   * Property transferNoticeText
+   *
+   * @description
+   * The notice's text, followed, when it names an organization, by the person's role there as
+   * the organizations read again show it (only that read confirms an acceptance whose outcome
+   * was unknown).
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly transferNoticeText: Signal<string | null> = computed((): string | null => {
+    const notice: TransferNotice | null = this.transferNotice();
+    if (notice === null) return null;
+    if (notice.roleOf === null) return notice.text;
+    const organization: string = notice.roleOf.name;
+    if (this.store.organizations.isLoading()) {
+      return `${notice.text} ${$localize`:@@auth.organizations.transfer-role-checking:Checking your role in ${organization}:organization:…`}`;
+    }
+    const choice: OrganizationChoice | undefined = this.store
+      .choices()
+      .find((item: OrganizationChoice) => item.id === notice.roleOf?.id);
+    if (choice === undefined) {
+      return `${notice.text} ${$localize`:@@auth.organizations.transfer-role-none:You are not a member of ${organization}:organization:.`}`;
+    }
+    const role: string = this.roles[choice.role];
+    return `${notice.text} ${$localize`:@@auth.organizations.transfer-role:Your role in ${organization}:organization:: ${role}:role:.`}`;
+  });
   // #endregion
 
   // #region Constructor
@@ -346,7 +417,9 @@ export class OrganizationsPage {
    *
    * @description
    * Accepts or declines a transfer and says how it ended; an acceptance reads the organizations
-   * again, which now show the person as owner.
+   * again, which now show the person as owner. An answer of unknown outcome is never called a
+   * failure: what the transfers read again show is said, and for an acceptance that left the
+   * transfer no longer pending, the role the organizations read again show.
    *
    * @param {ReceivedOwnershipTransfer} transfer - The transfer.
    * @param {boolean} accept - Whether to accept it.
@@ -362,30 +435,53 @@ export class OrganizationsPage {
       : await this.transfers.decline(transfer);
     if (this.destroyRef.destroyed) return;
     const organization: string = transfer.organizationName;
+    const gone: string = $localize`:@@auth.organizations.transfer-gone:This transfer of ${organization}:organization: is no longer pending.`;
+    const roleOf: { readonly id: string; readonly name: string } = {
+      id: transfer.organizationId,
+      name: organization,
+    };
     switch (answer) {
       case 'accepted':
         this.store.reload();
         this.transferNotice.set({
           text: $localize`:@@auth.organizations.transfer-accepted:You are now the owner of ${organization}:organization:.`,
           error: false,
+          roleOf: null,
         });
         return;
       case 'declined':
         this.transferNotice.set({
           text: $localize`:@@auth.organizations.transfer-declined:Transfer of ${organization}:organization: declined.`,
           error: false,
+          roleOf: null,
         });
         return;
       case 'gone':
+      case 'unsettled-gone':
+        // An acceptance may be what ended it: the organizations read again tell the role.
+        if (accept) this.store.reload();
+        this.transferNotice.set({ text: gone, error: false, roleOf: accept ? roleOf : null });
+        return;
+      case 'unsettled-pending':
         this.transferNotice.set({
-          text: $localize`:@@auth.organizations.transfer-gone:This transfer of ${organization}:organization: is no longer pending.`,
+          text: $localize`:@@auth.organizations.transfer-unsettled-pending:Your answer about ${organization}:organization: may not be recorded yet: the transfer still shows as pending.`,
           error: true,
+          roleOf: null,
+        });
+        return;
+      case 'unsettled':
+        if (accept) this.store.reload();
+        this.transferNotice.set({
+          text: $localize`:@@auth.organizations.transfer-unsettled:Your answer about ${organization}:organization: may not have been recorded. The transfers are read again.`,
+          error: true,
+          roleOf: accept ? roleOf : null,
         });
         return;
       case 'failed':
         this.transferNotice.set({
           text: $localize`:@@auth.organizations.transfer-failed:Your answer could not be sent. Try again.`,
           error: true,
+          roleOf: null,
         });
         return;
       default:

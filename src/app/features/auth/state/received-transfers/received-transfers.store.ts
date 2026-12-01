@@ -15,7 +15,7 @@ import {
   withState,
 } from '@ngrx/signals';
 
-import { type ApiProblem, readProblem } from '@core/api';
+import { type ApiProblem, isUnknownWriteOutcome, readProblem } from '@core/api';
 
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
 import type { ReceivedOwnershipTransfer } from '../../models/organization/organization.interface';
@@ -25,12 +25,22 @@ import type { ReceivedOwnershipTransfer } from '../../models/organization/organi
  *
  * @description
  * How an answer ended: `accepted` or `declined`; `gone` when the transfer no longer stands
- * (`404 ownership-transfer.not-found`, `409 ownership-transfer.not-pending`); `failed` for
- * another refusal or no answer; `skipped` when another answer ran.
+ * (`404 ownership-transfer.not-found`, `409 ownership-transfer.not-pending`); after an answer of
+ * unknown outcome, what the list read again shows: `unsettled-pending` (still listed, the answer
+ * may yet apply), `unsettled-gone` (no longer pending) or `unsettled` (the read failed too);
+ * `failed` for a definite refusal; `skipped` when another answer ran.
  *
- * @type {'accepted' | 'declined' | 'gone' | 'failed' | 'skipped'}
+ * @type {string}
  */
-export type ReceivedTransferAnswer = 'accepted' | 'declined' | 'gone' | 'failed' | 'skipped';
+export type ReceivedTransferAnswer =
+  | 'accepted'
+  | 'declined'
+  | 'gone'
+  | 'unsettled-pending'
+  | 'unsettled-gone'
+  | 'unsettled'
+  | 'failed'
+  | 'skipped';
 
 /**
  * Interface ReceivedTransfersState
@@ -107,6 +117,18 @@ export interface ReceivedTransfersStoreInstance {
   readonly failed: Signal<boolean>;
 
   /**
+   * Property unavailable
+   *
+   * @description
+   * Whether the failed read answered `503`: organization-service not serving the transfers yet, or
+   * down, which the gateway answers alike.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly unavailable: Signal<boolean>;
+
+  /**
    * Property pendingId
    *
    * @description
@@ -173,9 +195,12 @@ function isGone(problem: ApiProblem | null): boolean {
  * @description
  * Creates the store of the transfers of ownership proposed to the person, provided by the
  * chooser (`/organizations`): the mockup has no page for the proposed owner, so they answer next
- * to their invitations. The list reads every page; while organization-service does not serve the
- * transfers (`503 upstream.unavailable`) it is empty, without an error. One answer runs at a
- * time; an answered transfer, or one that no longer stands, leaves the list.
+ * to their invitations. The list reads every page. A failed read, `503` included, is a failure
+ * with `Retry`: the gateway answers a route organization-service does not serve yet as it answers
+ * an outage (`503 upstream.unavailable` with `details.service`), so the two cannot be told apart.
+ * One answer runs at a time; an answered transfer, or one that no longer stands, leaves the list.
+ * An answer of unknown outcome (`isUnknownWriteOutcome`) is never reported as a failure: the list
+ * is read again, and only that read settles whether the transfer still stands.
  *
  * @returns {Type<ReceivedTransfersStoreInstance>} The store provider.
  */
@@ -187,15 +212,7 @@ function createReceivedTransfersStore(): Type<ReceivedTransfersStoreInstance> {
       return {
         _api: api,
         transfers: resource({
-          loader: async (): Promise<readonly ReceivedOwnershipTransfer[]> => {
-            try {
-              return await api.listReceivedTransfers();
-            } catch (error: unknown) {
-              const problem: ApiProblem | null = readProblem(error);
-              if (problem?.status === 503 && problem.code === 'upstream.unavailable') return [];
-              throw error;
-            }
-          },
+          loader: (): Promise<readonly ReceivedOwnershipTransfer[]> => api.listReceivedTransfers(),
         }),
       };
     }),
@@ -205,8 +222,31 @@ function createReceivedTransfersStore(): Type<ReceivedTransfersStoreInstance> {
           (transfer: ReceivedOwnershipTransfer) => !store._answered().includes(transfer.id),
         ),
       failed: (): boolean => store.transfers.status() === 'error',
+      unavailable: (): boolean =>
+        store.transfers.status() === 'error' &&
+        readProblem(store.transfers.error()?.cause ?? store.transfers.error())?.status === 503,
     })),
     withMethods((store, destroyRef: DestroyRef = inject(DestroyRef)) => {
+      // After an answer of unknown outcome, reads the list again: a transfer still listed is
+      // pending (the answer may yet apply), one gone is no longer pending, which the read alone
+      // cannot tie to this answer. A failed read settles nothing and reads the list again.
+      const settle: (
+        transfer: ReceivedOwnershipTransfer,
+      ) => Promise<ReceivedTransferAnswer> = async (
+        transfer: ReceivedOwnershipTransfer,
+      ): Promise<ReceivedTransferAnswer> => {
+        try {
+          const listed: readonly ReceivedOwnershipTransfer[] =
+            await store._api.listReceivedTransfers();
+          if (!destroyRef.destroyed) store.transfers.set(listed);
+          return listed.some((item: ReceivedOwnershipTransfer) => item.id === transfer.id)
+            ? 'unsettled-pending'
+            : 'unsettled-gone';
+        } catch {
+          if (!destroyRef.destroyed) store.transfers.reload();
+          return 'unsettled';
+        }
+      };
       const answer: (
         transfer: ReceivedOwnershipTransfer,
         send: (id: string) => Promise<void>,
@@ -223,12 +263,21 @@ function createReceivedTransfersStore(): Type<ReceivedTransfersStoreInstance> {
           await send(transfer.id);
           outcome = done;
         } catch (error: unknown) {
-          outcome = isGone(readProblem(error)) ? 'gone' : 'failed';
+          if (isGone(readProblem(error))) {
+            outcome = 'gone';
+          } else if (isUnknownWriteOutcome(error)) {
+            outcome = await settle(transfer);
+          } else {
+            outcome = 'failed';
+          }
         }
         if (!destroyRef.destroyed) {
           patchState(store, (state: ReceivedTransfersState) => ({
             pendingId: null,
-            _answered: outcome === 'failed' ? state._answered : [...state._answered, transfer.id],
+            _answered:
+              outcome === 'failed' || outcome === 'unsettled-pending' || outcome === 'unsettled'
+                ? state._answered
+                : [...state._answered, transfer.id],
           }));
         }
         return outcome;

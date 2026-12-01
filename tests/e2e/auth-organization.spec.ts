@@ -170,11 +170,9 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
       case 'GET /v1/me/invitations':
         await route.fulfill({ json: { items: [], nextCursor: null } });
         return;
-      // Until organization-service enables the transfers of ownership, the gateway answers 503.
+      // No transfer of ownership is proposed to the person; a 503 would show its unavailable state.
       case 'GET /v1/me/ownership-transfers':
-        await route.fulfill(
-          problem(503, 'upstream.unavailable', { service: 'organization-service' }),
-        );
+        await route.fulfill({ json: { items: [], nextCursor: null } });
         return;
       case 'POST /v1/invitation-links/acceptance':
         await route.fulfill({ json: { ...organization, role: 'member' } });

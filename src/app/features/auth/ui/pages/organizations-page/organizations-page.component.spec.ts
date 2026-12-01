@@ -138,6 +138,7 @@ function receivedTransfers(pending: readonly ReceivedOwnershipTransfer[]): Recor
   return {
     pending: signal(pending),
     failed: signal(false),
+    unavailable: signal(false),
     pendingId: signal(null),
     reload: vi.fn(),
     accept: vi.fn(() => Promise.resolve('accepted')),
@@ -274,7 +275,7 @@ describe('OrganizationsPage', () => {
      */
     const TRANSFER: ReceivedOwnershipTransfer = {
       id: 'transfer-1',
-      organizationId: 'org-nord',
+      organizationId: 'org-atelier-nord',
       organizationName: 'Atelier Nord',
       organizationSlug: 'atelier-nord',
       requesterName: 'Camille Martin',
@@ -334,6 +335,61 @@ describe('OrganizationsPage', () => {
       error?.querySelector('button')?.click();
       await fixture.whenStable();
       expect(transfers['reload']).toHaveBeenCalledOnce();
+    });
+
+    it('tells the role the organizations show once an acceptance of unknown outcome left the transfer', async () => {
+      const fake: FakeChooser = chooser();
+      const transfers: Record<string, unknown> = receivedTransfers([TRANSFER]);
+      transfers['accept'] = vi.fn(() => Promise.resolve('unsettled-gone'));
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        transfers,
+      );
+
+      host.querySelector<HTMLButtonElement>('[data-testid="transfer-accept-transfer-1"]')?.click();
+      await fixture.whenStable();
+
+      expect(fake.store['reload']).toHaveBeenCalledOnce();
+      expect(host.querySelector('[data-testid="transfer-notice"]')?.textContent.trim()).toBe(
+        'This transfer of Atelier Nord is no longer pending. Your role in Atelier Nord: Owner.',
+      );
+    });
+
+    it('never calls an answer of unknown outcome a failure while the transfer still shows', async () => {
+      const transfers: Record<string, unknown> = receivedTransfers([TRANSFER]);
+      transfers['accept'] = vi.fn(() => Promise.resolve('unsettled-pending'));
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        transfers,
+      );
+
+      host.querySelector<HTMLButtonElement>('[data-testid="transfer-accept-transfer-1"]')?.click();
+      await fixture.whenStable();
+
+      const notice: string | undefined = host
+        .querySelector('[data-testid="transfer-notice"]')
+        ?.textContent.trim();
+      expect(notice).toBe(
+        'Your answer about Atelier Nord may not be recorded yet: the transfer still shows as pending.',
+      );
+      expect(notice).not.toContain('Try again');
+    });
+
+    it('says the transfers are unavailable on a 503, with Retry', async () => {
+      const transfers: Record<string, unknown> = receivedTransfers([]);
+      transfers['failed'] = signal(true);
+      transfers['unavailable'] = signal(true);
+      const { host }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        transfers,
+      );
+
+      const error: Element | null = host.querySelector('[data-testid="transfers-error"]');
+      expect(error?.textContent).toContain('The transfers of ownership are unavailable right now');
+      expect(error?.querySelector('button')?.textContent.trim()).toBe('Retry');
     });
   });
 });
