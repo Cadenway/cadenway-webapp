@@ -272,7 +272,8 @@ export interface JoinLinkStoreInstance {
    * Joins the organization of the link (a member gets their membership as it is), then makes it
    * the session's organization.
    *
-   * @returns {Promise<string | null>} The path to open, or null when the join failed.
+   * @returns {Promise<string | null>} The path to open, or null when the join failed or the page
+   * was left before it ended (no session switch then).
    */
   join(): Promise<string | null>;
   // #endregion
@@ -445,12 +446,15 @@ function createJoinLinkStore(): Type<JoinLinkStoreInstance> {
           return null;
         }
         store._storage.keepInvitationLinkToken(null);
+        // An acceptance answered once the page is gone joined, but the person left: the session
+        // stays where it is and nothing opens.
+        if (destroyRef.destroyed) return null;
         try {
           await store._organizations.choose(joined.id, true);
-          return workspacePath(joined.slug);
+          return destroyRef.destroyed ? null : workspacePath(joined.slug);
         } catch {
           // The membership is there: the chooser lists the organization to open it from.
-          return '/organizations';
+          return destroyRef.destroyed ? null : '/organizations';
         } finally {
           if (!destroyRef.destroyed) patchState(store, { joining: false });
         }

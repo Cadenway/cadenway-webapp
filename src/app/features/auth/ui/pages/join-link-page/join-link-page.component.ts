@@ -1,5 +1,13 @@
 import { formatDate } from '@angular/common';
-import { Component, computed, inject, LOCALE_ID, type OnInit, type Signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  LOCALE_ID,
+  type OnInit,
+  type Signal,
+} from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CwAlert, CwAlertDescription } from '@cadenway/ui/components/alert';
 import { CwButton } from '@cadenway/ui/components/button';
@@ -121,6 +129,17 @@ export class JoinLinkPage implements OnInit {
    * @readonly
    */
   private readonly router: Router = inject(Router);
+
+  /**
+   * Property destroyRef
+   *
+   * @description
+   * Tells whether the page is gone, after which a join answered late opens nothing.
+   *
+   * @type {DestroyRef}
+   * @readonly
+   */
+  private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
   /**
    * Property locale
@@ -318,7 +337,7 @@ export class JoinLinkPage implements OnInit {
    */
   protected async join(): Promise<void> {
     const path: string | null = await this.store.join();
-    if (path !== null) await this.router.navigateByUrl(path);
+    if (path !== null && !this.destroyRef.destroyed) await this.router.navigateByUrl(path);
   }
 
   /**

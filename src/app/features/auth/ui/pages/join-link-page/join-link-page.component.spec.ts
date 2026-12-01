@@ -223,4 +223,32 @@ describe('JoinLinkPage', () => {
       .toBe('Atelier Nord');
     expect(organizations.inspectLink).toHaveBeenCalledTimes(2);
   });
+
+  it('opens nothing when the person left before the acceptance answered', async () => {
+    let answer: (joined: unknown) => void = (): void => undefined;
+    organizations.acceptLink.mockReturnValueOnce(
+      new Promise<unknown>((resolve: (joined: unknown) => void) => {
+        answer = resolve;
+      }),
+    );
+    const harness: RouterTestingHarness = await RouterTestingHarness.create('/invite/link#token=t');
+    await expect.poll(() => byTestId(harness, 'join-link-join') !== null).toBe(true);
+
+    byTestId(harness, 'join-link-join')?.click();
+    await harness.navigateByUrl('/organizations');
+    answer({
+      id: 'org-nord',
+      name: 'Atelier Nord',
+      slug: 'atelier-nord',
+      role: 'member',
+      memberCount: 19,
+      plan: 'team',
+    });
+    await new Promise<void>((resolve: () => void) => {
+      setTimeout(resolve, 0);
+    });
+
+    expect(organizations.choose).not.toHaveBeenCalled();
+    expect(TestBed.inject(Router).url).toBe('/organizations');
+  });
 });

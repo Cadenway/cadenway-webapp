@@ -230,4 +230,40 @@ describe('JoinLinkStore', () => {
 
     expect(sessionStorage.getItem('cadenway-sign-in-return')).toBe('/invite/link');
   });
+
+  it('neither switches the session nor opens anything when the page is left before the acceptance answers', async () => {
+    let answer: (joined: OrganizationChoice) => void = (): void => undefined;
+    organizations.acceptLink.mockReturnValueOnce(
+      new Promise<OrganizationChoice>((resolve: (joined: OrganizationChoice) => void) => {
+        answer = resolve;
+      }),
+    );
+    const store: JoinLinkStoreInstance = await create('token=t');
+
+    const joining: Promise<string | null> = store.join();
+    TestBed.resetTestingModule();
+    answer(JOINED);
+
+    expect(await joining).toBeNull();
+    expect(organizations.choose).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing when the page is left while the session moves', async () => {
+    let moved: () => void = (): void => undefined;
+    organizations.choose.mockReturnValueOnce(
+      new Promise<void>((resolve: () => void) => {
+        moved = resolve;
+      }),
+    );
+    const store: JoinLinkStoreInstance = await create('token=t');
+
+    const joining: Promise<string | null> = store.join();
+    await vi.waitFor(() => {
+      expect(organizations.choose).toHaveBeenCalled();
+    });
+    TestBed.resetTestingModule();
+    moved();
+
+    expect(await joining).toBeNull();
+  });
 });
