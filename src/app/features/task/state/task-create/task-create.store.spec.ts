@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { type Observable, of, Subject, throwError } from 'rxjs';
@@ -5,7 +6,7 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import { CwToastService } from '@cadenway/ui/components/toast';
 
-import { OrganizationPin } from '@core/api';
+import { OrganizationPin, OrganizationSwitchPendingError } from '@core/api';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
@@ -17,7 +18,7 @@ import type {
   TaskDraft,
 } from '../../models/task-create/task-create.interface';
 import { TaskCreate } from '../../services/task-create/task-create.service';
-import { TaskCreateStore } from './task-create.store';
+import { RECONCILE_READ_TIMEOUT_MS, TaskCreateStore } from './task-create.store';
 
 /**
  * Constant destinations
@@ -76,6 +77,8 @@ const draft: TaskDraft = {
  * @param {Mock} [upload] - The attachments' upload.
  * @param {Mock} [error] - The failure toast.
  * @param {Mock} [show] - The neutral toast.
+ * @param {{ readonly listAttachments?: Mock; readonly warning?: Mock }} [extra] - The task's
+ *   attachments read and the warning toast.
  * @returns {{ store: InstanceType<typeof TaskCreateStore>; space: Mock<(id: string) => Observable<SpaceSetup>> }} The store and the space read.
  */
 function setup(
@@ -83,6 +86,7 @@ function setup(
   upload: Mock = vi.fn(),
   error: Mock = vi.fn(),
   show: Mock = vi.fn(),
+  extra: { readonly listAttachments?: Mock; readonly warning?: Mock } = {},
 ): {
   store: InstanceType<typeof TaskCreateStore>;
   space: Mock<(id: string) => Observable<SpaceSetup>>;
@@ -93,8 +97,8 @@ function setup(
   TestBed.configureTestingModule({
     providers: [
       TaskCreateStore,
-      { provide: TaskSectionsApi, useValue: { upload } },
-      { provide: CwToastService, useValue: { error, show } },
+      { provide: TaskSectionsApi, useValue: { upload, listAttachments: extra.listAttachments } },
+      { provide: CwToastService, useValue: { error, show, warning: extra.warning } },
       {
         provide: WORKSPACE_CONTEXT,
         useValue: { organization: signal({ id: 'o1', name: 'Atelier Nord' }) },
@@ -275,6 +279,30 @@ describe('TaskCreateStore', () => {
     const notes: File = new File(['c'], 'notes.txt');
 
     /**
+     * Function refused
+     *
+     * @description
+     * A definite refusal of an upload (`422`).
+     *
+     * @returns {HttpErrorResponse} The refusal.
+     */
+    function refused(): HttpErrorResponse {
+      return new HttpErrorResponse({ status: 422, error: { status: 422, code: 'invalid' } });
+    }
+
+    /**
+     * Function lost
+     *
+     * @description
+     * An upload whose completion answer was lost (`503`): it may have attached its file.
+     *
+     * @returns {HttpErrorResponse} The failure.
+     */
+    function lost(): HttpErrorResponse {
+      return new HttpErrorResponse({ status: 503 });
+    }
+
+    /**
      * Function opened
      *
      * @description
@@ -284,6 +312,8 @@ describe('TaskCreateStore', () => {
      * @param {Mock} upload - The attachments' upload.
      * @param {Mock} error - The failure toast.
      * @param {Mock} [show] - The neutral toast.
+     * @param {{ readonly listAttachments?: Mock; readonly warning?: Mock }} [extra] - The task's
+     *   attachments read and the warning toast.
      * @returns {Promise<InstanceType<typeof TaskCreateStore>>} The store.
      */
     async function opened(
@@ -291,8 +321,9 @@ describe('TaskCreateStore', () => {
       upload: Mock,
       error: Mock,
       show: Mock = vi.fn(),
+      extra: { readonly listAttachments?: Mock; readonly warning?: Mock } = {},
     ): Promise<InstanceType<typeof TaskCreateStore>> {
-      const { store }: ReturnType<typeof setup> = setup(overrides, upload, error, show);
+      const { store }: ReturnType<typeof setup> = setup(overrides, upload, error, show, extra);
       TestBed.inject(OrganizationPin).set('o1');
       store.reset('o1');
       store.activate(null);
@@ -306,7 +337,7 @@ describe('TaskCreateStore', () => {
       const upload: Mock = vi
         .fn()
         .mockResolvedValueOnce({ name: 'capture.png' })
-        .mockRejectedValueOnce(new Error('offline'));
+        .mockRejectedValueOnce(refused());
       const error: Mock = vi.fn();
       const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error);
       const attached: string[] = [];
@@ -319,17 +350,27 @@ describe('TaskCreateStore', () => {
           description: 'The server did not answer. Try again in a moment.',
         });
       });
-      expect(upload).toHaveBeenCalledWith('CAD-495', capture, expect.any(Function));
-      expect(upload).toHaveBeenCalledWith('CAD-495', log, expect.any(Function));
+      expect(upload).toHaveBeenCalledWith(
+        'CAD-495',
+        capture,
+        expect.any(Function),
+        expect.any(Function),
+      );
+      expect(upload).toHaveBeenCalledWith(
+        'CAD-495',
+        log,
+        expect.any(Function),
+        expect.any(Function),
+      );
       expect(attached).toEqual(['CAD-495']);
     });
 
     it('names every file that could not be attached in one toast', async () => {
       const upload: Mock = vi
         .fn()
-        .mockRejectedValueOnce(new Error('offline'))
+        .mockRejectedValueOnce(refused())
         .mockResolvedValueOnce({ name: 'console.log' })
-        .mockRejectedValueOnce(new Error('offline'));
+        .mockRejectedValueOnce(refused());
       const error: Mock = vi.fn();
       const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error);
 
@@ -340,6 +381,162 @@ describe('TaskCreateStore', () => {
           description: 'capture.png, notes.txt',
         });
       });
+    });
+
+    /**
+     * Function reservedThen
+     *
+     * @description
+     * An upload that reserves the given attachment id (none when the reservation was lost), then
+     * ends with the given outcome.
+     *
+     * @param {string | null} id - The reserved attachment id, or null.
+     * @param {'attached' | 'lost' | 'refused'} outcome - How the upload ends.
+     * @returns {(key: string, file: File, proceed: () => boolean, reserved: (id: string) => void) => Promise<unknown>} The fake upload.
+     */
+    function reservedThen(
+      id: string | null,
+      outcome: 'attached' | 'lost' | 'refused',
+    ): (
+      key: string,
+      file: File,
+      proceed: () => boolean,
+      reserved: (id: string) => void,
+    ) => Promise<unknown> {
+      return (
+        _key: string,
+        file: File,
+        _proceed: () => boolean,
+        reserved: (id: string) => void,
+      ): Promise<unknown> => {
+        if (id !== null) reserved(id);
+        if (outcome === 'attached') return Promise.resolve({ id, name: file.name });
+        const failing: Mock = vi.fn().mockRejectedValue(outcome === 'lost' ? lost() : refused());
+        return failing() as Promise<unknown>;
+      };
+    }
+
+    it('confirms a lost completion by its reserved id, never by name', async () => {
+      const twin: File = new File(['d'], 'capture.png');
+      const upload: Mock = vi
+        .fn()
+        .mockImplementationOnce(reservedThen('att-1', 'attached'))
+        .mockImplementationOnce(reservedThen('att-2', 'lost'));
+      const listAttachments: Mock = vi.fn(() =>
+        Promise.resolve([{ id: 'att-1', name: 'capture.png' }]),
+      );
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const attached: string[] = [];
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+      TestBed.inject(TaskCreate).attached.subscribe((key: string) => attached.push(key));
+
+      await store.create(draft, null, [capture, twin]);
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith('capture.png may not have been attached', {
+          description: "The answer was lost. Check the task's attachments.",
+        });
+      });
+      expect(listAttachments).toHaveBeenCalledWith('CAD-495', {
+        timeout: RECONCILE_READ_TIMEOUT_MS,
+      });
+      expect(error).not.toHaveBeenCalled();
+      expect(attached).toEqual(['CAD-495']);
+    });
+
+    it('warns, never fails, for a lost completion whose attachment the read does not show', async () => {
+      const upload: Mock = vi.fn().mockImplementationOnce(reservedThen('att-1', 'lost'));
+      const listAttachments: Mock = vi.fn(() => Promise.resolve([]));
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith('capture.png may not have been attached', {
+          description: "The answer was lost. Check the task's attachments.",
+        });
+      });
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('confirms a lost completion present by id, reporting nothing and refreshing the detail', async () => {
+      const upload: Mock = vi.fn().mockImplementationOnce(reservedThen('att-1', 'lost'));
+      const listAttachments: Mock = vi.fn(() =>
+        Promise.resolve([{ id: 'att-1', name: 'renamed.png' }]),
+      );
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const attached: string[] = [];
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+      TestBed.inject(TaskCreate).attached.subscribe((key: string) => attached.push(key));
+
+      await store.create(draft, null, [capture]);
+
+      await vi.waitFor(() => {
+        expect(attached).toEqual(['CAD-495']);
+      });
+      expect(error).not.toHaveBeenCalled();
+      expect(warning).not.toHaveBeenCalled();
+    });
+
+    it('leaves unconfirmed, without a read, an upload whose reservation answer was lost', async () => {
+      const upload: Mock = vi.fn().mockImplementationOnce(reservedThen(null, 'lost'));
+      const listAttachments: Mock = vi.fn();
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledOnce();
+      });
+      expect(listAttachments).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('warns that files may not be attached when the check itself fails', async () => {
+      const upload: Mock = vi
+        .fn()
+        .mockImplementationOnce(reservedThen('att-1', 'lost'))
+        .mockImplementationOnce(reservedThen('att-2', 'lost'))
+        .mockImplementationOnce(reservedThen('att-3', 'refused'));
+      const listAttachments: Mock = vi.fn().mockRejectedValue(lost());
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const attached: string[] = [];
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+      TestBed.inject(TaskCreate).attached.subscribe((key: string) => attached.push(key));
+
+      await store.create(draft, null, [capture, log, notes]);
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith('2 files may not have been attached', {
+          description: "The answer was lost. Check the task's attachments.",
+        });
+      });
+      expect(error).toHaveBeenCalledExactlyOnceWith('Could not attach notes.txt', {
+        description: 'The server did not answer. Try again in a moment.',
+      });
+      expect(attached).toEqual(['CAD-495']);
     });
 
     it('starts no upload when another organization is committed while the creation runs, and says so', async () => {
@@ -394,7 +591,7 @@ describe('TaskCreateStore', () => {
       const pin: OrganizationPin = TestBed.inject(OrganizationPin);
       pin.beginSwitch();
       expect(proceed()).toBe(false);
-      for (const fail of failures) fail(new Error('dropped'));
+      for (const fail of failures) fail(new OrganizationSwitchPendingError());
       await vi.waitFor(() => {
         expect(failures).toHaveLength(2);
       });
@@ -412,6 +609,78 @@ describe('TaskCreateStore', () => {
       expect(proceed()).toBe(false);
       expect(error).not.toHaveBeenCalled();
       expect(attached).toEqual([]);
+    });
+
+    it('says a lost completion followed by a switch may not have been attached, never that it failed', async () => {
+      let fail: (reason: unknown) => void = (): void => undefined;
+      const upload: Mock = vi.fn(
+        (_key: string, _file: File, _guard: () => boolean, reserved: (id: string) => void) =>
+          new Promise((_resolve: (value: unknown) => void, reject: (reason: unknown) => void) => {
+            reserved('att-1');
+            fail = reject;
+          }),
+      );
+      const listAttachments: Mock = vi.fn();
+      const error: Mock = vi.fn();
+      const show: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, show, {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+      const pin: OrganizationPin = TestBed.inject(OrganizationPin);
+      pin.beginSwitch();
+      fail(lost());
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(warning).not.toHaveBeenCalled();
+      pin.set('o2');
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith(
+          '1 file may not have been attached to CAD-495 in Atelier Nord',
+          {
+            description: "capture.png. Check the task's attachments before attaching it again.",
+          },
+        );
+      });
+      expect(listAttachments).not.toHaveBeenCalled();
+      expect(show).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('bounds the check of a lost completion and warns when it times out', async () => {
+      const upload: Mock = vi.fn(
+        (_key: string, _file: File, _guard: () => boolean, reserved: (id: string) => void) => {
+          reserved('att-1');
+          const failing: Mock = vi.fn().mockRejectedValue(lost());
+          return failing() as Promise<unknown>;
+        },
+      );
+      const listAttachments: Mock = vi
+        .fn()
+        .mockRejectedValue(new HttpErrorResponse({ status: 0, statusText: 'Timeout' }));
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith('capture.png may not have been attached', {
+          description: "The answer was lost. Check the task's attachments.",
+        });
+      });
+      expect(listAttachments).toHaveBeenCalledWith('CAD-495', {
+        timeout: RECONCILE_READ_TIMEOUT_MS,
+      });
+      expect(RECONCILE_READ_TIMEOUT_MS).toBe(10_000);
+      expect(error).not.toHaveBeenCalled();
     });
   });
 });

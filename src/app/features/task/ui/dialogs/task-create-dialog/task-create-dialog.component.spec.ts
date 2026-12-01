@@ -449,7 +449,12 @@ describe('TaskCreateDialog', () => {
     await fixture.whenStable();
 
     expect(upload).toHaveBeenCalledOnce();
-    expect(upload).toHaveBeenCalledWith('CAD-495', capture, expect.any(Function));
+    expect(upload).toHaveBeenCalledWith(
+      'CAD-495',
+      capture,
+      expect.any(Function),
+      expect.any(Function),
+    );
     expect(error).not.toHaveBeenCalled();
     expect(show.mock.calls[0][0]).toBe('Task CAD-495 created');
   });
@@ -479,11 +484,16 @@ describe('TaskCreateDialog', () => {
     creation.next({ key: 'CAD-495', listId: 'sprint-14', status: 'todo', subtasks: 0 });
     creation.complete();
     await fixture.whenStable();
-    expect(upload).toHaveBeenCalledExactlyOnceWith('CAD-495', capture, expect.any(Function));
+    expect(upload).toHaveBeenCalledExactlyOnceWith(
+      'CAD-495',
+      capture,
+      expect.any(Function),
+      expect.any(Function),
+    );
   });
 
   it('keeps the task created and names a file that could not be attached', async () => {
-    upload.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    upload.mockRejectedValueOnce(new HttpErrorResponse({ status: 422 }));
     TestBed.inject(TaskCreate).open({ listId: 'sprint-14' });
     await fixture.whenStable();
     dropzone().filesAdded.emit([fileOf('capture.png', 2048)]);

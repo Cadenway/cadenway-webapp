@@ -11,7 +11,7 @@ import {
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { firstValueFrom, merge, type Subscription } from 'rxjs';
 
-import { OrganizationPin } from '@core/api';
+import { isUnknownWriteOutcome, OrganizationPin } from '@core/api';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -20,6 +20,7 @@ import {
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type { Person } from '../../models/person/person.interface';
+import type { TaskAttachment } from '../../models/task-detail-sections/task-detail-sections.interface';
 import { TaskCreate } from '../../services/task-create/task-create.service';
 import type { StatusOption } from '../../models/status-option/status-option.interface';
 import type {
@@ -125,6 +126,18 @@ const initialState: TaskCreateState = {
 function valueOf<T>(resource: ResourceRef<T | undefined>, fallback: T): T {
   return resource.hasValue() ? (resource.value() ?? fallback) : fallback;
 }
+
+/**
+ * Constant RECONCILE_READ_TIMEOUT_MS
+ *
+ * @description
+ * Bound of each page of the attachments read that looks for uploads of unknown outcome, in
+ * milliseconds, as the other write-outcome reads (`READ_BACK_TIMEOUT_MS`): a stalled read fails
+ * and leaves them unconfirmed, so the warning is never held back.
+ *
+ * @type {number}
+ */
+export const RECONCILE_READ_TIMEOUT_MS: number = 10_000;
 
 /**
  * Interface CreationFence
@@ -456,10 +469,15 @@ interface TaskCreateStoreInstance {
    * longer match, no upload starts and none goes on to its next stage (reservation, transfer,
    * completion); once the switch completed, one neutral toast names the files not attached, the
    * task and its organization (`2 files were not attached to CAD-495 in Atelier Nord`, `Attach
-   * them again from the task.`). Otherwise the files that could not be attached are
-   * toasted (`Could not attach <name>`, or `Could not attach <n> files` with their names), the
-   * task stays created, and when some were attached `TaskCreate.attached` names the task, so an
-   * open detail of it reads its attachments again.
+   * them again from the task.`). Otherwise an upload whose outcome is unknown
+   * (`isUnknownWriteOutcome`: a lost completion may have attached its file) is looked for in the
+   * task's attachments by the attachment id its reservation answered with, never by name. A read
+   * can only confirm: a file found is attached; a file not found, without a known id (the
+   * reservation's answer was lost) or not read stays unconfirmed, and a warning says it may not
+   * have been attached. Only definite refusals are failures, toasted
+   * (`Could not attach <name>`, or `Could not attach <n> files` with their names); the task stays
+   * created, and when some were attached or any outcome was unknown `TaskCreate.attached` names
+   * the task, so an open detail of it reads its attachments again.
    *
    * @param {TaskDraft} draft - Submitted draft.
    * @param {string | null} parentKey - Parent of a subtask, or null.
@@ -560,27 +578,55 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
         // Files an organization switch kept from the task they were dropped for: never sent under
         // another organization, but the switch is the person's own action and the task and
         // files are theirs, so one neutral toast names them once the switch completed.
+        // Files never attached (not sent, or refused for certain) and files whose outcome is
+        // unknown are told apart: attaching an unknown one again could duplicate it, so it is
+        // only said to be maybe missing, to be checked on the task first.
         const leftBehind: (
           taskKey: string,
-          files: readonly File[],
+          missing: readonly File[],
+          unsure: readonly File[],
           fence: CreationFence,
-        ) => void = (taskKey: string, files: readonly File[], fence: CreationFence): void => {
-          if (files.length === 0) return;
+        ) => void = (
+          taskKey: string,
+          missing: readonly File[],
+          unsure: readonly File[],
+          fence: CreationFence,
+        ): void => {
+          if (missing.length === 0 && unsure.length === 0) return;
           const organization: string = fence.organizationName;
-          const count: number = files.length;
-          const names: string = files.map((file: File): string => file.name).join(', ');
+          const namesOf: (files: readonly File[]) => string = (files: readonly File[]): string =>
+            files.map((file: File): string => file.name).join(', ');
           const tell: () => void = (): void => {
-            toasts.show(
-              count === 1
-                ? $localize`:@@task.create.files-left-one:1 file was not attached to ${taskKey}:key: in ${organization}:organization:`
-                : $localize`:@@task.create.files-left-many:${count}:count: files were not attached to ${taskKey}:key: in ${organization}:organization:`,
-              {
-                description:
-                  count === 1
-                    ? $localize`:@@task.create.files-left-text-one:${names}:names:. Attach it again from the task.`
-                    : $localize`:@@task.create.files-left-text-many:${names}:names:. Attach them again from the task.`,
-              },
-            );
+            if (missing.length > 0) {
+              const count: number = missing.length;
+              const names: string = namesOf(missing);
+              toasts.show(
+                count === 1
+                  ? $localize`:@@task.create.files-left-one:1 file was not attached to ${taskKey}:key: in ${organization}:organization:`
+                  : $localize`:@@task.create.files-left-many:${count}:count: files were not attached to ${taskKey}:key: in ${organization}:organization:`,
+                {
+                  description:
+                    count === 1
+                      ? $localize`:@@task.create.files-left-text-one:${names}:names:. Attach it again from the task.`
+                      : $localize`:@@task.create.files-left-text-many:${names}:names:. Attach them again from the task.`,
+                },
+              );
+            }
+            if (unsure.length > 0) {
+              const count: number = unsure.length;
+              const names: string = namesOf(unsure);
+              toasts.warning(
+                count === 1
+                  ? $localize`:@@task.create.files-unsure-one:1 file may not have been attached to ${taskKey}:key: in ${organization}:organization:`
+                  : $localize`:@@task.create.files-unsure-many:${count}:count: files may not have been attached to ${taskKey}:key: in ${organization}:organization:`,
+                {
+                  description:
+                    count === 1
+                      ? $localize`:@@task.create.files-unsure-text-one:${names}:names:. Check the task's attachments before attaching it again.`
+                      : $localize`:@@task.create.files-unsure-text-many:${names}:names:. Check the task's attachments before attaching them again.`,
+                },
+              );
+            }
           };
           if (!pin.isSwitching()) {
             tell();
@@ -599,27 +645,86 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
         ): Promise<void> => {
           if (fence.moved()) {
             fence.release();
-            leftBehind(taskKey, files, fence);
+            leftBehind(taskKey, files, [], fence);
             return;
           }
+          // The attachment id each reservation answered with, by file position: the only way to
+          // recognize that file's attachment, since several files may share a name.
+          const reserved: (string | null)[] = files.map((): null => null);
           const results: PromiseSettledResult<unknown>[] = await Promise.allSettled(
-            files.map((file: File) => sections.upload(taskKey, file, () => !fence.moved())),
-          );
-          fence.release();
-          if (fence.moved()) {
-            leftBehind(
-              taskKey,
-              files.filter(
-                (_file: File, index: number): boolean => results[index].status === 'rejected',
+            files.map((file: File, index: number) =>
+              sections.upload(
+                taskKey,
+                file,
+                () => !fence.moved(),
+                (attachmentId: string): void => {
+                  reserved[index] = attachmentId;
+                },
               ),
-              fence,
-            );
+            ),
+          );
+          // Only a definite refusal is a failure. An unknown outcome (no answer, a timeout, a
+          // `5xx`…) may have attached its file: a read of the task's attachments can confirm it,
+          // by the id its reservation answered with, but never disprove it (the completion may
+          // still land), so a file not found, or without a known id, stays unconfirmed.
+          const failed: readonly File[] = files.filter((_file: File, index: number): boolean => {
+            const result: PromiseSettledResult<unknown> = results[index];
+            return result.status === 'rejected' && !isUnknownWriteOutcome(result.reason);
+          });
+          const uncertain: readonly number[] = files
+            .map((_file: File, index: number): number => index)
+            .filter((index: number): boolean => {
+              const result: PromiseSettledResult<unknown> = results[index];
+              return result.status === 'rejected' && isUnknownWriteOutcome(result.reason);
+            });
+          let confirmed: ReadonlySet<string> = new Set<string>();
+          if (
+            uncertain.some((index: number): boolean => reserved[index] !== null) &&
+            !fence.moved()
+          ) {
+            try {
+              confirmed = new Set(
+                (
+                  await sections.listAttachments(taskKey, {
+                    timeout: RECONCILE_READ_TIMEOUT_MS,
+                  })
+                ).map((attachment: TaskAttachment): string => attachment.id),
+              );
+            } catch {
+              // The read only confirms: without it every unknown outcome stays unconfirmed.
+            }
+          }
+          fence.release();
+          const unverified: readonly File[] = uncertain
+            .filter((index: number): boolean => {
+              const id: string | null = reserved[index];
+              return id === null || !confirmed.has(id);
+            })
+            .map((index: number): File => files[index]);
+          if (fence.moved()) {
+            leftBehind(taskKey, failed, unverified, fence);
             return;
           }
-          const failed: readonly File[] = files.filter(
-            (_file: File, index: number): boolean => results[index].status === 'rejected',
-          );
-          if (failed.length < files.length) taskCreate.announceAttached(taskKey);
+          if (failed.length < files.length || uncertain.length > 0) {
+            taskCreate.announceAttached(taskKey);
+          }
+          if (unverified.length === 1) {
+            const name: string = unverified[0].name;
+            toasts.warning(
+              $localize`:@@task.create.files-unconfirmed-one:${name}:name: may not have been attached`,
+              {
+                description: $localize`:@@task.create.files-unconfirmed-text:The answer was lost. Check the task's attachments.`,
+              },
+            );
+          } else if (unverified.length > 1) {
+            const count: number = unverified.length;
+            toasts.warning(
+              $localize`:@@task.create.files-unconfirmed-many:${count}:count: files may not have been attached`,
+              {
+                description: $localize`:@@task.create.files-unconfirmed-text:The answer was lost. Check the task's attachments.`,
+              },
+            );
+          }
           if (failed.length === 1) {
             const name: string = failed[0].name;
             toasts.error(

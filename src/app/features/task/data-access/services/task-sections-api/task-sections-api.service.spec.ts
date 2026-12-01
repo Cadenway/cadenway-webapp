@@ -158,6 +158,32 @@ describe('TaskSectionsApi', () => {
     expect(attachments['startTaskAttachmentUpload']).not.toHaveBeenCalled();
   });
 
+  it('bounds each page of an attachments read when asked to', async () => {
+    attachments['listTaskAttachments'] = vi.fn(() => of({ items: [], nextCursor: null }));
+
+    await expect(api.listAttachments('CAD-482', { timeout: 10_000 })).resolves.toEqual([]);
+    expect(attachments['listTaskAttachments']).toHaveBeenCalledWith(
+      'CAD-482',
+      { limit: expect.any(Number) as number },
+      { cache: 'no-store', timeout: 10_000 },
+    );
+  });
+
+  it('gives the reserved attachment id before a completion whose answer is lost', async () => {
+    const file: File = new File(['png'], 'maquette-sso.png', { type: 'image/png' });
+    attachments['completeTaskAttachmentUpload'].mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 503 })),
+    );
+    const reserved: Mock = vi.fn();
+
+    const done: Promise<TaskAttachment> = api.upload('CAD-482', file, () => true, reserved);
+    const sent: TestRequest = await vi.waitFor(() => http.expectOne('https://storage.test/upload'));
+    expect(reserved).toHaveBeenCalledExactlyOnceWith('a1');
+    sent.flush('');
+
+    await expect(done).rejects.toBeInstanceOf(HttpErrorResponse);
+  });
+
   it('never completes a transfer once its guard refuses after it', async () => {
     const file: File = new File(['png'], 'maquette-sso.png', { type: 'image/png' });
     let allowed: boolean = true;

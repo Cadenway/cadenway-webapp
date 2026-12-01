@@ -278,11 +278,23 @@ be done`, `Out of scope`, `Obsolete` and optional `Details`; `Keep the task` cha
   stage (`upload`'s `proceed`, asked before the reservation, the transfer and the completion, so
   each request leaves under the pin it checked; a transfer under way is never completed). The
   switch is the person's own action and the task and files are theirs: once it completed, one
-  neutral toast names what was left (`2 files were not attached to CAD-495 in Atelier Nord`,
-  `console.log, notes.txt. Attach them again from the task.`); nothing is retried. Otherwise the files that could not be attached are toasted, the task
-  staying created: `Could not attach <name>` for one, `Could not attach <n> files` with their
-  names for several. When some were attached, `TaskCreate.attached` names the task and an open
-  detail of it (opened from the toast's `Open`) reads its attachments again. A refused creation
+  neutral toast names the files never attached (not sent, or refused for certain: `2 files were
+not attached to CAD-495 in Atelier Nord`, `console.log, notes.txt. Attach them again from the
+task.`) and one warning the files whose outcome is unknown, which attaching again could
+  duplicate (`1 file may not have been attached to CAD-495 in Atelier Nord`, `capture.png. Check
+the task's attachments before attaching it again.`); nothing is retried. Otherwise an
+  upload of unknown outcome (`isUnknownWriteOutcome`: a completion whose answer was lost may have
+  attached its file) is looked for in the task's attachments (`listAttachments`, each page bounded
+  by `RECONCILE_READ_TIMEOUT_MS`, 10 s, as the other write-outcome reads) by the
+  attachment id its reservation answered with (`upload`'s `reserved`), never by name, since files
+  may share a name. A read can only confirm, never disprove: a file found is attached; a file not
+  found, without a known id (the reservation's answer was lost) or not read (the read failed or
+  timed out) stays unconfirmed, and `<name> may not have been attached` / `<n> files may not have been
+attached` (`Check the task's attachments.`) warns. Only definite refusals are failures, toasted,
+  the task staying created: `Could not attach <name>` for one, `Could not attach <n> files` with
+  their names for several. When some were attached or any outcome was unknown,
+  `TaskCreate.attached` names the task and an open detail of it (opened from the toast's `Open`)
+  reads its attachments again. A refused creation
   keeps the files. The chips sit under the zone, not inside its dashed frame: the brick draws its
   own frame.
 - The task detail (`App.dc.html` lines 2027-2673):
@@ -393,7 +405,9 @@ your unsaved changes are restored from this device.`) and offers `Keep my versio
     (`<done> / <n>`, ticks shown at once and rolled back with the failure toast, `Add an item` with Enter and Escape; no deletion, as in the mockup), the
     attachments (`cw-attachment` tiles, `Add` and the drop zone, 25 MB refused with `File too
 large` and an empty file with `Empty file`, a name already attached skipped, files being sent
-    shown with a spinner (the fetch backend reports no upload progress), `Remove “<name>”?` confirmed then toasted, the
+    shown with a spinner (the fetch backend reports no upload progress), `Remove “<name>”?` confirmed then toasted; a
+    read that started before an addition or a removal applied is dropped and made again once no
+    write runs, and only the last read started settles the list; the
     preview dialog with previous and next, arrow keys and `Download`, raster images drawn from
     their signed address) and the Development panel (`cw-task-development`, `App.dc.html` lines
     2192-2268, with `TaskGitLinksStore`, provided by the tabs: it shows the first page of links
@@ -559,6 +573,8 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 | `task.tabs.subtasks-count-*`, `task.tabs.comments-count-*`                                  | Spoken counts of the detail tabs (`cwTab` `countLabel`); the mockup shows bare numbers. |
 | `task.attachments.upload-failed-many`                                                       | The mockup draws no failed upload.                                                      |
 | `task.create.files-left-*`                                                                  | The mockup has no organization switch during a creation.                                |
+| `task.create.files-unconfirmed-*`                                                           | The mockup draws no lost upload answer.                                                 |
+| `task.create.files-unsure-*`                                                                | The mockup has no lost upload answer nor organization switch during a creation.         |
 | `task.create.files`                                                                         | Accessible name of the file chips, which the mockup does not name.                      |
 | `task.cancel-dialog.close`, `task.create.close`                                             | Close button of the dialog brick.                                                       |
 | `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                      | The mockup draws no refused or conflicting write.                                       |
