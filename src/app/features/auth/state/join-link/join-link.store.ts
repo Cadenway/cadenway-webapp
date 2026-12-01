@@ -448,15 +448,16 @@ function createJoinLinkStore(): Type<JoinLinkStoreInstance> {
         store._storage.keepInvitationLinkToken(null);
         // An acceptance answered once the page is gone joined, but the person left: the session
         // stays where it is and nothing opens.
-        if (destroyRef.destroyed) return null;
+        const left: () => boolean = (): boolean => destroyRef.destroyed;
+        if (left()) return null;
         try {
           await store._organizations.choose(joined.id, true);
-          return destroyRef.destroyed ? null : workspacePath(joined.slug);
+          return left() ? null : workspacePath(joined.slug);
         } catch {
           // The membership is there: the chooser lists the organization to open it from.
-          return destroyRef.destroyed ? null : '/organizations';
+          return left() ? null : '/organizations';
         } finally {
-          if (!destroyRef.destroyed) patchState(store, { joining: false });
+          if (!left()) patchState(store, { joining: false });
         }
       },
     })),
