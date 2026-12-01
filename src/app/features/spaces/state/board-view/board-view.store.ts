@@ -31,7 +31,12 @@ import {
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
 
-import { undoConflictText, undoConflictTitle } from '../../constants/bulk-copy/bulk-copy.constants';
+import {
+  droppedText,
+  droppedTitle,
+  undoConflictText,
+  undoConflictTitle,
+} from '../../constants/bulk-copy/bulk-copy.constants';
 import { BOARD_ORDER } from '../../constants/statuses/statuses.constants';
 import type {
   BoardCard,
@@ -674,8 +679,8 @@ function createBoardViewStore(): Type<BoardViewStoreInstance> {
               ? { type: 'status', status: 'cancelled', cancelReason: confirmed.cancelReason }
               : null;
         const word: string = statusLabel(move.status, store.statusOptions(), move.task.milestone);
-        store._toasts.show($localize`:@@spaces.rows.status-toast:${key}:label: · ${word}:status:`, {
-          description: $localize`:@@spaces.rows.status-changed:Status changed.`,
+        store._toasts.show(droppedTitle(key), {
+          description: droppedText(word),
           ...(back && left !== null
             ? {
                 undo: (): void => {

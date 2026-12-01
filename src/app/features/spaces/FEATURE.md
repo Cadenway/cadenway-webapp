@@ -139,7 +139,9 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   Escape cancels), moves the card at once (`BoardViewStore.stage`: a waiting move per task, kept
   with the task it started from, which a read of the tasks never replaces) and writes it through
   `ViewTaskWritesStore.setStatus` `STATUS_SETTLE_MS` (460 ms) after the task's last move: quick
-  moves write only the last status and a move back to the confirmed status writes nothing.
+  moves write only the last status and a move back to the confirmed status writes nothing. A
+  written drop toasts the mockup's `CAD-482 moved` / `Status: In progress.` (`App.dc.html` line
+  6373, `setStatus`'s `moved`); a status picked in the task menu keeps the rows' status toast.
   Another query (a filter, the search) writes the waiting moves at once, from the task each
   started from when the new read no longer holds it. Leaving the view writes them with
   `TaskActionsApi.bulk` (root-provided, so it outlives the view; `BoardViewStore.leave`), each
@@ -153,7 +155,7 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   write in flight, then takes the confirmed status: the status the last settled write left, or
   the read's when it is newer or no write settled. A move equal to it sends nothing. A sent move
   reads the counts of its list when it is still shown (`ListPageStore.refreshCounts`, inert once
-  the list page is left, since its resources are destroyed) and shows the same status toast,
+  the list page is left, since its resources are destroyed) and shows the same drop toast,
   whose `Undo` writes that confirmed status back with `TaskActionsApi` at the version the move
   left (a refusal warns `CAD-482 changed since`); no `Undo` is offered when the write before it
   has an unknown outcome. An unknown outcome of the move itself warns
@@ -175,9 +177,7 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   create dialog with the column's status; N elsewhere creates in this list.
 - Known gaps: no manual order within a column (G1: no rank field or reorder operation); no
   work-in-progress limit (G2: the mockup's `progress` limit of 2 is not kept); no Git chip on the
-  cards (G3); the drop's toast is `ViewTaskWritesStore`'s status toast (`CAD-482 · In progress`,
-  `Status changed.`), not the mockup's `CAD-482 déplacée` / `Statut : En cours.`, since
-  `setStatus` takes no toast wording; no selection bar on the board: the Ctrl click selection
+  cards (G3); no selection bar on the board: the Ctrl click selection
   reaches the task menu only, and the bulk bar of the `List` view is a follow-up; the
   mockup's folded column says `Déplier la colonne X`, the brick adds the count. A card has no
   visible trigger for its menu: `cw-kanban` 0.10.0 offers no card actions slot, and a button in

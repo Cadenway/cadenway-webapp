@@ -2035,6 +2035,7 @@
     "spaces.board.hide": "Masquer la colonne",
     "spaces.board.instructions": "Espace pour saisir la carte, flèches pour la déplacer, Espace pour la déposer, Échap pour annuler.",
     "spaces.board.loading": "Chargement du tableau",
+    "spaces.board.moved-status": "Statut : {$status}.",
     "spaces.board.new-task-in": "Nouvelle tâche dans « {$INTERPOLATION} »",
     "spaces.board.over-limit": "Limite de {$limit} dépassée",
     "spaces.board.position": "Colonne {$column}, position {$position} sur {$total}.",
