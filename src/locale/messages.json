@@ -879,6 +879,7 @@
     "auth.plan.free": "Free",
     "auth.plan.team": "Team",
     "auth.plan.enterprise": "Enterprise",
+    "auth.organizations.transfer-role-failed": "Your role in {$organization} could not be confirmed: the organizations could not be loaded.",
     "auth.organizations.transfer-role-checking": "Checking your role in {$organization}…",
     "auth.organizations.transfer-role-none": "You are not a member of {$organization}.",
     "auth.organizations.transfer-role": "Your role in {$organization}: {$role}.",

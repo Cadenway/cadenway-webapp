@@ -136,7 +136,7 @@ was scheduled, whose session the gateway already ended.
   transfer no longer pending (`404 ownership-transfer.not-found`,
   `409 ownership-transfer.not-pending`) leaves the list with
   `This transfer of <organization> is no longer pending.`, followed, for an acceptance, by the
-  role the organizations read again show (`Your role in <organization>: Owner.`); a definite
+  role the organizations read again show (`Your role in <organization>: Owner.`); a failed read of the organizations proves no membership, so the notice then says the role could not be confirmed and offers `Retry`, never `You are not a member`; a definite
   refusal keeps it with `Your answer could not be sent. Try again.`.
 - An answer of unknown outcome (`isUnknownWriteOutcome`: no answer, `408`, `5xx`,
   `409 idempotency.request-in-progress`) is never called a failure nor followed by a blind

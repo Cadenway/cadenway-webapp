@@ -356,6 +356,32 @@ describe('OrganizationsPage', () => {
       );
     });
 
+    it('does not read a failed reload of the organizations as no membership', async () => {
+      const fake: FakeChooser = chooser();
+      const transfers: Record<string, unknown> = receivedTransfers([TRANSFER]);
+      transfers['accept'] = vi.fn(() => Promise.resolve('unsettled-gone'));
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        transfers,
+      );
+
+      host.querySelector<HTMLButtonElement>('[data-testid="transfer-accept-transfer-1"]')?.click();
+      await fixture.whenStable();
+      fake.loadProblem.set({ status: 503, code: 'upstream.unavailable', remainingAttempts: null });
+      (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([]);
+      await fixture.whenStable();
+
+      const notice: string | undefined = host
+        .querySelector('[data-testid="transfer-notice"]')
+        ?.textContent.trim();
+      expect(notice).toBe(
+        'This transfer of Atelier Nord is no longer pending. Your role in Atelier Nord could not be confirmed: the organizations could not be loaded.',
+      );
+      expect(notice).not.toContain('not a member');
+      host.querySelector<HTMLButtonElement>('[data-testid="transfer-role-retry"]')?.click();
+      expect(fake.store['reload']).toHaveBeenCalledTimes(2);
+    });
     it('never calls an answer of unknown outcome a failure while the transfer still shows', async () => {
       const transfers: Record<string, unknown> = receivedTransfers([TRANSFER]);
       transfers['accept'] = vi.fn(() => Promise.resolve('unsettled-pending'));

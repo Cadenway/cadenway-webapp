@@ -220,6 +220,20 @@
       >
         {{ transferNoticeText() }}
       </p>
+      @if (transferRoleUnconfirmed()) {
+        <button
+          cwButton
+          type="button"
+          variant="outline"
+          size="sm"
+          class="self-start"
+          (click)="store.reload()"
+          data-testid="transfer-role-retry"
+          i18n="@@auth.retry"
+        >
+          Retry
+        </button>
+      }
     }
 
     @if (store.refused(); as refused) {

@@ -787,6 +787,7 @@
     "auth.password.symbol": "Au moins un symbole",
     "auth.password.unmet": " : non respecté",
     "auth.plan.enterprise": "Entreprise",
+    "auth.organizations.transfer-role-failed": "Votre rôle dans {$organization} n’a pas pu être confirmé : les organisations n’ont pas pu être chargées.",
     "auth.organizations.transfer-role-checking": "Vérification de votre rôle dans {$organization}…",
     "auth.organizations.transfer-role-none": "Vous n’êtes pas membre de {$organization}.",
     "auth.organizations.transfer-role": "Votre rôle dans {$organization} : {$role}.",

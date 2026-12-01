@@ -287,6 +287,24 @@ export class OrganizationsPage {
   protected readonly transferNotice: WritableSignal<TransferNotice | null> = signal(null);
 
   /**
+   * Property transferRoleUnconfirmed
+   *
+   * @description
+   * Whether the notice names an organization whose role the organizations read again could not
+   * tell, their read having failed: a failed read proves no membership, so the notice offers
+   * `Retry` instead of saying the person is not a member.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly transferRoleUnconfirmed: Signal<boolean> = computed(
+    (): boolean =>
+      (this.transferNotice()?.roleOf ?? null) !== null &&
+      !this.store.organizations.isLoading() &&
+      this.store.loadProblem() !== null,
+  );
+
+  /**
    * Property transferNoticeText
    *
    * @description
@@ -302,6 +320,9 @@ export class OrganizationsPage {
     if (notice === null) return null;
     if (notice.roleOf === null) return notice.text;
     const organization: string = notice.roleOf.name;
+    if (this.transferRoleUnconfirmed()) {
+      return `${notice.text} ${$localize`:@@auth.organizations.transfer-role-failed:Your role in ${organization}:organization: could not be confirmed: the organizations could not be loaded.`}`;
+    }
     if (this.store.organizations.isLoading()) {
       return `${notice.text} ${$localize`:@@auth.organizations.transfer-role-checking:Checking your role in ${organization}:organization:…`}`;
     }
