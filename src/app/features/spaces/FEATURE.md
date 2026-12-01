@@ -892,7 +892,9 @@ for the documents' space names and `New document`, the space of an archived list
 member may create. An absent gateway role reads as `edit`, an unknown one as `view`. Its
 `currentSpaceId` (optional in the port) is the space of the last spaces address the rail item
 remembered (`lastSpacesUrl`): the overview's space, or the space whose overview holds the list
-(null until the overviews hold it); an organization switch clears it.
+(null until the overviews hold it); `currentListId` (optional too) is the list of that address
+when it is a list, so a consumer can read the list's space itself; an organization switch clears
+both.
 
 `ports/navigation-refresh` publishes `NAVIGATION_REFRESH` (`NavigationRefreshPort`): `refresh()`
 reads the spaces (the overviews follow them), the favorites and the trash and archive counts

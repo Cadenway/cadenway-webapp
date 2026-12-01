@@ -114,5 +114,18 @@ export interface SpaceDirectoryPort {
    * @readonly
    */
   readonly currentSpaceId?: Signal<string | null>;
+
+  /**
+   * Property currentListId
+   *
+   * @description
+   * The list of the last spaces address shown, when it was a list, or null. Its space is
+   * `currentSpaceId` once the overviews hold it; until then a consumer that needs it reads the
+   * list. Optional, so a consumer's fake may leave it out; absent reads as null.
+   *
+   * @type {Signal<string | null> | undefined}
+   * @readonly
+   */
+  readonly currentListId?: Signal<string | null>;
   // #endregion
 }

@@ -402,11 +402,16 @@ interface DocsStoreInstance {
    * Method create
    *
    * @description
-   * `New document`: creates an `Untitled` document in `targetSpace`.
+   * `New document`: creates an `Untitled` document in the mockup's current space: the space last
+   * shown in the tab, or the space of the list last shown, read from the list when the sidebar's
+   * overviews do not hold it yet (`creating` while it is read). When that read fails nothing is
+   * created and a failure toast offers `Retry` (`retry`). Without any space or list shown, or when
+   * the caller may not edit the space shown, it creates in the first space they may edit.
    *
+   * @param {() => void} [retry] - What the failure toast's `Retry` runs.
    * @returns {Promise<DocumentCreateOutcome>} How the creation ended.
    */
-  create(): Promise<DocumentCreateOutcome>;
+  create(retry?: () => void): Promise<DocumentCreateOutcome>;
 
   /**
    * Method remove
@@ -568,6 +573,27 @@ function createDocsStore(): Type<DocsStoreInstance> {
         }
         throw failure;
       };
+      // The space `New document` creates in, the mockup's current space: the space last shown,
+      // or the space of the list last shown, read when the sidebar's overviews do not hold it
+      // yet (a failed read rejects, so nothing is created elsewhere). Without any space or list
+      // shown, or in a space the caller may not edit, the first space they may edit.
+      const creationSpace: (organization: string) => Promise<SpaceDirectoryEntry | null> = async (
+        organization: string,
+      ): Promise<SpaceDirectoryEntry | null> => {
+        const shownSpace: string | null = store._spaces?.currentSpaceId?.() ?? null;
+        const shownList: string | null = store._spaces?.currentListId?.() ?? null;
+        const shown: string | null =
+          shownSpace ?? (shownList === null ? null : await store._api.listSpace(shownList));
+        ensureOrganization(organization);
+        const editable: readonly SpaceDirectoryEntry[] = (store._spaces?.spaces() ?? []).filter(
+          (space: SpaceDirectoryEntry): boolean => space.callerRole === 'edit',
+        );
+        return (
+          editable.find((space: SpaceDirectoryEntry): boolean => space.id === shown) ??
+          editable.at(0) ??
+          null
+        );
+      };
       const refresh: (force?: boolean) => Promise<void> = async (
         force: boolean = false,
       ): Promise<void> => {
@@ -607,16 +633,37 @@ function createDocsStore(): Type<DocsStoreInstance> {
 
         refresh,
 
-        async create(): Promise<DocumentCreateOutcome> {
-          const space: SpaceDirectoryEntry | null = store.targetSpace();
-          if (store.creating() || space === null) return { kind: 'cancelled' };
+        async create(retry?: () => void): Promise<DocumentCreateOutcome> {
+          if (store.creating() || store.targetSpace() === null) return { kind: 'cancelled' };
           const organization: string = organizationId();
+          patchState(store, { creating: true });
+          let space: SpaceDirectoryEntry | null;
+          try {
+            space = await creationSpace(organization);
+          } catch (error: unknown) {
+            patchState(store, { creating: false });
+            if (isContextChange(error) || !stillWanted(organization)) return { kind: 'cancelled' };
+            store._toasts.error(
+              $localize`:@@docs.toast.create-failed:The document could not be created`,
+              {
+                description: $localize`:@@docs.toast.space-failed-text:The space of the list last shown could not be read.`,
+                ...(retry
+                  ? { action: { label: $localize`:@@docs.toast.retry:Retry`, run: retry } }
+                  : {}),
+              },
+            );
+            return { kind: 'failed' };
+          }
+          if (space === null) {
+            patchState(store, { creating: false });
+            return { kind: 'cancelled' };
+          }
           const kept: CreationKey | null = store._creation();
           const creation: CreationKey =
             kept?.organizationId === organization && kept.spaceId === space.id
               ? kept
               : { organizationId: organization, spaceId: space.id, key: crypto.randomUUID() };
-          patchState(store, { creating: true, _creation: creation });
+          patchState(store, { _creation: creation });
           try {
             const created: DocumentDetail = await send(creation, untitledTitle());
             patchState(store, { _creation: null });

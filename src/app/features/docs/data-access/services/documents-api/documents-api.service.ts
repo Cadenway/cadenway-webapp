@@ -3,6 +3,8 @@ import { inject, Service } from '@angular/core';
 import {
   type DocumentDetail as DocumentDetailDto,
   type DocumentPage as DocumentPageDto,
+  type GetListClientResult,
+  ListsService,
   DocumentsService,
   type MemberPage,
   MembersService,
@@ -138,6 +140,17 @@ export class DocumentsApi {
    * @readonly
    */
   private readonly members: MembersService = inject(MembersService);
+
+  /**
+   * Property lists
+   *
+   * @description
+   * Generated list operations, which give a list's space.
+   *
+   * @type {ListsService}
+   * @readonly
+   */
+  private readonly lists: ListsService = inject(ListsService);
   // #endregion
 
   // #region Methods
@@ -177,6 +190,23 @@ export class DocumentsApi {
       cursor = answer.nextCursor;
     }
     return { items, truncated: true };
+  }
+
+  /**
+   * Method listSpace
+   *
+   * @description
+   * Reads the space of a list (`ListsService.getList`, bypassing the HTTP cache), for
+   * `New document` when the list last shown is not in the sidebar's overviews yet.
+   *
+   * @param {string} listId - The list.
+   * @returns {Promise<string>} Its space id; rejects when the read fails.
+   */
+  public async listSpace(listId: string): Promise<string> {
+    const list: GetListClientResult = await firstValueFrom(
+      this.lists.getList(listId, { cache: 'no-store' }),
+    );
+    return list.spaceId;
   }
 
   /**

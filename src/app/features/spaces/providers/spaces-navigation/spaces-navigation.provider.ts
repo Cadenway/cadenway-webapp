@@ -129,6 +129,12 @@ export function provideSpacesNavigation(): Provider[] {
               navigation.overviews.hasValue() ? navigation.overviews.value() : {},
             ),
           ),
+          currentListId: computed((): string | null => {
+            const list: RegExpExecArray | null = LIST_ADDRESS.exec(
+              navigation.lastSpacesUrl() ?? '',
+            );
+            return list ? decodeURIComponent(list[1]) : null;
+          }),
           spaces: computed((): readonly SpaceDirectoryEntry[] =>
             navigation.spaces.hasValue()
               ? navigation.spaces.value().map((space: SpaceDetails): SpaceDirectoryEntry => ({

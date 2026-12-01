@@ -130,9 +130,11 @@ describe('provideSpacesNavigation', () => {
 
     store.rememberSpacesUrl('/atelier-nord/spaces/sp-product?tab=lists');
     expect(directory.currentSpaceId?.()).toBe('sp-product');
+    expect(directory.currentListId?.()).toBeNull();
 
     store.rememberSpacesUrl('/atelier-nord/l/l-research/board');
     expect(directory.currentSpaceId?.()).toBeNull();
+    expect(directory.currentListId?.()).toBe('l-research');
     store.request(['overviews']);
     await expect.poll(() => directory.currentSpaceId?.()).toBe('sp-design');
   });

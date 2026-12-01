@@ -69,6 +69,16 @@ const spaces: WritableSignal<readonly SpaceDirectoryEntry[]> = signal([]);
 const currentSpaceId: WritableSignal<string | null> = signal<string | null>(null);
 
 /**
+ * Constant currentListId
+ *
+ * @description
+ * The list last shown in the tab, null when the last address was not a list.
+ *
+ * @type {WritableSignal<string | null>}
+ */
+const currentListId: WritableSignal<string | null> = signal<string | null>(null);
+
+/**
  * Function summary
  *
  * @description
@@ -162,12 +172,20 @@ function keysOf(create: Mock): string[] {
 }
 
 describe('DocsStore', () => {
-  let api: { list: Mock; authors: Mock; create: Mock; remove: Mock; get: Mock };
+  let api: {
+    list: Mock;
+    authors: Mock;
+    create: Mock;
+    remove: Mock;
+    get: Mock;
+    listSpace: Mock;
+  };
   let toasts: { success: Mock; error: Mock; warning: Mock; info: Mock };
 
   beforeEach(() => {
     organization.set(ATELIER_NORD);
     currentSpaceId.set(null);
+    currentListId.set(null);
     spaces.set([
       { id: 's1', name: 'Product', icon: null, tone: '', callerRole: 'edit' },
       { id: 's2', name: 'Operations', icon: null, tone: '', callerRole: 'view' },
@@ -185,6 +203,7 @@ describe('DocsStore', () => {
       create: vi.fn(() => Promise.resolve({ ...summary('d9', 'Untitled', 's1'), body: '' })),
       remove: vi.fn(() => Promise.resolve()),
       get: vi.fn(),
+      listSpace: vi.fn(() => Promise.resolve('s3')),
     };
     toasts = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
     const workspace: Partial<WorkspaceContextPort> = { organization };
@@ -194,7 +213,7 @@ describe('DocsStore', () => {
         { provide: DocumentsApi, useValue: api },
         { provide: CwToastService, useValue: toasts },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
-        { provide: SPACE_DIRECTORY, useValue: { spaces, currentSpaceId } },
+        { provide: SPACE_DIRECTORY, useValue: { spaces, currentSpaceId, currentListId } },
       ],
     });
   });
@@ -252,6 +271,79 @@ describe('DocsStore', () => {
     expect(store.targetSpace()?.id).toBe('s1');
     currentSpaceId.set('gone');
     expect(store.targetSpace()?.id).toBe('s1');
+  });
+
+  describe('New document in the list last shown', () => {
+    beforeEach(() => {
+      spaces.set([
+        { id: 's1', name: 'Product', icon: null, tone: '', callerRole: 'edit' },
+        { id: 's3', name: 'Design', icon: null, tone: '', callerRole: 'edit' },
+      ]);
+    });
+
+    it('creates in the space shown, with no list read', async () => {
+      currentSpaceId.set('s3');
+      const store: InstanceType<typeof DocsStore> = await loaded();
+
+      await store.create();
+
+      expect(api.listSpace).not.toHaveBeenCalled();
+      expect(api.create.mock.calls[0][0]).toBe('s3');
+    });
+
+    it('waits for the space of a list the overviews do not hold yet, then creates in it', async () => {
+      currentListId.set('l-research');
+      let answer: (spaceId: string) => void = (): void => undefined;
+      api.listSpace.mockReturnValueOnce(
+        new Promise<string>((resolve: (spaceId: string) => void) => {
+          answer = resolve;
+        }),
+      );
+      const store: InstanceType<typeof DocsStore> = await loaded();
+
+      const creation: Promise<unknown> = store.create();
+      await Promise.resolve();
+      expect(store.creating()).toBe(true);
+      expect(api.create).not.toHaveBeenCalled();
+      answer('s3');
+
+      expect(await creation).toMatchObject({ kind: 'created' });
+      expect(api.listSpace).toHaveBeenCalledWith('l-research');
+      expect(api.create.mock.calls[0][0]).toBe('s3');
+    });
+
+    it('creates nothing and offers Retry when the space of the list cannot be read', async () => {
+      currentListId.set('l-research');
+      api.listSpace.mockRejectedValueOnce(problem(503, 'service.unavailable'));
+      const retry: Mock = vi.fn();
+      const store: InstanceType<typeof DocsStore> = await loaded();
+
+      expect(await store.create(retry)).toEqual({ kind: 'failed' });
+
+      expect(api.create).not.toHaveBeenCalled();
+      expect(store.creating()).toBe(false);
+      const [title, options]: [
+        string,
+        { description: string; action: { label: string; run: () => void } },
+      ] = toasts.error.mock.lastCall as [
+        string,
+        { description: string; action: { label: string; run: () => void } },
+      ];
+      expect(title).toBe('The document could not be created');
+      expect(options.description).toBe('The space of the list last shown could not be read.');
+      expect(options.action.label).toBe('Retry');
+      options.action.run();
+      expect(retry).toHaveBeenCalledOnce();
+    });
+
+    it('falls back to the first editable space only without any space or list shown', async () => {
+      const store: InstanceType<typeof DocsStore> = await loaded();
+
+      await store.create();
+
+      expect(api.listSpace).not.toHaveBeenCalled();
+      expect(api.create.mock.calls[0][0]).toBe('s1');
+    });
   });
 
   it('says when more documents match than the catalog reads', async () => {

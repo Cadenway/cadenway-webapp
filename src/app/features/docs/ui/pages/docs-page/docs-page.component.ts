@@ -297,12 +297,15 @@ export class DocsPage {
    * Method create
    *
    * @description
-   * `New document`: creates it, then opens it in edit mode.
+   * `New document`: creates it, then opens it in edit mode; a failure toast's `Retry` runs it
+   * again.
    *
    * @returns {Promise<void>} Resolves once settled.
    */
   protected async create(): Promise<void> {
-    const outcome: DocumentCreateOutcome = await this.store.create();
+    const outcome: DocumentCreateOutcome = await this.store.create((): void => {
+      void this.create();
+    });
     if (outcome.kind === 'created') await this.navigateTo(outcome.id, true);
   }
 
