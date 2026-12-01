@@ -61,6 +61,7 @@
           cwInputGroupButton
           type="button"
           size="xs"
+          [disabled]="pending() === 'regenerate' || pending() === 'disable'"
           (click)="copied.emit()"
           data-testid="invitation-link-copy"
         >

@@ -440,6 +440,34 @@ describe('MembersPage', () => {
       );
     });
 
+    it('disables Copy while the link is regenerated, as its token is about to stop working', async () => {
+      let answer: (link: OrganizationInvitationLink) => void = (): void => undefined;
+      const [fixture]: [ComponentFixture<MembersPage>, Fakes] = await render(
+        'admin',
+        {},
+        {
+          regenerate: vi.fn(
+            () =>
+              new Promise<OrganizationInvitationLink>(
+                (resolve: (link: OrganizationInvitationLink) => void) => {
+                  answer = resolve;
+                },
+              ),
+          ),
+        },
+      );
+      fixture.detectChanges();
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(false);
+
+      find('invitation-link-regenerate')?.click();
+      fixture.detectChanges();
+
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(true);
+      answer({ ...LINK, id: 'link-2', token: 'NewTokenNewTokenNewToken' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(false);
+    });
     it('shows a failed read inline with Retry', async () => {
       const [fixture]: [ComponentFixture<MembersPage>, Fakes] = await render(
         'admin',
