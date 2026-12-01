@@ -392,7 +392,12 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
       _delays: inject(STATUS_MESSAGE_SETTLE_DELAYS_MS),
       _expiry: { handle: undefined as ReturnType<typeof setTimeout> | undefined },
       _realtime: inject(RealtimeConnection, { optional: true }),
-      _notices: { latest: 0, following: false, again: false },
+      _notices: {
+        latest: 0,
+        following: false,
+        again: false,
+        stop: null as (() => void) | null,
+      },
       _life: {
         destroyed: false,
         waits: new Set<() => void>(),
@@ -673,22 +678,51 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         );
       const below: (version: number) => boolean = (version: number): boolean =>
         (store._version() ?? -1) < version;
-      // Whether a notice arrived during the read on its way and the message is still below it.
-      const readAgain: () => boolean = (): boolean =>
-        store._notices.again && !store._life.destroyed && below(store._notices.latest);
-      // Reads the message for a notice; a notice that arrives during the read asks for one more
-      // read once it settles below that notice's version, never a loop without a new notice.
+      // Whether a notice arrived since the last read of `follow` started.
+      const noticedAgain: () => boolean = (): boolean => store._notices.again;
+      // Waits before the next read for a notice; a newer notice, a new binding or the store's end
+      // ends it early.
+      const pause: (ms: number) => Promise<void> = (ms: number): Promise<void> =>
+        new Promise<void>((resolve: () => void): void => {
+          const stop: () => void = (): void => {
+            clearTimeout(timer);
+            store._life.waits.delete(stop);
+            if (store._notices.stop === stop) store._notices.stop = null;
+            resolve();
+          };
+          const timer: ReturnType<typeof setTimeout> = setTimeout(stop, ms);
+          store._life.waits.add(stop);
+          store._notices.stop = stop;
+        });
+      // Reads the message until its version reaches the latest notice's. A read that fails, answers
+      // below it, or is dropped because a write overlapped it (a write's own answer never goes back
+      // a version) is tried again after each wait of `STATUS_MESSAGE_SETTLE_DELAYS_MS`; a notice
+      // meanwhile reads at once and starts the waits over. It stops once the version is reached,
+      // for another account, with the store, or once the waits are spent: the next notice or
+      // reconnect reads again.
       const follow: () => Promise<void> = async (): Promise<void> => {
         if (store._notices.following) {
           store._notices.again = true;
+          store._notices.stop?.();
           return;
         }
         store._notices.following = true;
+        const epoch: number = store._epoch();
+        let attempt: number = 0;
         try {
-          do {
+          for (;;) {
             store._notices.again = false;
             await load();
-          } while (readAgain());
+            if (!live(epoch) || !below(store._notices.latest)) return;
+            if (!noticedAgain()) {
+              if (attempt >= store._delays.length) return;
+              const delay: number = store._delays[attempt];
+              attempt += 1;
+              await pause(delay);
+              if (!live(epoch) || !below(store._notices.latest)) return;
+            }
+            if (noticedAgain()) attempt = 0;
+          }
         } finally {
           store._notices.following = false;
         }
@@ -707,6 +741,7 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
           if (userId === store._userId()) return;
           stopExpiry();
           store._notices.latest = 0;
+          store._notices.stop?.();
           patchState(store, {
             ...initialState,
             _userId: userId,

@@ -20,6 +20,17 @@ import {
   type ColleagueStatusStoreInstance,
   mergeStatus,
 } from './colleague-status.store';
+import { COLLEAGUE_STATUS_RETRY_DELAYS_MS } from './colleague-status-retry-delays.token';
+
+/**
+ * Constant RETRY_DELAYS
+ *
+ * @description
+ * Short waits between the reads of a member behind its notice, in milliseconds.
+ *
+ * @type {readonly [number, number, number]}
+ */
+const RETRY_DELAYS: readonly [number, number, number] = [10, 20, 30];
 
 /**
  * Constant ATELIER_NORD
@@ -191,6 +202,7 @@ async function setup(
   TestBed.configureTestingModule({
     providers: [
       ColleagueStatusStore,
+      { provide: COLLEAGUE_STATUS_RETRY_DELAYS_MS, useValue: RETRY_DELAYS },
       { provide: MembersApi, useValue: { status } },
       { provide: RealtimeConnection, useValue: { memberStatusMessageChanges: notices } },
       { provide: WORKSPACE_CONTEXT, useValue: workspace },
@@ -349,16 +361,105 @@ describe('ColleagueStatusStore', () => {
     expect(textOf(store)).toBe('Focusing');
   });
 
-  it('does not loop when a read answers behind its notice without a newer notice', async () => {
+  it('tries a read behind its notice again after each wait, then stops at the bound', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const status: Mock = vi.fn(() => Promise.resolve(said('In a meeting', 3)));
     const { store, notices }: Harness = await setup(status);
 
     notices.next({ memberId: 'ir', version: 4 });
-    await settle();
-    await settle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(status).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(RETRY_DELAYS[0]);
+    expect(status).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(RETRY_DELAYS[1]);
+    expect(status).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(RETRY_DELAYS[2]);
+    expect(status).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(status).toHaveBeenCalledTimes(4);
+    expect(textOf(store)).toBe('In a meeting');
+  });
+
+  it('tries a failed read again and shows what the retry answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const status: Mock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(said('Commuting', 4));
+    const { store, notices }: Harness = await setup(status);
+    store.merge(store.fence(), [said('In a meeting', 3)]);
+
+    notices.next({ memberId: 'ir', version: 4 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(textOf(store)).toBe('In a meeting');
+    await vi.advanceTimersByTimeAsync(RETRY_DELAYS[0]);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(textOf(store)).toBe('Commuting');
+  });
+
+  it('reads again after an answer below the notice until the noticed version comes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const status: Mock = vi
+      .fn()
+      .mockResolvedValueOnce(said('In a meeting', 3))
+      .mockResolvedValueOnce(said('In a meeting', 3))
+      .mockResolvedValue(said('Commuting', 4));
+    const { store, notices }: Harness = await setup(status);
+
+    notices.next({ memberId: 'ir', version: 4 });
+    await vi.advanceTimersByTimeAsync(RETRY_DELAYS[0] + RETRY_DELAYS[1]);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(status).toHaveBeenCalledTimes(3);
+    expect(textOf(store)).toBe('Commuting');
+  });
+
+  it('stops trying again once the member leaves the view', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const status: Mock = vi.fn(() => Promise.reject(new Error('offline')));
+    const { store, notices }: Harness = await setup(status);
+
+    notices.next({ memberId: 'ir', version: 4 });
+    await vi.advanceTimersByTimeAsync(0);
+    store.show(['tb']);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(60_000);
 
     expect(status).toHaveBeenCalledOnce();
-    expect(textOf(store)).toBe('In a meeting');
+  });
+
+  it('stops trying again once the organization changes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const status: Mock = vi.fn(() => Promise.reject(new Error('offline')));
+    const { notices, organization }: Harness = await setup(status);
+
+    notices.next({ memberId: 'ir', version: 4 });
+    await vi.advanceTimersByTimeAsync(0);
+    organization.set(STUDIO);
+    TestBed.tick();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(status).toHaveBeenCalledOnce();
+  });
+
+  it('reads at once for a newer notice during the waits and starts them over', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const status: Mock = vi
+      .fn()
+      .mockResolvedValueOnce(said('In a meeting', 3))
+      .mockResolvedValue(said('Focusing', 5));
+    const { store, notices }: Harness = await setup(status);
+
+    notices.next({ memberId: 'ir', version: 4 });
+    await vi.advanceTimersByTimeAsync(0);
+    notices.next({ memberId: 'ir', version: 5 });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(status).toHaveBeenCalledTimes(2);
+    expect(textOf(store)).toBe('Focusing');
   });
 
   it('leaves a tombstone on 404 so a late, older answer cannot bring the member back', async () => {

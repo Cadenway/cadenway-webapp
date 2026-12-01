@@ -435,8 +435,12 @@ cancelled` / `...resent`) and
   admins and members only) names a member and the version of the change. A version at or below
   the one held is ignored (a repeated delivery included); a greater one is remembered and, for a
   member shown, reads `GET /v1/members/{memberId}`. After any merge, a shown member still behind
-  the version noticed is read once more; a read answering behind it waits for the next notice or
-  reconnect, unless a notice arrived during that read. A failed read changes nothing.
+  the version noticed is read again. A read that fails or answers behind the noticed version keeps
+  the message held and is tried again after 2, 4 then 8 s (`COLLEAGUE_STATUS_RETRY_DELAYS_MS`, the
+  convention of `INVITATION_SETTLE_DELAYS_MS`) while the member is shown and still behind; a
+  notice meanwhile reads at once and starts the waits over. The retries stop once the version is
+  reached, the member leaves the view or is gone (`404`), the organization changes, or the waits
+  are spent, without any error shown; the next notice, merge or reconnect starts them again.
 - `404 member.not-found` drops the member's message and leaves a tombstone (`removed`): no later
   answer, older or not, brings it back. The read is passive and pinned to the organization shown
   (`If-Organization-Match`), so a switch elsewhere answers `412`, never a false `404`.

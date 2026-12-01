@@ -284,10 +284,13 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   - The store hears `RealtimeConnection.ownStatusMessageChanges` (`user.status-message-changed.v1`
     of the personal room, with the version of the change) for its lifetime: a notice whose version
     is not above the one held is ignored (a repeated delivery, or this tab's own write), a greater
-    one reads the message again. A notice that arrives while that read is on its way reads once
-    more after it when the read answered below the notice's version; otherwise a read answering
-    below it waits for the next notice or reconnect, never in a loop. It reads again after every
-    realtime reconnect (`reconnected`), since notices are not replayed.
+    one reads the message again. While the version held stays below the latest notice's (the read
+    failed, answered below it, or was dropped because a save or clear overlapped it), it reads
+    again after 2, 4 then 8 s (`STATUS_MESSAGE_SETTLE_DELAYS_MS`); a notice meanwhile reads at once
+    and starts the waits over. It stops once the version is reached (a local write included, whose
+    newer version a read never undoes), for another account, or once the waits are spent; the next
+    notice or reconnect reads again. It reads again after every realtime reconnect
+    (`reconnected`), since notices are not replayed.
   - `ui/components/status-message-label` (`StatusMessageLabel`, `cw-status-message-label`) draws a
     colleague's message for Organization and Spaces: its pictogram (`chat` for an unknown one),
     then its text on one truncated line, muted, with the full text as the title; screen readers

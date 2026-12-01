@@ -18,6 +18,7 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { MembersApi } from '../../data-access/services/members-api/members-api.service';
+import { COLLEAGUE_STATUS_RETRY_DELAYS_MS } from './colleague-status-retry-delays.token';
 import type {
   ColleagueStatus,
   ColleagueStatusFence,
@@ -258,7 +259,13 @@ function createColleagueStatusStore(): Type<ColleagueStatusStoreInstance> {
       _api: inject(MembersApi),
       _workspace: inject<WorkspaceContextPort>(WORKSPACE_CONTEXT),
       _realtime: inject(RealtimeConnection, { optional: true }),
-      _reads: { active: new Set<string>(), again: new Set<string>() },
+      _delays: inject(COLLEAGUE_STATUS_RETRY_DELAYS_MS),
+      _reads: {
+        active: new Set<string>(),
+        again: new Set<string>(),
+        renewed: new Set<string>(),
+        waits: new Map<string, () => void>(),
+      },
       _life: {
         destroyed: false,
         expiry: undefined as ReturnType<typeof setTimeout> | undefined,
@@ -316,6 +323,8 @@ function createColleagueStatusStore(): Type<ColleagueStatusStoreInstance> {
         stopExpiry();
         store._reads.active.clear();
         store._reads.again.clear();
+        store._reads.renewed.clear();
+        for (const stop of [...store._reads.waits.values()]) stop();
         patchState(store, {
           ...initialState,
           _shown: store._shown(),
@@ -369,31 +378,72 @@ function createColleagueStatusStore(): Type<ColleagueStatusStoreInstance> {
             : [...store._removed(), memberId],
         });
       };
-      // Reads a member again for a notice. A notice that arrives during the read asks for one more
-      // read once it settles still behind; otherwise a read behind the notice waits for the next
-      // notice or reconnect, never a loop.
-      const read: (memberId: string) => Promise<void> = async (memberId: string): Promise<void> => {
+      // Waits before the next read of a member; `stopWait` ends it early (a notice, the member
+      // leaving the view, a switch or the store's end), the caller then checking why.
+      const wait: (memberId: string, ms: number) => Promise<void> = (
+        memberId: string,
+        ms: number,
+      ): Promise<void> =>
+        new Promise<void>((resolve: () => void): void => {
+          const stop: () => void = (): void => {
+            clearTimeout(timer);
+            if (store._reads.waits.get(memberId) === stop) store._reads.waits.delete(memberId);
+            resolve();
+          };
+          const timer: ReturnType<typeof setTimeout> = setTimeout(stop, ms);
+          store._reads.waits.set(memberId, stop);
+        });
+      const stopWait: (memberId: string) => void = (memberId: string): void => {
+        store._reads.waits.get(memberId)?.();
+      };
+      // Reads a member until its held version reaches the version noticed. A read that fails or
+      // answers below it is tried again after each wait of `COLLEAGUE_STATUS_RETRY_DELAYS_MS`; a
+      // notice meanwhile reads at once and starts the waits over, a merge reads at once. It stops
+      // once the version is reached, the member is no longer shown or is gone (`404`), the
+      // organization changes, the store ends, or the waits are spent: the next notice, merge or
+      // reconnect starts it again.
+      const read: (memberId: string, renewed: boolean) => Promise<void> = async (
+        memberId: string,
+        renewed: boolean,
+      ): Promise<void> => {
         if (store._reads.active.has(memberId)) {
           store._reads.again.add(memberId);
+          if (renewed) store._reads.renewed.add(memberId);
+          stopWait(memberId);
           return;
         }
         const taken: ColleagueStatusFence = fence();
         store._reads.active.add(memberId);
-        let answer: MemberStatusRead | null | undefined;
+        let attempt: number = 0;
         try {
-          answer = await store._api.status(memberId);
-        } catch {
-          answer = undefined;
+          for (;;) {
+            store._reads.again.delete(memberId);
+            store._reads.renewed.delete(memberId);
+            let answer: MemberStatusRead | null | undefined;
+            try {
+              answer = await store._api.status(memberId);
+            } catch {
+              answer = undefined;
+            }
+            if (!live(taken)) return;
+            if (answer === null) {
+              forget(memberId);
+              return;
+            }
+            if (answer !== undefined) apply([answer]);
+            if (!behind(memberId) || !shown(memberId)) return;
+            if (!store._reads.again.has(memberId)) {
+              if (attempt >= store._delays.length) return;
+              const delay: number = store._delays[attempt];
+              attempt += 1;
+              await wait(memberId, delay);
+              if (!live(taken) || !behind(memberId) || !shown(memberId)) return;
+            }
+            if (store._reads.renewed.has(memberId)) attempt = 0;
+          }
+        } finally {
+          if (taken.epoch === store._epoch()) store._reads.active.delete(memberId);
         }
-        if (!live(taken)) return;
-        store._reads.active.delete(memberId);
-        const again: boolean = store._reads.again.delete(memberId);
-        if (answer === null) {
-          forget(memberId);
-          return;
-        }
-        if (answer !== undefined) apply([answer]);
-        if (again && behind(memberId) && shown(memberId)) void read(memberId);
       };
       return {
         _stopExpiry: stopExpiry,
@@ -411,22 +461,26 @@ function createColleagueStatusStore(): Type<ColleagueStatusStoreInstance> {
               _noticed: { ...store._noticed(), [change.memberId]: change.version },
             });
           }
-          if (shown(change.memberId)) void read(change.memberId);
+          if (shown(change.memberId)) void read(change.memberId, true);
         },
         fence,
         merge(taken: ColleagueStatusFence, reads: readonly MemberStatusRead[]): void {
           if (!live(taken) || reads.length === 0) return;
           apply(reads);
           for (const item of reads) {
-            if (shown(item.memberId) && behind(item.memberId)) void read(item.memberId);
+            if (shown(item.memberId) && behind(item.memberId)) void read(item.memberId, false);
           }
         },
         show: signalMethod<readonly string[]>((memberIds: readonly string[]): void => {
           sync();
           const before: ReadonlySet<string> = new Set<string>(store._shown());
+          const after: ReadonlySet<string> = new Set<string>(memberIds);
           patchState(store, { _shown: [...memberIds] });
+          for (const memberId of before) {
+            if (!after.has(memberId)) stopWait(memberId);
+          }
           for (const memberId of memberIds) {
-            if (!before.has(memberId) && behind(memberId)) void read(memberId);
+            if (!before.has(memberId) && behind(memberId)) void read(memberId, false);
           }
         }),
       };
@@ -443,6 +497,7 @@ function createColleagueStatusStore(): Type<ColleagueStatusStoreInstance> {
       onDestroy(store): void {
         store._life.destroyed = true;
         store._stopExpiry();
+        for (const stop of [...store._reads.waits.values()]) stop();
       },
     }),
   );
@@ -466,8 +521,12 @@ function createColleagueStatusStore(): Type<ColleagueStatusStoreInstance> {
  * - `member.status-message-changed.v1` with a version above the held one is remembered and reads
  *   that member (`GET /v1/members/{memberId}`) when shown; a notice at or below the held version,
  *   a repeated delivery included, reads nothing. After any merge, a shown member still behind
- *   its noticed version is read again, once; a read answering behind it waits for the next notice
- *   or reconnect, unless a notice arrived during the read. A failed read changes nothing.
+ *   its noticed version is read again. A read that fails or answers behind the noticed version
+ *   keeps the message held and is tried again after 2, 4 then 8 s
+ *   (`COLLEAGUE_STATUS_RETRY_DELAYS_MS`) while the member is shown and still behind; a notice
+ *   meanwhile reads at once and starts the waits over. The retries stop once the version is
+ *   reached, the member leaves the view or is gone, the organization changes, or the waits are
+ *   spent; the next notice, merge or reconnect starts them again.
  * - `404 member.not-found` drops the member's status and leaves a tombstone (`removed`): no later
  *   answer, older or not, brings its message back.
  * - A message is hidden at its `clearsAt` by a local timer, without a request.
