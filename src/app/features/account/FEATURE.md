@@ -245,10 +245,11 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     before a write started, or before that write's own answer was applied, is dropped, so a read
     under way cannot bring back a message a clear removed (even one whose `204` exposes no
     `ETag`, which leaves the editors locked until a read after it tells the version). The failure
-    of a read is ignored only when a read or a write that started after it has established the
-    message shown (reads and writes take a start sequence number); otherwise (an older read
-    answering meanwhile, or a write started meanwhile that failed) it shows the alert with
-    `Retry`. The message is
+    of a read is hidden only by a read or a write that started after it and established the
+    message shown: reads and writes take a start sequence number, and the alert with `Retry`
+    shows while the latest failed read started after the latest answer applied, whatever order
+    the answers come in (an older read answering before or after it, or a write started meanwhile
+    that failed, leaves it shown). The message is
     hidden at `clearsAt` by a local timer, without a request. A pictogram this version does not
     know shows as `chat`; a `clearAfter` it does not know shows `clearsAt` (`cleared on <date>`)
     and checks no `Clear after` choice, which a save then requires.

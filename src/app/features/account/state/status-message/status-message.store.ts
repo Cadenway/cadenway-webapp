@@ -111,14 +111,16 @@ interface StatusMessageState {
   _loaded: boolean;
 
   /**
-   * Property _readFailed
+   * Property _failedAt
    *
    * @description
-   * Whether the latest read failed.
+   * The greatest start sequence of a read that failed, 0 before any. The read failure shows while
+   * it is greater than `_established`: whatever order the answers come in, only a read or a write
+   * that started after the failed read, and whose answer established the message shown, hides it.
    *
-   * @type {boolean}
+   * @type {number}
    */
-  _readFailed: boolean;
+  _failedAt: number;
 
   /**
    * Property _reading
@@ -165,10 +167,8 @@ interface StatusMessageState {
    * Property _established
    *
    * @description
-   * The greatest start sequence of a read or a write whose answer established the message shown.
-   * A read that fails after one that started later established it says nothing about the message
-   * shown, so it does not set `_readFailed`; an answer of a read or a write that started earlier
-   * does not supersede it, and the failure shows.
+   * The greatest start sequence of a read or a write whose answer established the message shown,
+   * 0 before any; compared with `_failedAt`.
    *
    * @type {number}
    */
@@ -200,7 +200,7 @@ const initialState: StatusMessageState = {
   _message: null,
   _version: null,
   _loaded: false,
-  _readFailed: false,
+  _failedAt: 0,
   _reading: 0,
   _writing: null,
   _writes: 0,
@@ -403,7 +403,7 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         message: (): StatusMessage | null => (bound() ? store._message() : null),
         loaded: (): boolean => bound() && store._loaded(),
         version: (): number | null => (bound() && store._loaded() ? store._version() : null),
-        readFailed: (): boolean => bound() && store._readFailed(),
+        readFailed: (): boolean => bound() && store._failedAt() > store._established(),
         reading: (): boolean => store._reading() > 0,
         writing: (): StatusMessageWrite | null => store._writing(),
       };
@@ -474,7 +474,6 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
           _message: message,
           _version: snapshot.version,
           _loaded: true,
-          _readFailed: false,
           _established: Math.max(store._established(), origin),
         });
         scheduleExpiry(message);
@@ -515,9 +514,8 @@ function createStatusMessageStore(): Type<StatusMessageStoreInstance> {
         try {
           apply(await store._api.read(userId), epoch, origin, writes);
         } catch (error: unknown) {
-          const superseded: boolean = store._established() > origin;
-          if (epoch === store._epoch() && !superseded && !(error instanceof AccountChangedError)) {
-            patchState(store, { _readFailed: true });
+          if (epoch === store._epoch() && !(error instanceof AccountChangedError)) {
+            patchState(store, { _failedAt: Math.max(store._failedAt(), origin) });
           }
         } finally {
           if (epoch === store._epoch()) patchState(store, { _reading: store._reading() - 1 });

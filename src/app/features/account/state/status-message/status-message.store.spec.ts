@@ -789,4 +789,35 @@ describe('StatusMessageStore', () => {
 
     expect(store.readFailed()).toBe(true);
   });
+
+  it('keeps the failure of a newer read when an older read answers after it', async () => {
+    let answerOlder: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+    let failNewer: (error: unknown) => void = () => undefined;
+    await start();
+    api.read
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          answerOlder = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((_resolve, reject) => {
+          failNewer = reject;
+        }),
+      );
+
+    const older: Promise<void> = store.load();
+    const newer: Promise<void> = store.load();
+    failNewer(problem(503, 'service.unavailable'));
+    await newer;
+    expect(store.readFailed()).toBe(true);
+    answerOlder({ message: FOCUS, version: 5 });
+    await older;
+
+    expect(store.readFailed()).toBe(true);
+    expect(store.message()).toEqual(FOCUS);
+    api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
+    await store.load();
+    expect(store.readFailed()).toBe(false);
+  });
 });
