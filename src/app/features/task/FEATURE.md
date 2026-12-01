@@ -398,7 +398,9 @@ your unsaved changes are restored from this device.`) and offers `Keep my versio
     (`<done> / <n>`, ticks shown at once and rolled back with the failure toast, `Add an item` with Enter and Escape; no deletion, as in the mockup), the
     attachments (`cw-attachment` tiles, `Add` and the drop zone, 25 MB refused with `File too
 large` and an empty file with `Empty file`, a name already attached skipped, files being sent
-    shown with a spinner (the fetch backend reports no upload progress), `Remove “<name>”?` confirmed then toasted, the
+    shown with a spinner (the fetch backend reports no upload progress), `Remove “<name>”?` confirmed then toasted; a
+    read that started before an addition or a removal applied is dropped and made again once no
+    write runs, and only the last read started settles the list; the
     preview dialog with previous and next, arrow keys and `Download`, raster images drawn from
     their signed address) and the Development panel (`cw-task-development`, `App.dc.html` lines
     2192-2268, with `TaskGitLinksStore`, provided by the tabs: it shows the first page of links
