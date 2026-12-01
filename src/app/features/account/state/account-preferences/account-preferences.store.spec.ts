@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CwToastService } from '@cadenway/ui/components/toast';
+import { firstValueFrom, NEVER, timeout } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { ShortcutsService } from '@core/shortcuts';
@@ -335,6 +336,23 @@ describe('AccountPreferencesStore', () => {
     expect(toasts.success).toHaveBeenCalledWith('Preference saved', {
       description: 'Week start: Sunday. Applied on all your devices.',
     });
+  });
+
+  it('settles a write that timed out by reading the account again, never sending it twice', async () => {
+    await start();
+    api.write.mockImplementationOnce((): Promise<AccountPreferencesWrite> =>
+      firstValueFrom(NEVER.pipe(timeout({ first: 5 }))),
+    );
+    api.read.mockResolvedValueOnce(settings(8, { listDensity: 'compact' }));
+
+    store.choose({ key: 'listDensity', value: 'compact' });
+    await settle();
+
+    expect(api.write).toHaveBeenCalledTimes(1);
+    expect(api.read).toHaveBeenCalledTimes(2);
+    expect(store.shown()?.listDensity).toBe('compact');
+    expect(toasts.error).not.toHaveBeenCalled();
+    expect(toasts.warning).not.toHaveBeenCalled();
   });
 
   it('shows the last read value with a warning when no read confirms an unanswered write', async () => {

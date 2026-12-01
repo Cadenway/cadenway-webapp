@@ -1,6 +1,6 @@
 import { inject, Service } from '@angular/core';
 import { AuthService, type CurrentUser, type ProfilePatch } from '@cadenway/api-client';
-import { defer, firstValueFrom } from 'rxjs';
+import { defer, firstValueFrom, timeout } from 'rxjs';
 
 import { withSessionLock } from '@features/auth';
 
@@ -16,6 +16,20 @@ import {
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
 import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
+
+/**
+ * Constant WRITE_TIMEOUT
+ *
+ * @description
+ * How long a preference change waits for the gateway's answer, in milliseconds, as the status
+ * message's writes do. The patch runs under the exclusive session lock, so a stalled answer
+ * would otherwise hold sign-in, sign-out, organization switches and the next writes; past it the
+ * lock is released and the outcome is unknown (rxjs's `TimeoutError`), settled by reading the
+ * account again rather than sending the change again.
+ *
+ * @type {number}
+ */
+export const WRITE_TIMEOUT: number = 10_000;
 
 /**
  * Function abortable
@@ -54,8 +68,9 @@ function abortable<T>(read: Promise<T>, signal?: AbortSignal): Promise<T> {
  * checks with `SessionAccount` (bounded to 8 s) that the session still belongs to the account it
  * is made for, under the cross-tab session lock sign-in and sign-out take. A request for an
  * account that is no longer signed in rejects with `AccountChangedError` and sends nothing; a
- * write stopped before its patch left rejects with `WriteNotSentError`; other failures reject with
- * the gateway's `HttpErrorResponse`.
+ * write stopped before its patch left rejects with `WriteNotSentError`; a patch not answered
+ * within `WRITE_TIMEOUT` rejects with rxjs's `TimeoutError`, an unknown outcome, and releases the
+ * lock; other failures reject with the gateway's `HttpErrorResponse`.
  */
 @Service()
 export class AccountPreferencesApi {
@@ -140,9 +155,11 @@ export class AccountPreferencesApi {
             await this.sessionAccount.check(userId);
             progress.sent = true;
             const answer: CurrentUser = await firstValueFrom(
-              this.auth.updateCurrentUser(patch, {
-                headers: { 'If-Match': `"${String(version)}"` },
-              }),
+              this.auth
+                .updateCurrentUser(patch, {
+                  headers: { 'If-Match': `"${String(version)}"` },
+                })
+                .pipe(timeout({ first: WRITE_TIMEOUT })),
             );
             return {
               settings: toAccountPreferencesSettings(answer),

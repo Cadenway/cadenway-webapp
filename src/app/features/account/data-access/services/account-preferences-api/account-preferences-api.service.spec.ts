@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { AuthService, type CurrentUser } from '@cadenway/api-client';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, throwError, TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type {
@@ -10,7 +10,7 @@ import type {
 } from '../../../models/account-preferences/account-preferences.interface';
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
 import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
-import { AccountPreferencesApi } from './account-preferences-api.service';
+import { AccountPreferencesApi, WRITE_TIMEOUT } from './account-preferences-api.service';
 
 /**
  * Function camille
@@ -61,6 +61,7 @@ describe('AccountPreferencesApi', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it('reads the preferences of the signed-in account, under the shared lock', async () => {
@@ -121,6 +122,31 @@ describe('AccountPreferencesApi', () => {
       api.write({ key: 'weekStart', value: 'sunday' }, 7, 'u-camille'),
     ).rejects.toBeInstanceOf(WriteNotSentError);
     expect(auth.updateCurrentUser).not.toHaveBeenCalled();
+  });
+
+  it('releases the exclusive lock once a patch goes unanswered, so the next session operation runs', async () => {
+    vi.useFakeTimers();
+    let held: Promise<void> = Promise.resolve();
+    request.mockImplementation(
+      (_name: string, _options: LockOptions, run: () => Promise<void>): Promise<void> => {
+        const turn: Promise<void> = held.then(run);
+        held = turn.then(
+          (): void => undefined,
+          (): void => undefined,
+        );
+        return turn;
+      },
+    );
+    auth.updateCurrentUser.mockReturnValueOnce(NEVER);
+
+    const writing: Promise<void> = expect(
+      api.write({ key: 'listDensity', value: 'compact' }, 7, 'u-camille'),
+    ).rejects.toBeInstanceOf(TimeoutError);
+    const reading: Promise<AccountPreferencesSettings> = api.read('u-camille');
+    await vi.advanceTimersByTimeAsync(WRITE_TIMEOUT);
+
+    await writing;
+    await expect(reading).resolves.toMatchObject({ version: 7 });
   });
 
   it('rejects a refusal of the patch as it is', async () => {
