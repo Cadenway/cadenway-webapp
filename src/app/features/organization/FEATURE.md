@@ -109,6 +109,12 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   (optional) for the presence dots and tabs; `@cadenway/ui` `alert-dialog`, `avatar`, `badge`,
   `dialog`, `empty`, `input-group`, `select`, `skeleton`, `table`, `tabs`, `textarea`, `toast` and
   `tooltip`.
+- General section, transfer of ownership: `OwnershipTransferService` (`getOwnershipTransfer`,
+  `requestOwnershipTransfer`, `cancelOwnershipTransfer`) through
+  `data-access/services/ownership-transfer-api` (pinned), `MembersService.listMembers` through
+  `MembersApi.all` for the candidates, Account's `reauthentication` entry
+  (`ReauthenticationService`, `ReauthenticationCancelledError`); `@cadenway/ui` `dialog` and
+  `select` (`cw-select-group`).
 - Members section, invitation link: `InvitationLinkService` (`getInvitationLink`,
   `createInvitationLink`, `regenerateInvitationLink`, `disableInvitationLink`) through
   `data-access/services/invitation-link-api` (pinned), Core's `AppLinkService` for the address,
@@ -199,8 +205,9 @@ loaded.` with `Retry`; the banner stays hidden until a retry succeeds.
   card the contract serves: the logo, `Name`, `Address` (the page host, then the slug),
   `Description (optional)` with its `N / 280` count of the trimmed text, `Website` and
   `Default language` (Français, English, Deutsch with their flags), and the `Unsaved changes`
-  footer with `Cancel` and `Save`. The verified domains card (gap B10) and the danger zone,
-  transfer and deletion (gap B12), are not rendered.
+  footer with `Cancel` and `Save`, then, for the owner, the `Danger zone` with the transfer of
+  ownership (see below). The verified domains card (gap B10) and the organization's deletion,
+  which no contract serves yet, are not rendered.
 - The read of the current organization is the primary read, keyed by the workspace
   organization: a switch reads the next one; its failure reaches the route's error boundary. The
   logo image is a secondary read keyed by `<organization id>:<logo id>`, so a save that keeps the
@@ -256,6 +263,45 @@ be loaded.` with `Retry`, until a read or a save confirms the organization (anot
 - A default language a later contract adds shows `Choose a language` and is sent only once another
   option is picked.
 - Below 768 px the fields take one column, the logo row and the footer wrap.
+
+#### Transfer of ownership (gap B12, contracts 0.51.0)
+
+- The owner (`WORKSPACE_CONTEXT.role()` `owner`) sees the `Danger zone` card
+  (`Organisation.dc.html` lines 213-218) with its `Transfer ownership` row; nobody else sees it
+  or reads the transfer. `GeneralPage` provides the page-scoped `OwnershipTransferStore`, whose
+  read of the transfer (`getOwnershipTransfer`, keyed by the workspace organization) is
+  secondary: a skeleton line while read, `The transfer of ownership could not be loaded.` with
+  `Retry` on failure. `404 ownership-transfer.not-found` is no transfer: the row shows the
+  mockup's `You will become an administrator. The new owner manages billing.` and `Transfer`.
+  A pending transfer shows `Transfer request sent: <name> must accept it by <date>.` with
+  `Cancel the request` (`cancelOwnershipTransfer`, `Transfer request cancelled`); an expired one
+  says when it lapsed and offers `Transfer` again.
+- Until organization-service enables the transfers, every route answers
+  `503 upstream.unavailable`: the row says `The transfer of ownership is not available yet.` and
+  `Transfer` stays disabled; a request answered so closes the dialog with the same message.
+- `Transfer` opens `TransferOwnershipDialog` (lines 695-702): `Transfer ownership of <name>?`,
+  the mockup's text, `New owner` grouped into `Administrators` then `Members` (read with
+  `MembersApi.all`, roles `admin,member`, at most 2,000, again at each opening; guests and the
+  owner are never offered), the first one chosen as the mockup does, its note, `Cancel` and
+  `Transfer ownership`, disabled only when nobody can be chosen (the mockup's
+  `transferBlocked`). A failed read of the candidates shows an inline error with `Retry`.
+- `Transfer ownership` sends `requestOwnershipTransfer` with `If-Match` on the organization
+  version shown and an `Idempotency-Key` per user action, through Account's
+  `ReauthenticationService`: `403 auth.reauthentication-required` opens its dialog, then the same
+  request is sent again with the same key and version; a closed dialog says nothing. A request
+  of unknown outcome (`isUnknownWriteOutcome`) keeps the dialog open, reads the transfer again,
+  warns `The transfer request may not have been sent` / `Sending it again to the same person is
+safe.`, and a request to the same member sends the kept key, so the gateway replays the
+  original transfer instead of replacing it. `409 ownership-transfer.replay-superseded` reads the
+  transfer again; `412 request.version-mismatch` reads the organization again
+  (`The organization changed meanwhile`); `422 ownership-transfer.recipient-ineligible` and
+  `404 member.not-found` read the candidates again and ask for someone else. Success closes the
+  dialog with the mockup's `Transfer request sent` / `<name> must accept it within 7 days.`. A
+  request is bound to the organization and the page: after a switch, or once the page is gone,
+  it sends nothing more (the retry after the reauthentication included) and says nothing; a
+  switch closes the dialog.
+- The proposed owner answers on Auth's chooser (`/organizations`, see Auth's `FEATURE.md`): the
+  mockup has no page for them.
 
 ### Members (`members`, package O2)
 
@@ -712,6 +758,18 @@ Members section (`organization.members.*`):
 | `remove-text`                                                                                                                                                                                           | `de <organization>` rather than the mockup's `d’Atelier Nord`, for any name.                                    |
 | `invite-placeholder`                                                                                                                                                                                    | English source with `example.com`; the French keeps the mockup's `exemple.fr`.                                  |
 | `avatar-*`, `alert-*`, `dialog-close`, `select-*`                                                                                                                                                       | Texts of the bricks (the avatar's title, hidden from screen readers); the mockup draws none.                    |
+
+General section, transfer of ownership (`organization.general.*`):
+
+| Unit                                                                                                                                                                                                                                                  | Reason                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `transfer-lead`, `transfer-dialog-text`                                                                                                                                                                                                               | The mockup's `Administratrice` for Camille Martin; the English source says `administrator`.        |
+| `transfer-dialog-title`                                                                                                                                                                                                                               | `de <organization>` rather than the mockup's `d'Atelier Nord`, for any name.                       |
+| `transfer-pending`, `transfer-expired`, `transfer-cancel`, `transfer-cancelled`, `transfer-cancel-failed`, `transfer-deleted-account`                                                                                                                 | The mockup draws no pending or expired request; the contract keeps one, cancellable.               |
+| `transfer-unavailable`, `transfer-unavailable-title`, `transfer-unavailable-text`                                                                                                                                                                     | The transfers are not served until organization-service enables them (`503 upstream.unavailable`). |
+| `transfer-failed`, `transfer-retry`, `transfer-candidates-failed`, `transfer-no-candidate`                                                                                                                                                            | The mockup draws no failed read nor an organization without administrators or members.             |
+| `transfer-uncertain`, `transfer-uncertain-text`, `transfer-superseded`, `transfer-superseded-text`, `transfer-outdated`, `transfer-outdated-text`, `transfer-ineligible`, `transfer-ineligible-text`, `transfer-failed-title`, `transfer-failed-text` | The mockup draws no refused or uncertain request.                                                  |
+| `dialog-close`                                                                                                                                                                                                                                        | Text of the dialog brick.                                                                          |
 
 Members section, invitation link (`organization.members.link-*`):
 

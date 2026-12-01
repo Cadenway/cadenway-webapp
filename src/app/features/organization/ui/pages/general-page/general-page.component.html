@@ -68,6 +68,28 @@
         (cancelled)="cancel()"
       />
     </cw-card>
+
+    @if (transfers.owner()) {
+      <cw-ownership-transfer-card
+        [transfer]="transfers.current()"
+        [loading]="transfers.loading()"
+        [failed]="transfers.failed()"
+        [unavailable]="transfers.unavailable()"
+        [pending]="transfers.pending()"
+        (transferRequested)="openTransfer()"
+        (cancelled)="cancelTransfer()"
+        (retried)="transfers.retry()"
+      />
+      <cw-transfer-ownership-dialog
+        [(open)]="transferOpen"
+        [organizationName]="organization.name"
+        [candidates]="transferCandidates()"
+        [failed]="transfers.candidates.status() === 'error'"
+        [pending]="transfers.pending() === 'request'"
+        (submitted)="submitTransfer($event)"
+        (retried)="transfers.loadCandidates()"
+      />
+    }
   } @else {
     <div
       class="flex flex-col gap-6"

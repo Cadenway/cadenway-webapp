@@ -34,9 +34,15 @@ import type {
   OrganizationChoice,
   OrganizationRole,
   ReceivedInvitation,
+  ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationChoiceStore } from '../../../state/organization-choice/organization-choice.store';
+import {
+  type ReceivedTransferAnswer,
+  ReceivedTransfersStore,
+  type ReceivedTransfersStoreInstance,
+} from '../../../state/received-transfers/received-transfers.store';
 
 /**
  * Component OrganizationsPage
@@ -67,7 +73,7 @@ import { OrganizationChoiceStore } from '../../../state/organization-choice/orga
     NgIcon,
     RouterLink,
   ],
-  providers: [OrganizationChoiceStore],
+  providers: [OrganizationChoiceStore, ReceivedTransfersStore],
   templateUrl: './organizations-page.component.html',
 })
 export class OrganizationsPage {
@@ -211,6 +217,32 @@ export class OrganizationsPage {
    * @readonly
    */
   protected readonly initials: (name: string) => string = initialsOf;
+
+  /**
+   * Property transfers
+   *
+   * @description
+   * The transfers of ownership proposed to the person, answered here: the mockup has no page for
+   * the proposed owner.
+   *
+   * @type {ReceivedTransfersStoreInstance}
+   * @readonly
+   */
+  protected readonly transfers: ReceivedTransfersStoreInstance = inject(ReceivedTransfersStore);
+
+  /**
+   * Property transferNotice
+   *
+   * @description
+   * How the last answer to a transfer ended, or null; `error` for a failure.
+   *
+   * @type {WritableSignal<{ readonly text: string; readonly error: boolean } | null>}
+   * @readonly
+   */
+  protected readonly transferNotice: WritableSignal<{
+    readonly text: string;
+    readonly error: boolean;
+  } | null> = signal(null);
   // #endregion
 
   // #region Constructor
@@ -289,6 +321,76 @@ export class OrganizationsPage {
    */
   protected refusedLabel(invitation: ReceivedInvitation): string {
     return $localize`:@@auth.organizations.refused:Invitation from ${invitation.organizationName}:organization: refused. ${invitation.inviterName}:inviter: can send you a new one.`;
+  }
+
+  /**
+   * Method transferLabel
+   *
+   * @description
+   * The line of a transfer proposed to the person, as the contract words it (`Camille Martin
+   * offers you to become the owner of Atelier Nord`).
+   *
+   * @param {ReceivedOwnershipTransfer} transfer - The transfer.
+   * @returns {string} The line.
+   */
+  protected transferLabel(transfer: ReceivedOwnershipTransfer): string {
+    const organization: string = transfer.organizationName;
+    const requester: string | null = transfer.requesterName;
+    return requester === null
+      ? $localize`:@@auth.organizations.transfer-anonymous:You are offered to become the owner of ${organization}:organization:`
+      : $localize`:@@auth.organizations.transfer:${requester}:requester: offers you to become the owner of ${organization}:organization:`;
+  }
+
+  /**
+   * Method answerTransfer
+   *
+   * @description
+   * Accepts or declines a transfer and says how it ended; an acceptance reads the organizations
+   * again, which now show the person as owner.
+   *
+   * @param {ReceivedOwnershipTransfer} transfer - The transfer.
+   * @param {boolean} accept - Whether to accept it.
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async answerTransfer(
+    transfer: ReceivedOwnershipTransfer,
+    accept: boolean,
+  ): Promise<void> {
+    this.transferNotice.set(null);
+    const answer: ReceivedTransferAnswer = accept
+      ? await this.transfers.accept(transfer)
+      : await this.transfers.decline(transfer);
+    if (this.destroyRef.destroyed) return;
+    const organization: string = transfer.organizationName;
+    switch (answer) {
+      case 'accepted':
+        this.store.reload();
+        this.transferNotice.set({
+          text: $localize`:@@auth.organizations.transfer-accepted:You are now the owner of ${organization}:organization:.`,
+          error: false,
+        });
+        return;
+      case 'declined':
+        this.transferNotice.set({
+          text: $localize`:@@auth.organizations.transfer-declined:Transfer of ${organization}:organization: declined.`,
+          error: false,
+        });
+        return;
+      case 'gone':
+        this.transferNotice.set({
+          text: $localize`:@@auth.organizations.transfer-gone:This transfer of ${organization}:organization: is no longer pending.`,
+          error: true,
+        });
+        return;
+      case 'failed':
+        this.transferNotice.set({
+          text: $localize`:@@auth.organizations.transfer-failed:Your answer could not be sent. Try again.`,
+          error: true,
+        });
+        return;
+      default:
+        return;
+    }
   }
 
   /**
