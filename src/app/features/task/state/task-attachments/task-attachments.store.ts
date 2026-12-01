@@ -326,6 +326,10 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
           throw error;
         }
       };
+      // Each read takes the next number; only the last one started may settle the list, so an
+      // older read answering late never replaces a newer one (the refresh after the create
+      // dialog's uploads included).
+      let reads: number = 0;
       const named: (name: string) => TaskAttachment | undefined = (
         name: string,
       ): TaskAttachment | undefined =>
@@ -334,13 +338,15 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
         async load(): Promise<void> {
           const key: string | null = store._detail.taskKey();
           if (key === null) return;
+          const read: number = ++reads;
+          const latest: () => boolean = (): boolean =>
+            read === reads && store._detail.taskKey() === key;
           patchState(store, { loading: true, failed: false });
           try {
             const items: readonly TaskAttachment[] = await store._api.listAttachments(key);
-            if (store._detail.taskKey() === key) patchState(store, { items, loading: false });
+            if (latest()) patchState(store, { items, loading: false });
           } catch {
-            if (store._detail.taskKey() === key)
-              patchState(store, { loading: false, failed: true });
+            if (latest()) patchState(store, { loading: false, failed: true });
           }
         },
 

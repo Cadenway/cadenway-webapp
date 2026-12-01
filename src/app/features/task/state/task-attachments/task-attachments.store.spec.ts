@@ -168,6 +168,38 @@ describe('TaskAttachmentsStore', () => {
     expect(api['upload']).not.toHaveBeenCalled();
   });
 
+  it('keeps the latest read when an older one answers after it', async () => {
+    await vi.waitFor(() => {
+      expect(store.items()).toHaveLength(1);
+    });
+    let answerOlder: (items: TaskAttachment[]) => void = (): void => undefined;
+    let answerNewer: (items: TaskAttachment[]) => void = (): void => undefined;
+    api['listAttachments']
+      .mockReturnValueOnce(
+        new Promise<TaskAttachment[]>((resolve: (items: TaskAttachment[]) => void) => {
+          answerOlder = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise<TaskAttachment[]>((resolve: (items: TaskAttachment[]) => void) => {
+          answerNewer = resolve;
+        }),
+      );
+
+    const older: Promise<void> = store.load();
+    const newer: Promise<void> = store.load();
+    answerNewer([attachment('a1', 'brief.pdf'), attachment('a3', 'capture.png')]);
+    await newer;
+    answerOlder([attachment('a1', 'brief.pdf')]);
+    await older;
+
+    expect(store.items().map((item: TaskAttachment) => item.name)).toEqual([
+      'brief.pdf',
+      'capture.png',
+    ]);
+    expect(store.loading()).toBe(false);
+  });
+
   it('reads the list again when the create dialog attached files to the open task only', async () => {
     await vi.waitFor(() => {
       expect(store.items()).toHaveLength(1);
