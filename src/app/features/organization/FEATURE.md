@@ -440,7 +440,10 @@ cancelled` / `...resent`) and
   convention of `INVITATION_SETTLE_DELAYS_MS`) while the member is shown and still behind; a
   notice meanwhile reads at once and starts the waits over. The retries stop once the version is
   reached, the member leaves the view or is gone (`404`), the organization changes, or the waits
-  are spent, without any error shown; the next notice, merge or reconnect starts them again.
+  are spent, without any error shown; the next notice, merge or reconnect starts them again. An
+  organization switch clears the reads under way and ends the waits at once, and a read of the
+  previous organization changes nothing when it ends, so a notice of the next organization reads
+  at once even while one of the previous organization is pending.
 - `404 member.not-found` drops the member's message and leaves a tombstone (`removed`): no later
   answer, older or not, brings it back. The read is passive and pinned to the organization shown
   (`If-Organization-Match`), so a switch elsewhere answers `412`, never a false `404`.

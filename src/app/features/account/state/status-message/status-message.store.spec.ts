@@ -968,5 +968,52 @@ describe('StatusMessageStore', () => {
       expect(api.read).toHaveBeenCalledTimes(2);
       expect(store.message()).toEqual(FOCUS);
     });
+
+    it('follows a notice of a new account while a read of the previous one is pending', async () => {
+      let late: (snapshot: StatusMessageSnapshot) => void = () => undefined;
+      await start();
+      api.read.mockReturnValueOnce(
+        new Promise<StatusMessageSnapshot>((resolve) => {
+          late = resolve;
+        }),
+      );
+      notices.next(5);
+      await vi.advanceTimersByTimeAsync(0);
+      api.read
+        .mockResolvedValueOnce({ message: null, version: 2 })
+        .mockResolvedValueOnce({ message: FOCUS, version: 3 });
+
+      user.set(NORA);
+      TestBed.tick();
+      notices.next(3);
+      await vi.advanceTimersByTimeAsync(0);
+      late({ message: MEETING, version: 5 });
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.read).toHaveBeenCalledTimes(4);
+      expect(api.read).toHaveBeenLastCalledWith('u-nora');
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(3);
+    });
+
+    it('follows a notice of a new account while the previous one waits to read again', async () => {
+      await start();
+      notices.next(9);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.read).toHaveBeenCalledTimes(2);
+      api.read
+        .mockResolvedValueOnce({ message: null, version: 2 })
+        .mockResolvedValueOnce({ message: FOCUS, version: 3 });
+
+      user.set(NORA);
+      TestBed.tick();
+      notices.next(3);
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(api.read).toHaveBeenCalledTimes(4);
+      expect(api.read).toHaveBeenLastCalledWith('u-nora');
+      expect(store.message()).toEqual(FOCUS);
+      expect(store.version()).toBe(3);
+    });
   });
 });

@@ -289,8 +289,11 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     again after 2, 4 then 8 s (`STATUS_MESSAGE_SETTLE_DELAYS_MS`); a notice meanwhile reads at once
     and starts the waits over. It stops once the version is reached (a local write included, whose
     newer version a read never undoes), for another account, or once the waits are spent; the next
-    notice or reconnect reads again. It reads again after every realtime reconnect
-    (`reconnected`), since notices are not replayed.
+    notice or reconnect reads again. The notices are followed per account binding (the latest
+    version noticed, the reads under way, the wait): binding another account ends the previous
+    binding's follow, whose end never touches the new one, so a notice for the new account starts
+    its own reads even while a read or a wait of the previous one is pending. It reads again after
+    every realtime reconnect (`reconnected`), since notices are not replayed.
   - `ui/components/status-message-label` (`StatusMessageLabel`, `cw-status-message-label`) draws a
     colleague's message for Organization and Spaces: its pictogram (`chat` for an unknown one),
     then its text on one truncated line, muted, with the full text as the title; screen readers
