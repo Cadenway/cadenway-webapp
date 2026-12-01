@@ -743,7 +743,9 @@ stays because the week view exists and has no other pointer control (the M and S
   `ViewTaskWritesStore.updateFields` with `rescheduleChanges`: the due date alone for a dated task
   (the gateway moves the start by the same days), plus the start for an undated task whose start
   would come after the new day. The task moves at once; the toast `<key> rescheduled` /
-  `Due: <long day>.` offers `Undo`; a refusal puts the task back with the failure toast.
+  `Due: <long day>.` (`Due: Today, <day>.` for today, `Due: <long day> (late).` for a past day of an
+  open task, `rescheduledDueText`; the mockup marks any past day late) offers `Undo`; a refusal
+  puts the task back with the failure toast.
 - A task's click or Enter opens its detail (`TaskDetailOpener`). A right click, the Menu key or
   Shift F10 on a task opens `cw-task-menu`: on the panel through `[cwContextMenuTriggerFor]`, on
   the grid and in the `+N others` popover (a CDK overlay, whose rows render the view's item
@@ -763,7 +765,6 @@ stays because the week view exists and has no other pointer control (the M and S
   - A write patches the read that shows the task; the other read shows it after the reads that
     follow the write. An `Undo` that takes a due date away hides the task from the grid at once,
     and the panel shows it once the unwindowed read answers.
-  - The toast's day leaves out the mockup's `Today, …` and `(late)` variants of `dueInfo().long`.
   - The brick's week view and its texts are not in the mockup.
 - Copy not taken word for word from the mockup:
 

@@ -2110,6 +2110,8 @@
     "spaces.calendar.region": "Calendrier",
     "spaces.calendar.rescheduled": "{$key} replanifiée",
     "spaces.calendar.rescheduled-due": "Échéance : {$date}.",
+    "spaces.calendar.rescheduled-due-late": "Échéance : {$date} (en retard).",
+    "spaces.calendar.rescheduled-due-today": "Échéance : Aujourd’hui, {$date}.",
     "spaces.calendar.scheduled": "{$item} replanifiée. Échéance : {$date}.",
     "spaces.calendar.navigation": "Navigation du calendrier",
     "spaces.calendar.today": "Aujourd’hui",

@@ -8,6 +8,7 @@ import {
   daysBetween,
   formatLongDay,
   rescheduleChanges,
+  rescheduledDueText,
   weekStart,
 } from './calendar-view.util';
 
@@ -94,5 +95,30 @@ describe('calendar view dates', () => {
     expect(formatLongDay('2026-11-24', 'en-US', now)).toBe('Tuesday, November 24');
     expect(formatLongDay('2026-11-24', 'fr-FR', now)).toBe('Mardi 24 novembre');
     expect(formatLongDay('2027-01-04', 'en-US', now)).toBe('Monday, January 4, 2027');
+  });
+});
+
+describe('rescheduledDueText', () => {
+  const now: Date = new Date(2026, 10, 26, 10);
+
+  it('says today, then the day, as the mockup does', () => {
+    expect(rescheduledDueText('2026-11-26', task(null, null), 'en-US', now)).toBe(
+      'Due: Today, Thursday, November 26.',
+    );
+  });
+
+  it('marks a past day late for an open task only', () => {
+    expect(rescheduledDueText('2026-11-24', task(null, null), 'en-US', now)).toBe(
+      'Due: Tuesday, November 24 (late).',
+    );
+    expect(
+      rescheduledDueText('2026-11-24', { ...task(null, null), status: 'done' }, 'en-US', now),
+    ).toBe('Due: Tuesday, November 24.');
+  });
+
+  it('writes a later day alone', () => {
+    expect(rescheduledDueText('2026-11-30', task(null, null), 'en-US', now)).toBe(
+      'Due: Monday, November 30.',
+    );
   });
 });
