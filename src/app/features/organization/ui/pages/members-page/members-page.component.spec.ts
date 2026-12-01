@@ -468,6 +468,26 @@ describe('MembersPage', () => {
       fixture.detectChanges();
       expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(false);
     });
+    it('keeps Copy disabled while a regeneration of unknown outcome is not settled', async () => {
+      const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render(
+        'admin',
+        {},
+        { regenerate: vi.fn(() => Promise.reject(new HttpErrorResponse({ status: 0 }))) },
+      );
+      fixture.detectChanges();
+
+      find('invitation-link-regenerate')?.click();
+      await vi.waitFor(() => {
+        expect(fakes.toasts.warning).toHaveBeenCalled();
+      });
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(true);
+      expect(text(find('invitation-link-unsettled'))).toBe(
+        'The last change of the link is being confirmed: Copy is available once it is.',
+      );
+    });
     it('shows a failed read inline with Retry', async () => {
       const [fixture]: [ComponentFixture<MembersPage>, Fakes] = await render(
         'admin',

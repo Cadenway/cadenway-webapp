@@ -14,6 +14,7 @@ import type {
   InvitationLinkSettings,
   OrganizationInvitationLink,
 } from '../../models/invitation-link/invitation-link.interface';
+import { INVITATION_SETTLE_DELAYS_MS } from '../invitations/invitation-settle-delays.token';
 import { InvitationLinkStore, type InvitationLinkStoreInstance } from './invitation-link.store';
 
 /**
@@ -82,12 +83,16 @@ describe('InvitationLinkStore', () => {
    * @description
    * Creates the store and waits for its read.
    *
+   * @param {readonly number[]} [delays] - Waits before each settling resend.
    * @returns {Promise<InvitationLinkStoreInstance>} The store.
    */
-  async function create(): Promise<InvitationLinkStoreInstance> {
+  async function create(
+    delays: readonly number[] = [60_000],
+  ): Promise<InvitationLinkStoreInstance> {
     TestBed.configureTestingModule({
       providers: [
         InvitationLinkStore,
+        { provide: INVITATION_SETTLE_DELAYS_MS, useValue: delays },
         { provide: InvitationLinkApi, useValue: api },
         {
           provide: WORKSPACE_CONTEXT,
@@ -246,5 +251,65 @@ describe('InvitationLinkStore', () => {
     const first: Promise<unknown> = store.regenerate();
     expect(await store.disable()).toBe('skipped');
     await first;
+  });
+
+  it('keeps a regeneration of unknown outcome unsettled until a resend under its key answers', async () => {
+    api.regenerate
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }));
+    const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
+
+    expect(await store.regenerate()).toBe('uncertain');
+    expect(store.unsettled()).toBe('regenerate');
+
+    await vi.waitFor(() => {
+      expect(store.unsettled()).toBeNull();
+    });
+    expect(api.regenerate).toHaveBeenCalledTimes(3);
+    const keys: unknown[] = api.regenerate.mock.calls.map((call: unknown[]) => call[0]);
+    expect(new Set(keys).size).toBe(1);
+    expect(store.current()?.token).toBe('second');
+  });
+
+  it('settles a disabling of unknown outcome by disabling again', async () => {
+    api.disable.mockRejectedValueOnce(new HttpErrorResponse({ status: 502 }));
+    const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
+
+    expect(await store.disable()).toBe('uncertain');
+    expect(store.unsettled()).toBe('disable');
+
+    await vi.waitFor(() => {
+      expect(store.unsettled()).toBeNull();
+    });
+    expect(store.current()).toBeNull();
+  });
+
+  it('stays unsettled once every resend stayed unknown, and the same action settles it', async () => {
+    api.regenerate.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+    const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
+
+    await store.regenerate();
+    await vi.waitFor(() => {
+      expect(api.regenerate).toHaveBeenCalledTimes(4);
+    });
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(store.unsettled()).toBe('regenerate');
+
+    api.regenerate.mockResolvedValueOnce({ ...LINK, id: 'link-2', token: 'second' });
+    expect(await store.regenerate()).toBe('done');
+    expect(store.unsettled()).toBeNull();
+  });
+
+  it('settles a refused resend and reads the link again', async () => {
+    api.regenerate
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+      .mockRejectedValueOnce(problem(409, 'invitation-link.replay-superseded'));
+    const store: InvitationLinkStoreInstance = await create([0]);
+
+    await store.regenerate();
+    await vi.waitFor(() => {
+      expect(store.unsettled()).toBeNull();
+    });
+    expect(api.current.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -61,7 +61,7 @@
           cwInputGroupButton
           type="button"
           size="xs"
-          [disabled]="pending() === 'regenerate' || pending() === 'disable'"
+          [disabled]="unsettled() || pending() === 'regenerate' || pending() === 'disable'"
           (click)="copied.emit()"
           data-testid="invitation-link-copy"
         >
@@ -82,6 +82,19 @@
         </button>
       </cw-input-group-addon>
     </cw-input-group>
+    @if (unsettled()) {
+      <p
+        class="flex items-center gap-1 text-xs text-muted-foreground"
+        role="status"
+        data-testid="invitation-link-unsettled"
+      >
+        <ng-icon name="phosphorInfoBold" size="0.875rem" class="shrink-0" aria-hidden="true" />
+        <ng-container i18n="@@organization.members.link-unsettled"
+          >The last change of the link is being confirmed: Copy is available once it
+          is.</ng-container
+        >
+      </p>
+    }
     @if (expiredText(); as notice) {
       <p
         class="flex items-center gap-1 text-xs font-medium text-destructive"

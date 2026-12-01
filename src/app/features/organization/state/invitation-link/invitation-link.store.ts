@@ -25,6 +25,7 @@ import {
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
 
+import { INVITATION_SETTLE_DELAYS_MS } from '../invitations/invitation-settle-delays.token';
 import { InvitationLinkApi } from '../../data-access/services/invitation-link-api/invitation-link-api.service';
 import type {
   InvitationLinkSettings,
@@ -142,6 +143,18 @@ interface InvitationLinkState {
    * @readonly
    */
   readonly _kept: KeptKey | null;
+
+  /**
+   * Property unsettled
+   *
+   * @description
+   * The write whose outcome is still unknown, or null: until it is settled by an answer, the link
+   * shown may be about to change and must not be copied.
+   *
+   * @type {InvitationLinkAction | null}
+   * @readonly
+   */
+  readonly unsettled: InvitationLinkAction | null;
   // #endregion
 }
 
@@ -219,6 +232,17 @@ export interface InvitationLinkStoreInstance {
    * @readonly
    */
   readonly pending: Signal<InvitationLinkAction | null>;
+
+  /**
+   * Property unsettled
+   *
+   * @description
+   * The write whose outcome is still unknown, or null; `Copy` waits for it.
+   *
+   * @type {Signal<InvitationLinkAction | null>}
+   * @readonly
+   */
+  readonly unsettled: Signal<InvitationLinkAction | null>;
   // #endregion
 
   // #region Methods
@@ -299,7 +323,13 @@ function settingsSubject(settings: InvitationLinkSettings): string {
  * `replay-superseded`. A success drops the key, as does a definite refusal of the kept action; a
  * refusal of another action, which applied nothing, keeps it. A `409
  * invitation-link.replay-superseded` reads the link again: the replayed token no longer works. A
- * write of unknown outcome reads the link again, without taking that read as its answer. Every
+ * write of unknown outcome reads the link again, without taking that read as its answer, and stays
+ * `unsettled` (the link may be about to change, so `Copy` waits) until an answer settles it: the
+ * same request is sent again after each of `INVITATION_SETTLE_DELAYS_MS`, under the same key for a
+ * creation or a regeneration (the gateway replays it, or answers `replay-superseded`), as it is for
+ * a disabling (disabling again answers `204`). A success, a superseded replay or a definite
+ * refusal settles it; once the waits are spent it stays unsettled, and repeating the action, under
+ * the kept key, settles it. A newer write, a switch or the page going away stops the waits. Every
  * write is bound to the organization shown when it starts and to the page; a switch drops the key
  * and any late answer.
  *
@@ -307,7 +337,7 @@ function settingsSubject(settings: InvitationLinkSettings): string {
  */
 function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
   return signalStore(
-    withState<InvitationLinkState>({ pending: null, _kept: null }),
+    withState<InvitationLinkState>({ pending: null, _kept: null, unsettled: null }),
     withProps(() => {
       const api: InvitationLinkApi = inject(InvitationLinkApi);
       const workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
@@ -333,6 +363,53 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
       failed: (): boolean => store.link.status() === 'error',
     })),
     withMethods((store, destroyRef: DestroyRef = inject(DestroyRef)) => {
+      const delays: readonly number[] = inject(INVITATION_SETTLE_DELAYS_MS);
+      // Moved by each write and switch: the settling of an older write stops once it moved.
+      let generation: number = 0;
+      const wait: (ms: number) => Promise<void> = (ms: number): Promise<void> =>
+        new Promise<void>((resolve: () => void) => {
+          setTimeout(resolve, ms);
+        });
+      // Sends a write of unknown outcome again, after each wait, until an answer settles it.
+      const settle: (
+        action: InvitationLinkAction,
+        send: (organizationId: string) => Promise<OrganizationInvitationLink | null>,
+        organizationId: string,
+        mine: number,
+      ) => Promise<void> = async (
+        action: InvitationLinkAction,
+        send: (organizationId: string) => Promise<OrganizationInvitationLink | null>,
+        organizationId: string,
+        mine: number,
+      ): Promise<void> => {
+        const current: () => boolean = (): boolean =>
+          !destroyRef.destroyed &&
+          generation === mine &&
+          store._workspace.organization().id === organizationId &&
+          store.unsettled() === action;
+        for (const ms of delays) {
+          await wait(ms);
+          if (!current() || store.pending() !== null) return;
+          try {
+            const link: OrganizationInvitationLink | null = await send(organizationId);
+            if (!current()) return;
+            patchState(store, { _kept: null, unsettled: null });
+            store.link.set(link);
+            return;
+          } catch (error: unknown) {
+            if (!current() || isDroppedOrganizationWrite(error)) return;
+            if (isUnknownWriteOutcome(error)) continue;
+            // Superseded or refused: an answer settled it; the link shown is read again.
+            patchState(store, {
+              unsettled: null,
+              _kept: store._kept()?.action === action ? null : store._kept(),
+            });
+            store.link.reload();
+            return;
+          }
+        }
+        if (current()) store.link.reload();
+      };
       // Runs a write bound to the organization shown and classifies its end; `send` gives the link
       // after it, `onUnknown` keeps the key of an unknown outcome.
       const write: (
@@ -346,13 +423,15 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
       ): Promise<InvitationLinkOutcome> => {
         if (store.pending() !== null || !store.readable()) return 'skipped';
         const organizationId: string = store._workspace.organization().id;
+        generation += 1;
+        const mine: number = generation;
         const stillWanted: () => boolean = (): boolean =>
           !destroyRef.destroyed && store._workspace.organization().id === organizationId;
         patchState(store, { pending: action });
         try {
           const link: OrganizationInvitationLink | null = await send(organizationId);
           if (!stillWanted()) return 'dropped';
-          patchState(store, { _kept: null });
+          patchState(store, { _kept: null, unsettled: null });
           store.link.set(link);
           return 'done';
         } catch (error: unknown) {
@@ -361,17 +440,21 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
           const ownKey: boolean = store._kept()?.action === action;
           if (problem?.status === 409 && problem.code === 'invitation-link.replay-superseded') {
             if (ownKey) patchState(store, { _kept: null });
+            if (store.unsettled() === action) patchState(store, { unsettled: null });
             store.link.reload();
             return 'superseded';
           }
           if (isUnknownWriteOutcome(error)) {
             onUnknown?.(organizationId);
+            patchState(store, { unsettled: action });
             store.link.reload();
+            void settle(action, send, organizationId, mine);
             return 'uncertain';
           }
           // A definite refusal applied nothing and stores no replay: a later repetition of the
           // same action may run under a new key. A refusal of another action leaves the kept key.
           if (ownKey) patchState(store, { _kept: null });
+          if (store.unsettled() === action) patchState(store, { unsettled: null });
           return 'failed';
         } finally {
           if (!destroyRef.destroyed) patchState(store, { pending: null });
@@ -398,6 +481,8 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
           if (store._kept() !== null && store._kept()?.organizationId !== organizationId) {
             patchState(store, { _kept: null });
           }
+          generation += 1;
+          if (store.unsettled() !== null) patchState(store, { unsettled: null });
         }),
 
         retry(): void {

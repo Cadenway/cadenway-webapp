@@ -490,7 +490,7 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
 - One write runs at a time; every control is disabled meanwhile, and the switch shows the state
   being sent, put back to the link's when a write is refused. Each user action sends a fresh
   `Idempotency-Key` (`crypto.randomUUID()`). A write of unknown outcome (`isUnknownWriteOutcome`)
-  keeps its key and reads the link again, without taking that read as its answer, and warns
+  keeps its key and reads the link again, without taking that read as its answer; it stays unsettled, `Copy` disabled with `The last change of the link is being confirmed: Copy is available once it is.`, while the same request is sent again after each of `INVITATION_SETTLE_DELAYS_MS` (2, 4 and 8 s; the same key for a creation or a regeneration, disabling again answers `204`) until an answer, a superseded replay or a refusal settles it (once the waits are spent it stays unsettled until the same action is repeated); it warns
   `The invitation link may not have changed` / `Doing it again is safe.`: repeating the same
   action (the same settings, or any regeneration, whatever link a reread shows since: the key belongs to the user action) sends the same key, so the
   gateway replays the original token instead of rotating again. A success drops the key, as does a definite refusal of the kept action; a refusal of another action keeps it.

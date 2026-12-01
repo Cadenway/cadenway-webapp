@@ -150,6 +150,7 @@
         [loading]="link.loading()"
         [failed]="link.failed()"
         [pending]="link.pending()"
+        [unsettled]="link.unsettled() !== null"
         [domain]="linkDomain()"
         (enabled)="enableLink($event)"
         (disabled)="disableLink()"
