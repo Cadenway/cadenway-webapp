@@ -72,6 +72,9 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
 - `@cadenway/api-client`: `BillingService.getBillingSubscription` and
   `AuthenticationPolicyService.getAuthenticationPolicy` / `updateAuthenticationPolicy` through
   `data-access/`.
+- Quotas, largest files: `AttachmentsService.listLargestAttachments` through
+  `data-access/services/largest-files-api` (pinned with `If-Organization-Match`); `@cadenway/ui`
+  `alert`, `dialog`, `empty` and `skeleton`.
 - General section: `OrganizationsService` (`getCurrentOrganization`, `updateCurrentOrganization`)
   and the logo operations of `ProfileMediaService` (`getOrganizationLogo`,
   `startOrganizationLogoUpload`, `setOrganizationLogo`, `deleteOrganizationLogo`) through
@@ -404,8 +407,26 @@ cancelled` / `...resent`) and
   `<used> GB / <limit> GB` in gigabytes of 10^9 bytes, with the free room, the room left before
   refusal, or the refusal beyond the limit) and `Guests` (the count and its note, without a gauge:
   the contract states no guest limit). The cycle dates, the stat tiles, the API calls, automations
-  and webhooks meters (gap B15), the storage split card with `See files`, `Increase the quota` and
-  the largest files dialog (gap B16), and the alerts and overage card are not rendered.
+  and webhooks meters (gap B15), the storage split card with `Increase the quota`, and the alerts
+  and overage card are not rendered. The split card's last row (`Organisation.dc.html` lines
+  420-424) stands alone below the limits: a note and `See files`.
+- `See files` opens `LargestFilesDialog` (`ui/dialogs/largest-files-dialog`, lines 739-756,
+  `lg`), which provides `LargestFilesStore` and reads `GET /v1/attachments/largest` (owner or
+  admin, session only) from its first page at each opening. Pages of 20 are followed by their
+  cursor until 20 files are gathered, the list ends (`nextCursor` null) or 10 pages were read;
+  a page with fewer files, or none, never ends the list, so `No attachments` shows only once a
+  page without a next cursor ended it empty, and `Show more` reads on while it has not. A cursor
+  answered back unchanged fails the read. A failed first read (`503 task.visibility-unavailable`
+  among others) shows the error panel with `Retry`, which reads from the first page again; a
+  failed later read keeps the rows with an inline alert whose `Retry` reads that page again. A
+  read answered after an organization switch or a reopening is dropped.
+- Each row shows the icon of its media type, the name, `<task key> · Attachment · <date>` and
+  the size (binary KB, MB or GB); the header counts the files read and their size. A redacted
+  record (a task the reader cannot open) is `Private file` with a lock, its date and its size
+  only, and the adapter keeps nothing else from it even if the gateway sent more. Differences
+  from the mockup the contract states: attachments only, and the task key in place of the list.
+  The mockup's per-row `Remove` (deletion with undo) is not offered: `deleteTaskAttachment` keeps
+  its own rules on its task, and a private file cannot be deleted from here.
 - A meter is high (balise) from 80 % of its limit and critical (grenat) from 90 %, the share the
   navigation's `Critical quota` alert uses (`quotaZone`, `ui/components/quota-meters`); the page
   forces that zone on `cw-meter`, whose own critical zone starts at 95 %. Each gauge draws the
@@ -544,13 +565,20 @@ Members section (`organization.members.*`):
 
 Quotas section (`organization.quotas.*`):
 
-| Unit                                                                          | Reason                                                                                      |
-| ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `seats-note-one`                                                              | Singular form of the mockup's plural free seats note.                                       |
-| `storage-value`, `storage-note`, `storage-note-high`, `storage-note-critical` | The mockup's texts with the contract's limit in place of its fixed 100 GB.                  |
-| `loading`, `failed-title`, `failed-text`, `retry`                             | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids. |
-| `meter-free`, `meter-unmeasured`, `meter-threshold`                           | Texts of the `cw-meter` brick, never shown here; the French keeps the brick's defaults.     |
-| `refresh-failed`, `refresh-retry`                                             | The mockup draws no failed reread of figures already shown.                                 |
+| Unit                                                                                                                       | Reason                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `seats-note-one`                                                                                                           | Singular form of the mockup's plural free seats note.                                               |
+| `storage-value`, `storage-note`, `storage-note-high`, `storage-note-critical`                                              | The mockup's texts with the contract's limit in place of its fixed 100 GB.                          |
+| `loading`, `failed-title`, `failed-text`, `retry`                                                                          | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.         |
+| `meter-free`, `meter-unmeasured`, `meter-threshold`                                                                        | Texts of the `cw-meter` brick, never shown here; the French keeps the brick's defaults.             |
+| `refresh-failed`, `refresh-retry`                                                                                          | The mockup draws no failed reread of figures already shown.                                         |
+| `files-note`                                                                                                               | The mockup's note counts the 20 largest files and their exports; the contract serves no such total. |
+| `files-summary`, `files-summary-one`                                                                                       | The mockup's `<n> fichiers · <size> Go, …` over the files read so far, with a singular form.        |
+| `files-private`                                                                                                            | Product decision: a redacted file shows as a private file with its size and date only.              |
+| `files-kind`, `files-detail`                                                                                               | The task key where the mockup writes the list; attachments only, so one kind.                       |
+| `files-kb`, `files-mb`, `files-gb`                                                                                         | Attachments are at most 25 MB; the mockup's sizes are in gigabytes.                                 |
+| `files-empty`, `files-empty-text`, `files-none-yet`                                                                        | The mockup's empty state follows deletions this dialog does not offer.                              |
+| `files-failed`, `files-failed-text`, `files-more-failed`, `files-retry`, `files-more-retry`, `files-loading`, `files-more` | The mockup draws no failed, loading or paged read; `Réessayer` is the mockup's word.                |
 
 | Unit                                                                                                                                                                                                          | Reason                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

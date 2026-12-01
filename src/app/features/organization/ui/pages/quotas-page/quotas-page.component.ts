@@ -40,6 +40,7 @@ import {
   toCsv,
   usageFileName,
 } from '../../../utils/usage-csv/usage-csv.util';
+import { LargestFilesDialog } from '../../dialogs/largest-files-dialog/largest-files-dialog.component';
 import {
   type QuotaMeter,
   QuotaMeters,
@@ -66,8 +67,9 @@ const GIGABYTE: number = 1_000_000_000;
  * seats and attachment storage meters (balise from 80 %, grenat from 90 %) and the guests count,
  * which has no limit in the contract. It shows only what `getBillingSubscription` serves: the
  * cycle dates, the stat tiles, the API calls, automations and webhooks meters (gap B15), the
- * storage split, `See files` with the largest files dialog (gap B16) and the alerts card are not
- * rendered. It reads the shared `SubscriptionStore` of the `/:org` route, which outlives the
+ * storage split and the alerts card are not rendered. Below the limits, `See files` opens
+ * `LargestFilesDialog`, which lists the organization's largest attachments; the storage split it
+ * sits in on the mockup (lines 412-425) is not served, so it stands in its own card. It reads the shared `SubscriptionStore` of the `/:org` route, which outlives the
  * page, so the page reads it again when it opens (`SubscriptionStore.refresh()`, which keeps the
  * figures shown meanwhile; nothing more is sent while the first read is under way). The section
  * skeleton shows until the first answer, a failed read shows the section's error panel in place
@@ -91,6 +93,7 @@ const GIGABYTE: number = 1_000_000_000;
     CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
+    LargestFilesDialog,
     NgIcon,
     QuotaMeters,
   ],
@@ -137,6 +140,17 @@ export class QuotasPage {
    * @readonly
    */
   protected readonly exporting: WritableSignal<boolean> = signal(false);
+
+  /**
+   * Property filesOpen
+   *
+   * @description
+   * Whether the largest files dialog shows.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  protected readonly filesOpen: WritableSignal<boolean> = signal(false);
 
   /**
    * Property workspace
