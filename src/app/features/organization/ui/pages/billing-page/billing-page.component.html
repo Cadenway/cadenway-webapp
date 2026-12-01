@@ -422,6 +422,8 @@
   [pending]="sales.sending()"
   [refused]="salesRefused()"
   [emailRequired]="salesEmailRequired()"
-  [uncertain]="salesUncertain()"
+  [kept]="sales.kept()"
   (submitted)="sendSales($event)"
+  (retried)="retrySales()"
+  (discarded)="discardSales()"
 />

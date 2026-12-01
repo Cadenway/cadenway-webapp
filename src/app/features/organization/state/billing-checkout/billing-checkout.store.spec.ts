@@ -201,13 +201,13 @@ describe('BillingCheckoutStore', () => {
 
   it('takes a new key two hours after the last one', async () => {
     await store().start(null);
-    const stored: CheckoutKeyRecord = JSON.parse(
-      sessionStorage.getItem(CHECKOUT_KEY_STORAGE) ?? '{}',
-    ) as CheckoutKeyRecord;
+    const [stored]: CheckoutKeyRecord[] = JSON.parse(
+      sessionStorage.getItem(CHECKOUT_KEY_STORAGE) ?? '[]',
+    ) as CheckoutKeyRecord[];
     expect(stored).toMatchObject({ organizationId: 'org-nord', userId: 'user-camille' });
     sessionStorage.setItem(
       CHECKOUT_KEY_STORAGE,
-      JSON.stringify({ ...stored, createdAt: Date.now() - CHECKOUT_KEY_LIFETIME_MS }),
+      JSON.stringify([{ ...stored, createdAt: Date.now() - CHECKOUT_KEY_LIFETIME_MS }]),
     );
 
     await recreated().start(null);
@@ -502,5 +502,22 @@ describe('BillingCheckoutStore', () => {
     api.checkout.mockRejectedValueOnce(problem(409, 'billing.price-unavailable'));
 
     await expect(store().start('month')).resolves.toBe('price-unavailable');
+  });
+
+  it('keeps each interval key while its outcome is unknown, so each replays its own', async () => {
+    const checkout: InstanceType<typeof BillingCheckoutStore> = store();
+    api.checkout
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+
+    await expect(checkout.start('year')).resolves.toBe('failed');
+    await expect(checkout.start('month')).resolves.toBe('failed');
+    const again: InstanceType<typeof BillingCheckoutStore> = recreated();
+    await again.start('year');
+    await again.start('month');
+
+    expect(keysSent()[2]).toBe(keysSent()[0]);
+    expect(keysSent()[3]).toBe(keysSent()[1]);
+    expect(keysSent()[1]).not.toBe(keysSent()[0]);
   });
 });

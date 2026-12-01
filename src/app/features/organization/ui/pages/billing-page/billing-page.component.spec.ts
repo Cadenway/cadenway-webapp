@@ -873,6 +873,73 @@ describe('BillingPage', () => {
     );
   });
 
+  it('locks a sales request of unknown outcome to Try again with the same request and key', async () => {
+    api['salesRequest'].mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const harness: RouterTestingHarness = await open();
+    byTestId(harness, 'plan-offer-enterprise-action')?.click();
+    await expect.poll(() => inDocument('sales-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    const size: HTMLInputElement = inDocument('sales-team-size') as HTMLInputElement;
+    size.value = '200';
+    size.dispatchEvent(new Event('input'));
+    inDocument('sales-submit')?.click();
+
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return inDocument('sales-uncertain') !== null;
+      })
+      .toBe(true);
+    expect((inDocument('sales-team-size') as HTMLInputElement).disabled).toBe(true);
+    expect(inDocument('sales-submit')?.textContent.trim()).toBe('Try again');
+    inDocument('sales-submit')?.click();
+
+    await vi.waitFor(() => {
+      expect(toasts.success).toHaveBeenCalledWith('Request sent', {
+        description: 'The sales team answers you within one business day.',
+      });
+    });
+    expect(api['salesRequest'].mock.calls[1]).toEqual(api['salesRequest'].mock.calls[0]);
+    expect(api['salesRequest'].mock.calls[0][0]).toEqual({
+      teamSize: 200,
+      contactEmail: '',
+      message: '',
+    });
+  });
+
+  it('sends a new sales request with a new key only after the owner discards the lost one', async () => {
+    api['salesRequest'].mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const harness: RouterTestingHarness = await open();
+    byTestId(harness, 'plan-offer-enterprise-action')?.click();
+    await expect.poll(() => inDocument('sales-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    inDocument('sales-submit')?.click();
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return inDocument('sales-discard') !== null;
+      })
+      .toBe(true);
+
+    inDocument('sales-discard')?.click();
+    harness.detectChanges();
+    const size: HTMLInputElement = inDocument('sales-team-size') as HTMLInputElement;
+    expect(size.disabled).toBe(false);
+    expect(inDocument('sales-submit')?.textContent.trim()).toBe('Send the request');
+    size.value = '250';
+    size.dispatchEvent(new Event('input'));
+    inDocument('sales-submit')?.click();
+
+    await vi.waitFor(() => {
+      expect(api['salesRequest']).toHaveBeenCalledTimes(2);
+    });
+    expect(api['salesRequest'].mock.calls[1][0]).toEqual({
+      teamSize: 250,
+      contactEmail: '',
+      message: '',
+    });
+    expect(api['salesRequest'].mock.calls[1][1]).not.toBe(api['salesRequest'].mock.calls[0][1]);
+  });
   it('asks for an address when the account has none to answer', async () => {
     api['salesRequest'].mockRejectedValueOnce(problem(409, 'billing.contact-email-required'));
     const harness: RouterTestingHarness = await open();

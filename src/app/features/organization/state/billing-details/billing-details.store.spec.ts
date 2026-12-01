@@ -11,6 +11,7 @@ import {
 import { BillingApi } from '../../data-access/services/billing-api/billing-api.service';
 import type { SubscriptionDetails } from '../../models/subscription-details/subscription-details.interface';
 import { CHECKOUT_REDIRECT } from '../billing-checkout/checkout-redirect.token';
+import { SubscriptionStore } from '../subscription/subscription.store';
 import { BillingDetailsStore, type DetailsOutcome } from './billing-details.store';
 
 /**
@@ -90,6 +91,7 @@ describe('BillingDetailsStore', () => {
     portal: Mock;
   };
   let redirect: Mock;
+  let refreshShared: Mock;
   let shown: WritableSignal<WorkspaceOrganization>;
   let role: WritableSignal<string>;
 
@@ -107,6 +109,7 @@ describe('BillingDetailsStore', () => {
         BillingDetailsStore,
         { provide: BillingApi, useValue: api },
         { provide: CHECKOUT_REDIRECT, useValue: redirect },
+        { provide: SubscriptionStore, useValue: { refresh: refreshShared } },
         { provide: WORKSPACE_CONTEXT, useValue: { organization: shown, role } },
       ],
     });
@@ -151,6 +154,7 @@ describe('BillingDetailsStore', () => {
       portal: vi.fn(() => Promise.resolve('https://billing.stripe.com/p/session/test_nord')),
     };
     redirect = vi.fn();
+    refreshShared = vi.fn(() => Promise.resolve(true));
     shown = signal(organization('org-nord'));
     role = signal('owner');
   });
@@ -228,6 +232,7 @@ describe('BillingDetailsStore', () => {
 
     expect(instance.uncertain()).toBeNull();
     expect(api.updateSeats).toHaveBeenCalledTimes(1);
+    expect(refreshShared).toHaveBeenCalledTimes(1);
   });
 
   it('reads the details again when the subscription changed meanwhile', async () => {
@@ -331,5 +336,17 @@ describe('BillingDetailsStore', () => {
       '/org-nord/organization/billing',
     );
     expect(redirect).toHaveBeenCalledWith('https://billing.stripe.com/p/session/test_nord');
+  });
+
+  it('refreshes the shared subscription once a change is confirmed, not after a refusal', async () => {
+    const instance: InstanceType<typeof BillingDetailsStore> = await store();
+    api.scheduleDowngrade.mockRejectedValueOnce(problem(409, 'billing.plan-change-unavailable'));
+
+    await instance.downgrade();
+    expect(refreshShared).not.toHaveBeenCalled();
+    await settled(instance);
+    await instance.changeSeats(27);
+
+    expect(refreshShared).toHaveBeenCalledTimes(1);
   });
 });

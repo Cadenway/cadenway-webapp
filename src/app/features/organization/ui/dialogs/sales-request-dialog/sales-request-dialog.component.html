@@ -118,13 +118,29 @@
       }
     </div>
 
-    @if (uncertain()) {
-      <p class="text-xs text-muted-foreground" role="status" data-testid="sales-uncertain">
-        <ng-container i18n="@@organization.billing.sales-uncertain"
-          >The request may not have been sent. Sending it again is safe: the sales team receives it
-          once.</ng-container
+    @if (kept()) {
+      <div class="flex flex-col items-start gap-2" role="status" data-testid="sales-uncertain">
+        <p class="text-xs text-muted-foreground">
+          <ng-container i18n="@@organization.billing.sales-uncertain"
+            >The request may not have been sent. Try again sends the same request, which the sales
+            team receives once; to change it, discard it and send a new request.</ng-container
+          >
+        </p>
+        <button
+          cwButton
+          type="button"
+          variant="link"
+          size="xs"
+          class="px-0"
+          [disabled]="pending()"
+          (click)="discarded.emit()"
+          data-testid="sales-discard"
         >
-      </p>
+          <ng-container i18n="@@organization.billing.sales-discard"
+            >Discard and send a new request</ng-container
+          >
+        </button>
+      </div>
     }
   </form>
 
@@ -139,7 +155,11 @@
       [loading]="pending()"
       data-testid="sales-submit"
     >
-      <ng-container i18n="@@organization.billing.sales-submit">Send the request</ng-container>
+      @if (kept()) {
+        <ng-container i18n="@@organization.billing.try-again">Try again</ng-container>
+      } @else {
+        <ng-container i18n="@@organization.billing.sales-submit">Send the request</ng-container>
+      }
     </button>
   </cw-dialog-footer>
 </cw-dialog>

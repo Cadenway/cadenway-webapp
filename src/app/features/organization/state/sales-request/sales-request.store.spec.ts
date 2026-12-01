@@ -96,16 +96,35 @@ describe('SalesRequestStore', () => {
     });
   });
 
-  it('sends the same request again with its key after a lost answer, and another with a new one', async () => {
+  it('locks a request of unknown outcome to the same request and key until it is settled', async () => {
     const sales: InstanceType<typeof SalesRequestStore> = store();
     api.salesRequest.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
 
     await expect(sales.submit(REQUEST)).resolves.toEqual({ kind: 'uncertain' });
-    await expect(sales.submit(REQUEST)).resolves.toEqual({ kind: 'sent' });
+    expect(sales.kept()).toEqual(REQUEST);
+    await expect(sales.submit({ ...REQUEST, message: 'SSO for 200 people' })).resolves.toEqual({
+      kind: 'locked',
+    });
+    expect(api.salesRequest).toHaveBeenCalledTimes(1);
+    await expect(sales.retry()).resolves.toEqual({ kind: 'sent' });
     await sales.submit({ ...REQUEST, message: 'SSO for 200 people' });
 
     expect(keys()[1]).toBe(keys()[0]);
+    expect(api.salesRequest.mock.calls[1][0]).toEqual(REQUEST);
     expect(keys()[2]).not.toBe(keys()[0]);
+    expect(sales.kept()).toBeNull();
+  });
+
+  it('takes a new key only once the owner discards the request of unknown outcome', async () => {
+    const sales: InstanceType<typeof SalesRequestStore> = store();
+    api.salesRequest.mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }));
+    await sales.submit(REQUEST);
+
+    sales.discard();
+    await expect(sales.submit({ ...REQUEST, teamSize: 250 })).resolves.toEqual({ kind: 'sent' });
+
+    expect(sales.kept()).toBeNull();
+    expect(keys()[1]).not.toBe(keys()[0]);
   });
 
   it('maps the refusals to fields and notices', async () => {

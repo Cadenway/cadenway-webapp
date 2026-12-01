@@ -44,6 +44,7 @@ import {
   CHECKOUT_REDIRECT,
   type CheckoutRedirect,
 } from '../billing-checkout/checkout-redirect.token';
+import { SubscriptionStore } from '../subscription/subscription.store';
 
 /**
  * Type DetailsAction
@@ -667,6 +668,9 @@ function createBillingDetailsStore(): Type<BillingDetailsStoreInstance> {
         destroyRef: DestroyRef = inject(DestroyRef),
         redirect: CheckoutRedirect = inject(CHECKOUT_REDIRECT),
         locationStrategy: LocationStrategy = inject(LocationStrategy),
+        subscriptions: InstanceType<typeof SubscriptionStore> | null = inject(SubscriptionStore, {
+          optional: true,
+        }),
       ) => {
         const workspace: WorkspaceContextPort = store._workspace;
         const api: BillingApi = store._api;
@@ -699,6 +703,8 @@ function createBillingDetailsStore(): Type<BillingDetailsStoreInstance> {
             if (next !== null) store.details.set(next);
             // The answer names the seats or the plan change; the next invoice follows a read.
             store.details.reload();
+            // The shell's plan line, Members and Quotas read the shared subscription's limits.
+            void subscriptions?.refresh();
             return { kind: 'done' };
           } catch (error: unknown) {
             if (!stillWanted() || isDroppedOrganizationWrite(error)) return { kind: 'dropped' };
@@ -863,7 +869,10 @@ function createBillingDetailsStore(): Type<BillingDetailsStoreInstance> {
               const kept: KeptWrite | null = store._uncertain();
               if (details === null || kept === null) return;
               if (kept.organizationId !== workspace.organization().id) return;
-              if (reached(details, kept)) patchState(store, { _uncertain: null });
+              if (reached(details, kept)) {
+                patchState(store, { _uncertain: null });
+                void subscriptions?.refresh();
+              }
             },
           ),
 
@@ -902,7 +911,9 @@ function createBillingDetailsStore(): Type<BillingDetailsStoreInstance> {
  * read again, and no other change may start until it settles: a read showing what it asked for
  * confirms it (reads only confirm, they never send), `retryUncertain()` repeats it so Billing
  * replays its first answer, and a definite refusal of that repetition ends it. A confirmed change
- * merges its answer into the details shown and reads them again; a read answering an older
+ * merges its answer into the details shown, reads them again and refreshes the shared
+ * `SubscriptionStore` of `/:org` (the plan line, Members and Quotas show its limits), as does a
+ * read confirming a change of unknown outcome; a read answering an older
  * version than that change left is not shown over it. `412 request.version-mismatch` reads the
  * details again (`outdated`). Each change and the portal are bound to the organization and the
  * page they started on: after a switch, a `412 organization.context-changed` or once the page is

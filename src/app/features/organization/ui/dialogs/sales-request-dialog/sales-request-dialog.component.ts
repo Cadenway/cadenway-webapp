@@ -115,6 +115,23 @@ const REFUSED_MESSAGES: Readonly<Record<SalesRequestField, string>> = {
 };
 
 /**
+ * Function modelOf
+ *
+ * @description
+ * The fields of a request as typed.
+ *
+ * @param {SalesRequest} request - The request.
+ * @returns {SalesModel} The fields.
+ */
+function modelOf(request: SalesRequest): SalesModel {
+  return {
+    teamSize: request.teamSize === null ? '' : String(request.teamSize),
+    contactEmail: request.contactEmail,
+    message: request.message,
+  };
+}
+
+/**
  * Function focusFirstError
  *
  * @description
@@ -138,8 +155,11 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * address when empty) and a message, so an empty form sends the mockup's one-click request.
  * Each field shows its error after touch or submit; an invalid submit focuses the first invalid
  * field. Billing's refusals show on their field: `refused` (from `400 request.invalid`) and
- * `emailRequired` (`409 billing.contact-email-required`), until the field changes. `uncertain`
- * says the last request may have been recorded and that sending it again is safe.
+ * `emailRequired` (`409 billing.contact-email-required`), until the field changes.
+ *
+ * While a request of unknown outcome is `kept`, the form shows it, locked: `Try again` sends the
+ * same request (`retried`), and changing it needs the explicit `Discard and send a new request`
+ * (`discarded`), after which the fields unlock with its values and the next send takes a new key.
  *
  * Presentational: `Send the request` emits the request; the page closes the dialog once Billing
  * answered.
@@ -210,15 +230,37 @@ export class SalesRequestDialog {
   public readonly emailRequired: InputSignal<boolean> = input<boolean>(false);
 
   /**
-   * Property uncertain
+   * Property kept
    *
    * @description
-   * Whether the last request's answer was lost.
+   * The request whose answer was lost, which locks the form, or null.
    *
-   * @type {InputSignal<boolean>}
+   * @type {InputSignal<SalesRequest | null>}
    * @readonly
    */
-  public readonly uncertain: InputSignal<boolean> = input<boolean>(false);
+  public readonly kept: InputSignal<SalesRequest | null> = input<SalesRequest | null>(null);
+
+  /**
+   * Property retried
+   *
+   * @description
+   * Emitted by `Try again` while a request is kept.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly retried: OutputEmitterRef<void> = output();
+
+  /**
+   * Property discarded
+   *
+   * @description
+   * Emitted by `Discard and send a new request`.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly discarded: OutputEmitterRef<void> = output();
 
   /**
    * Property submitted
@@ -273,7 +315,7 @@ export class SalesRequestDialog {
    * @readonly
    */
   protected readonly salesForm: FieldTree<SalesModel> = form(this.model, (path) => {
-    disabled(path, { when: (): boolean => this.pending() });
+    disabled(path, { when: (): boolean => this.pending() || this.kept() !== null });
     validate(path.teamSize, (context: FieldContext<string>) => {
       const text: string = context.value().trim();
       if (this.refusedShown().includes('teamSize')) {
@@ -367,9 +409,19 @@ export class SalesRequestDialog {
     effect((): void => {
       if (!this.open()) return;
       untracked((): void => {
-        this.model.set({ teamSize: '', contactEmail: '', message: '' });
+        const kept: SalesRequest | null = this.kept();
+        this.model.set(
+          kept === null ? { teamSize: '', contactEmail: '', message: '' } : modelOf(kept),
+        );
         this.refusedShown.set([]);
         this.salesForm().reset();
+      });
+    });
+    effect((): void => {
+      const kept: SalesRequest | null = this.kept();
+      if (kept === null) return;
+      untracked((): void => {
+        this.model.set(modelOf(kept));
       });
     });
     let typed: SalesModel | null = null;
@@ -406,6 +458,10 @@ export class SalesRequestDialog {
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
     if (this.pending()) return;
+    if (this.kept() !== null) {
+      this.retried.emit();
+      return;
+    }
     await submit(this.salesForm, {
       action: (): Promise<void> => {
         const { teamSize, contactEmail, message }: SalesModel = this.model();

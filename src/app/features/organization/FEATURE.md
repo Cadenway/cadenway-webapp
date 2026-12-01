@@ -634,8 +634,10 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
   `Try again`; no other change starts until it settles. Reads only confirm: a read showing what it
   asked for settles it; `Try again` sends the same request, which Billing replays; a definite
   refusal of it ends it. A confirmed change merges its answer (or the `ETag` of a `204`) into the
-  details and reads them again; a read older than the version a change left is not shown over
-  it. `412 request.version-mismatch` reads again and toasts `The subscription changed meanwhile`;
+  details and reads them again, and refreshes the shared `SubscriptionStore`
+  (`SubscriptionStore.refresh()`), so the plan line, Members and Quotas show the new limits; a
+  read confirming a change of unknown outcome refreshes it too. A read older than the version a
+  change left is not shown over it. `412 request.version-mismatch` reads again and toasts `The subscription changed meanwhile`;
   `409 billing.subscription-change-in-progress`, `billing.seats-not-adjustable`,
   `billing.plan-change-unavailable` and `429` toast why. Changes and the portal are bound to the
   organization and page they started on (after a switch or `412 organization.context-changed`
@@ -661,8 +663,11 @@ secure page` opens the Stripe Billing Portal (`payment-method-update`); `Edit bi
   `BillingSalesRequestSubmission` (team size, address to answer, message); empty, it sends the
   mockup's one-click request. Fields are checked after touch or submit; `400 request.invalid`
   marks the fields its issues name and `409 billing.contact-email-required` asks for the address.
-  A lost answer keeps the dialog open (`Sending it again is safe`) and the same body sends the same
-  key. `202` toasts the mockup's `Request sent` / `The sales team answers you within one business
+  A lost answer keeps the request with its key and locks the dialog to it: the fields show it
+  disabled, `Try again` sends the same body and key, and another request needs the explicit
+  `Discard and send a new request`, which unlocks the fields and lets the next send take a new
+  key; the store refuses another body meanwhile (`locked`). A definite refusal of the kept key
+  ends it. `202` toasts the mockup's `Request sent` / `The sales team answers you within one business
 day.`.
 - The section skeleton shows until the organization's first invoices page and its details
   answered. The first invoices read is the primary read: its failure reaches the route's error
@@ -694,13 +699,15 @@ longer available`. The
   specs replace.
 - Billing keeps a Checkout open for two hours and answers `409 billing.checkout-in-progress` to
   another key meanwhile, so the key outlives the page: `sessionStorage`
-  (`cadenway-billing-checkout-key`) holds `{ organizationId, slug, userId, key, createdAt,
+  (`cadenway-billing-checkout-key`) holds records `{ organizationId, slug, userId, key, createdAt,
 interval }`, which survives the same-tab round trip to Stripe. A checkout of the same person,
   organization and interval within two hours sends that key again, so coming back from a
-  cancelled Checkout replays the open session; another interval takes a new key (Billing replays a
-  key with an equivalent body only), and its definite refusal puts the open session's key back. A
-  definite refusal, `?checkout=success` and two hours drop it; a key of another person or
-  organization is never sent. A paid plan observed also reads the details again. A browser that refuses the storage keeps the key for the page
+  cancelled Checkout replays the open session. The entry is a list with one record per
+  organization, person and interval: another interval takes and keeps its own key (Billing
+  replays a key with an equivalent body only) without replacing the first, so each interval
+  replays its own key until its outcome is conclusive. A definite refusal drops that interval's
+  key, `?checkout=success` the organization's keys, and two hours any key; a key of another person
+  or organization is never sent; a single record stored before reads as a list of one. A paid plan observed also reads the details again. A browser that refuses the storage keeps the key for the page
   only. Follow-up (contract first, `cadenway-api-contracts` then Billing): the two-hour lifetime
   is Billing's behaviour, not yet stated in `startBillingCheckout`; once the contract states it
   (or answers the session's expiry), `CHECKOUT_KEY_LIFETIME_MS` follows it.

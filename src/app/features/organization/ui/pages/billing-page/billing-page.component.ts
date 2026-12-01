@@ -421,17 +421,6 @@ export class BillingPage {
   protected readonly salesEmailRequired: WritableSignal<boolean> = signal<boolean>(false);
 
   /**
-   * Property salesUncertain
-   *
-   * @description
-   * Whether the last sales request's answer was lost.
-   *
-   * @type {WritableSignal<boolean>}
-   * @readonly
-   */
-  protected readonly salesUncertain: WritableSignal<boolean> = signal<boolean>(false);
-
-  /**
    * Property interval
    *
    * @description
@@ -991,7 +980,6 @@ export class BillingPage {
   protected openSales(): void {
     this.salesRefused.set([]);
     this.salesEmailRequired.set(false);
-    this.salesUncertain.set(false);
     this.salesOpen.set(true);
   }
 
@@ -1008,19 +996,52 @@ export class BillingPage {
   protected async sendSales(request: SalesRequest): Promise<void> {
     this.salesRefused.set([]);
     this.salesEmailRequired.set(false);
-    const outcome: SalesRequestOutcome = await this.sales.submit(request);
+    this.showSales(await this.sales.submit(request));
+  }
+
+  /**
+   * Method retrySales
+   *
+   * @description
+   * Sends the request of unknown outcome again, with its body and key, and toasts the outcome.
+   *
+   * @returns {Promise<void>} Resolves once handled.
+   */
+  protected async retrySales(): Promise<void> {
+    this.salesRefused.set([]);
+    this.salesEmailRequired.set(false);
+    this.showSales(await this.sales.retry());
+  }
+
+  /**
+   * Method discardSales
+   *
+   * @description
+   * Gives up the request of unknown outcome on the owner's explicit choice; the dialog's fields
+   * unlock and the next request takes a new key.
+   */
+  protected discardSales(): void {
+    this.sales.discard();
+  }
+
+  /**
+   * Method showSales
+   *
+   * @description
+   * Shows how a sales request ended: closes the dialog and toasts a recorded one; refused fields,
+   * a needed address and a lost answer keep the dialog open (the kept request locks it).
+   *
+   * @param {SalesRequestOutcome} outcome - How it ended.
+   */
+  private showSales(outcome: SalesRequestOutcome): void {
     switch (outcome.kind) {
       case 'sent':
-        this.salesUncertain.set(false);
         this.salesOpen.set(false);
         this.track(
           this.toasts.success($localize`:@@organization.billing.sales-sent:Request sent`, {
             description: $localize`:@@organization.billing.sales-sent-text:The sales team answers you within one business day.`,
           }),
         );
-        break;
-      case 'uncertain':
-        this.salesUncertain.set(true);
         break;
       case 'email-required':
         this.salesEmailRequired.set(true);
@@ -1045,6 +1066,8 @@ export class BillingPage {
           ),
         );
         break;
+      case 'uncertain':
+      case 'locked':
       case 'dropped':
       case 'skipped':
         break;

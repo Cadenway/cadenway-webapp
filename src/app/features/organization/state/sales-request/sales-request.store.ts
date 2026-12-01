@@ -1,5 +1,12 @@
 import { DestroyRef, inject, type Signal, type Type } from '@angular/core';
-import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
+import {
+  patchState,
+  signalStore,
+  withComputed,
+  withMethods,
+  withProps,
+  withState,
+} from '@ngrx/signals';
 
 import {
   type ApiProblem,
@@ -33,15 +40,18 @@ export type SalesRequestField = 'teamSize' | 'contactEmail' | 'message';
  *
  * @description
  * How a sales request ended: `sent` (recorded, or the open request of the last 7 days);
- * `uncertain` when the answer was lost (sending the same request again is safe); `email-required`
- * when no address can be answered; `invalid` with the fields `400 request.invalid` names;
- * `rate-limited` with the seconds to wait; `failed`; `dropped` once the organization or the page
- * changed; `skipped` while a request is sent.
+ * `uncertain` when the answer was lost (the request is kept to be sent again); `locked` when
+ * another request was asked while one of unknown outcome is kept; `email-required` when no address
+ * can be answered; `invalid` with the fields `400 request.invalid` names; `rate-limited` with the
+ * seconds to wait; `failed`; `dropped` once the organization or the page changed; `skipped` while
+ * a request is sent or when none is kept to send again.
  *
- * @type {{ kind: 'sent' | 'uncertain' | 'email-required' | 'failed' | 'dropped' | 'skipped' } | { kind: 'invalid'; fields: readonly SalesRequestField[] } | { kind: 'rate-limited'; retryAfter: number | null }}
+ * @type {{ kind: 'sent' | 'uncertain' | 'locked' | 'email-required' | 'failed' | 'dropped' | 'skipped' } | { kind: 'invalid'; fields: readonly SalesRequestField[] } | { kind: 'rate-limited'; retryAfter: number | null }}
  */
 export type SalesRequestOutcome =
-  | { kind: 'sent' | 'uncertain' | 'email-required' | 'failed' | 'dropped' | 'skipped' }
+  | {
+      kind: 'sent' | 'uncertain' | 'locked' | 'email-required' | 'failed' | 'dropped' | 'skipped';
+    }
   | { kind: 'invalid'; fields: readonly SalesRequestField[] }
   | { kind: 'rate-limited'; retryAfter: number | null };
 
@@ -49,7 +59,7 @@ export type SalesRequestOutcome =
  * Interface KeptRequest
  *
  * @description
- * A request whose answer was lost: the same body for the same organization sends its key again.
+ * A request whose answer was lost, kept with its key until it is settled or discarded.
  */
 interface KeptRequest {
   // #region Properties
@@ -65,15 +75,15 @@ interface KeptRequest {
   readonly organizationId: string;
 
   /**
-   * Property body
+   * Property request
    *
    * @description
-   * The body sent, serialized, to compare an equivalent request.
+   * The request as sent.
    *
-   * @type {string}
+   * @type {SalesRequest}
    * @readonly
    */
-  readonly body: string;
+  readonly request: SalesRequest;
 
   /**
    * Property key
@@ -138,6 +148,18 @@ export interface SalesRequestStoreInstance {
    * @readonly
    */
   readonly sending: Signal<boolean>;
+
+  /**
+   * Property kept
+   *
+   * @description
+   * The request of the organization shown whose answer was lost, or null. While it is kept, only
+   * the same request is sent (`retry()`), until `discard()`.
+   *
+   * @type {Signal<SalesRequest | null>}
+   * @readonly
+   */
+  readonly kept: Signal<SalesRequest | null>;
   // #endregion
 
   // #region Methods
@@ -145,12 +167,31 @@ export interface SalesRequestStoreInstance {
    * Method submit
    *
    * @description
-   * Sends a request to the sales team.
+   * Sends a new request to the sales team; refused (`locked`) while a request of unknown outcome
+   * is kept, unless it is that same request.
    *
    * @param {SalesRequest} request - What the owner filled.
    * @returns {Promise<SalesRequestOutcome>} How it ended.
    */
   submit(request: SalesRequest): Promise<SalesRequestOutcome>;
+
+  /**
+   * Method retry
+   *
+   * @description
+   * Sends the kept request again with its body and key.
+   *
+   * @returns {Promise<SalesRequestOutcome>} How it ended; `skipped` when none is kept.
+   */
+  retry(): Promise<SalesRequestOutcome>;
+
+  /**
+   * Method discard
+   *
+   * @description
+   * Gives up the kept request on the owner's explicit choice, so the next one takes a new key.
+   */
+  discard(): void;
   // #endregion
 }
 
@@ -193,6 +234,24 @@ function refusedFields(problem: ApiProblem | null): SalesRequestField[] {
 }
 
 /**
+ * Function sameRequest
+ *
+ * @description
+ * Whether two requests send an equivalent body (the same trimmed members).
+ *
+ * @param {SalesRequest} first - A request.
+ * @param {SalesRequest} second - Another request.
+ * @returns {boolean} True for an equivalent body.
+ */
+function sameRequest(first: SalesRequest, second: SalesRequest): boolean {
+  return (
+    first.teamSize === second.teamSize &&
+    first.contactEmail.trim() === second.contactEmail.trim() &&
+    first.message.trim() === second.message.trim()
+  );
+}
+
+/**
  * Function createSalesRequestStore
  *
  * @description
@@ -203,29 +262,29 @@ function refusedFields(problem: ApiProblem | null): SalesRequestField[] {
 function createSalesRequestStore(): Type<SalesRequestStoreInstance> {
   return signalStore(
     withState<SalesRequestState>({ sending: false, _kept: null }),
+    withProps(() => ({ _workspace: inject(WORKSPACE_CONTEXT) })),
+    withComputed((store) => ({
+      kept: (): SalesRequest | null => {
+        const kept: KeptRequest | null = store._kept();
+        return kept !== null && kept.organizationId === store._workspace.organization().id
+          ? kept.request
+          : null;
+      },
+    })),
     withMethods(
       (
         store,
         api: BillingApi = inject(BillingApi),
-        workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT),
         destroyRef: DestroyRef = inject(DestroyRef),
-      ) => ({
-        async submit(request: SalesRequest): Promise<SalesRequestOutcome> {
-          if (store.sending()) return { kind: 'skipped' };
+      ) => {
+        const workspace: WorkspaceContextPort = store._workspace;
+        const send: (request: SalesRequest, key: string) => Promise<SalesRequestOutcome> = async (
+          request: SalesRequest,
+          key: string,
+        ): Promise<SalesRequestOutcome> => {
           const organizationId: string = workspace.organization().id;
           const stillWanted: () => boolean = (): boolean =>
             !destroyRef.destroyed && workspace.organization().id === organizationId;
-          const body: string = JSON.stringify([
-            request.teamSize,
-            request.contactEmail.trim(),
-            request.message.trim(),
-          ]);
-          const kept: KeptRequest | null = store._kept();
-          // An equivalent request after a lost answer replays it; another one takes a new key.
-          const key: string =
-            kept !== null && kept.organizationId === organizationId && kept.body === body
-              ? kept.key
-              : crypto.randomUUID();
           patchState(store, { sending: true });
           try {
             await api.salesRequest(request, key);
@@ -235,9 +294,10 @@ function createSalesRequestStore(): Type<SalesRequestStoreInstance> {
           } catch (error: unknown) {
             if (!stillWanted() || isDroppedOrganizationWrite(error)) return { kind: 'dropped' };
             if (isUnknownWriteOutcome(error)) {
-              patchState(store, { _kept: { organizationId, body, key } });
+              patchState(store, { _kept: { organizationId, request, key } });
               return { kind: 'uncertain' };
             }
+            // A definite refusal of the kept request ends it: Billing recorded nothing for it.
             if (store._kept()?.key === key) patchState(store, { _kept: null });
             const problem: ApiProblem | null = readProblem(error);
             if (problem?.code === 'billing.contact-email-required') {
@@ -254,8 +314,33 @@ function createSalesRequestStore(): Type<SalesRequestStoreInstance> {
           } finally {
             if (!destroyRef.destroyed) patchState(store, { sending: false });
           }
-        },
-      }),
+        };
+        return {
+          submit(request: SalesRequest): Promise<SalesRequestOutcome> {
+            if (store.sending()) return Promise.resolve({ kind: 'skipped' });
+            const kept: KeptRequest | null = store._kept();
+            if (kept !== null && kept.organizationId === workspace.organization().id) {
+              // A request of unknown outcome is never replaced silently by another key.
+              return sameRequest(kept.request, request)
+                ? send(kept.request, kept.key)
+                : Promise.resolve({ kind: 'locked' });
+            }
+            return send(request, crypto.randomUUID());
+          },
+
+          retry(): Promise<SalesRequestOutcome> {
+            const kept: KeptRequest | null = store._kept();
+            if (store.sending() || kept?.organizationId !== workspace.organization().id) {
+              return Promise.resolve({ kind: 'skipped' });
+            }
+            return send(kept.request, kept.key);
+          },
+
+          discard(): void {
+            if (!store.sending()) patchState(store, { _kept: null });
+          },
+        };
+      },
     ),
   );
 }
@@ -264,13 +349,13 @@ function createSalesRequestStore(): Type<SalesRequestStoreInstance> {
  * Constant SalesRequestStore
  *
  * @description
- * The `Billing` section's request to the sales team (`Contact sales` on the Enterprise card),
- * provided by its page. Each request takes a new `Idempotency-Key`; after a lost answer
- * (`isUnknownWriteOutcome`) the key is kept, and the same body for the same organization sends it
- * again, so Billing replays the first answer instead of recording a second request. A definite
- * refusal of that key drops it. A request is bound to the organization and the page it started
- * on: after a switch, a `412 organization.context-changed` or once the page is gone, it ends
- * `dropped`.
+ * The `Billing` section's request to the sales team (`Contact the sales team` on the Enterprise
+ * card), provided by its page. Each new request takes a new `Idempotency-Key`. After a lost answer
+ * (`isUnknownWriteOutcome`) the request is kept with its key: `retry()` (or the same request)
+ * sends it again so Billing replays the first answer, another request is refused (`locked`) until
+ * the owner discards the kept one explicitly (`discard()`), and a definite refusal of the kept key
+ * ends it. A request is bound to the organization and the page it started on: after a switch, a
+ * `412 organization.context-changed` or once the page is gone, it ends `dropped`.
  *
  * @type {Type<SalesRequestStoreInstance>}
  */
