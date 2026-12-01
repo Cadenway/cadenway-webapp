@@ -1,0 +1,145 @@
+<cw-dialog [(open)]="open" [pending]="pending()" data-testid="sales-dialog">
+  <cw-dialog-header>
+    <h2 cwDialogTitle i18n="@@organization.billing.contact-sales">Contact the sales team</h2>
+    <p cwDialogDescription i18n="@@organization.billing.sales-dialog-text">
+      The sales team answers within one business day. Every field is optional.
+    </p>
+  </cw-dialog-header>
+
+  <form id="sales-form" class="flex flex-col gap-4" novalidate (submit)="send($event)">
+    <div class="flex flex-col gap-2">
+      <label
+        for="sales-team-size"
+        class="text-sm leading-none font-medium"
+        i18n="@@organization.billing.sales-team-size"
+        >Expected number of members</label
+      >
+      <input
+        cwInput
+        id="sales-team-size"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        placeholder="200"
+        [formField]="salesForm.teamSize"
+        [attr.aria-describedby]="teamSizeError() ? 'sales-team-size-error' : null"
+        data-testid="sales-team-size"
+      />
+      @if (teamSizeError(); as message) {
+        <p
+          id="sales-team-size-error"
+          role="alert"
+          class="flex items-center gap-1 text-xs font-medium text-destructive"
+        >
+          <ng-icon
+            name="phosphorWarningCircleFill"
+            size="0.875rem"
+            class="shrink-0"
+            aria-hidden="true"
+          />
+          {{ message }}
+        </p>
+      }
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <label
+        for="sales-email"
+        class="text-sm leading-none font-medium"
+        i18n="@@organization.billing.sales-email"
+        >Address to answer</label
+      >
+      <input
+        cwInput
+        id="sales-email"
+        type="email"
+        autocomplete="email"
+        [formField]="salesForm.contactEmail"
+        [attr.aria-describedby]="
+          emailError() ? 'sales-email-error sales-email-hint' : 'sales-email-hint'
+        "
+        data-testid="sales-email"
+      />
+      <p
+        id="sales-email-hint"
+        class="text-xs text-muted-foreground"
+        i18n="@@organization.billing.sales-email-hint"
+      >
+        Left empty, the sales team answers your account's address.
+      </p>
+      @if (emailError(); as message) {
+        <p
+          id="sales-email-error"
+          role="alert"
+          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          data-testid="sales-email-error"
+        >
+          <ng-icon
+            name="phosphorWarningCircleFill"
+            size="0.875rem"
+            class="shrink-0"
+            aria-hidden="true"
+          />
+          {{ message }}
+        </p>
+      }
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <label
+        for="sales-message"
+        class="text-sm leading-none font-medium"
+        i18n="@@organization.billing.sales-message"
+        >Message</label
+      >
+      <textarea
+        cwTextarea
+        id="sales-message"
+        rows="3"
+        class="max-h-60 min-h-16 resize-none"
+        [formField]="salesForm.message"
+        [attr.aria-describedby]="messageError() ? 'sales-message-error' : null"
+        data-testid="sales-message"
+      ></textarea>
+      @if (messageError(); as message) {
+        <p
+          id="sales-message-error"
+          role="alert"
+          class="flex items-center gap-1 text-xs font-medium text-destructive"
+        >
+          <ng-icon
+            name="phosphorWarningCircleFill"
+            size="0.875rem"
+            class="shrink-0"
+            aria-hidden="true"
+          />
+          {{ message }}
+        </p>
+      }
+    </div>
+
+    @if (uncertain()) {
+      <p class="text-xs text-muted-foreground" role="status" data-testid="sales-uncertain">
+        <ng-container i18n="@@organization.billing.sales-uncertain"
+          >The request may not have been sent. Sending it again is safe: the sales team receives it
+          once.</ng-container
+        >
+      </p>
+    }
+  </form>
+
+  <cw-dialog-footer>
+    <button cwButton cwDialogClose type="button" variant="outline">
+      <ng-container i18n="@@organization.billing.cancel">Cancel</ng-container>
+    </button>
+    <button
+      cwButton
+      type="submit"
+      form="sales-form"
+      [loading]="pending()"
+      data-testid="sales-submit"
+    >
+      <ng-container i18n="@@organization.billing.sales-submit">Send the request</ng-container>
+    </button>
+  </cw-dialog-footer>
+</cw-dialog>

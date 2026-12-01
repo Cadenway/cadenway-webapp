@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Component, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withErrorBoundaries } from '@angular/router';
@@ -15,8 +15,10 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { BillingApi } from '../../../data-access/services/billing-api/billing-api.service';
+import type { PlanOffer } from '../../../models/billing-plan/billing-plan.interface';
 import type { InvoicePage, OrganizationInvoice } from '../../../models/invoice/invoice.interface';
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
+import type { SubscriptionDetails } from '../../../models/subscription-details/subscription-details.interface';
 import { CHECKOUT_CONFIRM_DELAYS_MS } from '../../../state/billing-checkout/checkout-confirm-delays.token';
 import { CHECKOUT_KEY_STORAGE } from '../../../state/billing-checkout/checkout-key.storage';
 import { CHECKOUT_REDIRECT } from '../../../state/billing-checkout/checkout-redirect.token';
@@ -57,6 +59,145 @@ const FREE: OrganizationSubscription = {
   storageLimitBytes: 2_000_000_000,
   guestCount: 1,
 };
+
+/**
+ * Constant TEAM_DETAILS
+ *
+ * @description
+ * Atelier Nord on the annual Team plan, 18 of 25 seats (`AtelierNordTeamDetails`).
+ *
+ * @type {SubscriptionDetails}
+ */
+const TEAM_DETAILS: SubscriptionDetails = {
+  plan: 'team',
+  status: 'active',
+  version: 7,
+  seats: { used: 18, limit: 25, quantity: 25 },
+  price: {
+    interval: 'year',
+    unitAmountMinorUnits: 6000,
+    monthlyUnitAmountMinorUnits: 500,
+    currency: 'EUR',
+    taxBehavior: 'exclusive',
+  },
+  renewsAt: '2027-03-01T00:00:00Z',
+  scheduledSeatChange: null,
+  scheduledPlanChange: null,
+  upcomingInvoice: {
+    totalMinorUnits: 3500,
+    currency: 'EUR',
+    issuesAt: '2026-12-01T00:00:00Z',
+    reason: 'seat-adjustment',
+  },
+  paymentMethod: { type: 'card', brand: 'visa', last4: '4242' },
+  billingContact: {
+    email: 'compta@ateliernord.fr',
+    address: ['Atelier Nord', '12 rue Esquermoise', '59000 Lille', 'FR'],
+    taxIds: ['FR40123456789'],
+  },
+  partial: [],
+};
+
+/**
+ * Constant FREE_DETAILS
+ *
+ * @description
+ * Atelier Nord on the Free plan, before any paid subscription (`AtelierNordFreeDetails`).
+ *
+ * @type {SubscriptionDetails}
+ */
+const FREE_DETAILS: SubscriptionDetails = {
+  plan: 'free',
+  status: 'none',
+  version: 0,
+  seats: { used: 3, limit: 10, quantity: null },
+  price: null,
+  renewsAt: null,
+  scheduledSeatChange: null,
+  scheduledPlanChange: null,
+  upcomingInvoice: null,
+  paymentMethod: null,
+  billingContact: null,
+  partial: [],
+};
+
+/**
+ * Constant CATALOG
+ *
+ * @description
+ * The plans shown to Atelier Nord (`AtelierNordCatalog`).
+ *
+ * @type {PlanOffer[]}
+ */
+const CATALOG: PlanOffer[] = [
+  {
+    plan: 'free',
+    availability: 'included',
+    limits: {
+      seatLimit: 10,
+      storageByteLimit: 5_000_000_000,
+      apiCallsPerMonth: 10_000,
+      automationRunsPerMonth: null,
+      auditLogRetentionDays: 90,
+    },
+    features: ['social-sign-in', 'all-views-and-documents'],
+    prices: [],
+    defaultInterval: null,
+  },
+  {
+    plan: 'team',
+    availability: 'self-service',
+    limits: {
+      seatLimit: null,
+      storageByteLimit: 100_000_000_000,
+      apiCallsPerMonth: 500_000,
+      automationRunsPerMonth: 10_000,
+      auditLogRetentionDays: 365,
+    },
+    features: ['on-demand-seats', 'enforceable-two-step-verification'],
+    prices: [
+      {
+        interval: 'month',
+        unitAmountMinorUnits: 600,
+        monthlyUnitAmountMinorUnits: 600,
+        currency: 'EUR',
+        taxBehavior: 'exclusive',
+      },
+      {
+        interval: 'year',
+        unitAmountMinorUnits: 6000,
+        monthlyUnitAmountMinorUnits: 500,
+        currency: 'EUR',
+        taxBehavior: 'exclusive',
+      },
+    ],
+    defaultInterval: 'year',
+  },
+  {
+    plan: 'enterprise',
+    availability: 'contact-sales',
+    limits: {
+      seatLimit: null,
+      storageByteLimit: 1_000_000_000_000,
+      apiCallsPerMonth: null,
+      automationRunsPerMonth: null,
+      auditLogRetentionDays: null,
+    },
+    features: ['saml-sso', 'scim-provisioning', 'priority-support'],
+    prices: [],
+    defaultInterval: null,
+  },
+];
+
+/**
+ * Constant PORTAL_URL
+ *
+ * @description
+ * A Stripe test Billing Portal address; the spec's redirect never opens it.
+ *
+ * @type {string}
+ */
+const PORTAL_URL: string = 'https://billing.stripe.com/p/session/test_nord';
 
 /**
  * Constant CHECKOUT_URL
@@ -123,10 +264,21 @@ class OtherSection {}
  *
  * @param {number} status - HTTP status.
  * @param {string} code - Problem code.
+ * @param {Record<string, unknown>} [details] - Problem details.
+ * @param {Record<string, string>} [headers] - Response headers.
  * @returns {HttpErrorResponse} The error.
  */
-function problem(status: number, code: string): HttpErrorResponse {
-  return new HttpErrorResponse({ status, error: { type: 'about:blank', title: '', status, code } });
+function problem(
+  status: number,
+  code: string,
+  details?: Record<string, unknown>,
+  headers?: Record<string, string>,
+): HttpErrorResponse {
+  return new HttpErrorResponse({
+    status,
+    headers: new HttpHeaders(headers ?? {}),
+    error: { type: 'about:blank', title: '', status, code, details },
+  });
 }
 
 /**
@@ -156,6 +308,35 @@ function organization(id: string, name: string): WorkspaceOrganization {
 function byTestId(harness: RouterTestingHarness, id: string): HTMLElement | null {
   harness.detectChanges();
   return harness.routeNativeElement?.querySelector<HTMLElement>(`[data-testid="${id}"]`) ?? null;
+}
+
+/**
+ * Function inDocument
+ *
+ * @description
+ * An element of the document by its test id, for the dialogs the overlay renders outside the page.
+ *
+ * @param {string} id - Test id.
+ * @returns {HTMLElement | null} The element, when rendered.
+ */
+function inDocument(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+}
+
+/**
+ * Function buttonNamed
+ *
+ * @description
+ * A button of a container by its text.
+ *
+ * @param {HTMLElement | null} container - The container.
+ * @param {string} name - The button's text.
+ * @returns {HTMLButtonElement | undefined} The button.
+ */
+function buttonNamed(container: HTMLElement | null, name: string): HTMLButtonElement | undefined {
+  return [...(container?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+    (button: HTMLButtonElement) => button.textContent.trim() === name,
+  );
 }
 
 /**
@@ -213,7 +394,8 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 }
 
 describe('BillingPage', () => {
-  let api: { subscription: Mock; invoices: Mock; checkout: Mock };
+  let api: Record<string, Mock>;
+  let detailsPlan: SubscriptionDetails;
   let toasts: { success: Mock; error: Mock; info: Mock; loading: Mock; dismiss: Mock };
   let redirect: Mock;
   let shown: WritableSignal<WorkspaceOrganization>;
@@ -244,7 +426,27 @@ describe('BillingPage', () => {
         ),
       ),
       checkout: vi.fn(() => Promise.resolve(CHECKOUT_URL)),
+      details: vi.fn(() => Promise.resolve(detailsPlan)),
+      plans: vi.fn(() => Promise.resolve(CATALOG)),
+      updateSeats: vi.fn((quantity: number) =>
+        Promise.resolve({
+          version: 8,
+          seats: { used: 18, limit: quantity, quantity },
+          scheduledSeatChange: null,
+        }),
+      ),
+      cancelSeatChange: vi.fn(() => Promise.resolve(8)),
+      scheduleDowngrade: vi.fn(() =>
+        Promise.resolve({
+          version: 8,
+          scheduledPlanChange: { plan: 'free', effectiveAt: '2027-03-01T00:00:00Z' },
+        }),
+      ),
+      cancelDowngrade: vi.fn(() => Promise.resolve({ version: 8, scheduledPlanChange: null })),
+      portal: vi.fn(() => Promise.resolve(PORTAL_URL)),
+      salesRequest: vi.fn(() => Promise.resolve('2026-11-24T10:15:00Z')),
     };
+    detailsPlan = TEAM_DETAILS;
     toasts = {
       success: vi.fn(nextId),
       error: vi.fn(nextId),
@@ -294,7 +496,7 @@ describe('BillingPage', () => {
   it('shows the section skeleton until the plan and the first invoices arrive', async () => {
     const invoices: { promise: Promise<InvoicePage>; resolve: (page: InvoicePage) => void } =
       deferred<InvoicePage>();
-    api.invoices.mockReturnValueOnce(invoices.promise);
+    api['invoices'].mockReturnValueOnce(invoices.promise);
     const harness: RouterTestingHarness = await RouterTestingHarness.create('/billing');
 
     const loading: HTMLElement | null = byTestId(harness, 'billing-skeleton');
@@ -307,21 +509,32 @@ describe('BillingPage', () => {
     expect(byTestId(harness, 'billing-skeleton')).toBeNull();
   });
 
-  it('shows the plan, the seats and the invoices, and nothing the contract does not serve', async () => {
+  it('shows the plan with its price, seats, next invoice, payment method and billing details', async () => {
     const harness: RouterTestingHarness = await open();
     const page: HTMLElement | null = harness.routeNativeElement;
 
     expect(page?.querySelector('h1')?.textContent.trim()).toBe('Billing');
     expect(byTestId(harness, 'billing-description')?.textContent.trim()).toBe(
-      'Plan, seats and invoices of the organization Atelier Nord. Visible to the owner only.',
+      'Plan, seats, payment method and invoices of the organization Atelier Nord. Visible to the owner only.',
     );
-    expect(byTestId(harness, 'plan-title')?.textContent.trim()).toBe('Team plan');
+    expect(byTestId(harness, 'plan-title')?.textContent).toContain('Team plan');
+    expect(byTestId(harness, 'plan-interval')?.textContent.trim()).toBe('Annual');
+    expect(byTestId(harness, 'plan-price')?.textContent.trim()).toBe(
+      '€5 per seat per month, billed yearly · renews on March 1, 2027',
+    );
     expect(byTestId(harness, 'plan-seats')?.textContent).toContain('18 / 25');
     expect(byTestId(harness, 'plan-seats')?.textContent).toContain('7 available');
-    expect(byTestId(harness, 'plan-upgrade')).toBeNull();
-    expect(page?.textContent).not.toContain('Manage seats');
-    expect(page?.textContent).not.toContain('Payment method');
-    expect(page?.textContent).not.toContain('Change plan');
+    expect(byTestId(harness, 'plan-next-invoice')?.textContent).toContain('€35');
+    expect(byTestId(harness, 'plan-next-invoice')?.textContent).toContain(
+      'December 1, 2026 · seats added during the year',
+    );
+    expect(byTestId(harness, 'plan-payment-method')?.textContent).toContain('Visa •••• 4242');
+    expect(byTestId(harness, 'plan-contact')?.textContent).toContain('compta@ateliernord.fr');
+    expect(byTestId(harness, 'plan-contact')?.textContent).toContain(
+      'Atelier Nord, 12 rue Esquermoise, 59000 Lille, FR',
+    );
+    expect(byTestId(harness, 'plan-contact')?.textContent).toContain('FR40123456789');
+    expect(byTestId(harness, 'plan-manage-seats')?.textContent.trim()).toBe('Manage seats');
     expect(rows(harness)).toEqual(['FAC-2026-0011', 'FAC-2026-0010']);
     expect(
       [...(page?.querySelectorAll('[data-testid="invoice-status"]') ?? [])].map((cell: Element) =>
@@ -348,7 +561,7 @@ describe('BillingPage', () => {
   });
 
   it('tells a completed empty history from a failed read', async () => {
-    api.invoices.mockResolvedValueOnce({ items: [], nextCursor: null });
+    api['invoices'].mockResolvedValueOnce({ items: [], nextCursor: null });
     const harness: RouterTestingHarness = await open();
 
     expect(byTestId(harness, 'invoices-empty')?.textContent).toContain('No invoices yet');
@@ -357,7 +570,7 @@ describe('BillingPage', () => {
   });
 
   it('retries a failed first invoices read through the route boundary', async () => {
-    api.invoices.mockRejectedValueOnce(problem(503, 'billing.unavailable'));
+    api['invoices'].mockRejectedValueOnce(problem(503, 'billing.unavailable'));
     const harness: RouterTestingHarness = await RouterTestingHarness.create('/billing');
 
     await expect
@@ -373,11 +586,11 @@ describe('BillingPage', () => {
     retry?.click();
 
     await expect.poll(() => byTestId(harness, 'plan-card') !== null).toBe(true);
-    expect(api.invoices).toHaveBeenCalledTimes(2);
+    expect(api['invoices']).toHaveBeenCalledTimes(2);
   });
 
   it('shows a failed plan read in place and reads it again on Retry', async () => {
-    api.subscription.mockRejectedValueOnce(problem(503, 'billing.unavailable'));
+    api['details'].mockRejectedValueOnce(problem(500, 'internal'));
     const harness: RouterTestingHarness = await RouterTestingHarness.create('/billing');
 
     await expect.poll(() => byTestId(harness, 'plan-failed') !== null).toBe(true);
@@ -389,7 +602,294 @@ describe('BillingPage', () => {
     byTestId(harness, 'plan-retry')?.click();
 
     await expect.poll(() => byTestId(harness, 'plan-card') !== null).toBe(true);
-    expect(api.subscription).toHaveBeenCalledTimes(2);
+    expect(api['details']).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows Billing unavailable with its Retry-After apart from a failure, and retries', async () => {
+    api['details'].mockRejectedValueOnce(
+      problem(503, 'upstream.unavailable', undefined, { 'Retry-After': '30' }),
+    );
+    const harness: RouterTestingHarness = await RouterTestingHarness.create('/billing');
+
+    await expect.poll(() => byTestId(harness, 'plan-unavailable') !== null).toBe(true);
+    expect(byTestId(harness, 'plan-unavailable')?.textContent).toContain(
+      'Billing is unavailable right now',
+    );
+    expect(byTestId(harness, 'plan-unavailable')?.textContent).toContain(
+      'Try again in 30 seconds.',
+    );
+    expect(byTestId(harness, 'plan-failed')).toBeNull();
+
+    byTestId(harness, 'plan-retry')?.click();
+
+    await expect.poll(() => byTestId(harness, 'plan-card') !== null).toBe(true);
+  });
+
+  it('shows a failed catalog read in place and reads it again on Retry', async () => {
+    api['plans'].mockRejectedValueOnce(problem(500, 'internal'));
+    const harness: RouterTestingHarness = await open();
+
+    await expect.poll(() => byTestId(harness, 'plans-failed') !== null).toBe(true);
+    byTestId(harness, 'plans-retry')?.click();
+
+    await expect.poll(() => byTestId(harness, 'plan-catalog') !== null).toBe(true);
+    expect(api['plans']).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows a part Stripe could not answer as unavailable and an absent one as none', async () => {
+    detailsPlan = {
+      ...TEAM_DETAILS,
+      paymentMethod: null,
+      upcomingInvoice: null,
+      billingContact: null,
+      partial: ['paymentMethod', 'billingContact'],
+    };
+    const harness: RouterTestingHarness = await open();
+
+    expect(byTestId(harness, 'plan-payment-method')?.textContent).toContain(
+      'Not available right now',
+    );
+    expect(byTestId(harness, 'plan-contact')?.textContent).toContain('Not available right now');
+    expect(byTestId(harness, 'plan-next-invoice')?.textContent).toContain('None');
+  });
+
+  it('lists the plans with the prices Billing serves and the interval chosen', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    expect(byTestId(harness, 'plan-offer-team')?.textContent).toContain('€5');
+    expect(byTestId(harness, 'plan-offer-team')?.textContent).toContain(
+      'per seat per month, billed yearly',
+    );
+    expect(byTestId(harness, 'plan-offer-team')?.textContent).toContain('Current plan');
+    expect((byTestId(harness, 'plan-offer-team-action') as HTMLButtonElement).disabled).toBe(true);
+    expect(byTestId(harness, 'plan-offer-free')?.textContent).toContain('Up to 10 members');
+    expect(byTestId(harness, 'plan-offer-free')?.textContent).toContain('5 GB of storage');
+    expect(byTestId(harness, 'plan-offer-free-action')?.textContent.trim()).toBe('Downgrade');
+    expect(byTestId(harness, 'plan-offer-enterprise')?.textContent).toContain('on quote');
+    expect(byTestId(harness, 'plan-offer-enterprise')?.textContent).toContain(
+      'SAML SSO and SCIM provisioning',
+    );
+    expect(byTestId(harness, 'plan-offer-enterprise-action')?.textContent.trim()).toBe(
+      'Contact the sales team',
+    );
+
+    buttonNamed(byTestId(harness, 'plan-interval-toggle'), 'Monthly')?.click();
+
+    await expect
+      .poll(() => byTestId(harness, 'plan-offer-team')?.textContent ?? '')
+      .toContain('per seat per month, billed monthly');
+    expect(byTestId(harness, 'plan-offer-team')?.textContent).toContain('€6');
+  });
+
+  it('opens the Team checkout at the interval chosen from the Free plan', async () => {
+    api['subscription'].mockResolvedValue(FREE);
+    detailsPlan = FREE_DETAILS;
+    detailsPlan = FREE_DETAILS;
+    const harness: RouterTestingHarness = await open();
+
+    buttonNamed(byTestId(harness, 'plan-interval-toggle'), 'Monthly')?.click();
+    harness.detectChanges();
+    byTestId(harness, 'plan-offer-team-action')?.click();
+
+    await vi.waitFor(() => {
+      expect(api['checkout']).toHaveBeenCalledWith(expect.any(String), 'month');
+    });
+  });
+
+  it('adds seats at once and toasts the new count', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'plan-manage-seats')?.click();
+    await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    inDocument('seats-plus')?.click();
+    inDocument('seats-plus')?.click();
+    harness.detectChanges();
+    expect(inDocument('seats-draft')?.textContent.trim()).toBe('27');
+    expect(inDocument('seats-hint')?.textContent.trim()).toBe(
+      '+2 seats, billed pro rata from today.',
+    );
+    inDocument('seats-save')?.click();
+
+    await vi.waitFor(() => {
+      expect(toasts.success).toHaveBeenCalledWith('Seats updated', {
+        description: '27 seats on the Team plan.',
+      });
+    });
+    expect(api['updateSeats']).toHaveBeenCalledWith(27, 7, expect.any(String));
+  });
+
+  it('keeps the seats dialog open with the seats in use when Billing refuses fewer', async () => {
+    api['updateSeats'].mockRejectedValueOnce(
+      problem(409, 'billing.seats-below-usage', { seatsInUse: 19 }),
+    );
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'plan-manage-seats')?.click();
+    await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    inDocument('seats-minus')?.click();
+    harness.detectChanges();
+    expect(inDocument('seats-hint')?.textContent.trim()).toBe(
+      '1 seat removed at the next renewal.',
+    );
+    inDocument('seats-save')?.click();
+
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return inDocument('seats-error')?.textContent.trim();
+      })
+      .toBe('19 seats are in use: keep at least 19.');
+  });
+
+  it('shows a scheduled seat decrease and cancels it', async () => {
+    detailsPlan = {
+      ...TEAM_DETAILS,
+      scheduledSeatChange: {
+        requestedQuantity: 20,
+        quantity: 20,
+        effectiveAt: '2027-03-01T00:00:00Z',
+      },
+    };
+    const harness: RouterTestingHarness = await open();
+
+    expect(byTestId(harness, 'plan-seat-change')?.textContent).toContain(
+      '20 seats from March 1, 2027',
+    );
+    expect(byTestId(harness, 'plan-seat-change')?.textContent).toContain(
+      '25 seats stay billed until the renewal.',
+    );
+    byTestId(harness, 'plan-seat-change-cancel')?.click();
+
+    await vi.waitFor(() => {
+      expect(toasts.success).toHaveBeenCalledWith('Seat change cancelled', {
+        description: '25 seats stay billed at the renewal.',
+      });
+    });
+    expect(api['cancelSeatChange']).toHaveBeenCalledWith(7, expect.any(String));
+  });
+
+  it('says what to remove before the return to Free and withholds it', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'plan-offer-free-action')?.click();
+    await expect.poll(() => inDocument('downgrade-dialog') !== null).toBe(true);
+    harness.detectChanges();
+
+    expect(inDocument('downgrade-description')?.textContent.trim()).toBe(
+      'The Free plan accepts 10 members and 5 GB: Atelier Nord has 18 and uses 92.4 GB. First, remove 8 members and free up 87.4 GB.',
+    );
+    expect((inDocument('downgrade-confirm') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('schedules the return to Free at the renewal and offers to keep the plan', async () => {
+    api['subscription'].mockResolvedValue({ ...TEAM, storageUsedBytes: 1_000_000_000 });
+    detailsPlan = { ...TEAM_DETAILS, seats: { used: 8, limit: 25, quantity: 25 } };
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'plan-offer-free-action')?.click();
+    await expect.poll(() => inDocument('downgrade-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    expect(inDocument('downgrade-description')?.textContent).toContain(
+      'The change takes effect at the renewal on March 1, 2027.',
+    );
+    inDocument('downgrade-confirm')?.click();
+
+    await vi.waitFor(() => {
+      expect(toasts.success).toHaveBeenCalledWith('Switch to the Free plan scheduled', {
+        description: 'It takes effect at the renewal on March 1, 2027.',
+      });
+    });
+    detailsPlan = {
+      ...detailsPlan,
+      version: 8,
+      scheduledPlanChange: { plan: 'free', effectiveAt: '2027-03-01T00:00:00Z' },
+    };
+    await expect.poll(() => byTestId(harness, 'plan-keep') !== null).toBe(true);
+    expect(byTestId(harness, 'plan-keep')?.textContent.trim()).toBe('Keep Team');
+  });
+
+  it('warns of a change of unknown outcome and sends it again with the same key', async () => {
+    api['cancelSeatChange'].mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    detailsPlan = {
+      ...TEAM_DETAILS,
+      scheduledSeatChange: {
+        requestedQuantity: 20,
+        quantity: 20,
+        effectiveAt: '2027-03-01T00:00:00Z',
+      },
+    };
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'plan-seat-change-cancel')?.click();
+
+    await expect.poll(() => byTestId(harness, 'billing-uncertain') !== null).toBe(true);
+    expect((byTestId(harness, 'plan-manage-seats') as HTMLButtonElement).disabled).toBe(true);
+    byTestId(harness, 'billing-uncertain-retry')?.click();
+
+    await expect.poll(() => byTestId(harness, 'billing-uncertain')).toBeNull();
+    expect(api['cancelSeatChange'].mock.calls[1]).toEqual(api['cancelSeatChange'].mock.calls[0]);
+  });
+
+  it('opens the payment method change on the secure page', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'plan-payment-modify')?.click();
+    await expect.poll(() => inDocument('payment-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    expect(inDocument('payment-dialog-method')?.textContent.trim()).toBe('Visa •••• 4242');
+    inDocument('payment-dialog-confirm')?.click();
+
+    await vi.waitFor(() => {
+      expect(redirect).toHaveBeenCalledWith(PORTAL_URL);
+    });
+    expect(api['portal']).toHaveBeenCalledWith(
+      'payment-method-update',
+      '/org-nord/organization/billing',
+    );
+    expect(toasts.loading).toHaveBeenCalledWith('Redirecting to the payment provider…', {
+      description:
+        'The secure page opens; you will come back here once the payment method is saved.',
+    });
+  });
+
+  it('sends a request to the sales team and toasts it', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'plan-offer-enterprise-action')?.click();
+    await expect.poll(() => inDocument('sales-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    inDocument('sales-submit')?.click();
+
+    await vi.waitFor(() => {
+      expect(toasts.success).toHaveBeenCalledWith('Request sent', {
+        description: 'The sales team answers you within one business day.',
+      });
+    });
+    expect(api['salesRequest']).toHaveBeenCalledWith(
+      { teamSize: null, contactEmail: '', message: '' },
+      expect.any(String),
+    );
+  });
+
+  it('asks for an address when the account has none to answer', async () => {
+    api['salesRequest'].mockRejectedValueOnce(problem(409, 'billing.contact-email-required'));
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'plan-offer-enterprise-action')?.click();
+    await expect.poll(() => inDocument('sales-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    inDocument('sales-submit')?.click();
+
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return inDocument('sales-email-error')?.textContent.trim();
+      })
+      .toBe(
+        'Enter the address the sales team should answer: your account has no verified address.',
+      );
   });
 
   it('pages the invoices and shows a failed later page in place with Retry', async () => {
@@ -397,28 +897,29 @@ describe('BillingPage', () => {
     expect((byTestId(harness, 'invoices-previous') as HTMLButtonElement | null)?.disabled).toBe(
       true,
     );
-    api.invoices.mockRejectedValueOnce(problem(503, 'billing.unavailable'));
+    api['invoices'].mockRejectedValueOnce(problem(503, 'billing.unavailable'));
 
     byTestId(harness, 'invoices-next')?.click();
 
     await expect.poll(() => byTestId(harness, 'invoices-failed') !== null).toBe(true);
     expect(byTestId(harness, 'plan-card')).not.toBeNull();
-    expect(api.invoices).toHaveBeenLastCalledWith('c2', 10, expect.any(AbortSignal));
+    expect(api['invoices']).toHaveBeenLastCalledWith('c2', 10, expect.any(AbortSignal));
 
     byTestId(harness, 'invoices-retry')?.click();
 
     await expect.poll(() => rows(harness)).toEqual(['FAC-2025-0019']);
-    expect(api.invoices).toHaveBeenCalledTimes(3);
+    expect(api['invoices']).toHaveBeenCalledTimes(3);
   });
 
   it('opens the Team checkout from the Free plan', async () => {
-    api.subscription.mockResolvedValue(FREE);
+    api['subscription'].mockResolvedValue(FREE);
+    detailsPlan = FREE_DETAILS;
     const harness: RouterTestingHarness = await open();
     expect(byTestId(harness, 'plan-title')?.textContent.trim()).toBe('Free plan');
-    expect(byTestId(harness, 'plan-seats')?.textContent).toContain('2 available');
+    expect(byTestId(harness, 'plan-seats')?.textContent).toContain('7 available');
     const upgrade: HTMLButtonElement | null = byTestId(
       harness,
-      'plan-upgrade',
+      'plan-offer-team-action',
     ) as HTMLButtonElement | null;
     expect(upgrade?.textContent.trim()).toBe('Upgrade to the Team plan');
 
@@ -427,18 +928,19 @@ describe('BillingPage', () => {
     await vi.waitFor(() => {
       expect(redirect).toHaveBeenCalledWith(CHECKOUT_URL);
     });
-    expect(api.checkout).toHaveBeenCalledTimes(1);
+    expect(api['checkout']).toHaveBeenCalledTimes(1);
     expect(toasts.loading).toHaveBeenCalledWith('Redirecting to the payment provider…');
   });
 
   it('never opens a checkout for an organization left meanwhile', async () => {
-    api.subscription.mockResolvedValue(FREE);
+    api['subscription'].mockResolvedValue(FREE);
+    detailsPlan = FREE_DETAILS;
     const answer: { promise: Promise<string>; resolve: (url: string) => void } = deferred<string>();
-    api.checkout.mockReturnValueOnce(answer.promise);
+    api['checkout'].mockReturnValueOnce(answer.promise);
     const harness: RouterTestingHarness = await open();
-    byTestId(harness, 'plan-upgrade')?.click();
+    byTestId(harness, 'plan-offer-team-action')?.click();
     await vi.waitFor(() => {
-      expect(api.checkout).toHaveBeenCalledTimes(1);
+      expect(api['checkout']).toHaveBeenCalledTimes(1);
     });
 
     shown.set(organization('org-lumen', 'Lumen'));
@@ -452,13 +954,17 @@ describe('BillingPage', () => {
   });
 
   it('reads the plan again when the organization already pays', async () => {
-    api.subscription.mockResolvedValueOnce(FREE).mockResolvedValue(TEAM);
-    api.checkout.mockRejectedValueOnce(problem(409, 'billing.subscription-active'));
+    api['subscription'].mockResolvedValueOnce(FREE).mockResolvedValue(TEAM);
+    detailsPlan = FREE_DETAILS;
+    api['checkout'].mockRejectedValueOnce(problem(409, 'billing.subscription-active'));
     const harness: RouterTestingHarness = await open();
+    detailsPlan = TEAM_DETAILS;
 
-    byTestId(harness, 'plan-upgrade')?.click();
+    byTestId(harness, 'plan-offer-team-action')?.click();
 
-    await expect.poll(() => byTestId(harness, 'plan-title')?.textContent.trim()).toBe('Team plan');
+    await expect
+      .poll(() => byTestId(harness, 'plan-title')?.textContent.trim())
+      .toContain('Team plan');
     expect(toasts.info).toHaveBeenCalledWith('The organization already has a paid plan', {
       description: 'Its current plan is shown.',
     });
@@ -466,18 +972,21 @@ describe('BillingPage', () => {
   });
 
   it('toasts a refused checkout and lets the owner try again', async () => {
-    api.subscription.mockResolvedValue(FREE);
-    api.checkout.mockRejectedValueOnce(problem(503, 'billing.unavailable'));
+    api['subscription'].mockResolvedValue(FREE);
+    detailsPlan = FREE_DETAILS;
+    api['checkout'].mockRejectedValueOnce(problem(503, 'billing.unavailable'));
     const harness: RouterTestingHarness = await open();
 
-    byTestId(harness, 'plan-upgrade')?.click();
+    byTestId(harness, 'plan-offer-team-action')?.click();
 
     await vi.waitFor(() => {
       expect(toasts.error).toHaveBeenCalledWith('The payment page could not be opened', {
         description: 'Try again in a moment.',
       });
     });
-    expect((byTestId(harness, 'plan-upgrade') as HTMLButtonElement | null)?.disabled).toBe(false);
+    expect(
+      (byTestId(harness, 'plan-offer-team-action') as HTMLButtonElement | null)?.disabled,
+    ).toBe(false);
   });
 
   it.each([
@@ -504,28 +1013,33 @@ describe('BillingPage', () => {
       promise: Promise<OrganizationSubscription>;
       resolve: (value: OrganizationSubscription) => void;
     } = deferred<OrganizationSubscription>();
-    api.subscription
+    api['subscription']
       .mockResolvedValueOnce(FREE)
       .mockResolvedValueOnce(FREE)
       .mockReturnValueOnce(confirmation.promise);
+    detailsPlan = FREE_DETAILS;
     const harness: RouterTestingHarness = await open('/billing?checkout=success');
 
     expect(byTestId(harness, 'plan-title')?.textContent.trim()).toBe('Free plan');
-    expect(byTestId(harness, 'plan-upgrade')).toBeNull();
+    expect(byTestId(harness, 'plan-offer-team-action')).toBeNull();
     await expect.poll(() => byTestId(harness, 'payment-confirming') !== null).toBe(true);
     expect(sessionStorage.getItem(CHECKOUT_KEY_STORAGE)).toBeNull();
 
+    detailsPlan = TEAM_DETAILS;
     confirmation.resolve(TEAM);
 
-    await expect.poll(() => byTestId(harness, 'plan-title')?.textContent.trim()).toBe('Team plan');
+    await expect
+      .poll(() => byTestId(harness, 'plan-title')?.textContent.trim())
+      .toContain('Team plan');
     expect(byTestId(harness, 'payment-confirming')).toBeNull();
     expect(byTestId(harness, 'payment-unconfirmed')).toBeNull();
-    expect(api.subscription).toHaveBeenCalledTimes(3);
+    expect(api['subscription']).toHaveBeenCalledTimes(3);
   });
 
   it('notes a payment still unconfirmed after the last read, with Retry', async () => {
     recordCheckout('org-nord', 'org-nord');
-    api.subscription.mockResolvedValue(FREE);
+    api['subscription'].mockResolvedValue(FREE);
+    detailsPlan = FREE_DETAILS;
     const harness: RouterTestingHarness = await open('/billing?checkout=success');
 
     await expect.poll(() => byTestId(harness, 'payment-unconfirmed') !== null).toBe(true);
@@ -535,19 +1049,23 @@ describe('BillingPage', () => {
     expect(byTestId(harness, 'payment-unconfirmed')?.textContent).toContain(
       'The plan still shows Free. The confirmation can take a few minutes.',
     );
-    expect(byTestId(harness, 'plan-upgrade')).toBeNull();
-    expect(api.subscription).toHaveBeenCalledTimes(4);
+    expect(byTestId(harness, 'plan-offer-team-action')).toBeNull();
+    expect(api['subscription']).toHaveBeenCalledTimes(4);
 
-    api.subscription.mockResolvedValue(TEAM);
+    api['subscription'].mockResolvedValue(TEAM);
+    detailsPlan = TEAM_DETAILS;
     byTestId(harness, 'payment-unconfirmed-retry')?.click();
 
-    await expect.poll(() => byTestId(harness, 'plan-title')?.textContent.trim()).toBe('Team plan');
+    await expect
+      .poll(() => byTestId(harness, 'plan-title')?.textContent.trim())
+      .toContain('Team plan');
     expect(byTestId(harness, 'payment-unconfirmed')).toBeNull();
-    expect(api.subscription).toHaveBeenCalledTimes(5);
+    expect(api['subscription']).toHaveBeenCalledTimes(5);
   });
 
   it('sends the return of another organization of the person to its billing, confirming nothing here', async () => {
-    api.subscription.mockResolvedValue(FREE);
+    api['subscription'].mockResolvedValue(FREE);
+    detailsPlan = FREE_DETAILS;
     recordCheckout('org-lumen', 'lumen');
     const harness: RouterTestingHarness = await RouterTestingHarness.create(
       '/billing?checkout=success',
@@ -575,7 +1093,8 @@ describe('BillingPage', () => {
     async (_case: string, arrange: () => void) => {
       arrange();
       const before: string | null = sessionStorage.getItem(CHECKOUT_KEY_STORAGE);
-      api.subscription.mockResolvedValue(FREE);
+      api['subscription'].mockResolvedValue(FREE);
+      detailsPlan = FREE_DETAILS;
       const harness: RouterTestingHarness = await open('/billing?checkout=success');
 
       await vi.waitFor(() => {
@@ -587,8 +1106,8 @@ describe('BillingPage', () => {
       });
       expect(toasts.success).not.toHaveBeenCalled();
       expect(byTestId(harness, 'payment-confirming')).toBeNull();
-      expect(byTestId(harness, 'plan-upgrade')).not.toBeNull();
-      expect(api.subscription).toHaveBeenCalledTimes(1);
+      expect(byTestId(harness, 'plan-offer-team-action')).not.toBeNull();
+      expect(api['subscription']).toHaveBeenCalledTimes(1);
       expect(sessionStorage.getItem(CHECKOUT_KEY_STORAGE)).toBe(before);
     },
   );
@@ -602,24 +1121,29 @@ describe('BillingPage', () => {
       promise: Promise<OrganizationSubscription>;
       resolve: (value: OrganizationSubscription) => void;
     } = deferred<OrganizationSubscription>();
-    api.subscription.mockResolvedValueOnce(FREE).mockReturnValueOnce(confirmation.promise);
+    api['subscription'].mockResolvedValueOnce(FREE).mockReturnValueOnce(confirmation.promise);
+    detailsPlan = FREE_DETAILS;
     const harness: RouterTestingHarness = await open();
 
-    expect(byTestId(harness, 'plan-upgrade')).toBeNull();
+    expect(byTestId(harness, 'plan-offer-team-action')).toBeNull();
     await expect.poll(() => byTestId(harness, 'payment-confirming') !== null).toBe(true);
-    expect(api.invoices).toHaveBeenCalledTimes(1);
+    expect(api['invoices']).toHaveBeenCalledTimes(1);
 
+    detailsPlan = TEAM_DETAILS;
     confirmation.resolve(TEAM);
 
-    await expect.poll(() => byTestId(harness, 'plan-title')?.textContent.trim()).toBe('Team plan');
+    await expect
+      .poll(() => byTestId(harness, 'plan-title')?.textContent.trim())
+      .toContain('Team plan');
     expect(sessionStorage.getItem(PAYMENT_PENDING_STORAGE + 'org-nord')).toBeNull();
     await vi.waitFor(() => {
-      expect(api.invoices).toHaveBeenCalledTimes(2);
+      expect(api['invoices']).toHaveBeenCalledTimes(2);
     });
   });
 
   it('shows a payment left unconfirmed with Retry and no upgrade when the page is opened again', async () => {
-    api.subscription.mockResolvedValue(FREE);
+    api['subscription'].mockResolvedValue(FREE);
+    detailsPlan = FREE_DETAILS;
     sessionStorage.setItem(
       PAYMENT_PENDING_STORAGE + 'org-nord',
       JSON.stringify({ since: Date.now(), unconfirmed: true }),
@@ -627,19 +1151,20 @@ describe('BillingPage', () => {
     const harness: RouterTestingHarness = await open();
 
     expect(byTestId(harness, 'payment-unconfirmed')).not.toBeNull();
-    expect(byTestId(harness, 'plan-upgrade')).toBeNull();
-    expect(api.subscription).toHaveBeenCalledTimes(1);
+    expect(byTestId(harness, 'plan-offer-team-action')).toBeNull();
+    expect(api['subscription']).toHaveBeenCalledTimes(1);
   });
 
   it('offers the upgrade again once a payment awaited for an hour', async () => {
-    api.subscription.mockResolvedValue(FREE);
+    api['subscription'].mockResolvedValue(FREE);
+    detailsPlan = FREE_DETAILS;
     sessionStorage.setItem(
       PAYMENT_PENDING_STORAGE + 'org-nord',
       JSON.stringify({ since: Date.now() - 60 * 60 * 1000, unconfirmed: true }),
     );
     const harness: RouterTestingHarness = await open();
 
-    expect(byTestId(harness, 'plan-upgrade')).not.toBeNull();
+    expect(byTestId(harness, 'plan-offer-team-action')).not.toBeNull();
     expect(byTestId(harness, 'payment-unconfirmed')).toBeNull();
     expect(sessionStorage.getItem(PAYMENT_PENDING_STORAGE + 'org-nord')).toBeNull();
   });
@@ -650,7 +1175,7 @@ describe('BillingPage', () => {
     await expect.poll(() => rows(harness)).toEqual(['FAC-2025-0019']);
     const page: { promise: Promise<InvoicePage>; resolve: (value: InvoicePage) => void } =
       deferred<InvoicePage>();
-    api.invoices.mockReturnValueOnce(page.promise);
+    api['invoices'].mockReturnValueOnce(page.promise);
     const previous: HTMLButtonElement | null = byTestId(
       harness,
       'invoices-previous',
@@ -684,7 +1209,7 @@ describe('BillingPage', () => {
     const harness: RouterTestingHarness = await open();
     const next: { promise: Promise<InvoicePage>; resolve: (page: InvoicePage) => void } =
       deferred<InvoicePage>();
-    api.invoices.mockReturnValueOnce(next.promise);
+    api['invoices'].mockReturnValueOnce(next.promise);
 
     shown.set(organization('org-lumen', 'Lumen'));
 

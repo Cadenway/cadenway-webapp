@@ -1,0 +1,71 @@
+<cw-dialog [(open)]="open" [pending]="pending()" data-testid="payment-dialog">
+  <cw-dialog-header>
+    <h2 cwDialogTitle>
+      <ng-container i18n="@@organization.billing.payment-modify-label"
+        >Change the payment method</ng-container
+      >
+    </h2>
+    <p cwDialogDescription i18n="@@organization.billing.payment-dialog-text">
+      The entry happens on the payment provider's secure page: Cadenway never sees nor keeps card
+      numbers.
+    </p>
+  </cw-dialog-header>
+
+  @if (method(); as current) {
+    <div class="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
+      <span
+        class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary"
+        aria-hidden="true"
+        ><ng-icon name="phosphorCreditCardBold" size="1rem"
+      /></span>
+      <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span class="leading-5 font-medium" data-testid="payment-dialog-method">{{ current }}</span>
+        @if (charged(); as line) {
+          <span class="text-sm text-muted-foreground">{{ line }}</span>
+        }
+      </span>
+    </div>
+  }
+  <ul class="flex flex-col gap-1.5 text-sm text-muted-foreground">
+    <li class="flex items-start gap-2">
+      <ng-icon
+        name="phosphorLockSimpleBold"
+        size="0.875rem"
+        class="mt-0.5 shrink-0"
+        aria-hidden="true"
+      />
+      <ng-container i18n="@@organization.billing.payment-dialog-bank"
+        >Your bank may ask you to confirm the operation.</ng-container
+      >
+    </li>
+    <li class="flex items-start gap-2">
+      <ng-icon
+        name="phosphorArrowUUpLeftBold"
+        size="0.875rem"
+        class="mt-0.5 shrink-0"
+        aria-hidden="true"
+      />
+      <ng-container i18n="@@organization.billing.payment-dialog-return"
+        >You come back to this page once the new method is saved.</ng-container
+      >
+    </li>
+  </ul>
+
+  <cw-dialog-footer>
+    <button cwButton cwDialogClose type="button" variant="outline">
+      <ng-container i18n="@@organization.billing.cancel">Cancel</ng-container>
+    </button>
+    <button
+      cwButton
+      type="button"
+      [loading]="pending()"
+      (click)="confirmed.emit()"
+      data-testid="payment-dialog-confirm"
+    >
+      <ng-icon name="phosphorArrowSquareOutBold" aria-hidden="true" />
+      <ng-container i18n="@@organization.billing.payment-dialog-confirm"
+        >Change on the secure page</ng-container
+      >
+    </button>
+  </cw-dialog-footer>
+</cw-dialog>

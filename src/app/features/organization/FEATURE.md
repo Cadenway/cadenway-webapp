@@ -123,9 +123,15 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
 - Quotas section: the shared `SubscriptionStore` (no request of its own); `@cadenway/ui` `button`,
   `card`, `empty`, `meter`, `skeleton` and `toast`.
 
-- Billing section: `BillingService` (`listBillingInvoices`, `startBillingCheckout`) through
-  `data-access/services/billing-api`; `@cadenway/ui` `button`, `empty`, `skeleton`, `table`,
-  `toast` and `tooltip`.
+- Billing section: `BillingService` (`listBillingInvoices`, `startBillingCheckout`,
+  `listBillingPlans`, `getBillingSubscriptionDetails`, `updateBillingSeats`,
+  `cancelBillingSeatChange`, `scheduleBillingPlanChange`, `cancelBillingPlanChange`,
+  `openBillingPortal`, `submitBillingSalesRequest`) through `data-access/services/billing-api`;
+  Angular's `LocationStrategy` for the portal's return path; `@cadenway/ui` `alert`,
+  `alert-dialog`, `badge`, `button`, `button-group`, `dialog`, `empty`, `input`, `skeleton`,
+  `table`, `textarea`, `toast`, `toggle-group` and `tooltip`. The seat count is composed of
+  `cw-button-group` with two icon buttons and `cw-button-group-text`: `@cadenway/ui` 0.16.0 has no
+  number stepper brick (to build in cadenway-design-system).
 - Audit log section: `AuditLogService` (`listAuditLog`, `exportAuditLog`) through
   `data-access/services/audit-log-api` (both pinned with `If-Organization-Match`); Account's
   `ports/account-preferences` (`injectAccountDatePattern`) for the dates; `@shared/initials`;
@@ -596,19 +602,76 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
 
 ### Billing (`billing`, package O3)
 
-- `BillingPage` provides the page-scoped `InvoicesStore` and `BillingCheckoutStore` and reads the
-  plan from the shared `SubscriptionStore`. It shows only what the contract serves: the plan card
-  (`<plan> plan`, `<used> / <limit>` seats and `<n> available`), the invoices, and on the Free plan
-  `Upgrade to the Team plan`. The billing contract has no subscription status, so none shows. The
-  plan catalog (`Change plan`), the downgrade, `Manage seats`, the interval badge, the price and
-  renewal, the next invoice, the payment method, the billing details and the Stripe customer portal
-  (gap B14) are not rendered.
-- The section skeleton shows until the organization's first invoices page and its plan answered.
-  The first invoices read is the primary read: its failure reaches the route's error boundary,
-  whose `Retry` runs the route again and recreates the page's stores. A failed plan read (the
-  shared store outlives the page) shows the section's error panel in the plan area with `Retry`,
-  which reads the subscription again; a later failed invoices page shows it in place of the table.
-  A completed read without invoices shows `No invoices yet`.
+- `BillingPage` provides the page-scoped `InvoicesStore`, `BillingDetailsStore`
+  (`getBillingSubscriptionDetails` and the changes), `BillingPlansStore` (`listBillingPlans`),
+  `SalesRequestStore` and `BillingCheckoutStore` (contracts 0.52.1, gap B14 closed). The shared
+  `SubscriptionStore` still serves the storage in use (the details have none) and the payment
+  confirmation. The section is owner only (route guard); nobody else reads or sees billing.
+- The plan card (`Organisation.dc.html` lines 323-340) reads the details: `<plan> plan` with the
+  interval badge (`Annual`, `Monthly`), `<price> per seat per month, billed yearly · renews on
+<date>` (the price per seat and per month Billing serves, never written here), `Manage seats`
+  for an `active` or `trialing` Team subscription, the seats, the next invoice (`<amount>`,
+  `<date> · seats added during the year` or `renewal`), the payment method (`Visa •••• 4242`,
+  `SEPA Direct Debit`, `None`) with `Edit`, and the billing details (`Invoice delivery`,
+  `Billing address`, `VAT number`) with `Edit billing details`. A part Billing could not read from
+  Stripe in time (`partial`) says `Not available right now` in place; an absent one says `None`
+  or is left out. On Free only the seats show. A status needing attention (`past-due`, `unpaid`,
+  `incomplete`, `paused`) shows a warning, the first two with `Change the payment method`.
+- `Change plan` (lines 343-360) lists the catalog in its order with the allowances and the
+  features (each key's copy is the contract's French, `billing-plans.yaml`; unknown keys are left
+  out; `saml-sso` with `scim-provisioning` and `unlimited-audit-log` with `siem-export` share a
+  line). `Monthly` / `Annual` (from two prices of the self-service plan) chooses the Checkout
+  `interval`, starting on `defaultCheckoutInterval`. The Free card is `€0` in the catalog's
+  currency; a plan sold on quotation says `on quote`; a self-service plan without a price for the
+  interval says `Price not available` and disables its upgrade. Buttons: `Current plan`
+  (disabled), `Downgrade` on Free for an active Team subscription, `Upgrade to the Team plan`
+  from Free, `Contact the sales team` on Enterprise.
+- Every change of the subscription (`updateBillingSeats`, `cancelBillingSeatChange`,
+  `scheduleBillingPlanChange`, `cancelBillingPlanChange`) sends `If-Match` with the version shown
+  and a new `Idempotency-Key`; one runs at a time and the card's buttons are disabled meanwhile.
+  A change of unknown outcome (`isUnknownWriteOutcome`) is kept with its body, version and key,
+  the details are read again and `The last change is not confirmed yet` shows with `Reload` and
+  `Try again`; no other change starts until it settles. Reads only confirm: a read showing what it
+  asked for settles it; `Try again` sends the same request, which Billing replays; a definite
+  refusal of it ends it. A confirmed change merges its answer (or the `ETag` of a `204`) into the
+  details and reads them again; a read older than the version a change left is not shown over
+  it. `412 request.version-mismatch` reads again and toasts `The subscription changed meanwhile`;
+  `409 billing.subscription-change-in-progress`, `billing.seats-not-adjustable`,
+  `billing.plan-change-unavailable` and `429` toast why. Changes and the portal are bound to the
+  organization and page they started on (after a switch or `412 organization.context-changed`
+  they say nothing); the dialogs close on a switch.
+- `Manage seats` (lines 672-687) counts from the billed seats, never below the seats in use (nor
+  one) nor above 10,000, with `No change.`, `+<n> seats, billed pro rata from today.` or `<n> seats
+removed at the next renewal.`; `Update seats` toasts `Seats updated` / `<n> seats on the <plan>
+plan.` or `Seat change scheduled`. `409 billing.seats-below-usage` keeps the dialog open with
+  `<n> seats are in use: keep at least <n>.`. A scheduled decrease shows `<n> seats from <date>`
+  (with the seats in use when they exceed the request) and `Keep <n> seats`.
+- `Downgrade` opens `Switch to the Free plan?` (lines 688-694): the Free allowances of the catalog
+  against the seats in use and the shared store's storage, then `First, remove <n> members and
+free up <x> GB.` with `Downgrade` disabled, or `The change takes effect at the renewal on
+<date>.`. `409 billing.usage-exceeds-plan` keeps it open with Billing's figures. Once scheduled,
+  the card shows `Switch to the Free plan scheduled` with `Keep <plan>`.
+- `Edit` under the payment method opens the payment dialog (lines 724-738), whose `Change on the
+secure page` opens the Stripe Billing Portal (`payment-method-update`); `Edit billing details`
+  opens its home (`overview`). Both return to the localized `/<slug>/organization/billing`
+  (`LocationStrategy`), open in the same tab through `CHECKOUT_REDIRECT`, and toast
+  `Redirecting to the payment provider…`; `409 billing.customer-missing` toasts
+  `No payment account yet`.
+- `Contact the sales team` opens a dialog with the optional members of
+  `BillingSalesRequestSubmission` (team size, address to answer, message); empty, it sends the
+  mockup's one-click request. Fields are checked after touch or submit; `400 request.invalid`
+  marks the fields its issues name and `409 billing.contact-email-required` asks for the address.
+  A lost answer keeps the dialog open (`Sending it again is safe`) and the same body sends the same
+  key. `202` toasts the mockup's `Request sent` / `The sales team answers you within one business
+day.`.
+- The section skeleton shows until the organization's first invoices page and its details
+  answered. The first invoices read is the primary read: its failure reaches the route's error
+  boundary, whose `Retry` runs the route again and recreates the page's stores. The details and
+  the catalog are secondary reads, each with its own area: `503` shows `Billing is unavailable
+right now` (or `The plans are unavailable right now`) with `Try again in <n> seconds.` from
+  `Retry-After` and `Retry`; another failure shows the section's error panel with `Retry`. A later
+  failed invoices page shows it in place of the table. A completed read without invoices shows
+  `No invoices yet`.
 - `listBillingInvoices` is read 10 per page by cursor, newest first; the store keeps the cursor of
   each page reached for `Previous`. The reads are keyed by the workspace organization: a switch
   starts at the next organization's first page, never with a cursor of the last one, and shows the
@@ -624,16 +687,20 @@ February 2027`; the contract's end is the start of the next period) and the amou
   refuses it at the gateway for another session organization. One checkout runs at a time. A
   retry after an unknown outcome (no answer, `5xx`, `429`, `409 idempotency.request-in-progress`)
   sends the same `Idempotency-Key`, so Billing replays the session it may have created; a definite
-  refusal drops the key. `409 billing.subscription-active` reads the subscription again. The
+  refusal drops the key. `409 billing.subscription-active` reads the subscription and the details
+  again; `409 billing.price-unavailable` reads the catalog again and toasts `This price is no
+longer available`. The
   Checkout opens in the same tab through `CHECKOUT_REDIRECT` (`state/billing-checkout`), which
   specs replace.
 - Billing keeps a Checkout open for two hours and answers `409 billing.checkout-in-progress` to
   another key meanwhile, so the key outlives the page: `sessionStorage`
-  (`cadenway-billing-checkout-key`) holds `{ organizationId, slug, userId, key, createdAt }`, which
-  survives the same-tab round trip to Stripe. A checkout of the same person and organization
-  within two hours sends that key again, so coming back from a cancelled Checkout replays the open
-  session. A definite refusal, `?checkout=success` and two hours drop it; a key of another person
-  or organization is never sent. A browser that refuses the storage keeps the key for the page
+  (`cadenway-billing-checkout-key`) holds `{ organizationId, slug, userId, key, createdAt,
+interval }`, which survives the same-tab round trip to Stripe. A checkout of the same person,
+  organization and interval within two hours sends that key again, so coming back from a
+  cancelled Checkout replays the open session; another interval takes a new key (Billing replays a
+  key with an equivalent body only), and its definite refusal puts the open session's key back. A
+  definite refusal, `?checkout=success` and two hours drop it; a key of another person or
+  organization is never sent. A paid plan observed also reads the details again. A browser that refuses the storage keeps the key for the page
   only. Follow-up (contract first, `cadenway-api-contracts` then Billing): the two-hour lifetime
   is Billing's behaviour, not yet stated in `startBillingCheckout`; once the contract states it
   (or answers the session's expiry), `CHECKOUT_KEY_LIFETIME_MS` follows it.
@@ -809,17 +876,27 @@ Quotas section (`organization.quotas.*`):
 
 Billing section (`organization.billing.*`):
 
-| Unit                                                                                                                                            | Reason                                                                                                                                                  |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `description`                                                                                                                                   | The mockup's subtitle without the payment method, which is not shown, and `de l’organisation <name>` for any name (the mockup elides `d'Atelier Nord`). |
-| `upgrade`                                                                                                                                       | The mockup draws the Team plan as current; the upgrade from Free has no button there.                                                                   |
-| `seats-free-one`                                                                                                                                | Singular form of the mockup's `<n> disponibles`.                                                                                                        |
-| `status-open`, `status-uncollectible`, `status-void`                                                                                            | The mockup draws paid invoices only; the contract has four statuses.                                                                                    |
-| `empty-title`, `empty-text`                                                                                                                     | The mockup draws no organization without invoices.                                                                                                      |
-| `pagination`, `previous`, `next`                                                                                                                | The mockup's four invoices fit one page.                                                                                                                |
-| `plan-loading`, `plan-failed`                                                                                                                   | The mockup draws no plan read apart from the section.                                                                                                   |
-| `loading`, `failed-title`, `failed-text`, `retry`                                                                                               | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.                                                             |
-| `already-subscribed`, `already-subscribed-text`, `checkout-in-progress`, `checkout-in-progress-text`, `checkout-failed`, `checkout-failed-text` | The mockup draws no refused checkout.                                                                                                                   |
-| `checkout-success`, `checkout-success-text`, `checkout-cancelled`, `checkout-cancelled-text`                                                    | The mockup draws no return from the payment provider.                                                                                                   |
-| `confirming`, `unconfirmed`, `unconfirmed-text`                                                                                                 | The mockup draws no payment awaiting Billing's confirmation.                                                                                            |
-| `checkout-elsewhere`, `checkout-elsewhere-text`                                                                                                 | The mockup draws no return from the payment provider for another organization.                                                                          |
+| Unit                                                                                                                                                                               | Reason                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `upgrade`                                                                                                                                                                          | The mockup draws the Team plan as current; the upgrade from Free has no button there.                                                            |
+| `seats-free-one`                                                                                                                                                                   | Singular form of the mockup's `<n> disponibles`.                                                                                                 |
+| `status-open`, `status-uncollectible`, `status-void`                                                                                                                               | The mockup draws paid invoices only; the contract has four statuses.                                                                             |
+| `empty-title`, `empty-text`                                                                                                                                                        | The mockup draws no organization without invoices.                                                                                               |
+| `pagination`, `previous`, `next`                                                                                                                                                   | The mockup's four invoices fit one page.                                                                                                         |
+| `plan-loading`, `plan-failed`                                                                                                                                                      | The mockup draws no plan read apart from the section.                                                                                            |
+| `loading`, `failed-title`, `failed-text`, `retry`                                                                                                                                  | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.                                                      |
+| `already-subscribed`, `already-subscribed-text`, `checkout-in-progress`, `checkout-in-progress-text`, `checkout-failed`, `checkout-failed-text`                                    | The mockup draws no refused checkout.                                                                                                            |
+| `checkout-success`, `checkout-success-text`, `checkout-cancelled`, `checkout-cancelled-text`                                                                                       | The mockup draws no return from the payment provider.                                                                                            |
+| `confirming`, `unconfirmed`, `unconfirmed-text`                                                                                                                                    | The mockup draws no payment awaiting Billing's confirmation.                                                                                     |
+| `checkout-elsewhere`, `checkout-elsewhere-text`                                                                                                                                    | The mockup draws no return from the payment provider for another organization.                                                                   |
+| `description`                                                                                                                                                                      | `de l’organisation <name>` for any name; the mockup elides `d'Atelier Nord`.                                                                     |
+| `feature-*`, `limit-*`, `unit-gb`, `unit-tb`                                                                                                                                       | Copy of the contract's feature keys and allowances (`billing-plans.yaml`), which keep the more favorable value; the mockup's fixed lines differ. |
+| `price-included`, `price-unavailable`, `unit-monthly`, `unit-per-seat`, `price-monthly`, `price-per-seat`, `interval-month`, `interval-label`                                      | The mockup draws the annual Team price only; the catalog serves a monthly price and may serve none.                                              |
+| `part-unavailable`, `next-invoice-none`, `payment-none`, `payment-card`, `payment-sepa`, `payment-other`, `contact-title`, `contact-edit`                                          | The mockup draws complete details with a Visa card; the contract may name missing parts (`partial`) and other methods.                           |
+| `status-*`                                                                                                                                                                         | The mockup draws an active subscription only.                                                                                                    |
+| `seat-change-*`, `seats-scheduled*`, `seats-hint-*-one`, `seats-below-usage`, `seat-remove`, `seat-add`                                                                            | The mockup applies seats at once; the contract schedules a decrease and refuses fewer seats than in use. Singular forms of the mockup's hints.   |
+| `downgrade-scheduled-text`, `keep-plan`, `plan-kept*`, `downgrade-limits*`, `downgrade-first-*`, `downgrade-refused`, `downgrade-at-renewal`                                       | The mockup's texts with the contract's limits and dates; it draws no scheduled return to cancel.                                                 |
+| `uncertain`, `uncertain-text`, `reload`, `try-again`, `outdated*`, `busy`, `not-adjustable*`, `change-unavailable*`, `change-failed`, `rate-limited`, `try-again-*`, `price-gone*` | The mockup draws no refused or uncertain change.                                                                                                 |
+| `unavailable`, `plans-unavailable`, `plans-failed`, `plans-loading`                                                                                                                | The mockup draws no unavailable or failed read.                                                                                                  |
+| `portal-*`, `payment-dialog-current`                                                                                                                                               | The mockup's payment dialog with the contract's next invoice date; it draws no organization without a payment account.                           |
+| `sales-*` (but `sales-sent`, `sales-sent-text`)                                                                                                                                    | The mockup sends the sales request in one click; the dialog offers the contract's optional members.                                              |

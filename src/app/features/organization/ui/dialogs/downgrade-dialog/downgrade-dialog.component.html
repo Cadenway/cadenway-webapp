@@ -1,0 +1,28 @@
+<cw-alert-dialog
+  variant="destructive"
+  [(open)]="open"
+  [pending]="pending()"
+  data-testid="downgrade-dialog"
+  (confirm)="confirm()"
+>
+  <cw-alert-dialog-media>
+    <ng-icon name="phosphorWarningCircleFill" aria-hidden="true" />
+  </cw-alert-dialog-media>
+  <h2 cwAlertDialogTitle>{{ title }}</h2>
+  <p cwAlertDialogDescription class="tabular-nums" data-testid="downgrade-description">
+    {{ description() }}
+  </p>
+  <button cwButton cwAlertDialogCancel variant="outline" data-testid="downgrade-keep">
+    {{ keepLabel() }}
+  </button>
+  <button
+    cwButton
+    cwAlertDialogAction
+    variant="destructive"
+    [disabled]="blocked()"
+    [loading]="pending()"
+    data-testid="downgrade-confirm"
+  >
+    <ng-container i18n="@@organization.billing.downgrade">Downgrade</ng-container>
+  </button>
+</cw-alert-dialog>

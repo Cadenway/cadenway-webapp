@@ -1,0 +1,73 @@
+<cw-dialog [(open)]="open" [pending]="pending()" data-testid="seats-dialog">
+  <cw-dialog-header>
+    <h2 cwDialogTitle i18n="@@organization.billing.manage-seats">Manage seats</h2>
+    <p cwDialogDescription i18n="@@organization.billing.seats-dialog-text">
+      Added seats are billed pro rata until the renewal.
+    </p>
+  </cw-dialog-header>
+
+  <div class="flex items-center justify-between gap-4">
+    <span id="seats-dialog-label" class="text-sm font-medium" i18n="@@organization.billing.seats"
+      >Seats</span
+    >
+    <cw-button-group ariaLabel="Seats" i18n-ariaLabel="@@organization.billing.seats">
+      <button
+        cwButton
+        type="button"
+        variant="outline"
+        size="icon-sm"
+        aria-label="Remove a seat"
+        i18n-aria-label="@@organization.billing.seat-remove"
+        [disabled]="draft() <= minimum() || pending()"
+        (click)="step(-1)"
+        data-testid="seats-minus"
+      >
+        <ng-icon name="phosphorMinusBold" aria-hidden="true" />
+      </button>
+      <cw-button-group-text
+        class="w-14 justify-center tabular-nums"
+        aria-live="polite"
+        data-testid="seats-draft"
+        >{{ draft() }}</cw-button-group-text
+      >
+      <button
+        cwButton
+        type="button"
+        variant="outline"
+        size="icon-sm"
+        aria-label="Add a seat"
+        i18n-aria-label="@@organization.billing.seat-add"
+        [disabled]="draft() >= maximum || pending()"
+        (click)="step(1)"
+        data-testid="seats-plus"
+      >
+        <ng-icon name="phosphorPlusBold" aria-hidden="true" />
+      </button>
+    </cw-button-group>
+  </div>
+  <p class="text-xs text-muted-foreground tabular-nums" data-testid="seats-hint">{{ hint() }}</p>
+  @if (error(); as message) {
+    <p
+      role="alert"
+      class="flex items-center gap-1 text-xs font-medium text-destructive"
+      data-testid="seats-error"
+    >
+      <ng-icon
+        name="phosphorWarningCircleFill"
+        size="0.875rem"
+        class="shrink-0"
+        aria-hidden="true"
+      />
+      {{ message }}
+    </p>
+  }
+
+  <cw-dialog-footer>
+    <button cwButton cwDialogClose type="button" variant="outline">
+      <ng-container i18n="@@organization.billing.cancel">Cancel</ng-container>
+    </button>
+    <button cwButton type="button" [loading]="pending()" (click)="save()" data-testid="seats-save">
+      <ng-container i18n="@@organization.billing.seats-save">Update seats</ng-container>
+    </button>
+  </cw-dialog-footer>
+</cw-dialog>

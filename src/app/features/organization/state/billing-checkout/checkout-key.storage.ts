@@ -83,6 +83,19 @@ export interface CheckoutKeyRecord {
    * @readonly
    */
   readonly createdAt: number;
+
+  /**
+   * Property interval
+   *
+   * @description
+   * Billing interval the checkout asked for (`month`, `year`), or null for the plan's default.
+   * The same key is sent again only with the same interval, since Billing replays a key only
+   * with an equivalent body. A record written before intervals existed reads as null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly interval: string | null;
   // #endregion
 }
 
@@ -170,7 +183,9 @@ export function readCheckoutKey(storage: Storage | null): CheckoutKeyRecord | nu
     const text: string | null = storage?.getItem(CHECKOUT_KEY_STORAGE) ?? null;
     if (text === null) return null;
     const value: unknown = JSON.parse(text);
-    return isRecord(value) ? value : null;
+    if (!isRecord(value)) return null;
+    const interval: unknown = (value as unknown as Record<string, unknown>)['interval'];
+    return { ...value, interval: typeof interval === 'string' ? interval : null };
   } catch {
     return null;
   }

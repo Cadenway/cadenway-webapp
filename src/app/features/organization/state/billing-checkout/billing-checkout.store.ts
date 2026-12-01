@@ -18,6 +18,7 @@ import {
 
 import { BillingApi } from '../../data-access/services/billing-api/billing-api.service';
 import type { OrganizationSubscription } from '../../models/organization-subscription/organization-subscription.interface';
+import { BillingDetailsStore } from '../billing-details/billing-details.store';
 import { InvoicesStore } from '../invoices/invoices.store';
 import { SubscriptionStore } from '../subscription/subscription.store';
 import { CHECKOUT_CONFIRM_DELAYS_MS } from './checkout-confirm-delays.token';
@@ -58,17 +59,19 @@ export type CheckoutReturn =
  * @description
  * How a checkout ended: `redirected` to Stripe; `subscribed` when a paid plan already exists;
  * `in-progress` while another Checkout is pending; `pending` while the same request still runs;
- * `failed` for any other refusal or an unknown outcome; `cancelled` once the organization or the
- * page changed; `context-changed` when the workspace recovery takes over; `skipped` while
- * another checkout runs.
+ * `price-unavailable` when Billing has no active price for the interval asked; `failed` for any
+ * other refusal or an unknown outcome; `cancelled` once the organization or the page changed;
+ * `context-changed` when the workspace recovery takes over; `skipped` while another checkout
+ * runs.
  *
- * @type {'redirected' | 'subscribed' | 'in-progress' | 'pending' | 'failed' | 'cancelled' | 'context-changed' | 'skipped'}
+ * @type {'redirected' | 'subscribed' | 'in-progress' | 'pending' | 'price-unavailable' | 'failed' | 'cancelled' | 'context-changed' | 'skipped'}
  */
 export type CheckoutOutcome =
   | 'redirected'
   | 'subscribed'
   | 'in-progress'
   | 'pending'
+  | 'price-unavailable'
   | 'failed'
   | 'cancelled'
   | 'context-changed'
@@ -187,11 +190,12 @@ interface BillingCheckoutStoreInstance {
    * Method start
    *
    * @description
-   * Asks Billing for a Checkout of the Team plan and opens it.
+   * Asks Billing for a Checkout of the Team plan at an interval and opens it.
    *
+   * @param {string | null} interval - `month` or `year`, or null for the plan's default.
    * @returns {Promise<CheckoutOutcome>} How the checkout ended.
    */
-  start(): Promise<CheckoutOutcome>;
+  start(interval: string | null): Promise<CheckoutOutcome>;
 
   /**
    * Method returnTarget
@@ -239,6 +243,7 @@ interface BillingCheckoutStoreInstance {
 const DEFINITE_REFUSALS: ReadonlySet<string> = new Set([
   'billing.subscription-active',
   'billing.checkout-in-progress',
+  'billing.price-unavailable',
   'idempotency.key-reused',
   'request.invalid',
   'organization.role-forbidden',
@@ -285,6 +290,9 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
         invoices: InstanceType<typeof InvoicesStore> | null = inject(InvoicesStore, {
           optional: true,
         }),
+        details: InstanceType<typeof BillingDetailsStore> | null = inject(BillingDetailsStore, {
+          optional: true,
+        }),
         redirect: CheckoutRedirect = inject(CHECKOUT_REDIRECT),
         delays: readonly number[] = inject(CHECKOUT_CONFIRM_DELAYS_MS),
         destroyRef: DestroyRef = inject(DestroyRef),
@@ -311,21 +319,36 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
           (organizationId: string): (() => boolean) =>
           (): boolean =>
             !destroyRef.destroyed && workspace.organization().id === organizationId;
+        // A key is sent again only for the same interval: Billing replays a key with an
+        // equivalent body only, and answers another one `422 idempotency.key-reused`.
         const keyFor: (
           organizationId: string,
           slug: string,
           userId: string,
+          interval: string | null,
         ) => CheckoutKeyRecord = (
           organizationId: string,
           slug: string,
           userId: string,
+          interval: string | null,
         ): CheckoutKeyRecord => {
           const now: number = Date.now();
           const stored: CheckoutKeyRecord | null = readCheckoutKey(storage);
-          if (isUsable(stored, organizationId, userId, now)) return stored;
+          if (isUsable(stored, organizationId, userId, now) && stored.interval === interval) {
+            return stored;
+          }
           const kept: CheckoutKeyRecord | null = store._key();
-          if (isUsable(kept, organizationId, userId, now)) return kept;
-          return { organizationId, slug, userId, key: crypto.randomUUID(), createdAt: now };
+          if (isUsable(kept, organizationId, userId, now) && kept.interval === interval) {
+            return kept;
+          }
+          return {
+            organizationId,
+            slug,
+            userId,
+            key: crypto.randomUUID(),
+            createdAt: now,
+            interval,
+          };
         };
         const forgetKey: () => void = (): void => {
           clearCheckoutKey(storage);
@@ -350,6 +373,7 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
               store._unconfirmedFor() === organizationId ? null : store._unconfirmedFor(),
           });
           invoices?.retry();
+          details?.reload();
         };
         const confirm: (waits: readonly number[]) => Promise<void> = async (
           waits: readonly number[],
@@ -397,7 +421,7 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
           patchState(store, { _confirmingFor: null, _unconfirmedFor: organizationId });
         };
         return {
-          async start(): Promise<CheckoutOutcome> {
+          async start(interval: string | null): Promise<CheckoutOutcome> {
             if (store.starting()) return 'skipped';
             // The checkout belongs to the organization shown when it starts: after a switch, or
             // once the page is gone, its answer opens nothing.
@@ -405,21 +429,36 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
             const stillWanted: () => boolean = boundTo(organizationId);
             // Billing keeps a Checkout open for two hours and refuses another key meanwhile, so
             // the key outlives the page: back from Stripe, a retry replays the open session.
+            const previous: CheckoutKeyRecord | null = readCheckoutKey(storage);
             const record: CheckoutKeyRecord = keyFor(
               organizationId,
               workspace.organization().slug,
               workspace.user().id,
+              interval,
             );
             writeCheckoutKey(storage, record);
             patchState(store, { starting: true, _key: record });
             try {
-              const url: string = await api.checkout(record.key);
+              const url: string = await api.checkout(record.key, interval);
               if (!stillWanted()) return 'cancelled';
               redirect(url);
               return 'redirected';
             } catch (error: unknown) {
               const code: string | null = readProblem(error)?.code ?? null;
-              if (code !== null && DEFINITE_REFUSALS.has(code)) forgetKey();
+              if (code !== null && DEFINITE_REFUSALS.has(code)) {
+                // A refused key for another interval leaves the open session's key as it was,
+                // so asking again for that interval still replays it.
+                if (
+                  previous !== null &&
+                  previous.key !== record.key &&
+                  isUsable(previous, organizationId, record.userId, Date.now())
+                ) {
+                  writeCheckoutKey(storage, previous);
+                  patchState(store, { _key: previous });
+                } else {
+                  forgetKey();
+                }
+              }
               if (!stillWanted()) return 'cancelled';
               if (
                 error instanceof OrganizationSwitchPendingError ||
@@ -430,6 +469,7 @@ function createBillingCheckoutStore(): Type<BillingCheckoutStoreInstance> {
               if (code === 'billing.subscription-active') return 'subscribed';
               if (code === 'billing.checkout-in-progress') return 'in-progress';
               if (code === 'idempotency.request-in-progress') return 'pending';
+              if (code === 'billing.price-unavailable') return 'price-unavailable';
               return 'failed';
             } finally {
               patchState(store, { starting: false });

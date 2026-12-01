@@ -1,39 +1,235 @@
-@let plan = subscription();
+@let plan = details();
 <section
   class="flex flex-col gap-4 rounded-xl border border-border bg-card py-4"
   aria-labelledby="billing-plan-title"
   data-testid="plan-card"
 >
   <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-4">
-    <h2
-      id="billing-plan-title"
-      class="flex items-center gap-2 text-base leading-5 font-semibold"
-      data-testid="plan-title"
-    >
-      {{ title() }}
-    </h2>
-    @if (upgradable()) {
+    <div class="flex min-w-0 flex-col gap-1">
+      <h2
+        id="billing-plan-title"
+        class="flex items-center gap-2 text-base leading-5 font-semibold"
+        data-testid="plan-title"
+      >
+        {{ title() }}
+        @if (interval(); as badge) {
+          <span cwBadge variant="secondary" data-testid="plan-interval">{{ badge }}</span>
+        }
+      </h2>
+      @if (priceLine(); as line) {
+        <p class="text-sm text-muted-foreground" data-testid="plan-price">{{ line }}</p>
+      }
+    </div>
+    @if (seatsAdjustable()) {
       <button
         cwButton
         type="button"
+        variant="outline"
         size="sm"
-        [loading]="upgrading()"
-        [disabled]="upgrading()"
-        (click)="upgradeRequested.emit()"
-        data-testid="plan-upgrade"
+        [disabled]="locked()"
+        (click)="seatsRequested.emit()"
+        data-testid="plan-manage-seats"
       >
-        <ng-icon name="phosphorRocketLaunchBold" aria-hidden="true" />
-        {{ upgradeLabel }}
+        <ng-container i18n="@@organization.billing.manage-seats">Manage seats</ng-container>
       </button>
     }
   </div>
-  <div class="grid grid-cols-1 border-t border-border">
-    <div class="grid content-start gap-1 px-4 pt-4" data-testid="plan-seats">
+
+  <div
+    [class]="
+      paid()
+        ? 'grid grid-cols-1 divide-y divide-border border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0'
+        : 'grid grid-cols-1 border-t border-border'
+    "
+  >
+    <div class="grid content-start gap-1 p-4" data-testid="plan-seats">
       <span class="text-xs text-muted-foreground" i18n="@@organization.billing.seats">Seats</span>
       <span class="text-2xl font-semibold tracking-tight whitespace-nowrap tabular-nums"
-        >{{ plan.seatsUsed }} / {{ plan.seatsLimit }}</span
+        >{{ plan.seats.used }} / {{ plan.seats.limit }}</span
       >
       <span class="text-xs text-muted-foreground tabular-nums">{{ seatsFree() }}</span>
     </div>
+    @if (paid()) {
+      @let invoice = nextInvoice();
+      <div class="grid content-start gap-1 p-4" data-testid="plan-next-invoice">
+        <span class="text-xs text-muted-foreground" i18n="@@organization.billing.next-invoice"
+          >Next invoice</span
+        >
+        <span
+          class="font-semibold tracking-tight whitespace-nowrap tabular-nums"
+          [class.text-2xl]="!invoice.unavailable"
+          [class.text-sm]="invoice.unavailable"
+          [class.text-muted-foreground]="invoice.unavailable"
+          >{{ invoice.value }}</span
+        >
+        @if (invoice.note; as note) {
+          <span class="text-xs text-muted-foreground">{{ note }}</span>
+        }
+      </div>
+      @let method = paymentMethod();
+      <div class="grid content-start gap-1 p-4" data-testid="plan-payment-method">
+        <span class="text-xs text-muted-foreground" i18n="@@organization.billing.payment-method"
+          >Payment method</span
+        >
+        <span
+          class="flex items-center gap-2 font-semibold"
+          [class.text-base]="!method.unavailable"
+          [class.text-sm]="method.unavailable"
+          [class.text-muted-foreground]="method.unavailable"
+        >
+          @if (!method.unavailable) {
+            <ng-icon
+              name="phosphorCreditCardBold"
+              size="1rem"
+              class="shrink-0 text-muted-foreground"
+              aria-hidden="true"
+            />
+          }
+          {{ method.value }}
+        </span>
+        <button
+          cwButton
+          type="button"
+          variant="link"
+          size="xs"
+          class="w-fit px-0"
+          aria-label="Change the payment method"
+          i18n-aria-label="@@organization.billing.payment-modify-label"
+          [disabled]="opening() !== null"
+          (click)="paymentRequested.emit()"
+          data-testid="plan-payment-modify"
+        >
+          <ng-container i18n="@@organization.billing.payment-modify">Edit</ng-container>
+        </button>
+      </div>
+    }
   </div>
+
+  @if (paid()) {
+    @switch (contact()) {
+      @case ('shown') {
+        @if (plan.billingContact; as billing) {
+          <div
+            class="flex flex-wrap items-end gap-x-8 gap-y-2 px-4 text-sm"
+            data-testid="plan-contact"
+          >
+            @if (billing.email; as email) {
+              <p class="flex flex-col">
+                <span
+                  class="text-xs text-muted-foreground"
+                  i18n="@@organization.billing.invoice-email"
+                  >Invoice delivery</span
+                >{{ email }}
+              </p>
+            }
+            @if (billing.address.length > 0) {
+              <p class="flex flex-col">
+                <span
+                  class="text-xs text-muted-foreground"
+                  i18n="@@organization.billing.billing-address"
+                  >Billing address</span
+                >{{ billing.address.join(', ') }}
+              </p>
+            }
+            @if (billing.taxIds.length > 0) {
+              <p class="flex flex-col">
+                <span class="text-xs text-muted-foreground" i18n="@@organization.billing.vat-number"
+                  >VAT number</span
+                ><span class="font-mono text-xs leading-5">{{ billing.taxIds.join(', ') }}</span>
+              </p>
+            }
+            <button
+              cwButton
+              type="button"
+              variant="link"
+              size="xs"
+              class="ml-auto px-0"
+              [loading]="opening() === 'overview'"
+              [disabled]="opening() !== null"
+              (click)="portalRequested.emit('overview')"
+              data-testid="plan-contact-edit"
+            >
+              <ng-container i18n="@@organization.billing.contact-edit"
+                >Edit billing details</ng-container
+              >
+            </button>
+          </div>
+        }
+      }
+      @case ('unavailable') {
+        <p class="px-4 text-sm text-muted-foreground" data-testid="plan-contact">
+          <span class="block text-xs" i18n="@@organization.billing.contact-title"
+            >Billing details</span
+          >{{ unavailableText }}
+        </p>
+      }
+    }
+  }
 </section>
+
+@if (status(); as note) {
+  <cw-alert variant="warning" data-testid="plan-status">
+    <cw-alert-title>{{ note.title }}</cw-alert-title>
+    <cw-alert-description>{{ note.text }}</cw-alert-description>
+    @if (note.payment) {
+      <cw-alert-actions>
+        <button
+          cwButton
+          type="button"
+          variant="outline"
+          size="sm"
+          [loading]="opening() === 'payment-method-update'"
+          [disabled]="opening() !== null"
+          (click)="portalRequested.emit('payment-method-update')"
+          data-testid="plan-status-payment"
+        >
+          <ng-container i18n="@@organization.billing.payment-modify-label"
+            >Change the payment method</ng-container
+          >
+        </button>
+      </cw-alert-actions>
+    }
+  </cw-alert>
+}
+
+@if (planChange(); as change) {
+  <cw-alert variant="info" data-testid="plan-downgrade-scheduled">
+    <cw-alert-title>{{ change.title }}</cw-alert-title>
+    <cw-alert-description>{{ change.text }}</cw-alert-description>
+    <cw-alert-actions>
+      <button
+        cwButton
+        type="button"
+        variant="outline"
+        size="sm"
+        [loading]="pending() === 'keep-plan'"
+        [disabled]="locked()"
+        (click)="planKept.emit()"
+        data-testid="plan-keep"
+      >
+        {{ change.keep }}
+      </button>
+    </cw-alert-actions>
+  </cw-alert>
+}
+
+@if (seatChange(); as change) {
+  <cw-alert variant="info" data-testid="plan-seat-change">
+    <cw-alert-title>{{ change.title }}</cw-alert-title>
+    <cw-alert-description>{{ change.text }}</cw-alert-description>
+    <cw-alert-actions>
+      <button
+        cwButton
+        type="button"
+        variant="outline"
+        size="sm"
+        [loading]="pending() === 'cancel-seats'"
+        [disabled]="locked()"
+        (click)="seatChangeCancelled.emit()"
+        data-testid="plan-seat-change-cancel"
+      >
+        {{ change.keep }}
+      </button>
+    </cw-alert-actions>
+  </cw-alert>
+}
