@@ -4,11 +4,37 @@
       <h1 class="text-2xl font-semibold tracking-tight" i18n="@@account.preferences.title">
         Preferences
       </h1>
-      <p class="text-sm text-muted-foreground" i18n="@@account.preferences.lead">
-        Appearance and language. The theme applies to this device; the language is saved on your
-        account.
-      </p>
+      @if (shown()) {
+        <p class="text-sm text-muted-foreground" i18n="@@account.preferences.lead-account">
+          Appearance, language and accessibility. The theme applies to this device; the other
+          settings follow your account on all your devices.
+        </p>
+      } @else {
+        <p class="text-sm text-muted-foreground" i18n="@@account.preferences.lead">
+          Appearance and language. The theme applies to this device; the language is saved on your
+          account.
+        </p>
+      }
     </header>
+    @if (preferences.readFailed()) {
+      <cw-alert variant="destructive" role="alert" data-testid="account-preferences-read-failed">
+        <cw-alert-description i18n="@@account.preferences.read-failed"
+          >Your display settings could not be loaded.</cw-alert-description
+        >
+        <cw-alert-actions>
+          <button
+            cwButton
+            variant="outline"
+            size="sm"
+            type="button"
+            (click)="preferences.load()"
+            i18n="@@account.preferences.read-retry"
+          >
+            Retry
+          </button>
+        </cw-alert-actions>
+      </cw-alert>
+    }
     <cw-card class="px-4" role="region" aria-labelledby="account-preferences-theme">
       <div class="flex flex-col gap-1">
         <h2
@@ -64,6 +90,46 @@
             }
           </cw-select>
         </div>
+        @if (shown(); as current) {
+          <div class="flex flex-col gap-2">
+            <label
+              class="text-sm leading-none font-medium select-none"
+              for="account-preferences-date-format"
+              i18n="@@account.preferences.date-format"
+            >
+              Date format
+            </label>
+            <cw-select
+              data-testid="account-date-format"
+              [id]="'account-preferences-date-format'"
+              [value]="current.dateFormat"
+              (valueChange)="chooseDateFormat($event)"
+            >
+              @for (option of dateFormatOptions; track option.value) {
+                <cw-select-option [value]="option.value">{{ option.label }}</cw-select-option>
+              }
+            </cw-select>
+          </div>
+          <div class="flex flex-col gap-2">
+            <label
+              class="text-sm leading-none font-medium select-none"
+              for="account-preferences-week-start"
+              i18n="@@account.preferences.week-start"
+            >
+              Week start
+            </label>
+            <cw-select
+              data-testid="account-week-start"
+              [id]="'account-preferences-week-start'"
+              [value]="current.weekStart"
+              (valueChange)="chooseWeekStart($event)"
+            >
+              @for (option of weekStartOptions; track option.value) {
+                <cw-select-option [value]="option.value">{{ option.label }}</cw-select-option>
+              }
+            </cw-select>
+          </div>
+        }
       </div>
       @if (sync.unconfirmed()) {
         <div
@@ -99,6 +165,89 @@
         </div>
       }
     </cw-card>
+    @if (shown(); as current) {
+      <cw-card class="px-4" role="region" aria-labelledby="account-preferences-display">
+        <h2
+          id="account-preferences-display"
+          class="text-base leading-5 font-semibold"
+          i18n="@@account.preferences.display-title"
+        >
+          Display and accessibility
+        </h2>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="grid gap-0.5">
+            <span
+              id="account-preferences-density"
+              class="text-sm leading-5 font-medium"
+              i18n="@@account.preferences.density"
+              >List density</span
+            >
+            <span class="text-xs text-muted-foreground" i18n="@@account.preferences.density-hint"
+              >Row height of the List view and of the cards.</span
+            >
+          </div>
+          <cw-toggle-group
+            type="single"
+            variant="outline"
+            size="sm"
+            data-testid="account-list-density"
+            aria-labelledby="account-preferences-density"
+            [spacing]="0"
+            [value]="current.listDensity"
+            (valueChange)="chooseDensity($event)"
+          >
+            @for (option of densityOptions; track option.value) {
+              <button cwToggleGroupItem type="button" [value]="option.value">
+                {{ option.label }}
+              </button>
+            }
+          </cw-toggle-group>
+        </div>
+        <div class="flex items-start justify-between gap-4 border-t border-border pt-4">
+          <div class="grid gap-0.5">
+            <label
+              class="text-sm leading-5 font-medium"
+              for="account-preferences-motion"
+              i18n="@@account.preferences.reduced-motion"
+              >Reduce motion</label
+            >
+            <span
+              class="text-xs text-muted-foreground"
+              i18n="@@account.preferences.reduced-motion-hint"
+              >Turns off ripples, fades and slides, whatever the system setting.</span
+            >
+          </div>
+          <cw-switch
+            class="shrink-0"
+            [id]="'account-preferences-motion'"
+            [checked]="current.reducedMotion"
+            (checkedChange)="changeReducedMotion($event)"
+          />
+        </div>
+        <div class="flex items-start justify-between gap-4 border-t border-border pt-4">
+          <div class="grid gap-0.5">
+            <label
+              class="text-sm leading-5 font-medium"
+              for="account-preferences-shortcuts"
+              i18n="@@account.preferences.shortcuts"
+              >Single-key shortcuts</label
+            >
+            <span
+              class="text-xs leading-5 text-muted-foreground"
+              i18n="@@account.preferences.shortcuts-hint"
+              ><kbd cwKbd size="sm">C</kbd> to create a task, <kbd cwKbd size="sm">G</kbd> then
+              <kbd cwKbd size="sm">I</kbd> for the inbox.</span
+            >
+          </div>
+          <cw-switch
+            class="shrink-0"
+            [id]="'account-preferences-shortcuts'"
+            [checked]="current.singleKeyShortcuts"
+            (checkedChange)="changeSingleKeyShortcuts($event)"
+          />
+        </div>
+      </cw-card>
+    }
   } @else {
     <div
       class="flex flex-col gap-6"

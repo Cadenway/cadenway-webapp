@@ -1,3 +1,4 @@
+export { provideAccountPreferences } from './account-preferences/account-preferences.provider';
 export { providePresence } from './presence/presence.provider';
 export {
   provideReauthentication,

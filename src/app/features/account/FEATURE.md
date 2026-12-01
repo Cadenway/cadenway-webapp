@@ -7,8 +7,10 @@ the account settings and the `Profile and security` link of the organization set
 reauthentication every guarded operation of the settings goes through, and the account menu of
 the application shell: the rail's account button with the person's presence, the status message
 and its dialog, the `Status` and `Theme` submenus, the links to the account sections and
-`Sign out`. It owns the person's own presence port (`PRESENCE`) and status message
-(`StatusMessageStore`). Sign-out itself belongs to Auth; the realtime connection belongs to
+`Sign out`. It owns the person's own presence port (`PRESENCE`), status message
+(`StatusMessageStore`) and account preferences (`AccountPreferencesStore`, published as
+`ACCOUNT_PREFERENCES`); applying a preference belongs to the screen that formats dates, starts
+weeks, sets a list's density or animates. Sign-out itself belongs to Auth; the realtime connection belongs to
 `core`; the settings shell and its back link belong to the layout and Workspace.
 
 ## Routes
@@ -74,6 +76,15 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   more, whose result or rejection `run` returns. Closing the dialog rejects with
   `ReauthenticationCancelledError`, which the caller shows nothing for. The service is provided by
   `provideReauthentication()` on the settings route, so the pages below it and the dialog share it.
+- `providers` also publishes `provideAccountPreferences()`, which provides
+  `AccountPreferencesStore` and `ACCOUNT_PREFERENCES` on the `/:org` route, after
+  `provideStatusMessage()`.
+- `ports/account-preferences` publishes `ACCOUNT_PREFERENCES` (`AccountPreferencesPort`:
+  `preferences`, a signal of the five preferences, the contract's defaults while unknown or not
+  served) and their types. It is ready but not listed above, since no feature reads it yet: the
+  first consumer adds its row. The date formatting, the week start of the calendars and date
+  pickers, the list density and the reduced motion are to read it (see Preferences); only the
+  single-key shortcuts are applied, by the store itself.
 - `ports/presence` publishes `PRESENCE` (`PresencePort`: `ownStatus`, `setPresence`) and
   `PresenceStatus` (re-exported from `@core/realtime`), the subset of `RealtimeConnection` the
   shell needs.
@@ -100,8 +111,10 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   `revokeApiToken`) through `data-access/`, and `@cadenway/ui` `alert-dialog`, `badge`,
   `checkbox`, `empty`, `field`, `input-group`, `select`, `skeleton` and `table`.
 - Preferences: `@cadenway/api-client` `AuthService.getCurrentUser` and `updateCurrentUser`
-  (`language`) under Auth's `withSessionLock`, through `data-access/`; `@core/locale`
-  (`LocaleService`); `@cadenway/ui` `card`, `radio-group`, `select` and `skeleton`.
+  (`language`, and one of `dateFormat`, `weekStart`, `listDensity`, `reducedMotion`,
+  `singleKeyShortcuts` per change) under Auth's `withSessionLock`, through `data-access/`;
+  `@core/locale` (`LocaleService`); `@core/shortcuts` (`ShortcutsService`); `@cadenway/ui`
+  `alert`, `card`, `kbd`, `radio-group`, `select`, `skeleton`, `switch` and `toggle-group`.
 
 - Security: `@cadenway/api-client` `AuthService.getCurrentUser`, `AccountService.changePassword`,
   `TwoStepVerificationService` (read, disable, authenticator setup and confirmation, backup
@@ -309,9 +322,44 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   - Only a first write refused for certain (a `4xx` other than `412`, while the state is certain)
     puts the confirmed language back with `Could not save`; when an earlier pick of the same run
     was saved, that pick's locale is applied.
-  - Known gaps: the date format, the week start and the `Display and accessibility` card are
-    hidden until the account stores them (B9); the application does not apply the account's
-    language on load.
+  - Known gap: the application does not apply the account's language on load.
+  - `Date format` and `Week start` (selects beside `Language`) and the `Display and
+accessibility` card (`List density` as a welded toggle group, `Reduce motion` and
+    `Single-key shortcuts` as switches) are a view over `AccountPreferencesStore`
+    (`state/account-preferences`), provided on `/:org` by `provideAccountPreferences()` and bound
+    to `WORKSPACE_CONTEXT`'s user: another account resets it and reads again, and late answers of
+    the previous one are dropped. The page reads it again when it opens over a copy read earlier.
+  - Fail-closed (`updateCurrentUser` of `auth.yaml`): the controls show only while the newest read
+    or answer carries all five preferences; an older gateway or identity-service neither returns
+    nor saves them, and the section then shows the theme and the language only, with the
+    previous lead. A failed read of them shows `Your display settings could not be loaded.` with
+    `Retry`, the rest of the section staying usable. A format, day or density a later version
+    adds reads as the contract's default.
+  - Each control saves alone as the person picks it and shows the pick at once: `PATCH /v1/me`
+    holding that preference, with `If-Match` on the newest account version known, one write at a
+    time in the order of the picks; a pick turned back to the saved value before its turn sends
+    nothing. A read or an answer of an older version never replaces a newer one, so the version
+    never goes back. `Date format` and `Week start` confirm with `Preference saved` and the
+    mockup's `<setting>: <value>. Applied on all your devices.`; the other controls, as in the
+    mockup, toast nothing.
+  - A `200` counts as saved only when the answer carries the value sent; an answer without the
+    preferences (which also hides the controls) or with another value, a refusal and a write
+    never sent put the saved value back with `Could not save`. `412 request.version-mismatch`
+    reads again: a read holding the value counts as saved, otherwise the pick is sent once more
+    against the version read. A write without a known outcome (no answer, `408`, `5xx`) is never
+    sent again: the account is read at once, then 2, 4 and 8 s later
+    (`ACCOUNT_PREFERENCES_SETTLE_DELAYS_MS`), and only a read past the version sent holding the
+    value confirms it; otherwise the last read value shows with `Could not confirm the
+preference`. A session held by another account stops the write silently, the saved value
+    back.
+  - Applied: `singleKeyShortcuts` drives `ShortcutsService.setSingleKeyShortcutsEnabled` at once
+    (the shown value), back to on when the store is destroyed. Not applied yet, for want of a
+    consumer: the date format (dates are formatted with the locale's `DatePipe` and `Intl` formats
+    in each feature), the week start (`cw-calendar` and `cw-date-picker` keep their Monday
+    default and Spaces' calendar, timesheet and workload views compute Monday weeks), the list
+    density (Spaces' List view and the cards have one row height) and reduced motion (the
+    application follows `prefers-reduced-motion` only). Each reads `ACCOUNT_PREFERENCES` once
+    wired.
 
 ### Profile (`profile`, package A1)
 
@@ -487,19 +535,22 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
 | `account.api-tokens.used-days`, `account.api-tokens.expires-days`, `account.api-tokens.expires-years`, `account.api-tokens.used-minutes`, `account.api-tokens.used-hours`                                                                                                                                                              | The mockup shows fixed samples; the singular and generic forms follow its wording.             |
 | `account.user-menu.avatar-unknown`, `account.user-menu.avatar-online`, `account.user-menu.avatar-away`, `account.user-menu.avatar-dnd`, `account.user-menu.avatar-invisible`, `account.user-menu.avatar-disabled`                                                                                                                      | Texts of the avatar brick, taken from its defaults.                                            |
 
-| Unit                                                                                                                                                                                                              | Reason                                                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `account.user-menu.label-no-status`                                                                                                                                                                               | The mockup always knows the presence; here it is unknown until the snapshot or a local choice. |
-| `account.user-menu.status-unavailable`                                                                                                                                                                            | The mockup has no state without realtime.                                                      |
-| `account.user-menu.status-failed`, `account.user-menu.status-failed-text`                                                                                                                                         | The mockup draws no refused presence.                                                          |
-| `account.user-menu.sign-out-failed`, `account.user-menu.sign-out-failed-text`                                                                                                                                     | The mockup draws no refused sign-out.                                                          |
-| `account.reauthentication.*`                                                                                                                                                                                      | The mockup draws no reauthentication dialog (`auth.yaml` "Recent authentication").             |
-| `account.labels.*`                                                                                                                                                                                                | Texts of the password strength and one-time code bricks, worded as Auth's.                     |
-| `account.notifications.save-failed`, `account.notifications.save-failed-text`                                                                                                                                     | The mockup draws no refused save; the section saves at once.                                   |
-| `account.preferences.lead`, `account.preferences.saved-text`                                                                                                                                                      | The theme stays per device and the accessibility settings are hidden (B9).                     |
-| `account.preferences.language-unknown`, `account.preferences.save-failed`, `account.preferences.save-failed-text`                                                                                                 | The mockup draws no unknown language and no refused save.                                      |
-| `account.preferences.unconfirmed`, `account.preferences.unconfirmed-text`, `account.preferences.unconfirmed-retry`                                                                                                | The mockup draws no save whose outcome stays unknown.                                          |
-| `account.user-menu.avatar-unknown`, `account.user-menu.avatar-online`, `account.user-menu.avatar-away`, `account.user-menu.avatar-dnd`, `account.user-menu.avatar-invisible`, `account.user-menu.avatar-disabled` | Texts of the avatar brick, taken from its defaults.                                            |
+| Unit                                                                                                                                                                                                              | Reason                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `account.user-menu.label-no-status`                                                                                                                                                                               | The mockup always knows the presence; here it is unknown until the snapshot or a local choice.    |
+| `account.user-menu.status-unavailable`                                                                                                                                                                            | The mockup has no state without realtime.                                                         |
+| `account.user-menu.status-failed`, `account.user-menu.status-failed-text`                                                                                                                                         | The mockup draws no refused presence.                                                             |
+| `account.user-menu.sign-out-failed`, `account.user-menu.sign-out-failed-text`                                                                                                                                     | The mockup draws no refused sign-out.                                                             |
+| `account.reauthentication.*`                                                                                                                                                                                      | The mockup draws no reauthentication dialog (`auth.yaml` "Recent authentication").                |
+| `account.labels.*`                                                                                                                                                                                                | Texts of the password strength and one-time code bricks, worded as Auth's.                        |
+| `account.notifications.save-failed`, `account.notifications.save-failed-text`                                                                                                                                     | The mockup draws no refused save; the section saves at once.                                      |
+| `account.preferences.lead`, `account.preferences.saved-text`                                                                                                                                                      | The theme stays per device; the lead shows while the server serves no account preferences.        |
+| `account.preferences.language-unknown`, `account.preferences.save-failed`, `account.preferences.save-failed-text`                                                                                                 | The mockup draws no unknown language and no refused save.                                         |
+| `account.preferences.unconfirmed`, `account.preferences.unconfirmed-text`, `account.preferences.unconfirmed-retry`                                                                                                | The mockup draws no save whose outcome stays unknown.                                             |
+| `account.preferences.lead-account`                                                                                                                                                                                | The mockup's lead says every setting follows the account; the theme stays per device.             |
+| `account.preferences.read-failed`, `account.preferences.read-retry`                                                                                                                                               | The mockup draws no failed read; `Retry` is the mockup's word.                                    |
+| `account.preferences.preference-failed-text`, `account.preferences.preference-unconfirmed`, `account.preferences.preference-unconfirmed-text`                                                                     | The mockup draws no refused or unconfirmed save; worded as the notifications' and the language's. |
+| `account.user-menu.avatar-unknown`, `account.user-menu.avatar-online`, `account.user-menu.avatar-away`, `account.user-menu.avatar-dnd`, `account.user-menu.avatar-invisible`, `account.user-menu.avatar-disabled` | Texts of the avatar brick, taken from its defaults.                                               |
 
 Status message (`account.status-message.*`, the mockup's French elsewhere):
 
