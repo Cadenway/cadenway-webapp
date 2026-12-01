@@ -88,7 +88,8 @@ for `Create your first task`, and reads its progress again after each `created`.
   `displayedTask(task)`, `displayedStatus(task)`, and the `changed` stream (task keys) on which
   the page reads its rows again.
 - `TaskCreate` (root): `open(options?)`, `useDefaults(defaults, destroyRef)`, `close()`, `isOpen`,
-  `options`, `created`.
+  `options`, `created`, `attached` (the key of a created task once some of the dialog's files were
+  attached to it).
 - `TaskDetailOpener` (root): `open(taskKey, preview?, options?)` merges `?task=<KEY>` into the
   current address (the list view, the command palette, the inbox, a toast's `Open`), `close()`
   removes it, `taskKey`, `isOpen`, `preview`, `closed` (the key of each task whose detail
@@ -267,14 +268,21 @@ be done`, `Out of scope`, `Obsolete` and optional `Details`; `Keep the task` cha
   `Drag files here or browse`, `25 MB max per file`) lists the dropped or browsed files as chips
   (`capture.png (2 KB)`, `Remove …`), a file of the same name and size once; an empty file
   (`Empty file`) and a file over 25 MB (`File too large`) are refused with the attachments' toasts.
+  While the creation runs the list is frozen: the zone and the chips' `Remove` are disabled.
   Attachments need the task, so the files are sent once the creation succeeded
-  (`TaskCreateStore.attach`, all at once, through `TaskSectionsApi.upload`): the dialog closes
-  without waiting for them and the creation toast stays the mockup's. A file that could not be
-  attached toasts `Could not attach <name>` (the first one) and the task stays created; once the
-  organization changed nothing is reported. A detail opened before the uploads end shows the
-  files when its attachments are read again (no realtime notice covers attachments). A refused
-  creation keeps the files. The chips sit under the zone, not inside its dashed frame: the brick
-  draws its own frame.
+  (`TaskCreateStore.create` with the files, all at once, through `TaskSectionsApi.upload`): the
+  dialog closes without waiting for them and the creation toast stays the mockup's.
+- The creation with files is bound to the organization pinned when it starts (`CreationFence`):
+  once another organization is committed (a switch away and back included), a switch begins, or
+  the pin or the dialog's organization no longer match, no upload starts, none goes on to its next
+  stage (`upload`'s `proceed`, asked before the reservation, the transfer and the completion, so
+  each request leaves under the pin it checked; a transfer under way is never completed), and
+  nothing is reported. Otherwise the files that could not be attached are toasted, the task
+  staying created: `Could not attach <name>` for one, `Could not attach <n> files` with their
+  names for several. When some were attached, `TaskCreate.attached` names the task and an open
+  detail of it (opened from the toast's `Open`) reads its attachments again. A refused creation
+  keeps the files. The chips sit under the zone, not inside its dashed frame: the brick draws its
+  own frame.
 - The task detail (`App.dc.html` lines 2027-2673):
   - Opening: `TaskDetailOpener.open` merges `?task=<KEY>`; `TaskDetailHost` renders
     `TaskDetailDialog` while the parameter holds a task key (the contracts' `TaskKey` pattern;
@@ -547,6 +555,7 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 | `task.status-change.cancel-failed-*`                                                        | The mockup draws no refused cancellation.                                               |
 | `task.title-cell.subtasks`, `task.title-cell.checklist`, `task.title-cell.comments`         | Screen reader texts and tooltips the mockup does not write out.                         |
 | `task.tabs.subtasks-count-*`, `task.tabs.comments-count-*`                                  | Spoken counts of the detail tabs (`cwTab` `countLabel`); the mockup shows bare numbers. |
+| `task.attachments.upload-failed-many`                                                       | The mockup draws no failed upload.                                                      |
 | `task.create.files`                                                                         | Accessible name of the file chips, which the mockup does not name.                      |
 | `task.cancel-dialog.close`, `task.create.close`                                             | Close button of the dialog brick.                                                       |
 | `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                      | The mockup draws no refused or conflicting write.                                       |

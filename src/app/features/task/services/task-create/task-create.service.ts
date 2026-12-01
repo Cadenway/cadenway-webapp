@@ -120,6 +120,30 @@ export class TaskCreate {
    * @readonly
    */
   public readonly created: Observable<CreatedTask> = this.creations.asObservable();
+
+  /**
+   * Property attachments
+   *
+   * @description
+   * Keys of the tasks the dialog's files were attached to.
+   *
+   * @type {Subject<string>}
+   * @readonly
+   */
+  private readonly attachments: Subject<string> = new Subject<string>();
+
+  /**
+   * Property attached
+   *
+   * @description
+   * Emits the key of a created task once some of the dialog's files were attached to it, in the
+   * organization the task was created in (it is still the current one when this emits), so an
+   * open detail of that task reads its attachments again.
+   *
+   * @type {Observable<string>}
+   * @readonly
+   */
+  public readonly attached: Observable<string> = this.attachments.asObservable();
   // #endregion
 
   // #region Methods
@@ -179,6 +203,19 @@ export class TaskCreate {
    */
   public announce(task: CreatedTask): void {
     this.creations.next(task);
+  }
+
+  /**
+   * Method announceAttached
+   *
+   * @description
+   * Reports files attached to a created task to the `attached` listeners; called by the dialog's
+   * store while the task's organization is still the current one.
+   *
+   * @param {string} taskKey - Key of the task.
+   */
+  public announceAttached(taskKey: string): void {
+    this.attachments.next(taskKey);
   }
   // #endregion
 }

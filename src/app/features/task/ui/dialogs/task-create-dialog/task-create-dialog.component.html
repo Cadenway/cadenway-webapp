@@ -211,6 +211,7 @@
           hint="25 MB max per file"
           i18n-hint="@@task.create.files-hint"
           [maxSize]="maxFileBytes"
+          [disabled]="store.creating()"
           (filesAdded)="addFiles($event)"
           (filesRejected)="rejectFiles($event)"
         />
@@ -237,6 +238,7 @@
                   variant="ghost"
                   size="icon-xs"
                   [attr.aria-label]="removeFileLabel(file)"
+                  [disabled]="store.creating()"
                   (click)="removeFile($index)"
                 >
                   <ng-icon name="phosphorXBold" aria-hidden="true" />

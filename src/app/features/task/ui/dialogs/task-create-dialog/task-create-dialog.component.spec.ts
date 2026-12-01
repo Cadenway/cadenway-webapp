@@ -449,9 +449,37 @@ describe('TaskCreateDialog', () => {
     await fixture.whenStable();
 
     expect(upload).toHaveBeenCalledOnce();
-    expect(upload).toHaveBeenCalledWith('CAD-495', capture);
+    expect(upload).toHaveBeenCalledWith('CAD-495', capture, expect.any(Function));
     expect(error).not.toHaveBeenCalled();
     expect(show.mock.calls[0][0]).toBe('Task CAD-495 created');
+  });
+
+  it('freezes the files while the creation runs, then sends them all', async () => {
+    const creation: Subject<CreatedTask> = new Subject<CreatedTask>();
+    create.mockReturnValueOnce(creation);
+    TestBed.inject(TaskCreate).open({ listId: 'sprint-14' });
+    await fixture.whenStable();
+    const capture: File = fileOf('capture.png', 2048);
+    dropzone().filesAdded.emit([capture]);
+    typeName('Fix the crash');
+    await fixture.whenStable();
+    buttonNamed('Create the task')?.click();
+    await fixture.whenStable();
+
+    expect(dropzone().disabled()).toBe(true);
+    const remove: HTMLButtonElement | null = document.querySelector(
+      '[aria-label="Remove capture.png (2 KB)"]',
+    );
+    expect(remove?.disabled).toBe(true);
+    dropzone().filesAdded.emit([fileOf('late.txt', 100)]);
+    remove?.click();
+    await fixture.whenStable();
+    expect(document.querySelectorAll('[aria-label="Files to attach"] li')).toHaveLength(1);
+
+    creation.next({ key: 'CAD-495', listId: 'sprint-14', status: 'todo', subtasks: 0 });
+    creation.complete();
+    await fixture.whenStable();
+    expect(upload).toHaveBeenCalledExactlyOnceWith('CAD-495', capture, expect.any(Function));
   });
 
   it('keeps the task created and names a file that could not be attached', async () => {

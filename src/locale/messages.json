@@ -3043,6 +3043,7 @@
     "task.comments.deleted": "Comment deleted",
     "task.comments.restore-failed": "Could not restore the comment",
     "task.comments.delete-failed": "Could not delete the comment",
+    "task.attachments.upload-failed-many": "Could not attach {$count} files",
     "task.detail.failed": "Could not save the change",
     "task.subtasks.created": "Subtask {$key} created",
     "task.subtasks.created-text": "In {$key} · {$name}",

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type { TaskAttachment } from '../../models/task-detail-sections/task-detail-sections.interface';
+import { TaskCreate } from '../../services/task-create/task-create.service';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
 import { TaskAttachmentsStore, type TaskAttachmentsStoreInstance } from './task-attachments.store';
 
@@ -165,5 +166,26 @@ describe('TaskAttachmentsStore', () => {
 
     await expect(store.attach(file('brief.pdf'))).resolves.toMatchObject({ id: 'a1' });
     expect(api['upload']).not.toHaveBeenCalled();
+  });
+
+  it('reads the list again when the create dialog attached files to the open task only', async () => {
+    await vi.waitFor(() => {
+      expect(store.items()).toHaveLength(1);
+    });
+    api['listAttachments'].mockResolvedValue([
+      attachment('a1', 'brief.pdf'),
+      attachment('a3', 'capture.png'),
+    ]);
+
+    TestBed.inject(TaskCreate).announceAttached('CAD-999');
+    expect(api['listAttachments']).toHaveBeenCalledOnce();
+
+    TestBed.inject(TaskCreate).announceAttached('CAD-482');
+    await vi.waitFor(() => {
+      expect(store.items().map((item: TaskAttachment) => item.name)).toEqual([
+        'brief.pdf',
+        'capture.png',
+      ]);
+    });
   });
 });

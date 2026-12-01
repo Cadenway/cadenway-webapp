@@ -3010,6 +3010,7 @@
     "task.attachments.too-large": "Fichier trop lourd",
     "task.attachments.too-large-text": "{$name} dépasse 25 Mo, la limite par fichier.",
     "task.attachments.upload-failed": "Impossible de joindre {$name}",
+    "task.attachments.upload-failed-many": "Impossible de joindre {$count} fichiers",
     "task.attachments.uploading": "Envoi…",
     "task.attachments.working": "Traitement en cours",
     "task.cancel-dialog.close": "Fermer",

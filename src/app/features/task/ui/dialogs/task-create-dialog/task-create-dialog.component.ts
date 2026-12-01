@@ -961,11 +961,13 @@ export class TaskCreateDialog {
    *
    * @description
    * The drop zone's accepted files join the list, but an empty file (`Empty file`, the gateway
-   * takes 1 byte at least) and a file already listed with the same name and size.
+   * takes 1 byte at least) and a file already listed with the same name and size. The list is
+   * frozen while a creation runs (the zone is disabled then), so no file is left out of it.
    *
    * @param {readonly File[]} added - The accepted files.
    */
   protected addFiles(added: readonly File[]): void {
+    if (this.store.creating()) return;
     const empty: File | undefined = added.find((file: File): boolean => file.size === 0);
     if (empty) {
       const name: string = empty.name;
@@ -1006,11 +1008,12 @@ export class TaskCreateDialog {
    * Method removeFile
    *
    * @description
-   * Takes a file off the list.
+   * Takes a file off the list, but not while a creation runs.
    *
    * @param {number} index - Its position.
    */
   protected removeFile(index: number): void {
+    if (this.store.creating()) return;
     this.files.update((files: readonly File[]): readonly File[] =>
       files.filter((_file: File, position: number): boolean => position !== index),
     );
@@ -1128,8 +1131,11 @@ export class TaskCreateDialog {
         const openingId: number = this.openingId;
         const files: readonly File[] = this.files();
         try {
-          const created: CreatedTask = await this.store.create(this.draft(model), this.parentKey());
-          if (files.length > 0) void this.store.attach(created.key, files);
+          const created: CreatedTask = await this.store.create(
+            this.draft(model),
+            this.parentKey(),
+            files,
+          );
           if (openingId !== this.openingId || !this.taskCreate.isOpen()) return undefined;
           this.taskCreate.announce(created);
           this.confirm(created, destination);
@@ -1141,9 +1147,7 @@ export class TaskCreateDialog {
               subtasks: [],
               subtaskDraft: '',
             });
-            this.files.update((current: readonly File[]): readonly File[] =>
-              current.filter((file: File): boolean => !files.includes(file)),
-            );
+            this.files.set([]);
             this.createForm().reset();
             this.createForm.name().focusBoundControl();
           } else {
