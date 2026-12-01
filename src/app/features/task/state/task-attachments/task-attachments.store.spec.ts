@@ -200,6 +200,109 @@ describe('TaskAttachmentsStore', () => {
     expect(store.loading()).toBe(false);
   });
 
+  describe('a refresh overlapping a write', () => {
+    let answer: (items: TaskAttachment[]) => void = (): void => undefined;
+
+    beforeEach(async () => {
+      await vi.waitFor(() => {
+        expect(store.items()).toHaveLength(1);
+      });
+      api['listAttachments'].mockReturnValueOnce(
+        new Promise<TaskAttachment[]>((resolve: (items: TaskAttachment[]) => void) => {
+          answer = resolve;
+        }),
+      );
+    });
+
+    it('never hides a file added after the refresh started, and reads again', async () => {
+      const refresh: Promise<void> = store.load();
+      await store.add([file('capture.png')]);
+      api['listAttachments'].mockResolvedValueOnce([
+        attachment('a2', 'capture.png'),
+        attachment('a1', 'brief.pdf'),
+      ]);
+      answer([attachment('a1', 'brief.pdf')]);
+      await refresh;
+
+      expect(store.items().map((item: TaskAttachment) => item.name)).toContain('capture.png');
+      await vi.waitFor(() => {
+        expect(api['listAttachments']).toHaveBeenCalledTimes(3);
+        expect(store.loading()).toBe(false);
+      });
+      expect(store.items().map((item: TaskAttachment) => item.name)).toEqual([
+        'capture.png',
+        'brief.pdf',
+      ]);
+    });
+
+    it('never brings back a file removed after the refresh started, and reads again', async () => {
+      const refresh: Promise<void> = store.load();
+      await store.remove(attachment('a1', 'brief.pdf'));
+      api['listAttachments'].mockResolvedValueOnce([]);
+      answer([attachment('a1', 'brief.pdf')]);
+      await refresh;
+
+      expect(store.items()).toEqual([]);
+      await vi.waitFor(() => {
+        expect(api['listAttachments']).toHaveBeenCalledTimes(3);
+        expect(store.loading()).toBe(false);
+      });
+      expect(store.items()).toEqual([]);
+    });
+
+    it('reads again and settles without waiting for an upload that never ends', async () => {
+      api['upload'].mockReturnValueOnce(new Promise<TaskAttachment>(() => undefined));
+      const refresh: Promise<void> = store.load();
+      void store.add([file('stalled.png')]);
+      await store.remove(attachment('a1', 'brief.pdf'));
+      api['listAttachments'].mockResolvedValueOnce([]);
+      answer([attachment('a1', 'brief.pdf')]);
+      await refresh;
+
+      await vi.waitFor(() => {
+        expect(api['listAttachments']).toHaveBeenCalledTimes(3);
+        expect(store.loading()).toBe(false);
+      });
+      expect(store.items()).toEqual([]);
+      expect(store.uploads().map((upload: { name: string }) => upload.name)).toEqual([
+        'stalled.png',
+      ]);
+    });
+
+    it('drops the new read too when a write applies while it runs', async () => {
+      let answerSecond: (items: TaskAttachment[]) => void = (): void => undefined;
+      let finishRemoval: () => void = (): void => undefined;
+      api['deleteAttachment'].mockReturnValueOnce(
+        new Promise<void>((resolve: () => void) => {
+          finishRemoval = resolve;
+        }),
+      );
+      const refresh: Promise<void> = store.load();
+      await store.add([file('capture.png')]);
+      const removal: Promise<boolean> = store.remove(attachment('a1', 'brief.pdf'));
+      api['listAttachments'].mockReturnValueOnce(
+        new Promise<TaskAttachment[]>((resolve: (items: TaskAttachment[]) => void) => {
+          answerSecond = resolve;
+        }),
+      );
+      answer([attachment('a1', 'brief.pdf')]);
+      await refresh;
+      await vi.waitFor(() => {
+        expect(api['listAttachments']).toHaveBeenCalledTimes(3);
+      });
+
+      finishRemoval();
+      await removal;
+      api['listAttachments'].mockResolvedValueOnce([attachment('a2', 'capture.png')]);
+      answerSecond([attachment('a1', 'brief.pdf'), attachment('a2', 'capture.png')]);
+      await vi.waitFor(() => {
+        expect(api['listAttachments']).toHaveBeenCalledTimes(4);
+        expect(store.loading()).toBe(false);
+      });
+      expect(store.items().map((item: TaskAttachment) => item.name)).toEqual(['capture.png']);
+    });
+  });
+
   it('reads the list again when the create dialog attached files to the open task only', async () => {
     await vi.waitFor(() => {
       expect(store.items()).toHaveLength(1);

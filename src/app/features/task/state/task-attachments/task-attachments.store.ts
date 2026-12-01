@@ -295,6 +295,42 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
         else return false;
         return true;
       };
+      // Each read takes the next number; only the last one started may settle the list, so an
+      // older read answering late never replaces a newer one (the refresh after the create
+      // dialog's uploads included).
+      let reads: number = 0;
+      // Writes applied to the list (an attachment added or removed). A read that started before a
+      // write applied answers from before it: it is dropped and the list is read again at once,
+      // so it never hides an added file nor brings back a removed one. The new read does not
+      // wait for the writes still running (a stalled upload would hold it forever): a write that
+      // applies while it runs makes it stale in turn, and one that applies after it answered
+      // patches the list itself.
+      let applied: number = 0;
+      const load: () => Promise<void> = async (): Promise<void> => {
+        const key: string | null = store._detail.taskKey();
+        if (key === null) return;
+        const read: number = ++reads;
+        const appliedAtStart: number = applied;
+        const latest: () => boolean = (): boolean =>
+          read === reads && store._detail.taskKey() === key;
+        patchState(store, { loading: true, failed: false });
+        try {
+          const items: readonly TaskAttachment[] = await store._api.listAttachments(key);
+          if (!latest()) return;
+          if (applied !== appliedAtStart) {
+            void load();
+            return;
+          }
+          patchState(store, { items, loading: false });
+        } catch {
+          if (latest()) patchState(store, { loading: false, failed: true });
+        }
+      };
+      const writing: () => (changed: boolean) => void = (): ((changed: boolean) => void) => {
+        return (changed: boolean): void => {
+          if (changed) applied += 1;
+        };
+      };
       const send: (file: File) => Promise<TaskAttachment> = async (
         file: File,
       ): Promise<TaskAttachment> => {
@@ -309,10 +345,12 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
             uploads: store.uploads().filter((upload: TaskAttachmentUpload) => upload.id !== id),
           });
         };
+        const settle: (changed: boolean) => void = writing();
         try {
           const attachment: TaskAttachment = await store._api.upload(key, file);
           drop();
-          if (store._detail.taskKey() === key) {
+          const shown: boolean = store._detail.taskKey() === key;
+          if (shown) {
             patchState(store, {
               items: [
                 attachment,
@@ -320,35 +358,20 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
               ],
             });
           }
+          settle(shown);
           return attachment;
         } catch (error: unknown) {
           drop();
+          settle(false);
           throw error;
         }
       };
-      // Each read takes the next number; only the last one started may settle the list, so an
-      // older read answering late never replaces a newer one (the refresh after the create
-      // dialog's uploads included).
-      let reads: number = 0;
       const named: (name: string) => TaskAttachment | undefined = (
         name: string,
       ): TaskAttachment | undefined =>
         store.items().find((item: TaskAttachment): boolean => item.name === name);
       return {
-        async load(): Promise<void> {
-          const key: string | null = store._detail.taskKey();
-          if (key === null) return;
-          const read: number = ++reads;
-          const latest: () => boolean = (): boolean =>
-            read === reads && store._detail.taskKey() === key;
-          patchState(store, { loading: true, failed: false });
-          try {
-            const items: readonly TaskAttachment[] = await store._api.listAttachments(key);
-            if (latest()) patchState(store, { items, loading: false });
-          } catch {
-            if (latest()) patchState(store, { loading: false, failed: true });
-          }
-        },
+        load,
 
         async add(files: readonly File[]): Promise<void> {
           const rejected: File | undefined = files.find(
@@ -413,18 +436,21 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
           const key: string | null = store._detail.taskKey();
           if (key === null || store.removing()) return false;
           patchState(store, { removing: attachment.id });
+          const settle: (changed: boolean) => void = writing();
           try {
             await store._api.deleteAttachment(key, attachment);
             patchState(store, {
               removing: null,
               items: store.items().filter((item: TaskAttachment) => item.id !== attachment.id),
             });
+            settle(true);
             store._toasts.success($localize`:@@task.attachments.removed:Attachment removed`, {
               description: attachment.name,
             });
             return true;
           } catch {
             patchState(store, { removing: null });
+            settle(false);
             store._toasts.error(
               $localize`:@@task.attachments.remove-failed:Could not remove the attachment`,
               {
@@ -475,7 +501,10 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
  * top. Removal waits for the confirmation dialog and for the gateway (no optimistic removal: a
  * refused one keeps the file with the failure toast). The section's additions and the comment
  * composer's files share the list and its upload queue. Files the create dialog attached to the
- * open task after its creation (`TaskCreate.attached`) read the list again.
+ * open task after its creation (`TaskCreate.attached`) read the list again. Only the last read
+ * started settles the list, and a read that started before an addition or a removal applied is
+ * dropped and made again at once, without waiting for the writes still running, so it never
+ * hides an added file nor brings back a removed one, and a stalled upload never holds the list.
  *
  * @type {Type<TaskAttachmentsStoreInstance>}
  */

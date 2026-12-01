@@ -449,20 +449,33 @@ export class TaskSectionsApi {
    * Method listAttachments
    *
    * @description
-   * Reads every ready attachment of a task, the most recent first.
+   * Reads every ready attachment of a task, the most recent first. `timeout` bounds each page
+   * (the client's request timeout); a page that does not answer in time rejects the read.
+   * `proceed`, when given, is asked synchronously before every page request, so each one leaves
+   * under the organization pin it checked: once it answers false no page more is asked and the
+   * read rejects with `OrganizationSwitchPendingError`.
    *
    * @param {string} taskKey - Key of the task.
+   * @param {{ readonly timeout?: number; readonly proceed?: () => boolean }} [options] - Per page
+   *   bound, in milliseconds, and whether the read may go on.
    * @returns {Promise<readonly TaskAttachment[]>} The attachments.
    */
-  public async listAttachments(taskKey: string): Promise<readonly TaskAttachment[]> {
+  public async listAttachments(
+    taskKey: string,
+    options: { readonly timeout?: number; readonly proceed?: () => boolean } = {},
+  ): Promise<readonly TaskAttachment[]> {
     const found: TaskAttachment[] = [];
     let cursor: string | undefined;
     do {
+      if (options.proceed && !options.proceed()) throw new OrganizationSwitchPendingError();
       const page: ListTaskAttachmentsClientResult = await firstValueFrom(
         this.attachments.listTaskAttachments(
           taskKey,
           { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) },
-          { cache: 'no-store' },
+          {
+            cache: 'no-store',
+            ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+          },
         ),
       );
       found.push(...page.items.map((item: AttachmentDto) => toAttachment(item)));
@@ -488,15 +501,20 @@ export class TaskSectionsApi {
    * `OrganizationSwitchPendingError` (a dropped write). A transfer already under way is not
    * completed.
    *
+   * `reserved`, when given, receives the attachment id as soon as the reservation answered, so
+   * a caller whose upload ends with an unknown outcome can recognize that file's attachment.
+   *
    * @param {string} taskKey - Key of the task.
    * @param {File} file - The file, from 1 byte to 25 MiB.
    * @param {() => boolean} [proceed] - Whether the upload may go on.
+   * @param {(attachmentId: string) => void} [reserved] - Receives the reserved attachment's id.
    * @returns {Promise<TaskAttachment>} The ready attachment.
    */
   public async upload(
     taskKey: string,
     file: File,
     proceed: () => boolean = (): boolean => true,
+    reserved: (attachmentId: string) => void = (): void => undefined,
   ): Promise<TaskAttachment> {
     const stage: () => void = (): void => {
       if (!proceed()) throw new OrganizationSwitchPendingError();
@@ -513,6 +531,7 @@ export class TaskSectionsApi {
         { headers: { 'Idempotency-Key': crypto.randomUUID() } },
       ),
     );
+    reserved(upload.id);
     const body: FormData = new FormData();
     for (const [name, value] of Object.entries(upload.fields)) body.append(name, value);
     body.append('file', file);
