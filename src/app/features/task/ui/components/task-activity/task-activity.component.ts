@@ -13,6 +13,8 @@ import {
 import { CwButton } from '@cadenway/ui/components/button';
 import { NgIcon } from '@ng-icons/core';
 
+import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
+
 import { PRIORITY_LABELS } from '../../../constants/task-copy/task-copy.constants';
 import type { Person } from '../../../models/person/person.interface';
 import type {
@@ -284,7 +286,7 @@ export class TaskActivity {
         entry.change.kind === 'comment' && entry.change.excerpt !== ''
           ? entry.change.excerpt
           : null,
-      time: relativeInstant(entry.at, now, this.locale),
+      time: relativeInstant(entry.at, now, this.locale, this.datePattern()),
     }));
   });
 
@@ -298,6 +300,18 @@ export class TaskActivity {
    * @readonly
    */
   private readonly locale: string = inject(LOCALE_ID);
+
+  /**
+   * Property datePattern
+   *
+   * @description
+   * The pattern of the dates past today, in the account's date format once the account serves
+   * it (`ACCOUNT_PREFERENCES`), otherwise the short date (`28 Oct`).
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  private readonly datePattern: Signal<string> = injectAccountDatePattern('d MMM');
   // #endregion
 
   // #region Methods
@@ -385,7 +399,7 @@ export class TaskActivity {
    */
   private dueText(from: string | null, to: string | null): string {
     const day: (date: string) => string = (date: string): string =>
-      formatDate(date, 'd MMM', this.locale);
+      formatDate(date, this.datePattern(), this.locale);
     if (from && to) {
       return $localize`:@@task.activity.due-moved:moved the due date ${day(from)}:from: → ${day(to)}:to:`;
     }

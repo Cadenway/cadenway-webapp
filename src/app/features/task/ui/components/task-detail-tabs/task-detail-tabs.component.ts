@@ -28,6 +28,8 @@ import {
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
 
+import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
+
 import { TASK_SECTIONS_BRICK_LABELS } from '../../../constants/task-detail-sections/task-detail-sections.constants';
 import type { Person } from '../../../models/person/person.interface';
 import type {
@@ -423,7 +425,7 @@ export class TaskDetailTabs {
           name,
           person: person?.name ?? null,
           mine: comment.author.type === 'user' && comment.author.id === this.meId(),
-          time: relativeInstant(comment.createdAt, now, this.locale),
+          time: relativeInstant(comment.createdAt, now, this.locale, this.datePattern()),
         };
       });
     },
@@ -573,6 +575,18 @@ export class TaskDetailTabs {
    * @readonly
    */
   private readonly locale: string = inject(LOCALE_ID);
+
+  /**
+   * Property datePattern
+   *
+   * @description
+   * The pattern of the dates past today, in the account's date format once the account serves
+   * it (`ACCOUNT_PREFERENCES`), otherwise the short date (`28 Oct`).
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  private readonly datePattern: Signal<string> = injectAccountDatePattern('d MMM');
 
   /**
    * Property replyTo

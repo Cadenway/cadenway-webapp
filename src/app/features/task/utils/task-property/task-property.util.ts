@@ -255,18 +255,26 @@ export function nextOccurrence(due: string, recurrence: Recurrence): string {
  *
  * @description
  * How a row writes a day (`dueInfo` of `App.dc.html`): `Today`, `Tomorrow`, `Yesterday`, else
- * the short weekday and date, with the year when it is not the current one.
+ * the short weekday and date, with the year when it is not the current one, or the account's
+ * date format when the caller gives its pattern.
  *
  * @param {string} iso - The day.
  * @param {string} today - Today.
  * @param {string} locale - Locale of the dates.
+ * @param {string} [datePattern] - The account's `formatDate` pattern; empty for the short date.
  * @returns {string} The label.
  */
-export function shortDayLabel(iso: string, today: string, locale: string): string {
+export function shortDayLabel(
+  iso: string,
+  today: string,
+  locale: string,
+  datePattern: string = '',
+): string {
   const offset: number = dayOffset(iso, today);
   if (offset === 0) return $localize`:@@task.due.today:Today`;
   if (offset === 1) return $localize`:@@task.due.tomorrow:Tomorrow`;
   if (offset === -1) return $localize`:@@task.properties.due-yesterday:Yesterday`;
+  if (datePattern !== '') return formatDate(dateOf(iso), datePattern, locale);
   const sameYear: boolean = iso.slice(0, 4) === today.slice(0, 4);
   return formatDate(dateOf(iso), sameYear ? 'EEE d MMM' : 'EEE d MMM y', locale);
 }

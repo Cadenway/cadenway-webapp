@@ -14,6 +14,38 @@
 @import '@cadenway/tokens/theme.css';
 @source '../node_modules/@cadenway/ui';
 
+/*
+ * The account's `Reduce motion` (`MotionService`, `data-reduced-motion` on `<html>`) overrides the
+ * device's setting: the `motion-reduce:` and `motion-safe:` variants, of the application and of
+ * the bricks, follow it as they follow `prefers-reduced-motion`, and every animation and
+ * transition stops as the tokens' own reduced-motion rule makes them stop.
+ */
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) {
+    @slot;
+  }
+  &:where(:root[data-reduced-motion], :root[data-reduced-motion] *) {
+    @slot;
+  }
+}
+
+@custom-variant motion-safe {
+  @media (prefers-reduced-motion: no-preference) {
+    &:not(:where(:root[data-reduced-motion], :root[data-reduced-motion] *)) {
+      @slot;
+    }
+  }
+}
+
+:root[data-reduced-motion] *,
+:root[data-reduced-motion] *::before,
+:root[data-reduced-motion] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;

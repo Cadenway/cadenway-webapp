@@ -15,6 +15,8 @@ import { CwButton } from '@cadenway/ui/components/button';
 import { CwDialog, CwDialogHeader, CwDialogTitle } from '@cadenway/ui/components/dialog';
 import { NgIcon } from '@ng-icons/core';
 
+import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
+
 import type { Person } from '../../../models/person/person.interface';
 import type { TaskAttachment } from '../../../models/task-detail-sections/task-detail-sections.interface';
 import {
@@ -176,7 +178,7 @@ export class TaskAttachmentsPreview {
     return [
       this.size(),
       author ? firstName(author.name) : null,
-      relativeInstant(shown.uploadedAt, new Date(), this.locale),
+      relativeInstant(shown.uploadedAt, new Date(), this.locale, this.datePattern()),
     ]
       .filter((part: string | null): part is string => part !== null && part !== '')
       .join(' · ');
@@ -192,6 +194,18 @@ export class TaskAttachmentsPreview {
    * @readonly
    */
   private readonly locale: string = inject(LOCALE_ID);
+
+  /**
+   * Property datePattern
+   *
+   * @description
+   * The pattern of the dates past today, in the account's date format once the account serves
+   * it (`ACCOUNT_PREFERENCES`), otherwise the short date (`28 Oct`).
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  private readonly datePattern: Signal<string> = injectAccountDatePattern('d MMM');
   // #endregion
 
   // #region Methods

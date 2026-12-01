@@ -11,6 +11,10 @@ import {
   withState,
 } from '@ngrx/signals';
 
+import {
+  type CalendarFirstDay,
+  injectCalendarFirstDay,
+} from '@features/account/ports/account-preferences';
 import type { TaskBulkAction, TaskSummary } from '@features/task';
 
 import type {
@@ -116,6 +120,18 @@ export interface CalendarViewStoreInstance extends ViewTaskWriter {
    * @readonly
    */
   readonly mode: Signal<CalendarMode>;
+
+  /**
+   * Property firstDay
+   *
+   * @description
+   * The first day of the grid's weeks, the account's week start (Sunday or Monday): the grid and
+   * the window it reads start on it.
+   *
+   * @type {Signal<CalendarFirstDay>}
+   * @readonly
+   */
+  readonly firstDay: Signal<CalendarFirstDay>;
 
   /**
    * Property shownDate
@@ -371,6 +387,7 @@ function createCalendarViewStore(): Type<CalendarViewStoreInstance> {
       return {
         _windowed: windowed,
         _unwindowed: inject(UNWINDOWED_TASKS),
+        firstDay: injectCalendarFirstDay(),
         primary: windowed.primary,
       };
     }),
@@ -379,9 +396,12 @@ function createCalendarViewStore(): Type<CalendarViewStoreInstance> {
         store._windowed.taskOf(key) !== undefined;
       return {
         shownDate: (): Date => toLocalDate(store.shown()),
-        window: computed((): DueWindow => calendarWindow(store.mode(), store.shown()), {
-          equal: (a: DueWindow, b: DueWindow): boolean => a.from === b.from && a.to === b.to,
-        }),
+        window: computed(
+          (): DueWindow => calendarWindow(store.mode(), store.shown(), store.firstDay()),
+          {
+            equal: (a: DueWindow, b: DueWindow): boolean => a.from === b.from && a.to === b.to,
+          },
+        ),
         hasCurrentSnapshot: (): boolean => store._windowed.hasCurrentSnapshot(),
         gridItems: (): readonly ListTaskItem[] => {
           const scheduled: Readonly<Record<string, true>> = store._scheduled();

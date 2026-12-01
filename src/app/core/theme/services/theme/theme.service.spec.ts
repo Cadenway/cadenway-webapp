@@ -10,6 +10,7 @@ import {
   type MockInstance,
 } from 'vitest';
 
+import { MotionService } from '../motion/motion.service';
 import { ThemeService } from './theme.service';
 
 describe('ThemeService', () => {
@@ -71,6 +72,22 @@ describe('ThemeService', () => {
     expect(transition).not.toHaveBeenCalled();
     expect(service.resolved()).toBe('dark');
   });
+  it('applies immediately when the account reduces motion on a device that animates', () => {
+    const transition: Mock = vi.fn();
+    Object.defineProperty(document, 'startViewTransition', {
+      configurable: true,
+      value: transition,
+    });
+    const service: ThemeService = TestBed.inject(ThemeService);
+    TestBed.inject(MotionService).setReducedMotion(true);
+
+    service.set('dark');
+
+    expect(transition).not.toHaveBeenCalled();
+    expect(service.resolved()).toBe('dark');
+    TestBed.inject(MotionService).setReducedMotion(false);
+  });
+
   it('animates the new theme from the supplied origin', async () => {
     const animate: Mock = vi.fn();
     const transition: Mock = vi.fn((change: () => void) => {

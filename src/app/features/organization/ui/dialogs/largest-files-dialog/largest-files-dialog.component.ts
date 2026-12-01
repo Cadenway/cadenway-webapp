@@ -31,6 +31,8 @@ import {
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
 import { NgIcon } from '@ng-icons/core';
 
+import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
+
 import type { LargestFile } from '../../../models/largest-file/largest-file.interface';
 import { takesSingular } from '../../../models/member/plural-form.util';
 import { LargestFilesStore } from '../../../state/largest-files/largest-files.store';
@@ -223,6 +225,18 @@ export class LargestFilesDialog {
   private readonly locale: string = inject(LOCALE_ID);
 
   /**
+   * Property datePattern
+   *
+   * @description
+   * The pattern of the upload dates: the account's date format once the account serves it
+   * (`ACCOUNT_PREFERENCES`), otherwise the locale's medium date.
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  private readonly datePattern: Signal<string> = injectAccountDatePattern('mediumDate');
+
+  /**
    * Property rows
    *
    * @description
@@ -309,7 +323,7 @@ export class LargestFilesDialog {
    * @returns {LargestFileRow} Its row.
    */
   private row(file: LargestFile): LargestFileRow {
-    const date: string = formatDate(file.uploadedAt, 'mediumDate', this.locale);
+    const date: string = formatDate(file.uploadedAt, this.datePattern(), this.locale);
     const size: string = this.size(file.sizeBytes);
     if (file.redacted) {
       return {

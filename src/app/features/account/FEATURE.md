@@ -55,13 +55,14 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
 
 ## Public entry points
 
-| Entry point                          | Consumers            |
-| ------------------------------------ | -------------------- |
-| `account.routes`                     | workspace            |
-| `providers`                          | workspace            |
-| `ports/presence`                     | inbox                |
-| `reauthentication`                   | organization         |
-| `ui/components/status-message-label` | organization, spaces |
+| Entry point                          | Consumers                  |
+| ------------------------------------ | -------------------------- |
+| `account.routes`                     | workspace                  |
+| `providers`                          | workspace                  |
+| `ports/presence`                     | inbox                      |
+| `reauthentication`                   | organization               |
+| `ui/components/status-message-label` | organization, spaces       |
+| `ports/account-preferences`          | organization, spaces, task |
 
 - `providers` publishes `withUserMenu()` (the `railFooter` contribution, order 20),
   `providePresence()`, which provides `PRESENCE` on the `/:org` route, `provideStatusMessage()`,
@@ -88,10 +89,18 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   resolver commits the person.
 - `ports/account-preferences` publishes `ACCOUNT_PREFERENCES` (`AccountPreferencesPort`:
   `preferences`, a signal of the five preferences, the contract's defaults while unknown or not
-  served) and their types. It is ready but not listed above, since no feature reads it yet: the
-  first consumer adds its row. The date formatting, the week start of the calendars and date
-  pickers, the list density and the reduced motion are to read it (see Preferences); only the
-  single-key shortcuts are applied, by the store itself.
+  served, and `supported`), their types, and the helpers its consumers apply them with. The
+  token's own factory answers the defaults, not supported, outside `/:org`. While `supported`
+  is false every helper keeps the screen's own presentation, so an older server changes
+  nothing:
+  - `AccountDatePipe` (`cwAccountDate: '<own pattern>'`), `injectAccountDatePattern(fallback)` and
+    `ACCOUNT_DATE_PATTERNS` write dates as `numeric` (`dd/MM/y`, `08/11/2026`), `abbreviated`
+    (`d MMM y`, `8 Nov 2026`, `8 nov. 2026` in French) or `iso` (`y-MM-dd`).
+  - `injectCalendarFirstDay()` gives the calendars' first day: Sunday (0) or Monday (1); the
+    bricks start weeks on these two days only, so `saturday` starts on Monday.
+  - `injectListDensity()` gives the List view's and the cards' density.
+  - The single-key shortcuts and reduced motion are applied by the store itself, through Core's
+    `ShortcutsService` and `MotionService`.
 - `ports/presence` publishes `PRESENCE` (`PresencePort`: `ownStatus`, `setPresence`) and
   `PresenceStatus` (re-exported from `@core/realtime`), the subset of `RealtimeConnection` the
   shell needs.
@@ -377,14 +386,25 @@ accessibility` card (`List density` as a welded toggle group, `Reduce motion` an
     value confirms it; otherwise the last read value shows with `Could not confirm the
 preference`. A session held by another account stops the write silently, the saved value
     back.
-  - Applied: `singleKeyShortcuts` drives `ShortcutsService.setSingleKeyShortcutsEnabled` at once
-    (the shown value), back to on when the store is destroyed. Not applied yet, for want of a
-    consumer: the date format (dates are formatted with the locale's `DatePipe` and `Intl` formats
-    in each feature), the week start (`cw-calendar` and `cw-date-picker` keep their Monday
-    default and Spaces' calendar, timesheet and workload views compute Monday weeks), the list
-    density (Spaces' List view and the cards have one row height) and reduced motion (the
-    application follows `prefers-reduced-motion` only). Each reads `ACCOUNT_PREFERENCES` once
-    wired.
+  - Applied (each at once, the shown value):
+    - `singleKeyShortcuts` drives `ShortcutsService.setSingleKeyShortcutsEnabled`, back to on when
+      the store is destroyed.
+    - `reducedMotion` drives Core's `MotionService.setReducedMotion`: on, `<html>` carries
+      `data-reduced-motion`, which `styles.css` honors as `prefers-reduced-motion: reduce` (the
+      `motion-reduce:` and `motion-safe:` variants, and every animation and transition stopped),
+      and the script checks (the theme's circle transition, Spaces' delayed row moves) read
+      `MotionService.reduced()`; off, the device's setting applies again.
+    - `listDensity`: Spaces' List view rows (`compact` 32 px, `standard` 36 px, `comfortable`
+      44 px) and the Board cards (`compact`, else `detailed`).
+    - `weekStart`: Spaces' Calendar view grid and the window it reads, and the task's due date
+      calendar (Sunday or Monday; `saturday` starts on Monday, the bricks having no Saturday).
+    - `dateFormat`: the task's due date (rows and properties panel), the detail's activity,
+      comments, approval round, attachment preview and development links past today, and the
+      largest files of Organization › Quotas.
+  - Not wired yet: the timesheet and workload weeks stay Monday-first, since their reads take
+    the Monday of the window (`ReportWeekStart` of the contracts); `cw-date-picker` has no
+    `weekStartsOn` (a design-system change); the other dates keep their own formats (see the
+    owning features' notes).
 
 ### Profile (`profile`, package A1)
 

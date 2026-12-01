@@ -18,6 +18,12 @@ import { CwCalendar } from '@cadenway/ui/components/calendar';
 import { CwPopover, CwPopoverTrigger } from '@cadenway/ui/components/popover';
 import { NgIcon } from '@ng-icons/core';
 
+import {
+  type CalendarFirstDay,
+  injectAccountDatePattern,
+  injectCalendarFirstDay,
+} from '@features/account/ports/account-preferences';
+
 import { isClosedStatus } from '../../../utils/task-status/task-status.util';
 import {
   addDays,
@@ -147,6 +153,7 @@ interface DueShortcut {
           <cw-calendar
             [selected]="selected()"
             [locale]="locale"
+            [weekStartsOn]="firstDay()"
             previousMonthLabel="Previous month"
             i18n-previousMonthLabel="@@task.properties.due-previous-month"
             nextMonthLabel="Next month"
@@ -251,6 +258,28 @@ export class TaskPropertyDue {
   protected readonly locale: string = inject(LOCALE_ID);
 
   /**
+   * Property firstDay
+   *
+   * @description
+   * The first day of the calendar's weeks, the account's week start (Sunday or Monday).
+   *
+   * @type {Signal<CalendarFirstDay>}
+   * @readonly
+   */
+  protected readonly firstDay: Signal<CalendarFirstDay> = injectCalendarFirstDay();
+
+  /**
+   * Property datePattern
+   *
+   * @description
+   * The account's date pattern once the account serves it, empty for the short date.
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  private readonly datePattern: Signal<string> = injectAccountDatePattern('');
+
+  /**
    * Property tone
    *
    * @description
@@ -283,7 +312,7 @@ export class TaskPropertyDue {
     const due: string | null = this.due();
     return due === null
       ? $localize`:@@task.properties.empty:Empty`
-      : shortDayLabel(due, this.today(), this.locale);
+      : shortDayLabel(due, this.today(), this.locale, this.datePattern());
   });
 
   /**

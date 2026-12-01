@@ -1,4 +1,3 @@
-import { MediaMatcher } from '@angular/cdk/layout';
 import {
   computed,
   DestroyRef,
@@ -42,6 +41,7 @@ import {
 } from 'rxjs';
 
 import { type RealtimeChange, RealtimeConnection } from '@core/realtime';
+import { MotionService } from '@core/theme';
 import {
   type CreatedTask,
   type TaskBulkAction,
@@ -964,7 +964,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         _reads: (): number => reads,
         _params: params,
         _status: inject(TaskStatusChangesStore),
-        _reduceMotion: inject(MediaMatcher).matchMedia('(prefers-reduced-motion: reduce)').matches,
+        _reduceMotion: inject(MotionService).reduced,
         _taskCreate: inject(TaskCreate),
         _taskDetail: inject(TaskDetailOpener),
         _realtime: inject(RealtimeConnection, { optional: true }),
@@ -978,7 +978,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
       ): AppliedTaskWrite | null => store._appliedWrite(task);
       const effective: (task: TaskSummary) => TaskSummary = (task: TaskSummary): TaskSummary => {
         const settled: TaskSummary = store._status.settledTask(task);
-        const shown: TaskSummary = store._reduceMotion
+        const shown: TaskSummary = store._reduceMotion()
           ? { ...settled, status: store._status.displayedStatus(settled) }
           : settled;
         const patch: AppliedTaskWrite | null = patchOf(task);
@@ -1406,7 +1406,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
                 if (own?.hidden) return false;
                 const status: string =
                   own?.filedChanges.status ??
-                  (store._reduceMotion
+                  (store._reduceMotion()
                     ? store._status.displayedStatus(task)
                     : store._status.settledTask(task).status);
                 return status === value;

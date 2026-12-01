@@ -69,6 +69,20 @@ describe('calendar view dates', () => {
     expect(calendarWindow('week', '2026-11-26')).toEqual({ from: '2026-11-23', to: '2026-11-29' });
   });
 
+  it('starts the weeks on Sunday when the account does', () => {
+    expect(weekStart('2026-11-26', 0)).toBe('2026-11-22');
+    expect(weekStart('2026-11-22', 0)).toBe('2026-11-22');
+    expect(weekStart('2026-11-28', 0)).toBe('2026-11-22');
+    expect(calendarWindow('week', '2026-11-26', 0)).toEqual({
+      from: '2026-11-22',
+      to: '2026-11-28',
+    });
+    expect(calendarWindow('month', '2026-11-26', 0)).toEqual({
+      from: '2026-11-01',
+      to: '2026-12-12',
+    });
+  });
+
   it('sends the due date alone for a dated task, so the gateway moves its start', () => {
     expect(rescheduleChanges(task('2026-11-27', '2026-11-23'), '2026-12-01')).toEqual({
       dueDate: '2026-12-01',

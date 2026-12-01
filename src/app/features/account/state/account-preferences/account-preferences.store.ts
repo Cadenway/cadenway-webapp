@@ -13,6 +13,7 @@ import {
 
 import { isUnknownWriteOutcome } from '@core/api';
 import { ShortcutsService } from '@core/shortcuts';
+import { MotionService } from '@core/theme';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -286,6 +287,7 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
       _workspace: inject<WorkspaceContextPort>(WORKSPACE_CONTEXT),
       _toasts: inject(CwToastService),
       _shortcuts: inject(ShortcutsService),
+      _motion: inject(MotionService),
       _delays: inject(ACCOUNT_PREFERENCES_SETTLE_DELAYS_MS),
       _life: {
         destroyed: false,
@@ -511,6 +513,9 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
         _applyShortcuts: signalMethod<boolean>((enabled: boolean): void => {
           store._shortcuts.setSingleKeyShortcutsEnabled(enabled);
         }),
+        _applyMotion: signalMethod<boolean>((reduced: boolean): void => {
+          store._motion.setReducedMotion(reduced);
+        }),
         load,
         choose(change: AccountPreferenceChange): void {
           const shown: AccountPreferences | null = store.shown();
@@ -528,6 +533,7 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
       onInit(store): void {
         store._bind(store._currentUserId);
         store._applyShortcuts(computed((): boolean => store.preferences().singleKeyShortcuts));
+        store._applyMotion(computed((): boolean => store.preferences().reducedMotion));
       },
       onDestroy(store): void {
         store._life.destroyed = true;
@@ -535,6 +541,7 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
         store._shortcuts.setSingleKeyShortcutsEnabled(
           DEFAULT_ACCOUNT_PREFERENCES.singleKeyShortcuts,
         );
+        store._motion.setReducedMotion(DEFAULT_ACCOUNT_PREFERENCES.reducedMotion);
       },
     }),
   );
@@ -564,8 +571,10 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
  *   outcome (no answer, `408`, `5xx`) is never sent again: the account is read at once, then 2, 4
  *   and 8 s later, and only a read past the version sent and holding the value confirms it; if
  *   none does, the last read value shows with a warning that the pick may still apply.
- * - It applies `singleKeyShortcuts` to `ShortcutsService` at once (the shown value) and turns the
- *   single-key shortcuts back on when destroyed.
+ * - It applies `singleKeyShortcuts` to `ShortcutsService` and `reducedMotion` to `MotionService`
+ *   at once (the shown value), and puts both back to their defaults (shortcuts on, motion
+ *   following the device) when destroyed. The date format, the week start and the list density
+ *   are read by the screens through `ACCOUNT_PREFERENCES` and its helpers.
  *
  * @type {ReturnType<typeof createAccountPreferencesStore>}
  */

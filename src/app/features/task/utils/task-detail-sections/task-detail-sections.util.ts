@@ -112,14 +112,21 @@ export function firstName(name: string): string {
  *
  * @description
  * When something happened, as the detail writes it: just now under a minute, minutes then hours
- * the same day, otherwise the short date (`28 Oct`).
+ * the same day, otherwise the date with `datePattern` (the short date `28 Oct` by default, the
+ * account's date format where the caller follows it).
  *
  * @param {string} instant - The instant (ISO 8601).
  * @param {Date} now - The current instant.
  * @param {string} locale - The active locale.
+ * @param {string} [datePattern] - The `formatDate` pattern of an earlier day.
  * @returns {string} The words.
  */
-export function relativeInstant(instant: string, now: Date, locale: string): string {
+export function relativeInstant(
+  instant: string,
+  now: Date,
+  locale: string,
+  datePattern: string = 'd MMM',
+): string {
   const moment: Date = new Date(instant);
   const elapsed: number = now.getTime() - moment.getTime();
   const sameDay: boolean = moment.toDateString() === now.toDateString();
@@ -132,7 +139,7 @@ export function relativeInstant(instant: string, now: Date, locale: string): str
     const hours: number = Math.floor(elapsed / (60 * MINUTE_MS));
     return $localize`:@@task.sections.time.hours:${hours}:count: h ago`;
   }
-  return formatDate(moment, 'd MMM', locale);
+  return formatDate(moment, datePattern, locale);
 }
 
 /**

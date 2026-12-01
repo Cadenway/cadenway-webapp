@@ -922,6 +922,13 @@ colors with the same words.
 
 ## Dependencies
 
+- Account's `ports/account-preferences`: the List view's row density and the Board cards'
+  (`injectListDensity`), and the Calendar view's first day (`injectCalendarFirstDay`), which the
+  grid and the due window it reads start on. The Timesheet and Workload weeks stay Monday-first:
+  their reads take the Monday of the window (`ReportWeekStart`). Core's `MotionService` tells
+  the list rows and the view writes whether motion is reduced (device or account). The dates of
+  the views keep their own formats for now: the 29 `formatDate`, `DatePipe` and
+  `Intl.DateTimeFormat` call sites of this feature are not converted to the account's format.
 - `@cadenway/api-client` through `data-access/`: `SpacesService` (`listSpaces`, `getSpace`,
   `createSpace`, `updateSpace`, `deleteSpace`, `getSpaceOverview`, `listSpaceMilestones`,
   `listFavorites`, `createFavorite`, `deleteFavorite`), `ListsService` (`getList`, `createList`,

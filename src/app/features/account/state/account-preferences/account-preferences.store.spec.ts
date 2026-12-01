@@ -6,6 +6,7 @@ import { firstValueFrom, NEVER, timeout } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { ShortcutsService } from '@core/shortcuts';
+import { MotionService, REDUCED_MOTION_ATTRIBUTE } from '@core/theme';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -438,6 +439,20 @@ describe('AccountPreferencesStore', () => {
 
     expect(store.readFailed()).toBe(false);
     expect(store.supported()).toBe(true);
+  });
+
+  it('reduces motion app-wide while the account asks for it, and follows the device once destroyed', async () => {
+    api.read.mockResolvedValueOnce(settings(7, { reducedMotion: true }));
+    await start();
+    TestBed.tick();
+    const motion: MotionService = TestBed.inject(MotionService);
+
+    expect(motion.reduced()).toBe(true);
+    expect(document.documentElement.hasAttribute(REDUCED_MOTION_ATTRIBUTE)).toBe(true);
+
+    TestBed.resetTestingModule();
+
+    expect(document.documentElement.hasAttribute(REDUCED_MOTION_ATTRIBUTE)).toBe(false);
   });
 
   it('turns the single-key shortcuts back on when destroyed', async () => {

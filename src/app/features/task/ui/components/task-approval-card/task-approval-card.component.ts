@@ -16,6 +16,8 @@ import { CwButton } from '@cadenway/ui/components/button';
 import { CwTextarea } from '@cadenway/ui/components/textarea';
 import { NgIcon } from '@ng-icons/core';
 
+import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
+
 import type { Person } from '../../../models/person/person.interface';
 import type {
   TaskApprovalDecisionKey,
@@ -344,7 +346,12 @@ export class TaskApprovalCard {
       return $localize`:@@task.approval.sub-changes:${name}:name: is waiting for a new version.`;
     }
     const requester: string = this.people().get(round.requesterId)?.name ?? round.requesterId;
-    const when: string = relativeInstant(round.requestedAt, new Date(), this.locale);
+    const when: string = relativeInstant(
+      round.requestedAt,
+      new Date(),
+      this.locale,
+      this.datePattern(),
+    );
     const ok: number = this.approvedCount();
     const total: number = this.rows().length;
     return ok > 1
@@ -387,6 +394,18 @@ export class TaskApprovalCard {
    * @readonly
    */
   private readonly locale: string = inject(LOCALE_ID);
+
+  /**
+   * Property datePattern
+   *
+   * @description
+   * The pattern of the dates past today, in the account's date format once the account serves
+   * it (`ACCOUNT_PREFERENCES`), otherwise the short date (`28 Oct`).
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  private readonly datePattern: Signal<string> = injectAccountDatePattern('d MMM');
   // #endregion
 
   // #region Methods

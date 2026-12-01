@@ -113,6 +113,12 @@ for `Create your first task`, and reads its progress again after each `created`.
 
 ## Dependencies
 
+- Account's `ports/account-preferences`: `AccountDatePipe` and `injectAccountDatePattern` write
+  the due date (`cw-task-due-date`, the properties panel's `Due date`), and the past days of the
+  activity, comments, approval round, attachment preview and development links in the account's
+  date format once the account serves it; `injectCalendarFirstDay` starts the due date
+  calendar's weeks. Not converted: the reminder menu and times, the time entries, the dependency
+  and recurrence dates and the creation dialog's due label keep their own formats.
 - `@cadenway/api-client` through `data-access/`: `TasksService.updateTask` (status with `If-Match`), `getTask`, `createTask` and `createSubtask` (with `Idempotency-Key`), `executeBulkTaskAction` (with `Idempotency-Key`), `listLabels`;
   `RemindersService.setTaskReminder`, `TrashService.restoreTrashEntry`;
   `SpacesService.listSpaces`, `getSpace` (`cache: 'no-store'`), `listTaskTemplates`;
