@@ -449,12 +449,17 @@ export class TaskSectionsApi {
    * Method listAttachments
    *
    * @description
-   * Reads every ready attachment of a task, the most recent first.
+   * Reads every ready attachment of a task, the most recent first. `timeout` bounds each page
+   * (the client's request timeout); a page that does not answer in time rejects the read.
    *
    * @param {string} taskKey - Key of the task.
+   * @param {{ readonly timeout?: number }} [options] - Per page bound, in milliseconds.
    * @returns {Promise<readonly TaskAttachment[]>} The attachments.
    */
-  public async listAttachments(taskKey: string): Promise<readonly TaskAttachment[]> {
+  public async listAttachments(
+    taskKey: string,
+    options: { readonly timeout?: number } = {},
+  ): Promise<readonly TaskAttachment[]> {
     const found: TaskAttachment[] = [];
     let cursor: string | undefined;
     do {
@@ -462,7 +467,10 @@ export class TaskSectionsApi {
         this.attachments.listTaskAttachments(
           taskKey,
           { limit: PAGE_SIZE, ...(cursor ? { cursor } : {}) },
-          { cache: 'no-store' },
+          {
+            cache: 'no-store',
+            ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+          },
         ),
       );
       found.push(...page.items.map((item: AttachmentDto) => toAttachment(item)));

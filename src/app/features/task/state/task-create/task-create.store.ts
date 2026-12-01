@@ -128,6 +128,18 @@ function valueOf<T>(resource: ResourceRef<T | undefined>, fallback: T): T {
 }
 
 /**
+ * Constant RECONCILE_READ_TIMEOUT_MS
+ *
+ * @description
+ * Bound of each page of the attachments read that looks for uploads of unknown outcome, in
+ * milliseconds, as the other write-outcome reads (`READ_BACK_TIMEOUT_MS`): a stalled read fails
+ * and leaves them unconfirmed, so the warning is never held back.
+ *
+ * @type {number}
+ */
+export const RECONCILE_READ_TIMEOUT_MS: number = 10_000;
+
+/**
  * Interface CreationFence
  *
  * @description
@@ -566,27 +578,55 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
         // Files an organization switch kept from the task they were dropped for: never sent under
         // another organization, but the switch is the person's own action and the task and
         // files are theirs, so one neutral toast names them once the switch completed.
+        // Files never attached (not sent, or refused for certain) and files whose outcome is
+        // unknown are told apart: attaching an unknown one again could duplicate it, so it is
+        // only said to be maybe missing, to be checked on the task first.
         const leftBehind: (
           taskKey: string,
-          files: readonly File[],
+          missing: readonly File[],
+          unsure: readonly File[],
           fence: CreationFence,
-        ) => void = (taskKey: string, files: readonly File[], fence: CreationFence): void => {
-          if (files.length === 0) return;
+        ) => void = (
+          taskKey: string,
+          missing: readonly File[],
+          unsure: readonly File[],
+          fence: CreationFence,
+        ): void => {
+          if (missing.length === 0 && unsure.length === 0) return;
           const organization: string = fence.organizationName;
-          const count: number = files.length;
-          const names: string = files.map((file: File): string => file.name).join(', ');
+          const namesOf: (files: readonly File[]) => string = (files: readonly File[]): string =>
+            files.map((file: File): string => file.name).join(', ');
           const tell: () => void = (): void => {
-            toasts.show(
-              count === 1
-                ? $localize`:@@task.create.files-left-one:1 file was not attached to ${taskKey}:key: in ${organization}:organization:`
-                : $localize`:@@task.create.files-left-many:${count}:count: files were not attached to ${taskKey}:key: in ${organization}:organization:`,
-              {
-                description:
-                  count === 1
-                    ? $localize`:@@task.create.files-left-text-one:${names}:names:. Attach it again from the task.`
-                    : $localize`:@@task.create.files-left-text-many:${names}:names:. Attach them again from the task.`,
-              },
-            );
+            if (missing.length > 0) {
+              const count: number = missing.length;
+              const names: string = namesOf(missing);
+              toasts.show(
+                count === 1
+                  ? $localize`:@@task.create.files-left-one:1 file was not attached to ${taskKey}:key: in ${organization}:organization:`
+                  : $localize`:@@task.create.files-left-many:${count}:count: files were not attached to ${taskKey}:key: in ${organization}:organization:`,
+                {
+                  description:
+                    count === 1
+                      ? $localize`:@@task.create.files-left-text-one:${names}:names:. Attach it again from the task.`
+                      : $localize`:@@task.create.files-left-text-many:${names}:names:. Attach them again from the task.`,
+                },
+              );
+            }
+            if (unsure.length > 0) {
+              const count: number = unsure.length;
+              const names: string = namesOf(unsure);
+              toasts.warning(
+                count === 1
+                  ? $localize`:@@task.create.files-unsure-one:1 file may not have been attached to ${taskKey}:key: in ${organization}:organization:`
+                  : $localize`:@@task.create.files-unsure-many:${count}:count: files may not have been attached to ${taskKey}:key: in ${organization}:organization:`,
+                {
+                  description:
+                    count === 1
+                      ? $localize`:@@task.create.files-unsure-text-one:${names}:names:. Check the task's attachments before attaching it again.`
+                      : $localize`:@@task.create.files-unsure-text-many:${names}:names:. Check the task's attachments before attaching them again.`,
+                },
+              );
+            }
           };
           if (!pin.isSwitching()) {
             tell();
@@ -605,7 +645,7 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
         ): Promise<void> => {
           if (fence.moved()) {
             fence.release();
-            leftBehind(taskKey, files, fence);
+            leftBehind(taskKey, files, [], fence);
             return;
           }
           // The attachment id each reservation answered with, by file position: the only way to
@@ -644,9 +684,11 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
           ) {
             try {
               confirmed = new Set(
-                (await sections.listAttachments(taskKey)).map(
-                  (attachment: TaskAttachment): string => attachment.id,
-                ),
+                (
+                  await sections.listAttachments(taskKey, {
+                    timeout: RECONCILE_READ_TIMEOUT_MS,
+                  })
+                ).map((attachment: TaskAttachment): string => attachment.id),
               );
             } catch {
               // The read only confirms: without it every unknown outcome stays unconfirmed.
@@ -660,7 +702,7 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
             })
             .map((index: number): File => files[index]);
           if (fence.moved()) {
-            leftBehind(taskKey, [...failed, ...unverified], fence);
+            leftBehind(taskKey, failed, unverified, fence);
             return;
           }
           if (failed.length < files.length || uncertain.length > 0) {

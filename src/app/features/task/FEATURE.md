@@ -278,14 +278,18 @@ be done`, `Out of scope`, `Obsolete` and optional `Details`; `Keep the task` cha
   stage (`upload`'s `proceed`, asked before the reservation, the transfer and the completion, so
   each request leaves under the pin it checked; a transfer under way is never completed). The
   switch is the person's own action and the task and files are theirs: once it completed, one
-  neutral toast names what was left (`2 files were not attached to CAD-495 in Atelier Nord`,
-  `console.log, notes.txt. Attach them again from the task.`); nothing is retried. Otherwise an
+  neutral toast names the files never attached (not sent, or refused for certain: `2 files were
+not attached to CAD-495 in Atelier Nord`, `console.log, notes.txt. Attach them again from the
+task.`) and one warning the files whose outcome is unknown, which attaching again could
+  duplicate (`1 file may not have been attached to CAD-495 in Atelier Nord`, `capture.png. Check
+the task's attachments before attaching it again.`); nothing is retried. Otherwise an
   upload of unknown outcome (`isUnknownWriteOutcome`: a completion whose answer was lost may have
-  attached its file) is looked for in the task's attachments (`listAttachments`) by the
+  attached its file) is looked for in the task's attachments (`listAttachments`, each page bounded
+  by `RECONCILE_READ_TIMEOUT_MS`, 10 s, as the other write-outcome reads) by the
   attachment id its reservation answered with (`upload`'s `reserved`), never by name, since files
   may share a name. A read can only confirm, never disprove: a file found is attached; a file not
-  found, without a known id (the reservation's answer was lost) or not read (the read failed)
-  stays unconfirmed, and `<name> may not have been attached` / `<n> files may not have been
+  found, without a known id (the reservation's answer was lost) or not read (the read failed or
+  timed out) stays unconfirmed, and `<name> may not have been attached` / `<n> files may not have been
 attached` (`Check the task's attachments.`) warns. Only definite refusals are failures, toasted,
   the task staying created: `Could not attach <name>` for one, `Could not attach <n> files` with
   their names for several. When some were attached or any outcome was unknown,
@@ -570,6 +574,7 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 | `task.attachments.upload-failed-many`                                                       | The mockup draws no failed upload.                                                      |
 | `task.create.files-left-*`                                                                  | The mockup has no organization switch during a creation.                                |
 | `task.create.files-unconfirmed-*`                                                           | The mockup draws no lost upload answer.                                                 |
+| `task.create.files-unsure-*`                                                                | The mockup has no lost upload answer nor organization switch during a creation.         |
 | `task.create.files`                                                                         | Accessible name of the file chips, which the mockup does not name.                      |
 | `task.cancel-dialog.close`, `task.create.close`                                             | Close button of the dialog brick.                                                       |
 | `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                      | The mockup draws no refused or conflicting write.                                       |

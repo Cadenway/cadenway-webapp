@@ -6,7 +6,7 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import { CwToastService } from '@cadenway/ui/components/toast';
 
-import { OrganizationPin } from '@core/api';
+import { OrganizationPin, OrganizationSwitchPendingError } from '@core/api';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { TaskCreateApi } from '../../data-access/services/task-create-api/task-create-api.service';
@@ -18,7 +18,7 @@ import type {
   TaskDraft,
 } from '../../models/task-create/task-create.interface';
 import { TaskCreate } from '../../services/task-create/task-create.service';
-import { TaskCreateStore } from './task-create.store';
+import { RECONCILE_READ_TIMEOUT_MS, TaskCreateStore } from './task-create.store';
 
 /**
  * Constant destinations
@@ -441,7 +441,9 @@ describe('TaskCreateStore', () => {
           description: "The answer was lost. Check the task's attachments.",
         });
       });
-      expect(listAttachments).toHaveBeenCalledWith('CAD-495');
+      expect(listAttachments).toHaveBeenCalledWith('CAD-495', {
+        timeout: RECONCILE_READ_TIMEOUT_MS,
+      });
       expect(error).not.toHaveBeenCalled();
       expect(attached).toEqual(['CAD-495']);
     });
@@ -589,7 +591,7 @@ describe('TaskCreateStore', () => {
       const pin: OrganizationPin = TestBed.inject(OrganizationPin);
       pin.beginSwitch();
       expect(proceed()).toBe(false);
-      for (const fail of failures) fail(new Error('dropped'));
+      for (const fail of failures) fail(new OrganizationSwitchPendingError());
       await vi.waitFor(() => {
         expect(failures).toHaveLength(2);
       });
@@ -607,6 +609,78 @@ describe('TaskCreateStore', () => {
       expect(proceed()).toBe(false);
       expect(error).not.toHaveBeenCalled();
       expect(attached).toEqual([]);
+    });
+
+    it('says a lost completion followed by a switch may not have been attached, never that it failed', async () => {
+      let fail: (reason: unknown) => void = (): void => undefined;
+      const upload: Mock = vi.fn(
+        (_key: string, _file: File, _guard: () => boolean, reserved: (id: string) => void) =>
+          new Promise((_resolve: (value: unknown) => void, reject: (reason: unknown) => void) => {
+            reserved('att-1');
+            fail = reject;
+          }),
+      );
+      const listAttachments: Mock = vi.fn();
+      const error: Mock = vi.fn();
+      const show: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, show, {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+      const pin: OrganizationPin = TestBed.inject(OrganizationPin);
+      pin.beginSwitch();
+      fail(lost());
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(warning).not.toHaveBeenCalled();
+      pin.set('o2');
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith(
+          '1 file may not have been attached to CAD-495 in Atelier Nord',
+          {
+            description: "capture.png. Check the task's attachments before attaching it again.",
+          },
+        );
+      });
+      expect(listAttachments).not.toHaveBeenCalled();
+      expect(show).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('bounds the check of a lost completion and warns when it times out', async () => {
+      const upload: Mock = vi.fn(
+        (_key: string, _file: File, _guard: () => boolean, reserved: (id: string) => void) => {
+          reserved('att-1');
+          const failing: Mock = vi.fn().mockRejectedValue(lost());
+          return failing() as Promise<unknown>;
+        },
+      );
+      const listAttachments: Mock = vi
+        .fn()
+        .mockRejectedValue(new HttpErrorResponse({ status: 0, statusText: 'Timeout' }));
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith('capture.png may not have been attached', {
+          description: "The answer was lost. Check the task's attachments.",
+        });
+      });
+      expect(listAttachments).toHaveBeenCalledWith('CAD-495', {
+        timeout: RECONCILE_READ_TIMEOUT_MS,
+      });
+      expect(RECONCILE_READ_TIMEOUT_MS).toBe(10_000);
+      expect(error).not.toHaveBeenCalled();
     });
   });
 });
