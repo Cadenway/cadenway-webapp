@@ -472,7 +472,7 @@ describe('MembersPage', () => {
       const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render(
         'admin',
         {},
-        { regenerate: vi.fn(() => Promise.reject(new HttpErrorResponse({ status: 0 }))) },
+        { regenerate: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 0 })) },
       );
       fixture.detectChanges();
 
