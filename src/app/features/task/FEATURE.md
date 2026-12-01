@@ -410,10 +410,13 @@ your unsaved changes are restored from this device.`) and offers `Keep my versio
     item at once, as a tick shows at once, and removes it with `If-Match` on the task version,
     through the task's write path, the `ETag` adopted with the remaining items (`acceptVersion`;
     without one the task is read again); `404 checklist-item.not-found` is an item already gone,
-    so the task is read again and nothing is toasted; a `412` reads the task again with the
+    so the task is read again and nothing is toasted; a removal so confirmed keeps the item hidden
+    even when that read fails (`TaskDetailStore.reload` reports whether it brought the task back),
+    which then shows `Could not refresh <KEY>` with `Retry` rather than the stale task's item; a `412` reads the task again with the
     `<KEY> changed elsewhere` warning; a lost answer (no status, `408`, `5xx`) reads the task
     again and lets the read decide: the item gone counts as removed, the item still there comes
-    back with the failure toast; any other refusal, `409 task.archived` included, shows the
+    back with the failure toast, and a failed read decides nothing (the item shows with
+    `Could not refresh <KEY>` and `Retry`); any other refusal, `409 task.archived` included, shows the
     item again with the failure toast; no undo, like the other checklist writes), the
     attachments (`cw-attachment` tiles, `Add` and the drop zone, 25 MB refused with `File too
 large` and an empty file with `Empty file`, a name already attached skipped, files being sent
@@ -574,57 +577,58 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 
 ## Copy not taken word for word from the mockup
 
-| Unit                                                                                        | Reason                                                                                  |
-| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `task.combobox.*`                                                                           | Texts of the combobox brick, taken from its built-in defaults.                          |
-| `task.create.due-*` but `due-today`, `due-tomorrow`, `due-friday`, `due-sprint`, `due-none` | Texts of the date picker brick, taken from its built-in defaults.                       |
-| `task.people-picker.search`, `task.label-picker.search`                                     | The mockup's menus have no search field.                                                |
-| `task.priority-picker.label`, `task.status-picker.menu`, `task.create.destination`          | Accessible names the mockup does not write out.                                         |
-| `task.create.name-required`                                                                 | The mockup disables `Create the task` without showing an error.                         |
-| `task.create.lists-failed`, `task.retry`, `task.create.no-list`                             | The mockup draws no failed or empty read of the lists.                                  |
-| `task.create.failed`, `task.create.failed-text`                                             | The mockup draws no refused creation.                                                   |
-| `task.status-change.failed*`, `task.status-change.conflict*`                                | The mockup draws no refused or conflicting status change.                               |
-| `task.status-change.cancel-failed-*`                                                        | The mockup draws no refused cancellation.                                               |
-| `task.title-cell.subtasks`, `task.title-cell.checklist`, `task.title-cell.comments`         | Screen reader texts and tooltips the mockup does not write out.                         |
-| `task.tabs.subtasks-count-*`, `task.tabs.comments-count-*`                                  | Spoken counts of the detail tabs (`cwTab` `countLabel`); the mockup shows bare numbers. |
-| `task.attachments.upload-failed-many`                                                       | The mockup draws no failed upload.                                                      |
-| `task.create.files-left-*`                                                                  | The mockup has no organization switch during a creation.                                |
-| `task.create.files-unconfirmed-*`                                                           | The mockup draws no lost upload answer.                                                 |
-| `task.create.files-unsure-*`                                                                | The mockup has no lost upload answer nor organization switch during a creation.         |
-| `task.create.files`                                                                         | Accessible name of the file chips, which the mockup does not name.                      |
-| `task.cancel-dialog.close`, `task.create.close`                                             | Close button of the dialog brick.                                                       |
-| `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                      | The mockup draws no refused or conflicting write.                                       |
-| `task.checklist.menu`, `task.checklist.remove`                                              | The mockup removes no checklist item; worded as the comments' menu and `Supprimer`.     |
-| `task.detail.parent.failed`, `task.detail.parent.loading`, `task.detail.list.*`             | The mockup's pickers are popovers without a failed read or search.                      |
-| `task.detail.trashed-with-one`, `task.detail.reminder.hour*`, `task.detail.reminder.*-at`   | Singular form and time formats the mockup writes inline.                                |
-| `task.detail.watch-one`, `task.detail.unwatch-one`                                          | The singular of the follower count, plural in the mockup.                               |
-| `task.detail.confirm-*`, `task.detail.dialog-close`, `task.detail.copy-failed`              | Texts of the bricks and of a refused clipboard.                                         |
-| `task.detail.reminder.note-placeholder`                                                     | The English source names no person; the French keeps the mockup's.                      |
-| `task.editor.*`, `task.composer.*` but their mockup words, `task.comments.mention`          | Texts of the block editor and composer bricks, their defaults.                          |
-| `task.attachments.kind-*`, `*-of`, `processing*`, `uploading`, `failed`, `sending`          | Texts of the attachment brick, its defaults.                                            |
-| `task.attachments.working`, `done`, `remove`, `max`, `reject`, `limit`, `file*`             | Texts of the attachment and drop zone bricks, their defaults.                           |
-| `task.sections.avatar-*`, `task.sections.time.*`, `task.sections.size.*`                    | Avatar brick texts, time and size formats the mockup inlines.                           |
-| `task.*.read-failed`, `task.*.loading`, `task.*.more-failed`, `task.activity.empty`         | The mockup draws no failed, loading or empty read of these parts.                       |
-| `task.comments.load-more`, `task.activity.show-more`                                        | The mockup's lists are not paged.                                                       |
-| `task.approval.failed`, `task.attachments.upload-failed`, `task.attachments.remove-failed`  | The mockup draws no refused write.                                                      |
-| `task.comments.*-failed`, `task.subtasks.create-failed`                                     | The mockup draws no refused write.                                                      |
-| `task.properties.*-failed`, `task.properties.failed-text`                                   | The mockup draws no refused write.                                                      |
-| `task.properties.conflict-text`                                                             | The mockup draws no conflicting write.                                                  |
-| `task.properties.approvers-invalid`, `task.properties.dependency-cycle`                     | Refusals the mockup does not draw.                                                      |
-| `task.properties.people-loading`, `task.properties.labels-none`                             | Loading and empty menus the mockup does not draw.                                       |
-| `task.properties.unknown-member`                                                            | A former member the mockup does not draw.                                               |
-| `task.properties.due-yesterday`, `task.properties.due-*-month`                              | Taken from the spec and the calendar brick.                                             |
-| `task.properties.time-entries`                                                              | The mockup writes `Saisies · 3 saisies`; the count is kept once.                        |
-| `task.activity.automation`                                                                  | The mockup names no automation actor.                                                   |
-| `task.description.restored*`, `discard`, `keep`, `kept-*`                                   | The mockup draws no failed description save nor a kept draft.                           |
-| `task.attachments.empty`, `task.attachments.empty-text`                                     | The mockup draws no refused empty file.                                                 |
-| `task.development.read-failed`, `loading`, `more-failed`, `show-more`, `list`               | The mockup draws no failed, loading or paged read of the links.                         |
-| `task.development.checks-failed-some`, `task.development.checks-failed`                     | The mockup writes one failed check; counts from the contract.                           |
-| `task.development.checks-failed-short`                                                      | The mockup's `11/12` counts suites still running as passed.                             |
-| `task.development.detected-description`                                                     | The mockup detects no key in a request's description.                                   |
-| `task.row-actions.failed`, `task.row-actions.delete-failed`                                 | The mockup draws no refused write.                                                      |
-| `task.row-actions.undo-failed`, `remind-failed`, `restore-failed`                           | The mockup draws no refused undo, reminder or restore.                                  |
-| `task.row-actions.conflict`, `task.row-actions.conflict-text`                               | The mockup draws no conflicting write.                                                  |
-| `task.row-actions.unconfirmed`, `task.row-actions.unconfirmed-text`                         | The mockup draws no unanswered write.                                                   |
-| `task.row-actions.unknown`, `task.row-actions.copy-failed`                                  | The mockup draws no uncertain write nor refused copy.                                   |
-| `task.menu.people-loading`, `task.menu.people-failed`                                       | The mockup's `Assign` draws no loading nor failed read of members.                      |
+| Unit                                                                                                  | Reason                                                                                  |
+| ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `task.combobox.*`                                                                                     | Texts of the combobox brick, taken from its built-in defaults.                          |
+| `task.create.due-*` but `due-today`, `due-tomorrow`, `due-friday`, `due-sprint`, `due-none`           | Texts of the date picker brick, taken from its built-in defaults.                       |
+| `task.people-picker.search`, `task.label-picker.search`                                               | The mockup's menus have no search field.                                                |
+| `task.priority-picker.label`, `task.status-picker.menu`, `task.create.destination`                    | Accessible names the mockup does not write out.                                         |
+| `task.create.name-required`                                                                           | The mockup disables `Create the task` without showing an error.                         |
+| `task.create.lists-failed`, `task.retry`, `task.create.no-list`                                       | The mockup draws no failed or empty read of the lists.                                  |
+| `task.create.failed`, `task.create.failed-text`                                                       | The mockup draws no refused creation.                                                   |
+| `task.status-change.failed*`, `task.status-change.conflict*`                                          | The mockup draws no refused or conflicting status change.                               |
+| `task.status-change.cancel-failed-*`                                                                  | The mockup draws no refused cancellation.                                               |
+| `task.title-cell.subtasks`, `task.title-cell.checklist`, `task.title-cell.comments`                   | Screen reader texts and tooltips the mockup does not write out.                         |
+| `task.tabs.subtasks-count-*`, `task.tabs.comments-count-*`                                            | Spoken counts of the detail tabs (`cwTab` `countLabel`); the mockup shows bare numbers. |
+| `task.attachments.upload-failed-many`                                                                 | The mockup draws no failed upload.                                                      |
+| `task.create.files-left-*`                                                                            | The mockup has no organization switch during a creation.                                |
+| `task.create.files-unconfirmed-*`                                                                     | The mockup draws no lost upload answer.                                                 |
+| `task.create.files-unsure-*`                                                                          | The mockup has no lost upload answer nor organization switch during a creation.         |
+| `task.create.files`                                                                                   | Accessible name of the file chips, which the mockup does not name.                      |
+| `task.cancel-dialog.close`, `task.create.close`                                                       | Close button of the dialog brick.                                                       |
+| `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                                | The mockup draws no refused or conflicting write.                                       |
+| `task.checklist.menu`, `task.checklist.remove`                                                        | The mockup removes no checklist item; worded as the comments' menu and `Supprimer`.     |
+| `task.checklist.refresh-failed`, `task.checklist.refresh-failed-text`, `task.checklist.refresh-retry` | The mockup draws no failed read after a write; `Réessayer` is the mockup's word.        |
+| `task.detail.parent.failed`, `task.detail.parent.loading`, `task.detail.list.*`                       | The mockup's pickers are popovers without a failed read or search.                      |
+| `task.detail.trashed-with-one`, `task.detail.reminder.hour*`, `task.detail.reminder.*-at`             | Singular form and time formats the mockup writes inline.                                |
+| `task.detail.watch-one`, `task.detail.unwatch-one`                                                    | The singular of the follower count, plural in the mockup.                               |
+| `task.detail.confirm-*`, `task.detail.dialog-close`, `task.detail.copy-failed`                        | Texts of the bricks and of a refused clipboard.                                         |
+| `task.detail.reminder.note-placeholder`                                                               | The English source names no person; the French keeps the mockup's.                      |
+| `task.editor.*`, `task.composer.*` but their mockup words, `task.comments.mention`                    | Texts of the block editor and composer bricks, their defaults.                          |
+| `task.attachments.kind-*`, `*-of`, `processing*`, `uploading`, `failed`, `sending`                    | Texts of the attachment brick, its defaults.                                            |
+| `task.attachments.working`, `done`, `remove`, `max`, `reject`, `limit`, `file*`                       | Texts of the attachment and drop zone bricks, their defaults.                           |
+| `task.sections.avatar-*`, `task.sections.time.*`, `task.sections.size.*`                              | Avatar brick texts, time and size formats the mockup inlines.                           |
+| `task.*.read-failed`, `task.*.loading`, `task.*.more-failed`, `task.activity.empty`                   | The mockup draws no failed, loading or empty read of these parts.                       |
+| `task.comments.load-more`, `task.activity.show-more`                                                  | The mockup's lists are not paged.                                                       |
+| `task.approval.failed`, `task.attachments.upload-failed`, `task.attachments.remove-failed`            | The mockup draws no refused write.                                                      |
+| `task.comments.*-failed`, `task.subtasks.create-failed`                                               | The mockup draws no refused write.                                                      |
+| `task.properties.*-failed`, `task.properties.failed-text`                                             | The mockup draws no refused write.                                                      |
+| `task.properties.conflict-text`                                                                       | The mockup draws no conflicting write.                                                  |
+| `task.properties.approvers-invalid`, `task.properties.dependency-cycle`                               | Refusals the mockup does not draw.                                                      |
+| `task.properties.people-loading`, `task.properties.labels-none`                                       | Loading and empty menus the mockup does not draw.                                       |
+| `task.properties.unknown-member`                                                                      | A former member the mockup does not draw.                                               |
+| `task.properties.due-yesterday`, `task.properties.due-*-month`                                        | Taken from the spec and the calendar brick.                                             |
+| `task.properties.time-entries`                                                                        | The mockup writes `Saisies · 3 saisies`; the count is kept once.                        |
+| `task.activity.automation`                                                                            | The mockup names no automation actor.                                                   |
+| `task.description.restored*`, `discard`, `keep`, `kept-*`                                             | The mockup draws no failed description save nor a kept draft.                           |
+| `task.attachments.empty`, `task.attachments.empty-text`                                               | The mockup draws no refused empty file.                                                 |
+| `task.development.read-failed`, `loading`, `more-failed`, `show-more`, `list`                         | The mockup draws no failed, loading or paged read of the links.                         |
+| `task.development.checks-failed-some`, `task.development.checks-failed`                               | The mockup writes one failed check; counts from the contract.                           |
+| `task.development.checks-failed-short`                                                                | The mockup's `11/12` counts suites still running as passed.                             |
+| `task.development.detected-description`                                                               | The mockup detects no key in a request's description.                                   |
+| `task.row-actions.failed`, `task.row-actions.delete-failed`                                           | The mockup draws no refused write.                                                      |
+| `task.row-actions.undo-failed`, `remind-failed`, `restore-failed`                                     | The mockup draws no refused undo, reminder or restore.                                  |
+| `task.row-actions.conflict`, `task.row-actions.conflict-text`                                         | The mockup draws no conflicting write.                                                  |
+| `task.row-actions.unconfirmed`, `task.row-actions.unconfirmed-text`                                   | The mockup draws no unanswered write.                                                   |
+| `task.row-actions.unknown`, `task.row-actions.copy-failed`                                            | The mockup draws no uncertain write nor refused copy.                                   |
+| `task.menu.people-loading`, `task.menu.people-failed`                                                 | The mockup's `Assign` draws no loading nor failed read of members.                      |

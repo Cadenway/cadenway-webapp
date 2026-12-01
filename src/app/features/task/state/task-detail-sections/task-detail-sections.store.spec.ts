@@ -105,7 +105,7 @@ describe('TaskDetailSectionsStore', () => {
       accept: vi.fn((saved: TaskDetailTask) => {
         task.set(saved);
       }),
-      reload: vi.fn(() => Promise.resolve()),
+      reload: vi.fn(() => Promise.resolve(true)),
       write: vi.fn((_key: string, send: (version: number) => Promise<unknown>, fallback?: number) =>
         send(fallback ?? 4),
       ),
@@ -264,7 +264,7 @@ describe('TaskDetailSectionsStore', () => {
       );
       (detail['reload'] as Mock).mockImplementation(() => {
         task.set({ ...TASK, version: 6, checklistItems: [TASK.checklistItems[1]] });
-        return Promise.resolve();
+        return Promise.resolve(true);
       });
 
       await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(true);
@@ -306,7 +306,7 @@ describe('TaskDetailSectionsStore', () => {
       api['removeChecklistItem'].mockRejectedValue(new HttpErrorResponse({ status: 503 }));
       (detail['reload'] as Mock).mockImplementation(() => {
         task.set({ ...TASK, version: 5, checklistItems: [TASK.checklistItems[1]] });
-        return Promise.resolve();
+        return Promise.resolve(true);
       });
 
       await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(true);
@@ -333,6 +333,58 @@ describe('TaskDetailSectionsStore', () => {
 
       expect(acceptVersion).not.toHaveBeenCalled();
       expect(detail['reload']).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a removal confirmed without a version hidden when the read fails, with Retry', async () => {
+      api['removeChecklistItem'].mockResolvedValue(null);
+      (detail['reload'] as Mock).mockResolvedValueOnce(false).mockImplementationOnce(() => {
+        task.set({ ...TASK, version: 6, checklistItems: [TASK.checklistItems[1]] });
+        return Promise.resolve(true);
+      });
+
+      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(true);
+
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      const [title, options]: [string, { action: { label: string; run: () => void } }] = toasts
+        .error.mock.calls[0] as [string, { action: { label: string; run: () => void } }];
+      expect(title).toBe('Could not refresh CAD-482');
+      expect(options.action.label).toBe('Retry');
+
+      options.action.run();
+      await vi.waitFor(() => {
+        expect(detail['reload']).toHaveBeenCalledTimes(2);
+      });
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      expect(toasts.error).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps an item already gone hidden when the read fails', async () => {
+      api['removeChecklistItem'].mockRejectedValue(
+        new HttpErrorResponse({
+          status: 404,
+          error: { status: 404, code: 'checklist-item.not-found' },
+        }),
+      );
+      (detail['reload'] as Mock).mockResolvedValue(false);
+
+      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(true);
+
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      expect(toasts.error).toHaveBeenCalledWith(
+        'Could not refresh CAD-482',
+        expect.objectContaining({ description: 'Its latest version could not be loaded.' }),
+      );
+    });
+
+    it('does not decide a lost answer on a stale task when the read fails', async () => {
+      api['removeChecklistItem'].mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+      (detail['reload'] as Mock).mockResolvedValue(false);
+
+      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(false);
+
+      expect(store.checklist()).toHaveLength(2);
+      expect(toasts.error).toHaveBeenCalledTimes(1);
+      expect(toasts.error).toHaveBeenCalledWith('Could not refresh CAD-482', expect.anything());
     });
   });
 

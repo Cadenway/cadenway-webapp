@@ -3757,6 +3757,9 @@
     "organization.quotas.files-mb": "{$size} Mo",
     "organization.quotas.files-gb": "{$size} Go",
     "organization.quotas.files-note": "Les plus grosses pièces jointes de l’organisation, de la plus lourde à la plus légère.",
-    "organization.quotas.files-open": "Voir les fichiers"
+    "organization.quotas.files-open": "Voir les fichiers",
+    "task.checklist.refresh-failed": "Impossible d’actualiser {$key}",
+    "task.checklist.refresh-failed-text": "Sa dernière version n’a pas pu être chargée.",
+    "task.checklist.refresh-retry": "Réessayer"
   }
 }

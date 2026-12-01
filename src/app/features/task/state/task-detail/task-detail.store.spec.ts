@@ -366,10 +366,15 @@ describe('TaskDetailStore', () => {
     expect(store.ready()).toBe(false);
     expect(store.loading()).toBe(false);
 
-    await store.reload();
+    await expect(store.reload()).resolves.toBe(true);
 
     expect(read).toHaveBeenCalledTimes(2);
     expect(store.error()).toBeNull();
+    expect(store.ready()).toBe(true);
+
+    read.mockRejectedValueOnce(new Error('503'));
+
+    await expect(store.reload()).resolves.toBe(false);
     expect(store.ready()).toBe(true);
   });
 
