@@ -155,6 +155,18 @@ interface InvitationLinkState {
    * @readonly
    */
   readonly unsettled: InvitationLinkAction | null;
+
+  /**
+   * Property newerLink
+   *
+   * @description
+   * Whether settling a disabling of unknown outcome found a newer link, which another person
+   * created meanwhile and which is shown, never disabled.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly newerLink: boolean;
   // #endregion
 }
 
@@ -243,6 +255,17 @@ export interface InvitationLinkStoreInstance {
    * @readonly
    */
   readonly unsettled: Signal<InvitationLinkAction | null>;
+
+  /**
+   * Property newerLink
+   *
+   * @description
+   * Whether a disabling of unknown outcome was settled by finding a newer link, shown as it is.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly newerLink: Signal<boolean>;
   // #endregion
 
   // #region Methods
@@ -325,11 +348,13 @@ function settingsSubject(settings: InvitationLinkSettings): string {
  * invitation-link.replay-superseded` reads the link again: the replayed token no longer works. A
  * write of unknown outcome reads the link again, without taking that read as its answer, and stays
  * `unsettled` (the link may be about to change, so `Copy` waits) until an answer settles it: the
- * same request is sent again after each of `INVITATION_SETTLE_DELAYS_MS`, under the same key for a
- * creation or a regeneration (the gateway replays it, or answers `replay-superseded`), as it is for
- * a disabling (disabling again answers `204`). A success, a superseded replay or a definite
- * refusal settles it; once the waits are spent it stays unsettled, and repeating the action, under
- * the kept key, settles it. A newer write, a switch or the page going away stops the waits. Every
+ * same request is sent again after each of `INVITATION_SETTLE_DELAYS_MS`, under the same key, for a
+ * creation or a regeneration (the gateway replays it, or answers `replay-superseded`); a success,
+ * a superseded replay or a definite refusal settles it. A disabling is never sent again (a repeat
+ * could disable a link another person created meanwhile): the link is read after each wait, and
+ * no link, or a newer one (`newerLink`, shown, never disabled), settles it, while the same link
+ * keeps it unsettled. Once the waits are spent it stays unsettled, and repeating the action
+ * explicitly, under the kept key for a creation or a regeneration, settles it. A newer write, a switch or the page going away stops the waits. Every
  * write is bound to the organization shown when it starts and to the page; a switch drops the key
  * and any late answer.
  *
@@ -337,7 +362,12 @@ function settingsSubject(settings: InvitationLinkSettings): string {
  */
 function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
   return signalStore(
-    withState<InvitationLinkState>({ pending: null, _kept: null, unsettled: null }),
+    withState<InvitationLinkState>({
+      pending: null,
+      _kept: null,
+      unsettled: null,
+      newerLink: false,
+    }),
     withProps(() => {
       const api: InvitationLinkApi = inject(InvitationLinkApi);
       const workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
@@ -410,6 +440,47 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
         }
         if (current()) store.link.reload();
       };
+      // Settles a disabling of unknown outcome by reading the link after each wait, never by
+      // disabling again: a repeat could disable a link another person created meanwhile, so the
+      // gateway never retries it either. No link: settled. A newer link: settled, and shown. The
+      // same link: the disabling may still apply, so it stays unsettled, and only the person
+      // disabling again explicitly settles it once the waits are spent.
+      const settleDisable: (
+        organizationId: string,
+        mine: number,
+        before: string | null,
+      ) => Promise<void> = async (
+        organizationId: string,
+        mine: number,
+        before: string | null,
+      ): Promise<void> => {
+        const current: () => boolean = (): boolean =>
+          !destroyRef.destroyed &&
+          generation === mine &&
+          store._workspace.organization().id === organizationId &&
+          store.unsettled() === 'disable';
+        for (const ms of delays) {
+          await wait(ms);
+          if (!current() || store.pending() !== null) return;
+          let link: OrganizationInvitationLink | null;
+          try {
+            link = await store._api.current();
+          } catch {
+            continue;
+          }
+          if (!current()) return;
+          if (link === null) {
+            patchState(store, { unsettled: null });
+            store.link.set(null);
+            return;
+          }
+          if (link.id !== before) {
+            patchState(store, { unsettled: null, newerLink: true });
+            store.link.set(link);
+            return;
+          }
+        }
+      };
       // Runs a write bound to the organization shown and classifies its end; `send` gives the link
       // after it, `onUnknown` keeps the key of an unknown outcome.
       const write: (
@@ -425,9 +496,10 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
         const organizationId: string = store._workspace.organization().id;
         generation += 1;
         const mine: number = generation;
+        const before: string | null = store.current()?.id ?? null;
         const stillWanted: () => boolean = (): boolean =>
           !destroyRef.destroyed && store._workspace.organization().id === organizationId;
-        patchState(store, { pending: action });
+        patchState(store, { pending: action, newerLink: false });
         try {
           const link: OrganizationInvitationLink | null = await send(organizationId);
           if (!stillWanted()) return 'dropped';
@@ -448,7 +520,11 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
             onUnknown?.(organizationId);
             patchState(store, { unsettled: action });
             store.link.reload();
-            void settle(action, send, organizationId, mine);
+            if (action === 'disable') {
+              void settleDisable(organizationId, mine, before);
+            } else {
+              void settle(action, send, organizationId, mine);
+            }
             return 'uncertain';
           }
           // A definite refusal applied nothing and stores no replay: a later repetition of the
@@ -482,7 +558,9 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
             patchState(store, { _kept: null });
           }
           generation += 1;
-          if (store.unsettled() !== null) patchState(store, { unsettled: null });
+          if (store.unsettled() !== null || store.newerLink()) {
+            patchState(store, { unsettled: null, newerLink: false });
+          }
         }),
 
         retry(): void {

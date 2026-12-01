@@ -1709,6 +1709,7 @@
     "organization.members.retry": "Retry",
     "organization.members.link-copy": "Copy",
     "organization.members.link-regenerate": "Regenerate",
+    "organization.members.link-newer": "Someone created a new link meanwhile: it is the one shown, still on.",
     "organization.members.link-unsettled": "The last change of the link is being confirmed: Copy is available once it is.",
     "organization.members.link-validity": "Valid for",
     "organization.members.link-one-day": "1 day",

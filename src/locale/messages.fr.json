@@ -1904,6 +1904,7 @@
     "organization.members.retry": "Réessayer",
     "organization.members.link-copy": "Copier",
     "organization.members.link-regenerate": "Régénérer",
+    "organization.members.link-newer": "Quelqu’un a créé un nouveau lien entre-temps : c’est celui affiché, toujours actif.",
     "organization.members.link-unsettled": "La dernière modification du lien est en cours de confirmation : Copier sera disponible ensuite.",
     "organization.members.link-validity": "Valable",
     "organization.members.link-one-day": "1 jour",

@@ -271,9 +271,10 @@ describe('InvitationLinkStore', () => {
     expect(store.current()?.token).toBe('second');
   });
 
-  it('settles a disabling of unknown outcome by disabling again', async () => {
+  it('settles a disabling of unknown outcome by reading the link, never disabling again', async () => {
     api.disable.mockRejectedValueOnce(new HttpErrorResponse({ status: 502 }));
     const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
+    api.current.mockResolvedValue(null);
 
     expect(await store.disable()).toBe('uncertain');
     expect(store.unsettled()).toBe('disable');
@@ -282,8 +283,40 @@ describe('InvitationLinkStore', () => {
       expect(store.unsettled()).toBeNull();
     });
     expect(store.current()).toBeNull();
+    expect(api.disable).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a disabling unsettled while the same link still shows, without disabling again', async () => {
+    api.disable.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
+
+    await store.disable();
+    await vi.waitFor(() => {
+      expect(api.current.mock.calls.length).toBeGreaterThanOrEqual(5);
+    });
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(store.unsettled()).toBe('disable');
+    expect(api.disable).toHaveBeenCalledTimes(1);
+
+    expect(await store.disable()).toBe('done');
+    expect(store.unsettled()).toBeNull();
+  });
+
+  it('settles a disabling that finds a newer link, shown and never disabled', async () => {
+    api.disable.mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }));
+    const store: InvitationLinkStoreInstance = await create([0, 0, 0]);
+    api.current.mockResolvedValue({ ...LINK, id: 'link-other', token: 'other' });
+
+    await store.disable();
+    await vi.waitFor(() => {
+      expect(store.newerLink()).toBe(true);
+    });
+
+    expect(store.unsettled()).toBeNull();
+    expect(store.current()?.id).toBe('link-other');
+    expect(api.disable).toHaveBeenCalledTimes(1);
+  });
   it('stays unsettled once every resend stayed unknown, and the same action settles it', async () => {
     api.regenerate.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
     const store: InvitationLinkStoreInstance = await create([0, 0, 0]);

@@ -211,6 +211,18 @@ export class InvitationLinkCard {
   public readonly unsettled: InputSignal<boolean> = input<boolean>(false);
 
   /**
+   * Property newerLink
+   *
+   * @description
+   * Whether a disabling of unknown outcome found a newer link another person created meanwhile:
+   * a note says it is the link shown.
+   *
+   * @type {InputSignal<boolean>}
+   * @readonly
+   */
+  public readonly newerLink: InputSignal<boolean> = input<boolean>(false);
+
+  /**
    * Property domain
    *
    * @description
