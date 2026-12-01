@@ -109,6 +109,11 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   (optional) for the presence dots and tabs; `@cadenway/ui` `alert-dialog`, `avatar`, `badge`,
   `dialog`, `empty`, `input-group`, `select`, `skeleton`, `table`, `tabs`, `textarea`, `toast` and
   `tooltip`.
+- Members section, invitation link: `InvitationLinkService` (`getInvitationLink`,
+  `createInvitationLink`, `regenerateInvitationLink`, `disableInvitationLink`) through
+  `data-access/services/invitation-link-api` (pinned), Core's `AppLinkService` for the address,
+  Account's `ports/account-preferences` for the expiry date; `@cadenway/ui` `alert`, `checkbox`,
+  `input-group`, `select`, `skeleton`, `switch` and `toast`.
 - Quotas section: the shared `SubscriptionStore` (no request of its own); `@cadenway/ui` `button`,
   `card`, `empty`, `meter`, `skeleton` and `toast`.
 
@@ -355,7 +360,7 @@ cancelled` / `...resent`) and
   row, or closes the invite dialog, with no toast: the workspace recovery takes over.
 - `<n> free seats` (summary) and `<n> seats available on the <plan> plan.` (dialog) show to the
   owner only, who alone reads billing (gap Q1); the invite dialog then refuses more members than
-  free seats. The last-activity column (gap M1) and the invitation link card (B12) are left out.
+  free seats. The last-activity column (gap M1) is left out.
 - Invite splits the addresses on spaces, commas and semicolons, keeps each once, and checks them as
   the contract does (zod's `email()`, 254 characters at most); it refuses an invalid one, none, or
   more than 50, then reads the invitations again. A `400` whose `details.issues[].path` is
@@ -415,6 +420,39 @@ cancelled` / `...resent`) and
   from it proves nothing. Writes of unknown outcome are settled from `getInvitation` instead.
 - Counts pick their singular or plural text with `Intl.PluralRules($localize.locale)`, so French
   reads `0 membre` as the mockup does.
+
+#### Invitation link (gap B12, contracts 0.51.0)
+
+- The `Invitation link` card (`Organisation.dc.html` lines 300-316) closes the section for the
+  owner and administrators (`can('admin')`), with the page-scoped `InvitationLinkStore`; a member
+  neither sees it nor reads it. Its read (`getInvitationLink`, keyed by the workspace
+  organization; `404 invitation-link.not-found` is the switch off) is secondary: a skeleton line
+  while read, an inline `The invitation link could not be loaded.` with `Retry` on failure.
+- While on, the card shows the link `<page origin>/<locale>/invite/link#token=<token>` (built by
+  Core's `AppLinkService`, the token in the fragment, which no server receives), read-only, with
+  `Copy` (the mockup's `Link copied` with the link's days and domain, or `Copy failed`) and
+  `Regenerate` (`New link generated` / `The old link no longer works.`). The hint states the
+  link's settings as the mockup's (`Restricted to @ateliernord.fr addresses, Member role, valid
+for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on <date>.` and that
+  `Regenerate` makes it work again.
+- While off, the card offers the settings of the link to create, which the mockup does not draw:
+  `Valid for` 1, 7 (default) or 30 days and `Only addresses @<domain>` with the domain of the
+  person's address, checked by default, as the contract has the application propose it; the role
+  is `Member`, the only one a link grants. The switch turns it on with them (`createInvitationLink`)
+  or off (`disableInvitationLink`), without a toast, as the mockup's switch. To change the
+  settings of a link, it is turned off and on again.
+- One write runs at a time; every control is disabled meanwhile, and the switch shows the state
+  being sent, put back to the link's when a write is refused. Each user action sends a fresh
+  `Idempotency-Key` (`crypto.randomUUID()`). A write of unknown outcome (`isUnknownWriteOutcome`)
+  keeps its key and reads the link again, without taking that read as its answer, and warns
+  `The invitation link may not have changed` / `Doing it again is safe.`: repeating the same
+  action (the same settings, or a regeneration of the same link) sends the same key, so the
+  gateway replays the original token instead of rotating again. A definite answer drops the key.
+  `409 invitation-link.replay-superseded` reads the link again and says
+  `The invitation link changed meanwhile` / `The current link is shown.`; another refusal toasts
+  `The invitation link could not be changed`. A write is bound to the organization and the page
+  it started on: after a switch, or a `412 organization.context-changed`, it says nothing, and
+  the key is dropped with the organization.
 - Screen readers hear a row's presence as `Status: Active | Away | Do not disturb | Offline`
   (`Organisation.dc.html` line 1843), then the name once; the avatar is hidden from them.
 - Below 768 px both tables become cards (header hidden, member cell full width, actions right)
@@ -674,6 +712,16 @@ Members section (`organization.members.*`):
 | `remove-text`                                                                                                                                                                                           | `de <organization>` rather than the mockup's `d’Atelier Nord`, for any name.                                    |
 | `invite-placeholder`                                                                                                                                                                                    | English source with `example.com`; the French keeps the mockup's `exemple.fr`.                                  |
 | `avatar-*`, `alert-*`, `dialog-close`, `select-*`                                                                                                                                                       | Texts of the bricks (the avatar's title, hidden from screen readers); the mockup draws none.                    |
+
+Members section, invitation link (`organization.members.link-*`):
+
+| Unit                                                                                                   | Reason                                                                                                  |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `link-hint`, `link-hint-anyone`, `link-copied-text`, `link-copied-anyone`, `link-days`, `link-one-day` | The mockup's fixed `@ateliernord.fr` and `7 jours` with the link's own domain and days, or for anybody. |
+| `link-validity`, `link-restrict`                                                                       | The mockup draws no setting of the link; the contract's creation takes them.                            |
+| `link-expired`                                                                                         | The contract's `Expiré le {date}`, with how `Regenerate` makes it work again.                           |
+| `link-failed`, `link-failed-write`, `link-failed-write-text`                                           | The mockup draws no failed read or write.                                                               |
+| `link-uncertain`, `link-uncertain-text`, `link-superseded`, `link-superseded-text`                     | The mockup draws no write of unknown outcome nor a replay overtaken by another change.                  |
 
 Quotas section (`organization.quotas.*`):
 

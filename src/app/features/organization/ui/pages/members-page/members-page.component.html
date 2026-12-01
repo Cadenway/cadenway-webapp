@@ -142,6 +142,22 @@
         (retried)="invitations.retry()"
       />
     }
+
+    @if (link.readable()) {
+      <cw-invitation-link-card
+        [link]="link.current()"
+        [url]="linkUrl()"
+        [loading]="link.loading()"
+        [failed]="link.failed()"
+        [pending]="link.pending()"
+        [domain]="linkDomain()"
+        (enabled)="enableLink($event)"
+        (disabled)="disableLink()"
+        (regenerated)="regenerateLink()"
+        (copied)="copyLink()"
+        (retried)="link.retry()"
+      />
+    }
   }
 </div>
 

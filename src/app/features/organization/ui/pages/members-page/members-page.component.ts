@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -33,21 +34,37 @@ import {
 } from '@cadenway/ui/components/empty';
 import { provideCwSelectLabels } from '@cadenway/ui/components/select';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
+import { CwToastService } from '@cadenway/ui/components/toast';
 import { NgIcon } from '@ng-icons/core';
+
+import { AppLinkService } from '@core/routing';
 
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
 
+import type {
+  InvitationLinkSettings,
+  OrganizationInvitationLink,
+} from '../../../models/invitation-link/invitation-link.interface';
 import type { MemberRoleCounts, MemberRow } from '../../../models/member/member.interface';
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
 import { takesSingular } from '../../../models/member/plural-form.util';
 import { ColleagueStatusStore } from '../../../state/colleague-status/colleague-status.store';
+import {
+  type InvitationLinkOutcome,
+  InvitationLinkStore,
+  type InvitationLinkStoreInstance,
+} from '../../../state/invitation-link/invitation-link.store';
 import { type InviteResult, InvitationsStore } from '../../../state/invitations/invitations.store';
 import { MembersStore } from '../../../state/members/members.store';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
 import { planName } from '../../../utils/plan-label';
+import {
+  InvitationLinkCard,
+  validityLength,
+} from '../../components/invitation-link-card/invitation-link-card.component';
 import { InvitationsList } from '../../components/invitations-list/invitations-list.component';
 import {
   type MemberRoleChange,
@@ -94,6 +111,7 @@ import {
     CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
+    InvitationLinkCard,
     InvitationsList,
     InviteDialog,
     MembersTable,
@@ -104,6 +122,7 @@ import {
     ColleagueStatusStore,
     MembersStore,
     InvitationsStore,
+    InvitationLinkStore,
     provideCwAvatarLabels(() => ({
       unknown: $localize`:@@organization.members.avatar-unknown:Unknown user`,
       online: $localize`:@@organization.members.avatar-online:online`,
@@ -408,6 +427,89 @@ export class MembersPage {
     }
     return parts.join(' · ');
   });
+
+  /**
+   * Property link
+   *
+   * @description
+   * State of the invitation link card, for the owner and administrators.
+   *
+   * @type {InvitationLinkStoreInstance}
+   * @readonly
+   */
+  protected readonly link: InvitationLinkStoreInstance = inject(InvitationLinkStore);
+
+  /**
+   * Property toasts
+   *
+   * @description
+   * Says how a link write or a copy ended.
+   *
+   * @type {CwToastService}
+   * @readonly
+   */
+  private readonly toasts: CwToastService = inject(CwToastService);
+
+  /**
+   * Property document
+   *
+   * @description
+   * Document whose window holds the clipboard.
+   *
+   * @type {Document}
+   * @readonly
+   */
+  private readonly document: Document = inject(DOCUMENT);
+
+  /**
+   * Property appLinks
+   *
+   * @description
+   * Builds the address of the link on this application's origin and locale.
+   *
+   * @type {AppLinkService}
+   * @readonly
+   */
+  private readonly appLinks: AppLinkService = inject(AppLinkService);
+
+  /**
+   * Property linkUrl
+   *
+   * @description
+   * The link to show and copy, `<web application>/invite/link#token=<token>`: the token stays in
+   * the fragment, which no server receives. Null while the link is off.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly linkUrl: Signal<string | null> = computed((): string | null => {
+    const link: OrganizationInvitationLink | null = this.link.current();
+    return link === null
+      ? null
+      : `${this.appLinks.absolute('/invite/link')}#token=${encodeURIComponent(link.token)}`;
+  });
+
+  /**
+   * Property linkDomain
+   *
+   * @description
+   * The domain of the person's address, which the link card proposes to keep the link to.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly linkDomain: Signal<string | null> = computed((): string | null => {
+    const email: string = this.workspace.user().email;
+    const at: number = email.lastIndexOf('@');
+    const domain: string =
+      at < 0
+        ? ''
+        : email
+            .slice(at + 1)
+            .trim()
+            .toLowerCase();
+    return domain === '' ? null : domain;
+  });
   // #endregion
 
   // #region Constructor
@@ -571,6 +673,126 @@ export class MembersPage {
     } else {
       if (result.uncertain) this.roleLocked.set(true);
       this.kept.set(result.kept);
+    }
+  }
+
+  /**
+   * Method enableLink
+   *
+   * @description
+   * Turns the invitation link on with the settings chosen and says how a refusal or an unknown
+   * outcome ended; a successful creation shows the link without a toast, as the mockup's switch.
+   *
+   * @param {InvitationLinkSettings} settings - The settings.
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async enableLink(settings: InvitationLinkSettings): Promise<void> {
+    this.reportLink(await this.link.enable(settings));
+  }
+
+  /**
+   * Method disableLink
+   *
+   * @description
+   * Turns the invitation link off.
+   *
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async disableLink(): Promise<void> {
+    this.reportLink(await this.link.disable());
+  }
+
+  /**
+   * Method regenerateLink
+   *
+   * @description
+   * Gives the link a new token and toasts the mockup's `New link generated`.
+   *
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async regenerateLink(): Promise<void> {
+    const outcome: InvitationLinkOutcome = await this.link.regenerate();
+    if (outcome === 'done') {
+      this.toasts.success($localize`:@@organization.members.link-regenerated:New link generated`, {
+        description: $localize`:@@organization.members.link-regenerated-text:The old link no longer works.`,
+      });
+      return;
+    }
+    this.reportLink(outcome);
+  }
+
+  /**
+   * Method copyLink
+   *
+   * @description
+   * Writes the link to the clipboard and toasts the mockup's `Link copied` with its validity, or
+   * `Copy failed` when the clipboard refuses.
+   *
+   * @returns {Promise<void>} Resolves once the clipboard answered.
+   */
+  protected async copyLink(): Promise<void> {
+    const url: string | null = this.linkUrl();
+    const link: OrganizationInvitationLink | null = this.link.current();
+    if (url === null || link === null) return;
+    try {
+      const clipboard: Clipboard | undefined = this.document.defaultView?.navigator.clipboard;
+      if (clipboard === undefined) throw new Error('The clipboard is unavailable.');
+      await clipboard.writeText(url);
+    } catch {
+      this.toasts.error($localize`:@@organization.members.link-copy-failed:Copy failed`, {
+        description: $localize`:@@organization.members.link-copy-failed-text:Select the text, then copy it with Ctrl C.`,
+      });
+      return;
+    }
+    const length: string = validityLength(link.validityDays);
+    const domain: string | null = link.allowedEmailDomain;
+    this.toasts.success($localize`:@@organization.members.link-copied:Link copied`, {
+      description:
+        domain === null
+          ? $localize`:@@organization.members.link-copied-anyone:Valid for ${length}:length: for anyone with the link.`
+          : $localize`:@@organization.members.link-copied-text:Valid for ${length}:length: for @${domain}:domain: addresses.`,
+    });
+  }
+
+  /**
+   * Method reportLink
+   *
+   * @description
+   * Toasts how a link write ended when it did not simply succeed: a refusal, an unknown outcome
+   * (sending the same action again is safe: it replays under the same key) or a replayed link a
+   * later change replaced (the current link is read again). A dropped or skipped write says
+   * nothing.
+   *
+   * @param {InvitationLinkOutcome} outcome - How the write ended.
+   */
+  private reportLink(outcome: InvitationLinkOutcome): void {
+    switch (outcome) {
+      case 'failed':
+        this.toasts.error(
+          $localize`:@@organization.members.link-failed-write:The invitation link could not be changed`,
+          {
+            description: $localize`:@@organization.members.link-failed-write-text:Try again in a moment.`,
+          },
+        );
+        return;
+      case 'uncertain':
+        this.toasts.warning(
+          $localize`:@@organization.members.link-uncertain:The invitation link may not have changed`,
+          {
+            description: $localize`:@@organization.members.link-uncertain-text:Doing it again is safe.`,
+          },
+        );
+        return;
+      case 'superseded':
+        this.toasts.info(
+          $localize`:@@organization.members.link-superseded:The invitation link changed meanwhile`,
+          {
+            description: $localize`:@@organization.members.link-superseded-text:The current link is shown.`,
+          },
+        );
+        return;
+      default:
+        return;
     }
   }
 
