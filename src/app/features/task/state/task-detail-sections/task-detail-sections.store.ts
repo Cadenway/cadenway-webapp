@@ -22,6 +22,7 @@ import type {
   TaskDetailPatch,
   TaskDetailTask,
 } from '../../models/task-detail/task-detail.interface';
+import { TaskVersionConflict } from '../../models/task-write-error/task-write-error.model';
 import { mentionSpans } from '../../utils/task-detail-sections/task-detail-sections.util';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
 
@@ -150,6 +151,17 @@ interface TaskDetailSectionsState {
    * @readonly
    */
   readonly checklistPending: Readonly<Record<string, boolean>>;
+
+  /**
+   * Property checklistRemoving
+   *
+   * @description
+   * Items hidden at once while their removal is on its way, by id.
+   *
+   * @type {readonly string[]}
+   * @readonly
+   */
+  readonly checklistRemoving: readonly string[];
 
   /**
    * Property depth
@@ -375,6 +387,18 @@ export interface TaskDetailSectionsStoreInstance {
   addItem(text: string): Promise<boolean>;
 
   /**
+   * Method removeItem
+   *
+   * @description
+   * Hides a checklist item at once and removes it against the task version; a failure shows it
+   * again with the failure toast, a version conflict reads the task again and warns.
+   *
+   * @param {TaskChecklistItem} item - The item as shown.
+   * @returns {Promise<boolean>} Whether the item is gone.
+   */
+  removeItem(item: TaskChecklistItem): Promise<boolean>;
+
+  /**
    * Method createSubtask
    *
    * @description
@@ -400,6 +424,7 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
   const initialState: TaskDetailSectionsState = {
     people: [],
     checklistPending: {},
+    checklistRemoving: [],
     depth: null,
     refusedLimit: null,
     restoredDraft: null,
@@ -428,10 +453,12 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
       ),
       checklist: computed((): readonly TaskChecklistItem[] => {
         const pending: Readonly<Record<string, boolean>> = store.checklistPending();
-        return (store._detail.task()?.checklistItems ?? []).map(
-          (item: TaskChecklistItem): TaskChecklistItem =>
+        const removing: readonly string[] = store.checklistRemoving();
+        return (store._detail.task()?.checklistItems ?? [])
+          .filter((item: TaskChecklistItem): boolean => !removing.includes(item.id))
+          .map((item: TaskChecklistItem): TaskChecklistItem =>
             item.id in pending ? { ...item, done: pending[item.id] } : item,
-        );
+          );
       }),
       subtaskLimit: computed((): SubtaskLimit | null => {
         const depth: number | null = store.depth();
@@ -648,6 +675,72 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
           }
         },
 
+        async removeItem(item: TaskChecklistItem): Promise<boolean> {
+          const key: string | null = store._detail.taskKey();
+          if (key === null || store.checklistRemoving().includes(item.id)) return false;
+          patchState(store, { checklistRemoving: [...store.checklistRemoving(), item.id] });
+          const settle: () => void = (): void => {
+            patchState(store, {
+              checklistRemoving: store
+                .checklistRemoving()
+                .filter((id: string): boolean => id !== item.id),
+            });
+          };
+          try {
+            await store._detail.write(
+              key,
+              async (version: number): Promise<void> => {
+                const tagged: number | null = await store._api.removeChecklistItem(
+                  key,
+                  item.id,
+                  version,
+                );
+                const confirmed: TaskDetailTask | null = store._detail.confirmedTask();
+                if (tagged === null || confirmed?.key !== key) {
+                  if (store._detail.taskKey() === key) await store._detail.reload();
+                  return;
+                }
+                const remaining: readonly TaskChecklistItem[] = confirmed.checklistItems.filter(
+                  (entry: TaskChecklistItem): boolean => entry.id !== item.id,
+                );
+                store._detail.acceptVersion(
+                  tagged,
+                  {
+                    checklistItems: remaining,
+                    checklist: {
+                      closed: remaining.filter((entry: TaskChecklistItem): boolean => entry.done)
+                        .length,
+                      total: remaining.length,
+                    },
+                  },
+                  key,
+                );
+              },
+              UNVERSIONED_WRITE,
+            );
+            settle();
+            return true;
+          } catch (error: unknown) {
+            if (hasProblemCode(error, 'checklist-item.not-found')) {
+              if (store._detail.taskKey() === key) await store._detail.reload();
+              settle();
+              return true;
+            }
+            settle();
+            if (error instanceof TaskVersionConflict) {
+              store._toasts.warning(
+                $localize`:@@task.detail.conflict:${key}:key: changed elsewhere`,
+                {
+                  description: $localize`:@@task.detail.conflict-text:Its latest version is shown.`,
+                },
+              );
+            } else {
+              failed();
+            }
+            return false;
+          }
+        },
+
         async createSubtask(name: string): Promise<boolean> {
           const parent: TaskDetailTask | null = store._detail.confirmedTask();
           if (!parent || name.trim() === '' || store.creating()) return false;
@@ -767,7 +860,10 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
  * The detail tabs' own writes, provided by `cw-task-detail-tabs` so it dies with the open task:
  * the description saved after `DESCRIPTION_SAVE_MS` of quiet through `TaskDetailStore.update`,
  * the checklist ticks shown at once then confirmed (rolled back with the failure toast), checklist
- * additions, subtask creation with its depth and size limits (the depth reads the parent's
+ * additions, checklist removals (hidden at once, sent with `If-Match` on the task version, the
+ * `ETag` adopted with the remaining items; an item already gone, `404 checklist-item.not-found`,
+ * counts as removed and reads the task again; a `412` reads it again and warns; any other failure
+ * shows the item again with the failure toast), subtask creation with its depth and size limits (the depth reads the parent's
  * parent, again whenever the task moves under another parent; a refusal names the limit until
  * then or until the subtask count changes; a creation sent again after a failure reuses its
  * `Idempotency-Key`), and the organization's member directory that names

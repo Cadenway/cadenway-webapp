@@ -655,6 +655,44 @@ export class TaskSectionsApi {
   }
 
   /**
+   * Method removeChecklistItem
+   *
+   * @description
+   * Removes an item, ticked or not, against the task version (`If-Match`; none for the
+   * `UNVERSIONED` version 0 of a task the detail never confirmed). The gateway answers `204` with
+   * the task's new version in its `ETag`; an id the task no longer has rejects with
+   * `404 checklist-item.not-found`, a removal already done.
+   *
+   * @param {string} taskKey - Key of the task.
+   * @param {string} itemId - The item.
+   * @param {number} version - Newest confirmed version of the task, or 0.
+   * @returns {Promise<number | null>} The task version of the `ETag`, or null without one.
+   * @throws {TaskVersionConflict} When the task changed since that version (`412`).
+   */
+  public async removeChecklistItem(
+    taskKey: string,
+    itemId: string,
+    version: number,
+  ): Promise<number | null> {
+    const response: HttpResponse<unknown> = await this.versioned(
+      taskKey,
+      firstValueFrom<HttpResponse<unknown>>(
+        this.tasks.deleteChecklistItem(
+          taskKey,
+          itemId,
+          version > 0
+            ? { observe: 'response', headers: ifMatch(version) }
+            : { observe: 'response' },
+        ),
+      ),
+    );
+    const match: RegExpExecArray | null = /^(?:W\/)?"([1-9][0-9]*)"$/u.exec(
+      response.headers.get('ETag') ?? '',
+    );
+    return match ? Number(match[1]) : null;
+  }
+
+  /**
    * Method createSubtask
    *
    * @description

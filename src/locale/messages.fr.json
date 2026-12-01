@@ -3732,6 +3732,8 @@
     "account.preferences.reduced-motion": "Réduire les animations",
     "account.preferences.reduced-motion-hint": "Désactive les ondes, fondus et glissements, quel que soit le réglage du système.",
     "account.preferences.shortcuts": "Raccourcis à une touche",
-    "account.preferences.shortcuts-hint": "{$START_TAG_KBD}C{$CLOSE_TAG_KBD} pour créer une tâche, {$START_TAG_KBD}G{$CLOSE_TAG_KBD} puis {$START_TAG_KBD}I{$CLOSE_TAG_KBD} pour la boîte de réception."
+    "account.preferences.shortcuts-hint": "{$START_TAG_KBD}C{$CLOSE_TAG_KBD} pour créer une tâche, {$START_TAG_KBD}G{$CLOSE_TAG_KBD} puis {$START_TAG_KBD}I{$CLOSE_TAG_KBD} pour la boîte de réception.",
+    "task.checklist.remove": "Supprimer",
+    "task.checklist.menu": "Actions : {$item}"
   }
 }

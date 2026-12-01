@@ -681,6 +681,18 @@ export class TaskDetailTabs {
   }
 
   /**
+   * Method removeItem
+   *
+   * @description
+   * Removes a checklist item.
+   *
+   * @param {TaskChecklistItem} item - The item.
+   */
+  protected removeItem(item: TaskChecklistItem): void {
+    void this.sections.removeItem(item);
+  }
+
+  /**
    * Method addFiles
    *
    * @description

@@ -989,10 +989,11 @@ export interface TaskDetailStoreInstance {
    * again and its next write waits for that read rather than writing against an unseen version.
    *
    * @param {number} version - The task's new version.
-   * @param {Partial<TaskSummary>} [changes] - Fields that write set, shown with the version.
+   * @param {Partial<TaskDetailTask>} [changes] - Fields that write set (a checklist removal sets
+   * the remaining items), shown with the version.
    * @param {string} [key] - Key of the task written, the open task by default.
    */
-  acceptVersion(version: number, changes?: Partial<TaskSummary>, key?: string): void;
+  acceptVersion(version: number, changes?: Partial<TaskDetailTask>, key?: string): void;
 
   /**
    * Method toggleWatch
@@ -1414,11 +1415,11 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
         return run;
       };
 
-      const acceptVersion: (version: number, changes: Partial<TaskSummary>, key: string) => void = (
+      const acceptVersion: (
         version: number,
-        changes: Partial<TaskSummary>,
+        changes: Partial<TaskDetailTask>,
         key: string,
-      ): void => {
+      ) => void = (version: number, changes: Partial<TaskDetailTask>, key: string): void => {
         const known: number | undefined = knownVersion(key);
         if (known === undefined || version <= known) return;
         if (version !== known + 1) {
@@ -1612,7 +1613,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
           confirm(task);
         },
 
-        acceptVersion(version: number, changes?: Partial<TaskSummary>, key?: string): void {
+        acceptVersion(version: number, changes?: Partial<TaskDetailTask>, key?: string): void {
           const target: string | null = key ?? keyOf();
           if (target !== null) acceptVersion(version, changes ?? {}, target);
         },

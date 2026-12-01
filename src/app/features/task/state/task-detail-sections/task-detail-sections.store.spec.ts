@@ -8,6 +8,7 @@ import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { TaskSectionsApi } from '../../data-access/services/task-sections-api/task-sections-api.service';
 import type { TaskDetailTask } from '../../models/task-detail/task-detail.interface';
+import { TaskVersionConflict } from '../../models/task-write-error/task-write-error.model';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
 import {
   DESCRIPTION_DRAFT_PREFIX,
@@ -214,6 +215,101 @@ describe('TaskDetailSectionsStore', () => {
       'accept 6',
       'settled',
     ]);
+  });
+
+  describe('removing a checklist item', () => {
+    let acceptVersion: Mock;
+
+    beforeEach(() => {
+      acceptVersion = vi.fn((version: number, changes: Partial<TaskDetailTask>): void => {
+        task.set({ ...task(), ...changes, version });
+      });
+      detail['acceptVersion'] = acceptVersion;
+      (detail['write'] as Mock).mockImplementation(
+        (_key: string, send: (version: number) => Promise<unknown>) => send(4),
+      );
+      (toasts as unknown as Record<string, Mock>)['warning'] = vi.fn();
+      api['removeChecklistItem'] = vi.fn(() => Promise.resolve(5));
+    });
+
+    it('hides the item at once and adopts the version and the remaining items', async () => {
+      let answer: (version: number) => void = () => undefined;
+      api['removeChecklistItem'].mockReturnValue(
+        new Promise<number>((resolve: (version: number) => void) => {
+          answer = resolve;
+        }),
+      );
+
+      const removing: Promise<boolean> = store.removeItem(TASK.checklistItems[0]);
+
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      answer(5);
+      await expect(removing).resolves.toBe(true);
+      expect(api['removeChecklistItem']).toHaveBeenCalledWith('CAD-482', 'i1', 4);
+      expect(acceptVersion).toHaveBeenCalledWith(
+        5,
+        { checklistItems: [TASK.checklistItems[1]], checklist: { closed: 0, total: 1 } },
+        'CAD-482',
+      );
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      expect(toasts.error).not.toHaveBeenCalled();
+    });
+
+    it('takes an item already gone as removed and reads the task again', async () => {
+      api['removeChecklistItem'].mockRejectedValue(
+        new HttpErrorResponse({
+          status: 404,
+          error: { status: 404, code: 'checklist-item.not-found' },
+        }),
+      );
+      (detail['reload'] as Mock).mockImplementation(() => {
+        task.set({ ...TASK, version: 6, checklistItems: [TASK.checklistItems[1]] });
+        return Promise.resolve();
+      });
+
+      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(true);
+
+      expect(detail['reload']).toHaveBeenCalledTimes(1);
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      expect(toasts.error).not.toHaveBeenCalled();
+    });
+
+    it('shows the item again and warns when the task changed in the meantime', async () => {
+      api['removeChecklistItem'].mockRejectedValue(new TaskVersionConflict('CAD-482'));
+
+      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(false);
+
+      expect(store.checklist()).toHaveLength(2);
+      expect((toasts as unknown as Record<string, Mock>)['warning']).toHaveBeenCalledWith(
+        'CAD-482 changed elsewhere',
+        {
+          description: 'Its latest version is shown.',
+        },
+      );
+    });
+
+    it('shows the item again with the failure toast when refused, an archived task included', async () => {
+      api['removeChecklistItem'].mockRejectedValue(
+        new HttpErrorResponse({ status: 409, error: { status: 409, code: 'task.archived' } }),
+      );
+
+      await expect(store.removeItem(TASK.checklistItems[1])).resolves.toBe(false);
+
+      expect(store.checklist()).toHaveLength(2);
+      expect(toasts.error).toHaveBeenCalledWith('Could not save the change', {
+        description: 'The server did not answer. Try again in a moment.',
+      });
+      expect(detail['reload']).not.toHaveBeenCalled();
+    });
+
+    it('reads the task again when the answer carries no version', async () => {
+      api['removeChecklistItem'].mockResolvedValue(null);
+
+      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(true);
+
+      expect(acceptVersion).not.toHaveBeenCalled();
+      expect(detail['reload']).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('saves the description once after the pause, with its last text', async () => {

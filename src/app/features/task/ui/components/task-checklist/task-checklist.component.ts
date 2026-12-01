@@ -11,8 +11,10 @@ import {
   viewChild,
   type WritableSignal,
 } from '@angular/core';
+import { CwButton } from '@cadenway/ui/components/button';
 import { CwCheckbox } from '@cadenway/ui/components/checkbox';
 import { CwInput } from '@cadenway/ui/components/input';
+import { CwMenu, CwMenuItem, CwMenuTriggerFor } from '@cadenway/ui/components/menu';
 import { CwProgress } from '@cadenway/ui/components/progress';
 import { NgIcon } from '@ng-icons/core';
 
@@ -26,12 +28,24 @@ import type { TaskChecklistItem } from '../../../models/task-detail/task-detail.
  * The `Checklist` of `Details` (`App.dc.html` lines 2141-2168): `<done> / <n>` with its bar, the
  * items with their box (`Complete: <item>` or `Reopen: <item>`, ticked items struck through), the
  * empty text, then `Add an item`, which opens a field: Enter emits `added` and keeps it open,
- * emptied for the next item once the item is saved (a refused one keeps its text), Escape (or leaving it empty) closes it. The mockup has no deletion,
- * edition or reordering. Without edit rights the boxes are disabled and nothing can be added.
+ * emptied for the next item once the item is saved (a refused one keeps its text), Escape (or leaving it empty) closes it. The mockup has no
+ * edition or reordering, and no deletion either: the removal the contract offers
+ * (`deleteChecklistItem`) takes the comments' item menu, a `…` button shown on hover or focus
+ * (always below 768 px) named `Actions: <item>`, whose `Remove` emits `removed`. Without edit
+ * rights the boxes are disabled, the menu is left out and nothing can be added.
  */
 @Component({
   selector: 'cw-task-checklist',
-  imports: [CwCheckbox, CwInput, CwProgress, NgIcon],
+  imports: [
+    CwButton,
+    CwCheckbox,
+    CwInput,
+    CwMenu,
+    CwMenuItem,
+    CwMenuTriggerFor,
+    CwProgress,
+    NgIcon,
+  ],
   host: { class: 'flex flex-col gap-1 px-2' },
   templateUrl: './task-checklist.component.html',
 })
@@ -81,6 +95,17 @@ export class TaskChecklist {
    * @readonly
    */
   public readonly added: OutputEmitterRef<TaskAddRequest> = output<TaskAddRequest>();
+
+  /**
+   * Property removed
+   *
+   * @description
+   * Emits the item whose `Remove` was chosen.
+   *
+   * @type {OutputEmitterRef<TaskChecklistItem>}
+   * @readonly
+   */
+  public readonly removed: OutputEmitterRef<TaskChecklistItem> = output<TaskChecklistItem>();
 
   /**
    * Property adding
@@ -133,6 +158,19 @@ export class TaskChecklist {
     return item.done
       ? $localize`:@@task.checklist.reopen:Reopen: ${item.text}:item:`
       : $localize`:@@task.checklist.complete:Complete: ${item.text}:item:`;
+  }
+
+  /**
+   * Method menuLabel
+   *
+   * @description
+   * Accessible name of an item's menu button and of its menu.
+   *
+   * @param {TaskChecklistItem} item - The item.
+   * @returns {string} The name.
+   */
+  protected menuLabel(item: TaskChecklistItem): string {
+    return $localize`:@@task.checklist.menu:Actions: ${item.text}:item:`;
   }
 
   /**

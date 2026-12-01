@@ -147,7 +147,8 @@ for `Create your first task`, and reads its progress again after each `created`.
   `createTaskComment` (mention spans, `Idempotency-Key`), `deleteTaskComment` (`If-Match`),
   `listTaskParticipants` (the `@` menus of the composer and the description), `updateTask`
   (`description` with `descriptionMentions`, `If-Match`); `addChecklistItem` and
-  `updateChecklistItem` (without `If-Match`); `createSubtask` (`Idempotency-Key`) and `getTask`
+  `updateChecklistItem` (without `If-Match`), `deleteChecklistItem` (`If-Match`, the `ETag` read
+  back); `createSubtask` (`Idempotency-Key`) and `getTask`
   (the parent's parent, for the depth); `TaskActivityService.listTaskActivity`;
   `AttachmentsService.listTaskAttachments`, `startTaskAttachmentUpload` (`Idempotency-Key`), the
   signed form post to object storage (`HttpClient`, never to the API), `completeTaskAttachmentUpload`,
@@ -403,7 +404,15 @@ your unsaved changes are restored from this device.`) and offers `Keep my versio
     saves it against the current version, and nothing is saved by itself, editing included,
     until `Keep my version` or `Discard`), the
     checklist
-    (`<done> / <n>`, ticks shown at once and rolled back with the failure toast, `Add an item` with Enter and Escape; no deletion, as in the mockup), the
+    (`<done> / <n>`, ticks shown at once and rolled back with the failure toast, `Add an item` with Enter and Escape; the mockup has no
+    deletion, so `deleteChecklistItem` takes the comments' item menu: a `…` button named
+    `Actions: <item>`, shown on hover or focus and always below 768 px, whose `Remove` hides the
+    item at once, as a tick shows at once, and removes it with `If-Match` on the task version,
+    through the task's write path, the `ETag` adopted with the remaining items (`acceptVersion`;
+    without one the task is read again); `404 checklist-item.not-found` is an item already gone,
+    so the task is read again and nothing is toasted; a `412` reads the task again with the
+    `<KEY> changed elsewhere` warning; any other refusal, `409 task.archived` included, shows the
+    item again with the failure toast; no undo, like the other checklist writes), the
     attachments (`cw-attachment` tiles, `Add` and the drop zone, 25 MB refused with `File too
 large` and an empty file with `Empty file`, a name already attached skipped, files being sent
     shown with a spinner (the fetch backend reports no upload progress), `Remove “<name>”?` confirmed then toasted; a
@@ -580,6 +589,7 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 | `task.create.files`                                                                         | Accessible name of the file chips, which the mockup does not name.                      |
 | `task.cancel-dialog.close`, `task.create.close`                                             | Close button of the dialog brick.                                                       |
 | `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                      | The mockup draws no refused or conflicting write.                                       |
+| `task.checklist.menu`, `task.checklist.remove`                                              | The mockup removes no checklist item; worded as the comments' menu and `Supprimer`.     |
 | `task.detail.parent.failed`, `task.detail.parent.loading`, `task.detail.list.*`             | The mockup's pickers are popovers without a failed read or search.                      |
 | `task.detail.trashed-with-one`, `task.detail.reminder.hour*`, `task.detail.reminder.*-at`   | Singular form and time formats the mockup writes inline.                                |
 | `task.detail.watch-one`, `task.detail.unwatch-one`                                          | The singular of the follower count, plural in the mockup.                               |
