@@ -889,7 +889,10 @@ the caller's role on the space itself (`edit`, `comment`, `view`, or null when o
 lists are shared with the caller) — in sidebar order), computed from the navigation's spaces read
 (which its first injection starts),
 for the documents' space names and `New document`, the space of an archived list and the goals a
-member may create. An absent gateway role reads as `edit`, an unknown one as `view`.
+member may create. An absent gateway role reads as `edit`, an unknown one as `view`. Its
+`currentSpaceId` (optional in the port) is the space of the last spaces address the rail item
+remembered (`lastSpacesUrl`): the overview's space, or the space whose overview holds the list
+(null until the overviews hold it); an organization switch clears it.
 
 `ports/navigation-refresh` publishes `NAVIGATION_REFRESH` (`NavigationRefreshPort`): `refresh()`
 reads the spaces (the overviews follow them), the favorites and the trash and archive counts

@@ -329,7 +329,9 @@ interface DocsStoreInstance {
    * Property targetSpace
    *
    * @description
-   * The space `New document` creates in, or null when the caller may edit none.
+   * The space `New document` creates in: the space last shown in the tab
+   * (`SPACE_DIRECTORY.currentSpaceId`, the mockup's current space) when the caller may edit it,
+   * otherwise the first space they may edit, or null when they may edit none.
    *
    * @type {Signal<SpaceDirectoryEntry | null>}
    * @readonly
@@ -513,9 +515,17 @@ function createDocsStore(): Type<DocsStoreInstance> {
           store.documents.isLoading() &&
           store.documents.status() !== 'error' &&
           shown() !== undefined,
-        targetSpace: (): SpaceDirectoryEntry | null =>
-          spaces().find((space: SpaceDirectoryEntry): boolean => space.callerRole === 'edit') ??
-          null,
+        targetSpace: (): SpaceDirectoryEntry | null => {
+          const editable: readonly SpaceDirectoryEntry[] = spaces().filter(
+            (space: SpaceDirectoryEntry): boolean => space.callerRole === 'edit',
+          );
+          const current: string | null = store._spaces?.currentSpaceId?.() ?? null;
+          return (
+            editable.find((space: SpaceDirectoryEntry): boolean => space.id === current) ??
+            editable.at(0) ??
+            null
+          );
+        },
       };
     }),
     withMethods((store) => {
@@ -670,7 +680,8 @@ function createDocsStore(): Type<DocsStoreInstance> {
  * - Each row names its space and its rights from Spaces' `SPACE_DIRECTORY` (gap G-C2: the caller
  *   may edit and delete a document when its role on the space is `edit`) and its last author from
  *   the member directory (`authors`, a secondary read whose failure leaves the names unknown).
- * - `create()` makes an `Untitled` document in the first space the caller may edit (gap G-C3).
+ * - `create()` makes an `Untitled` document in `targetSpace`: the space last shown in the tab
+ *   when the caller may edit it, else the first space they may edit.
  *   It keeps its idempotency key until an answer settles it: a lost answer or a server error is
  *   sent once more with the same key, which replays the first creation; a creation still running
  *   (`409 idempotency.request-in-progress`) is sent again after `IN_PROGRESS_DELAY_MS`; a replay

@@ -81,10 +81,10 @@ is shown, whatever the query parameters.
 - Rights (gap G-C2): the caller may edit and delete a document when its role on the document's
   space (`SPACE_DIRECTORY.callerRole`) is `edit`; otherwise `Edit`, `Delete` and `?mode=edit` are
   absent. The gateway may still refuse (`403`), which a toast reports.
-- `New document` (gap G-C3) creates `Untitled` in the first space the caller may edit and opens it
-  in edit mode with an empty title field (a never edited `Untitled` document at version 1). The
-  mockup's "current space" is not available to this page: the last space shown in the tab is held
-  by Spaces' navigation store, which no port publishes yet.
+- `New document` creates `Untitled` in the mockup's current space, the space last shown in the
+  tab (`SPACE_DIRECTORY.currentSpaceId`: the last space overview or list opened in this
+  organization) when the caller may edit it, otherwise in the first space they may edit, and opens
+  it in edit mode with an empty title field (a never edited `Untitled` document at version 1).
 - `Untitled` is stored in the caller's language: the contract's `DocumentTitle` requires a
   non-blank title (`minLength: 1`, `pattern: \S`) on creation and on save, so the title cannot be
   left empty and rendered with a localized fallback until the contract allows it.

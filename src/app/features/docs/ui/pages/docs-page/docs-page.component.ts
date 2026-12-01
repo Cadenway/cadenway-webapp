@@ -61,7 +61,8 @@ const SEARCH_DELAY_MS: number = 300;
  * when the window regains focus, at most once per 30 s (gap G-C4).
  *
  * `New document` shows only when the caller may edit a space, creates an `Untitled` document in
- * it (gap G-C3) and opens it in edit mode (`?mode=edit`). A row opens its document; its menu's
+ * the space last shown in the tab when the caller edits it, else the first one they edit, and
+ * opens it in edit mode (`?mode=edit`). A row opens its document; its menu's
  * `Edit` opens it in edit mode, `Copy the link` copies its address with
  * `Document link copied`, and `Delete` asks `DocumentDeleteDialog` first (gap G-C1, no `Undo`).
  */

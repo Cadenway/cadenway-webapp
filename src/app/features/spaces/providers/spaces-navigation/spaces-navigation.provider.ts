@@ -25,6 +25,54 @@ import { SpacesSidebar } from '../../ui/components/spaces-sidebar/spaces-sidebar
 import { SprintProgress } from '../../ui/components/sprint-progress/sprint-progress.component';
 
 /**
+ * Constant SPACE_ADDRESS
+ *
+ * @description
+ * A space overview's address below a slug, its space id captured.
+ *
+ * @type {RegExp}
+ */
+const SPACE_ADDRESS: RegExp = /^\/[^/?#]+\/spaces\/([^/?#]+)/u;
+
+/**
+ * Constant LIST_ADDRESS
+ *
+ * @description
+ * A list's address below a slug, its list id captured.
+ *
+ * @type {RegExp}
+ */
+const LIST_ADDRESS: RegExp = /^\/[^/?#]+\/l\/([^/?#]+)/u;
+
+/**
+ * Function spaceOfAddress
+ *
+ * @description
+ * The space a spaces address shows: the overview's space, or the space whose overview holds the
+ * list; null for another address, or a list the overviews read so far do not hold.
+ *
+ * @param {string | null} url - The last spaces address shown, or null.
+ * @param {Readonly<Record<string, SpaceOverview>>} overviews - The overviews read, by space id.
+ * @returns {string | null} The space id.
+ */
+function spaceOfAddress(
+  url: string | null,
+  overviews: Readonly<Record<string, SpaceOverview>>,
+): string | null {
+  if (url === null) return null;
+  const space: RegExpExecArray | null = SPACE_ADDRESS.exec(url);
+  if (space) return decodeURIComponent(space[1]);
+  const list: RegExpExecArray | null = LIST_ADDRESS.exec(url);
+  if (!list) return null;
+  const listId: string = decodeURIComponent(list[1]);
+  return (
+    Object.entries(overviews).find(([, overview]: [string, SpaceOverview]): boolean =>
+      overview.lists.some((summary: ListSummary): boolean => summary.list.id === listId),
+    )?.[0] ?? null
+  );
+}
+
+/**
  * Function provideSpacesNavigation
  *
  * @description
@@ -75,6 +123,12 @@ export function provideSpacesNavigation(): Provider[] {
           inject(SpacesNavigationStore);
         navigation.request(['spaces']);
         return {
+          currentSpaceId: computed((): string | null =>
+            spaceOfAddress(
+              navigation.lastSpacesUrl(),
+              navigation.overviews.hasValue() ? navigation.overviews.value() : {},
+            ),
+          ),
           spaces: computed((): readonly SpaceDirectoryEntry[] =>
             navigation.spaces.hasValue()
               ? navigation.spaces.value().map((space: SpaceDetails): SpaceDirectoryEntry => ({

@@ -59,6 +59,16 @@ const organization: WritableSignal<WorkspaceOrganization> = signal(ATELIER_NORD)
 const spaces: WritableSignal<readonly SpaceDirectoryEntry[]> = signal([]);
 
 /**
+ * Constant currentSpaceId
+ *
+ * @description
+ * The space last shown in the tab, null before any.
+ *
+ * @type {WritableSignal<string | null>}
+ */
+const currentSpaceId: WritableSignal<string | null> = signal<string | null>(null);
+
+/**
  * Function summary
  *
  * @description
@@ -157,6 +167,7 @@ describe('DocsStore', () => {
 
   beforeEach(() => {
     organization.set(ATELIER_NORD);
+    currentSpaceId.set(null);
     spaces.set([
       { id: 's1', name: 'Product', icon: null, tone: '', callerRole: 'edit' },
       { id: 's2', name: 'Operations', icon: null, tone: '', callerRole: 'view' },
@@ -183,7 +194,7 @@ describe('DocsStore', () => {
         { provide: DocumentsApi, useValue: api },
         { provide: CwToastService, useValue: toasts },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
-        { provide: SPACE_DIRECTORY, useValue: { spaces } },
+        { provide: SPACE_DIRECTORY, useValue: { spaces, currentSpaceId } },
       ],
     });
   });
@@ -225,6 +236,22 @@ describe('DocsStore', () => {
     expect(store.targetSpace()?.id).toBe('s1');
     expect(store.truncated()).toBe(false);
     expect(api.list).toHaveBeenCalledWith('', expect.anything());
+  });
+
+  it('creates in the space last shown when the caller edits it, else in the first editable', async () => {
+    spaces.set([
+      { id: 's1', name: 'Product', icon: null, tone: '', callerRole: 'edit' },
+      { id: 's2', name: 'Operations', icon: null, tone: '', callerRole: 'view' },
+      { id: 's3', name: 'Design', icon: null, tone: '', callerRole: 'edit' },
+    ]);
+    const store: InstanceType<typeof DocsStore> = await loaded();
+
+    currentSpaceId.set('s3');
+    expect(store.targetSpace()?.id).toBe('s3');
+    currentSpaceId.set('s2');
+    expect(store.targetSpace()?.id).toBe('s1');
+    currentSpaceId.set('gone');
+    expect(store.targetSpace()?.id).toBe('s1');
   });
 
   it('says when more documents match than the catalog reads', async () => {
