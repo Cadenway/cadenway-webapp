@@ -69,6 +69,20 @@ describe('calendar view dates', () => {
     expect(calendarWindow('week', '2026-11-26')).toEqual({ from: '2026-11-23', to: '2026-11-29' });
   });
 
+  it('computes a Saturday-first grid and its due window', () => {
+    expect(weekStart('2026-11-26', 6)).toBe('2026-11-21');
+    expect(weekStart('2026-11-21', 6)).toBe('2026-11-21');
+    expect(weekStart('2026-11-27', 6)).toBe('2026-11-21');
+    expect(calendarWindow('week', '2026-11-26', 6)).toEqual({
+      from: '2026-11-21',
+      to: '2026-11-27',
+    });
+    expect(calendarWindow('month', '2026-11-26', 6)).toEqual({
+      from: '2026-10-31',
+      to: '2026-12-11',
+    });
+  });
+
   it('starts the weeks on Sunday when the account does', () => {
     expect(weekStart('2026-11-26', 0)).toBe('2026-11-22');
     expect(weekStart('2026-11-22', 0)).toBe('2026-11-22');

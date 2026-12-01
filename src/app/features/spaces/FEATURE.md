@@ -924,7 +924,9 @@ colors with the same words.
 
 - Account's `ports/account-preferences`: the List view's row density and the Board cards'
   (`injectListDensity`), and the Calendar view's first day (`injectCalendarFirstDay`), which the
-  grid and the due window it reads start on. The Timesheet and Workload weeks stay Monday-first:
+  grid and the due window it reads start on: `calendarWindow` computes a week from any day (0 to
+  6), but the window follows the day `cw-calendar-view` draws, Sunday or Monday, so a Saturday
+  week start keeps a Monday-first grid until the brick takes any day (known gap). The Timesheet and Workload weeks stay Monday-first:
   their reads take the Monday of the window (`ReportWeekStart`). Core's `MotionService` tells
   the list rows and the view writes whether motion is reduced (device or account). The dates of
   the views keep their own formats for now: the 29 `formatDate`, `DatePipe` and

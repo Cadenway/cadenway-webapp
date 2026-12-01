@@ -97,7 +97,9 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     `ACCOUNT_DATE_PATTERNS` write dates as `numeric` (`dd/MM/y`, `08/11/2026`), `abbreviated`
     (`d MMM y`, `8 Nov 2026`, `8 nov. 2026` in French) or `iso` (`y-MM-dd`).
   - `injectCalendarFirstDay()` gives the calendars' first day: Sunday (0) or Monday (1); the
-    bricks start weeks on these two days only, so `saturday` starts on Monday.
+    bricks (`cw-calendar`, `cw-calendar-view`) take these two days only, so `saturday` keeps their
+    Monday default: a known gap until `@cadenway/ui` takes `weekStartsOn` 0 to 6. The mockup's
+    `Week start` select has no hint line, so the page does not mention it.
   - `injectListDensity()` gives the List view's and the cards' density.
   - The single-key shortcuts and reduced motion are applied by the store itself, through Core's
     `ShortcutsService` and `MotionService`.
@@ -397,7 +399,8 @@ preference`. A session held by another account stops the write silently, the sav
     - `listDensity`: Spaces' List view rows (`compact` 32 px, `standard` 36 px, `comfortable`
       44 px) and the Board cards (`compact`, else `detailed`).
     - `weekStart`: Spaces' Calendar view grid and the window it reads, and the task's due date
-      calendar (Sunday or Monday; `saturday` starts on Monday, the bricks having no Saturday).
+      calendar (Sunday or Monday; `saturday` keeps the bricks' Monday default, see the known gap
+      under `ports/account-preferences`).
     - `dateFormat`: the task's due date (rows and properties panel), the detail's activity,
       comments, approval round, attachment preview and development links past today, and the
       largest files of Organization › Quotas.

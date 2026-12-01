@@ -13,6 +13,7 @@ import {
   calendarFirstDay,
   injectCalendarFirstDay,
   injectListDensity,
+  weekFirstDay,
 } from './account-preferences.util';
 import type { ListDensityPreference } from './index';
 
@@ -73,6 +74,9 @@ describe('account preferences helpers', () => {
   });
 
   it('starts the weeks on Sunday or Monday, Saturday on Monday as the bricks allow', () => {
+    expect(weekFirstDay('sunday')).toBe(0);
+    expect(weekFirstDay('monday')).toBe(1);
+    expect(weekFirstDay('saturday')).toBe(6);
     expect(calendarFirstDay('sunday')).toBe(0);
     expect(calendarFirstDay('monday')).toBe(1);
     expect(calendarFirstDay('saturday')).toBe(1);
