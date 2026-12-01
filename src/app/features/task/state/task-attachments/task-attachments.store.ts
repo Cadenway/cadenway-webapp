@@ -299,13 +299,13 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
       // older read answering late never replaces a newer one (the refresh after the create
       // dialog's uploads included).
       let reads: number = 0;
-      // Writes applied to the list (an attachment added or removed) and writes still running. A
-      // read that started before a write applied answers from before it: it is dropped, and the
-      // list is read again once no write runs, so it never hides an added file nor brings back
-      // a removed one.
+      // Writes applied to the list (an attachment added or removed). A read that started before a
+      // write applied answers from before it: it is dropped and the list is read again at once,
+      // so it never hides an added file nor brings back a removed one. The new read does not
+      // wait for the writes still running (a stalled upload would hold it forever): a write that
+      // applies while it runs makes it stale in turn, and one that applies after it answered
+      // patches the list itself.
       let applied: number = 0;
-      let running: number = 0;
-      let rereadOnSettle: boolean = false;
       const load: () => Promise<void> = async (): Promise<void> => {
         const key: string | null = store._detail.taskKey();
         if (key === null) return;
@@ -318,8 +318,7 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
           const items: readonly TaskAttachment[] = await store._api.listAttachments(key);
           if (!latest()) return;
           if (applied !== appliedAtStart) {
-            if (running === 0) void load();
-            else rereadOnSettle = true;
+            void load();
             return;
           }
           patchState(store, { items, loading: false });
@@ -328,14 +327,8 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
         }
       };
       const writing: () => (changed: boolean) => void = (): ((changed: boolean) => void) => {
-        running += 1;
         return (changed: boolean): void => {
-          running -= 1;
           if (changed) applied += 1;
-          if (running === 0 && rereadOnSettle) {
-            rereadOnSettle = false;
-            void load();
-          }
         };
       };
       const send: (file: File) => Promise<TaskAttachment> = async (
@@ -510,8 +503,8 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
  * composer's files share the list and its upload queue. Files the create dialog attached to the
  * open task after its creation (`TaskCreate.attached`) read the list again. Only the last read
  * started settles the list, and a read that started before an addition or a removal applied is
- * dropped and made again once no write runs, so it never hides an added file nor brings back a
- * removed one.
+ * dropped and made again at once, without waiting for the writes still running, so it never
+ * hides an added file nor brings back a removed one, and a stalled upload never holds the list.
  *
  * @type {Type<TaskAttachmentsStoreInstance>}
  */

@@ -169,6 +169,19 @@ describe('TaskSectionsApi', () => {
     );
   });
 
+  it('asks no next page of an attachments read once its guard refuses', async () => {
+    let allowed: boolean = true;
+    attachments['listTaskAttachments'] = vi.fn(() => {
+      allowed = false;
+      return of({ items: [], nextCursor: 'c2' });
+    });
+
+    await expect(
+      api.listAttachments('CAD-482', { timeout: 10_000, proceed: () => allowed }),
+    ).rejects.toBeInstanceOf(OrganizationSwitchPendingError);
+    expect(attachments['listTaskAttachments']).toHaveBeenCalledOnce();
+  });
+
   it('gives the reserved attachment id before a completion whose answer is lost', async () => {
     const file: File = new File(['png'], 'maquette-sso.png', { type: 'image/png' });
     attachments['completeTaskAttachmentUpload'].mockReturnValueOnce(

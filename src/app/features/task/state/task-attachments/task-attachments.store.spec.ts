@@ -250,7 +250,27 @@ describe('TaskAttachmentsStore', () => {
       expect(store.items()).toEqual([]);
     });
 
-    it('waits for a write still running before reading again', async () => {
+    it('reads again and settles without waiting for an upload that never ends', async () => {
+      api['upload'].mockReturnValueOnce(new Promise<TaskAttachment>(() => undefined));
+      const refresh: Promise<void> = store.load();
+      void store.add([file('stalled.png')]);
+      await store.remove(attachment('a1', 'brief.pdf'));
+      api['listAttachments'].mockResolvedValueOnce([]);
+      answer([attachment('a1', 'brief.pdf')]);
+      await refresh;
+
+      await vi.waitFor(() => {
+        expect(api['listAttachments']).toHaveBeenCalledTimes(3);
+        expect(store.loading()).toBe(false);
+      });
+      expect(store.items()).toEqual([]);
+      expect(store.uploads().map((upload: { name: string }) => upload.name)).toEqual([
+        'stalled.png',
+      ]);
+    });
+
+    it('drops the new read too when a write applies while it runs', async () => {
+      let answerSecond: (items: TaskAttachment[]) => void = (): void => undefined;
       let finishRemoval: () => void = (): void => undefined;
       api['deleteAttachment'].mockReturnValueOnce(
         new Promise<void>((resolve: () => void) => {
@@ -260,17 +280,26 @@ describe('TaskAttachmentsStore', () => {
       const refresh: Promise<void> = store.load();
       await store.add([file('capture.png')]);
       const removal: Promise<boolean> = store.remove(attachment('a1', 'brief.pdf'));
+      api['listAttachments'].mockReturnValueOnce(
+        new Promise<TaskAttachment[]>((resolve: (items: TaskAttachment[]) => void) => {
+          answerSecond = resolve;
+        }),
+      );
       answer([attachment('a1', 'brief.pdf')]);
       await refresh;
-      expect(api['listAttachments']).toHaveBeenCalledTimes(2);
-
-      api['listAttachments'].mockResolvedValueOnce([attachment('a2', 'capture.png')]);
-      finishRemoval();
-      await removal;
       await vi.waitFor(() => {
         expect(api['listAttachments']).toHaveBeenCalledTimes(3);
-        expect(store.items().map((item: TaskAttachment) => item.name)).toEqual(['capture.png']);
       });
+
+      finishRemoval();
+      await removal;
+      api['listAttachments'].mockResolvedValueOnce([attachment('a2', 'capture.png')]);
+      answerSecond([attachment('a1', 'brief.pdf'), attachment('a2', 'capture.png')]);
+      await vi.waitFor(() => {
+        expect(api['listAttachments']).toHaveBeenCalledTimes(4);
+        expect(store.loading()).toBe(false);
+      });
+      expect(store.items().map((item: TaskAttachment) => item.name)).toEqual(['capture.png']);
     });
   });
 

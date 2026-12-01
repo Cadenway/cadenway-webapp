@@ -443,6 +443,7 @@ describe('TaskCreateStore', () => {
       });
       expect(listAttachments).toHaveBeenCalledWith('CAD-495', {
         timeout: RECONCILE_READ_TIMEOUT_MS,
+        proceed: expect.any(Function) as () => boolean,
       });
       expect(error).not.toHaveBeenCalled();
       expect(attached).toEqual(['CAD-495']);
@@ -651,6 +652,60 @@ describe('TaskCreateStore', () => {
       expect(error).not.toHaveBeenCalled();
     });
 
+    it('stops the check between pages on a switch and leaves the file unconfirmed', async () => {
+      const upload: Mock = vi.fn(
+        (_key: string, _file: File, _guard: () => boolean, reserved: (id: string) => void) => {
+          reserved('att-1');
+          const failing: Mock = vi.fn().mockRejectedValue(lost());
+          return failing() as Promise<unknown>;
+        },
+      );
+      let pages: number = 0;
+      let firstPageAnswered: () => void = (): void => undefined;
+      const listAttachments: Mock = vi.fn(
+        (_key: string, options: { readonly proceed: () => boolean }) =>
+          new Promise<unknown>(
+            (resolve: (value: unknown) => void, reject: (reason: unknown) => void) => {
+              pages += 1;
+              firstPageAnswered = (): void => {
+                if (!options.proceed()) {
+                  reject(new OrganizationSwitchPendingError());
+                  return;
+                }
+                pages += 1;
+                resolve([{ id: 'att-1', name: 'capture.png' }]);
+              };
+            },
+          ),
+      );
+      const error: Mock = vi.fn();
+      const show: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, show, {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+      await vi.waitFor(() => {
+        expect(listAttachments).toHaveBeenCalledOnce();
+      });
+      TestBed.inject(OrganizationPin).set('o2');
+      firstPageAnswered();
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith(
+          '1 file may not have been attached to CAD-495 in Atelier Nord',
+          {
+            description: "capture.png. Check the task's attachments before attaching it again.",
+          },
+        );
+      });
+      expect(pages).toBe(1);
+      expect(error).not.toHaveBeenCalled();
+      expect(show).not.toHaveBeenCalled();
+    });
+
     it('bounds the check of a lost completion and warns when it times out', async () => {
       const upload: Mock = vi.fn(
         (_key: string, _file: File, _guard: () => boolean, reserved: (id: string) => void) => {
@@ -678,6 +733,7 @@ describe('TaskCreateStore', () => {
       });
       expect(listAttachments).toHaveBeenCalledWith('CAD-495', {
         timeout: RECONCILE_READ_TIMEOUT_MS,
+        proceed: expect.any(Function) as () => boolean,
       });
       expect(RECONCILE_READ_TIMEOUT_MS).toBe(10_000);
       expect(error).not.toHaveBeenCalled();
