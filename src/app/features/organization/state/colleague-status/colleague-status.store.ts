@@ -161,8 +161,8 @@ function without<T>(
  * @description
  * Merges what a member read says into the status held, monotonically by version: an equal or
  * greater version replaces the held one, a lower one never does. An answer without the status
- * fields clears the message shown and keeps the held version, so an older answer still cannot
- * bring back an older message.
+ * fields tells nothing (a gateway before contracts 0.49.0, for one), so it never overwrites the
+ * status held (`realtime-gateway.yaml`, `member.status-message-changed.v1`, "Merge").
  *
  * @param {ColleagueStatus | undefined} held - The status held, if any.
  * @param {ColleagueStatus | null} read - What the answer carries, null without the fields.
@@ -172,8 +172,7 @@ export function mergeStatus(
   held: ColleagueStatus | undefined,
   read: ColleagueStatus | null,
 ): ColleagueStatus | undefined {
-  if (read === null)
-    return held === undefined ? undefined : { message: null, version: held.version };
+  if (read === null) return held;
   if (held !== undefined && read.version < held.version) return held;
   return read;
 }
@@ -463,7 +462,7 @@ function createColleagueStatusStore(): Type<ColleagueStatusStoreInstance> {
  *   realtime reconnect. The store makes no list read of its own.
  * - Merges are monotonic by `statusMessageVersion`: an equal or greater version replaces the held
  *   message, a lower one never does, whatever order answers and notices arrive in. An answer
- *   without the fields clears the message and keeps the version.
+ *   without the fields tells nothing and never overwrites the status held.
  * - `member.status-message-changed.v1` with a version above the held one is remembered and reads
  *   that member (`GET /v1/members/{memberId}`) when shown; a notice at or below the held version,
  *   a repeated delivery included, reads nothing. After any merge, a shown member still behind

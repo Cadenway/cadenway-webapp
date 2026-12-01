@@ -101,7 +101,8 @@ export interface MemberStatusRead {
    *
    * @description
    * The message and its version, or null when the answer carries neither (a gateway older than
-   * contracts 0.49.0, or an account identity-service no longer knows), shown without a message.
+   * contracts 0.49.0, or an account identity-service no longer knows): unknown, so it never
+   * overwrites a status held, and the member shows without a message when none is held.
    *
    * @type {ColleagueStatus | null}
    * @readonly

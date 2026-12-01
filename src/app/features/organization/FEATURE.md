@@ -428,8 +428,9 @@ cancelled` / `...resent`) and
 - Merges are monotonic by `statusMessageVersion`, whatever order answers and notices arrive in: an
   equal or greater version replaces the message held, a lower one never does. A member answer
   without the fields (a gateway before contracts 0.49.0, or an account identity-service no longer
-  knows) clears the message and keeps the version held, so an older answer still cannot bring an
-  older message back. A role change's answer carries no status and is not merged.
+  knows) tells nothing: it never overwrites the message held, as `realtime-gateway.yaml` asks
+  (`member.status-message-changed.v1`, "Merge"); a member without a held message shows none. A
+  role change's answer carries no status and is not merged.
 - `member.status-message-changed.v1` (`RealtimeConnection.memberStatusMessageChanges`, owners,
   admins and members only) names a member and the version of the change. A version at or below
   the one held is ignored (a repeated delivery included); a greater one is remembered and, for a

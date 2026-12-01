@@ -244,11 +244,10 @@ describe('mergeStatus', () => {
     expect(mergeStatus(held.status ?? undefined, said('Commuting', 2).status)).toBe(held.status);
   });
 
-  it('clears the message of an answer without the fields and keeps the version', () => {
-    expect(mergeStatus(said('In a meeting', 3).status ?? undefined, null)).toEqual({
-      message: null,
-      version: 3,
-    });
+  it('never lets an answer without the fields overwrite the status held', () => {
+    const held: MemberStatusRead = said('In a meeting', 3);
+
+    expect(mergeStatus(held.status ?? undefined, null)).toBe(held.status);
     expect(mergeStatus(undefined, null)).toBeUndefined();
   });
 });
@@ -270,16 +269,33 @@ describe('ColleagueStatusStore', () => {
     expect(textOf(store)).toBe('Focusing');
   });
 
-  it('clears the message when a member answer carries no status fields', async () => {
+  it('keeps the message held when a member answer carries no status fields', async () => {
     const { store }: Harness = await setup();
     const fence: ColleagueStatusFence = store.fence();
     store.merge(fence, [said('In a meeting', 3)]);
 
     store.merge(fence, [{ memberId: 'ir', status: null }]);
-    expect(textOf(store)).toBeNull();
-    store.merge(fence, [said('In a meeting', 2)]);
+    expect(textOf(store)).toBe('In a meeting');
+    store.merge(fence, [said('Commuting', 2)]);
+    expect(textOf(store)).toBe('In a meeting');
+    store.merge(fence, [{ memberId: 'tb', status: null }]);
 
-    expect(textOf(store)).toBeNull();
+    expect(textOf(store, 'tb')).toBeNull();
+  });
+
+  it('still reads a member behind its notice after an answer without the fields', async () => {
+    const status: Mock = vi.fn(() => Promise.resolve(said('Commuting', 4)));
+    const { store, notices }: Harness = await setup(status);
+    const fence: ColleagueStatusFence = store.fence();
+    const pending: Deferred = deferred();
+    status.mockReturnValueOnce(pending.promise);
+
+    notices.next({ memberId: 'ir', version: 4 });
+    store.merge(fence, [{ memberId: 'ir', status: null }]);
+    pending.resolve(said('Commuting', 4));
+    await settle();
+
+    expect(textOf(store)).toBe('Commuting');
   });
 
   it('reads a shown member for a newer notice, once for a repeated one', async () => {
