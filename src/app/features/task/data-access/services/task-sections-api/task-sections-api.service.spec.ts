@@ -158,6 +158,21 @@ describe('TaskSectionsApi', () => {
     expect(attachments['startTaskAttachmentUpload']).not.toHaveBeenCalled();
   });
 
+  it('gives the reserved attachment id before a completion whose answer is lost', async () => {
+    const file: File = new File(['png'], 'maquette-sso.png', { type: 'image/png' });
+    attachments['completeTaskAttachmentUpload'].mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 503 })),
+    );
+    const reserved: Mock = vi.fn();
+
+    const done: Promise<TaskAttachment> = api.upload('CAD-482', file, () => true, reserved);
+    const sent: TestRequest = await vi.waitFor(() => http.expectOne('https://storage.test/upload'));
+    expect(reserved).toHaveBeenCalledExactlyOnceWith('a1');
+    sent.flush('');
+
+    await expect(done).rejects.toBeInstanceOf(HttpErrorResponse);
+  });
+
   it('never completes a transfer once its guard refuses after it', async () => {
     const file: File = new File(['png'], 'maquette-sso.png', { type: 'image/png' });
     let allowed: boolean = true;

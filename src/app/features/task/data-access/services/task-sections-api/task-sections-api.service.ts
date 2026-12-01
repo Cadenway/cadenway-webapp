@@ -488,15 +488,20 @@ export class TaskSectionsApi {
    * `OrganizationSwitchPendingError` (a dropped write). A transfer already under way is not
    * completed.
    *
+   * `reserved`, when given, receives the attachment id as soon as the reservation answered, so
+   * a caller whose upload ends with an unknown outcome can recognize that file's attachment.
+   *
    * @param {string} taskKey - Key of the task.
    * @param {File} file - The file, from 1 byte to 25 MiB.
    * @param {() => boolean} [proceed] - Whether the upload may go on.
+   * @param {(attachmentId: string) => void} [reserved] - Receives the reserved attachment's id.
    * @returns {Promise<TaskAttachment>} The ready attachment.
    */
   public async upload(
     taskKey: string,
     file: File,
     proceed: () => boolean = (): boolean => true,
+    reserved: (attachmentId: string) => void = (): void => undefined,
   ): Promise<TaskAttachment> {
     const stage: () => void = (): void => {
       if (!proceed()) throw new OrganizationSwitchPendingError();
@@ -513,6 +518,7 @@ export class TaskSectionsApi {
         { headers: { 'Idempotency-Key': crypto.randomUUID() } },
       ),
     );
+    reserved(upload.id);
     const body: FormData = new FormData();
     for (const [name, value] of Object.entries(upload.fields)) body.append(name, value);
     body.append('file', file);

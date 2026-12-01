@@ -350,8 +350,18 @@ describe('TaskCreateStore', () => {
           description: 'The server did not answer. Try again in a moment.',
         });
       });
-      expect(upload).toHaveBeenCalledWith('CAD-495', capture, expect.any(Function));
-      expect(upload).toHaveBeenCalledWith('CAD-495', log, expect.any(Function));
+      expect(upload).toHaveBeenCalledWith(
+        'CAD-495',
+        capture,
+        expect.any(Function),
+        expect.any(Function),
+      );
+      expect(upload).toHaveBeenCalledWith(
+        'CAD-495',
+        log,
+        expect.any(Function),
+        expect.any(Function),
+      );
       expect(attached).toEqual(['CAD-495']);
     });
 
@@ -373,9 +383,48 @@ describe('TaskCreateStore', () => {
       });
     });
 
-    it('checks a lost completion against the task and reports only a file really absent', async () => {
-      const upload: Mock = vi.fn().mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost());
-      const listAttachments: Mock = vi.fn(() => Promise.resolve([{ name: 'capture.png' }]));
+    /**
+     * Function reservedThen
+     *
+     * @description
+     * An upload that reserves the given attachment id (none when the reservation was lost), then
+     * ends with the given outcome.
+     *
+     * @param {string | null} id - The reserved attachment id, or null.
+     * @param {'attached' | 'lost' | 'refused'} outcome - How the upload ends.
+     * @returns {(key: string, file: File, proceed: () => boolean, reserved: (id: string) => void) => Promise<unknown>} The fake upload.
+     */
+    function reservedThen(
+      id: string | null,
+      outcome: 'attached' | 'lost' | 'refused',
+    ): (
+      key: string,
+      file: File,
+      proceed: () => boolean,
+      reserved: (id: string) => void,
+    ) => Promise<unknown> {
+      return (
+        _key: string,
+        file: File,
+        _proceed: () => boolean,
+        reserved: (id: string) => void,
+      ): Promise<unknown> => {
+        if (id !== null) reserved(id);
+        if (outcome === 'attached') return Promise.resolve({ id, name: file.name });
+        const failing: Mock = vi.fn().mockRejectedValue(outcome === 'lost' ? lost() : refused());
+        return failing() as Promise<unknown>;
+      };
+    }
+
+    it('confirms a lost completion by its reserved id, never by name', async () => {
+      const twin: File = new File(['d'], 'capture.png');
+      const upload: Mock = vi
+        .fn()
+        .mockImplementationOnce(reservedThen('att-1', 'attached'))
+        .mockImplementationOnce(reservedThen('att-2', 'lost'));
+      const listAttachments: Mock = vi.fn(() =>
+        Promise.resolve([{ id: 'att-1', name: 'capture.png' }]),
+      );
       const error: Mock = vi.fn();
       const warning: Mock = vi.fn();
       const attached: string[] = [];
@@ -385,25 +434,49 @@ describe('TaskCreateStore', () => {
       });
       TestBed.inject(TaskCreate).attached.subscribe((key: string) => attached.push(key));
 
-      await store.create(draft, null, [capture, log]);
+      await store.create(draft, null, [capture, twin]);
 
       await vi.waitFor(() => {
-        expect(error).toHaveBeenCalledExactlyOnceWith('Could not attach console.log', {
-          description: 'The server did not answer. Try again in a moment.',
+        expect(warning).toHaveBeenCalledExactlyOnceWith('capture.png may not have been attached', {
+          description: "The answer was lost. Check the task's attachments.",
         });
       });
       expect(listAttachments).toHaveBeenCalledWith('CAD-495');
-      expect(warning).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
       expect(attached).toEqual(['CAD-495']);
     });
 
-    it('reports nothing failed and refreshes the detail when every lost completion attached its file', async () => {
-      const upload: Mock = vi.fn().mockRejectedValueOnce(lost());
-      const listAttachments: Mock = vi.fn(() => Promise.resolve([{ name: 'capture.png' }]));
+    it('warns, never fails, for a lost completion whose attachment the read does not show', async () => {
+      const upload: Mock = vi.fn().mockImplementationOnce(reservedThen('att-1', 'lost'));
+      const listAttachments: Mock = vi.fn(() => Promise.resolve([]));
       const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledExactlyOnceWith('capture.png may not have been attached', {
+          description: "The answer was lost. Check the task's attachments.",
+        });
+      });
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('confirms a lost completion present by id, reporting nothing and refreshing the detail', async () => {
+      const upload: Mock = vi.fn().mockImplementationOnce(reservedThen('att-1', 'lost'));
+      const listAttachments: Mock = vi.fn(() =>
+        Promise.resolve([{ id: 'att-1', name: 'renamed.png' }]),
+      );
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
       const attached: string[] = [];
       const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
         listAttachments,
+        warning,
       });
       TestBed.inject(TaskCreate).attached.subscribe((key: string) => attached.push(key));
 
@@ -413,14 +486,34 @@ describe('TaskCreateStore', () => {
         expect(attached).toEqual(['CAD-495']);
       });
       expect(error).not.toHaveBeenCalled();
+      expect(warning).not.toHaveBeenCalled();
+    });
+
+    it('leaves unconfirmed, without a read, an upload whose reservation answer was lost', async () => {
+      const upload: Mock = vi.fn().mockImplementationOnce(reservedThen(null, 'lost'));
+      const listAttachments: Mock = vi.fn();
+      const error: Mock = vi.fn();
+      const warning: Mock = vi.fn();
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, vi.fn(), {
+        listAttachments,
+        warning,
+      });
+
+      await store.create(draft, null, [capture]);
+
+      await vi.waitFor(() => {
+        expect(warning).toHaveBeenCalledOnce();
+      });
+      expect(listAttachments).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
     });
 
     it('warns that files may not be attached when the check itself fails', async () => {
       const upload: Mock = vi
         .fn()
-        .mockRejectedValueOnce(lost())
-        .mockRejectedValueOnce(lost())
-        .mockRejectedValueOnce(refused());
+        .mockImplementationOnce(reservedThen('att-1', 'lost'))
+        .mockImplementationOnce(reservedThen('att-2', 'lost'))
+        .mockImplementationOnce(reservedThen('att-3', 'refused'));
       const listAttachments: Mock = vi.fn().mockRejectedValue(lost());
       const error: Mock = vi.fn();
       const warning: Mock = vi.fn();

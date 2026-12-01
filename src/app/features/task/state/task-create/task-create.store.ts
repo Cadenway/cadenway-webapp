@@ -458,10 +458,12 @@ interface TaskCreateStoreInstance {
    * completion); once the switch completed, one neutral toast names the files not attached, the
    * task and its organization (`2 files were not attached to CAD-495 in Atelier Nord`, `Attach
    * them again from the task.`). Otherwise an upload whose outcome is unknown
-   * (`isUnknownWriteOutcome`: a lost completion may have attached its file) is checked against
-   * the task's attachments, by name: only a file really absent counts as failed, and when that
-   * read fails a warning says the files may not have been attached. The failed files are toasted
-   * (`Could not attach <name>`, or `Could not attach <n> files` with their names), the task stays
+   * (`isUnknownWriteOutcome`: a lost completion may have attached its file) is looked for in the
+   * task's attachments by the attachment id its reservation answered with, never by name. A read
+   * can only confirm: a file found is attached; a file not found, without a known id (the
+   * reservation's answer was lost) or not read stays unconfirmed, and a warning says it may not
+   * have been attached. Only definite refusals are failures, toasted
+   * (`Could not attach <name>`, or `Could not attach <n> files` with their names); the task stays
    * created, and when some were attached or any outcome was unknown `TaskCreate.attached` names
    * the task, so an open detail of it reads its attachments again.
    *
@@ -606,37 +608,57 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
             leftBehind(taskKey, files, fence);
             return;
           }
+          // The attachment id each reservation answered with, by file position: the only way to
+          // recognize that file's attachment, since several files may share a name.
+          const reserved: (string | null)[] = files.map((): null => null);
           const results: PromiseSettledResult<unknown>[] = await Promise.allSettled(
-            files.map((file: File) => sections.upload(taskKey, file, () => !fence.moved())),
+            files.map((file: File, index: number) =>
+              sections.upload(
+                taskKey,
+                file,
+                () => !fence.moved(),
+                (attachmentId: string): void => {
+                  reserved[index] = attachmentId;
+                },
+              ),
+            ),
           );
-          const rejected: readonly File[] = files.filter(
-            (_file: File, index: number): boolean => results[index].status === 'rejected',
-          );
-          // A completion whose answer was lost (no answer, a timeout, a `5xx`…) may have attached
-          // its file: those are checked against the task's attachments before anything is said.
-          const uncertain: readonly File[] = files.filter((_file: File, index: number): boolean => {
+          // Only a definite refusal is a failure. An unknown outcome (no answer, a timeout, a
+          // `5xx`…) may have attached its file: a read of the task's attachments can confirm it,
+          // by the id its reservation answered with, but never disprove it (the completion may
+          // still land), so a file not found, or without a known id, stays unconfirmed.
+          const failed: readonly File[] = files.filter((_file: File, index: number): boolean => {
             const result: PromiseSettledResult<unknown> = results[index];
-            return result.status === 'rejected' && isUnknownWriteOutcome(result.reason);
+            return result.status === 'rejected' && !isUnknownWriteOutcome(result.reason);
           });
-          let absent: readonly File[] = uncertain;
-          let unverified: readonly File[] = [];
-          if (uncertain.length > 0 && !fence.moved()) {
+          const uncertain: readonly number[] = files
+            .map((_file: File, index: number): number => index)
+            .filter((index: number): boolean => {
+              const result: PromiseSettledResult<unknown> = results[index];
+              return result.status === 'rejected' && isUnknownWriteOutcome(result.reason);
+            });
+          let confirmed: ReadonlySet<string> = new Set<string>();
+          if (
+            uncertain.some((index: number): boolean => reserved[index] !== null) &&
+            !fence.moved()
+          ) {
             try {
-              const present: ReadonlySet<string> = new Set(
+              confirmed = new Set(
                 (await sections.listAttachments(taskKey)).map(
-                  (attachment: TaskAttachment): string => attachment.name,
+                  (attachment: TaskAttachment): string => attachment.id,
                 ),
               );
-              absent = uncertain.filter((file: File): boolean => !present.has(file.name));
             } catch {
-              absent = [];
-              unverified = uncertain;
+              // The read only confirms: without it every unknown outcome stays unconfirmed.
             }
           }
           fence.release();
-          const failed: readonly File[] = rejected.filter(
-            (file: File): boolean => !uncertain.includes(file) || absent.includes(file),
-          );
+          const unverified: readonly File[] = uncertain
+            .filter((index: number): boolean => {
+              const id: string | null = reserved[index];
+              return id === null || !confirmed.has(id);
+            })
+            .map((index: number): File => files[index]);
           if (fence.moved()) {
             leftBehind(taskKey, [...failed, ...unverified], fence);
             return;

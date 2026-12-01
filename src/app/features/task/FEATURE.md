@@ -281,9 +281,12 @@ be done`, `Out of scope`, `Obsolete` and optional `Details`; `Keep the task` cha
   neutral toast names what was left (`2 files were not attached to CAD-495 in Atelier Nord`,
   `console.log, notes.txt. Attach them again from the task.`); nothing is retried. Otherwise an
   upload of unknown outcome (`isUnknownWriteOutcome`: a completion whose answer was lost may have
-  attached its file) is checked against the task's attachments (`listAttachments`, by name):
-  only a file really absent counts as failed; when that read fails, `<name> may not have been
-attached` / `<n> files may not have been attached` warns instead. The failed files are toasted,
+  attached its file) is looked for in the task's attachments (`listAttachments`) by the
+  attachment id its reservation answered with (`upload`'s `reserved`), never by name, since files
+  may share a name. A read can only confirm, never disprove: a file found is attached; a file not
+  found, without a known id (the reservation's answer was lost) or not read (the read failed)
+  stays unconfirmed, and `<name> may not have been attached` / `<n> files may not have been
+attached` (`Check the task's attachments.`) warns. Only definite refusals are failures, toasted,
   the task staying created: `Could not attach <name>` for one, `Could not attach <n> files` with
   their names for several. When some were attached or any outcome was unknown,
   `TaskCreate.attached` names the task and an open detail of it (opened from the toast's `Open`)
