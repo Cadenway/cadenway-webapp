@@ -331,6 +331,9 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
           if (changed) applied += 1;
         };
       };
+      // Attachments whose removal the gateway confirmed, by id (unique per reservation): an
+      // upload answer arriving after such a removal must not show the file again.
+      const removed: Set<string> = new Set<string>();
       const send: (file: File) => Promise<TaskAttachment> = async (
         file: File,
       ): Promise<TaskAttachment> => {
@@ -349,15 +352,14 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
         try {
           const attachment: TaskAttachment = await store._api.upload(key, file);
           drop();
-          const shown: boolean = store._detail.taskKey() === key;
-          if (shown) {
-            patchState(store, {
-              items: [
-                attachment,
-                ...store.items().filter((item: TaskAttachment) => item.id !== attachment.id),
-              ],
-            });
-          }
+          // A read may already show this attachment (its completion landed before its answer),
+          // and the person may have removed it since: a removed one is never put back, and one
+          // the list holds keeps its place instead of being shown twice.
+          const shown: boolean =
+            store._detail.taskKey() === key &&
+            !removed.has(attachment.id) &&
+            !store.items().some((item: TaskAttachment): boolean => item.id === attachment.id);
+          if (shown) patchState(store, { items: [attachment, ...store.items()] });
           settle(shown);
           return attachment;
         } catch (error: unknown) {
@@ -439,6 +441,7 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
           const settle: (changed: boolean) => void = writing();
           try {
             await store._api.deleteAttachment(key, attachment);
+            removed.add(attachment.id);
             patchState(store, {
               removing: null,
               items: store.items().filter((item: TaskAttachment) => item.id !== attachment.id),
@@ -505,6 +508,8 @@ function createTaskAttachmentsStore(): Type<TaskAttachmentsStoreInstance> {
  * started settles the list, and a read that started before an addition or a removal applied is
  * dropped and made again at once, without waiting for the writes still running, so it never
  * hides an added file nor brings back a removed one, and a stalled upload never holds the list.
+ * An upload answer arriving after a read already showed its attachment neither repeats it nor,
+ * once its removal was confirmed (removed ids are kept), shows it again.
  *
  * @type {Type<TaskAttachmentsStoreInstance>}
  */
