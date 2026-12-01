@@ -285,7 +285,8 @@ task.`) and one warning the files whose outcome is unknown, which attaching agai
 the task's attachments before attaching it again.`); nothing is retried. Otherwise an
   upload of unknown outcome (`isUnknownWriteOutcome`: a completion whose answer was lost may have
   attached its file) is looked for in the task's attachments (`listAttachments`, each page bounded
-  by `RECONCILE_READ_TIMEOUT_MS`, 10 s, as the other write-outcome reads) by the
+  by `RECONCILE_READ_TIMEOUT_MS`, 10 s, as the other write-outcome reads, and asked only while the
+  creation's fence holds: a switch between pages stops the read, the files staying unconfirmed) by the
   attachment id its reservation answered with (`upload`'s `reserved`), never by name, since files
   may share a name. A read can only confirm, never disprove: a file found is attached; a file not
   found, without a known id (the reservation's answer was lost) or not read (the read failed or
@@ -406,8 +407,9 @@ your unsaved changes are restored from this device.`) and offers `Keep my versio
     attachments (`cw-attachment` tiles, `Add` and the drop zone, 25 MB refused with `File too
 large` and an empty file with `Empty file`, a name already attached skipped, files being sent
     shown with a spinner (the fetch backend reports no upload progress), `Remove “<name>”?` confirmed then toasted; a
-    read that started before an addition or a removal applied is dropped and made again once no
-    write runs, and only the last read started settles the list; the
+    read that started before an addition or a removal applied is dropped and made again at once,
+    without waiting for the writes still running (a stalled upload never holds the list on its
+    skeleton), and only the last read started settles the list; the
     preview dialog with previous and next, arrow keys and `Download`, raster images drawn from
     their signed address) and the Development panel (`cw-task-development`, `App.dc.html` lines
     2192-2268, with `TaskGitLinksStore`, provided by the tabs: it shows the first page of links

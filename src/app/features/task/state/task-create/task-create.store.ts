@@ -687,6 +687,7 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
                 (
                   await sections.listAttachments(taskKey, {
                     timeout: RECONCILE_READ_TIMEOUT_MS,
+                    proceed: (): boolean => !fence.moved(),
                   })
                 ).map((attachment: TaskAttachment): string => attachment.id),
               );
