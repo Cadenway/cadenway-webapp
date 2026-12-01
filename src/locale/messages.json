@@ -3107,6 +3107,8 @@
     "task.create.files-unconfirmed-many": "{$count} files may not have been attached",
     "task.attachments.upload-failed-many": "Could not attach {$count} files",
     "task.detail.failed": "Could not save the change",
+    "task.checklist.remove-unconfirmed": "“{$item}” may not have been removed",
+    "task.checklist.remove-unconfirmed-text": "The server did not confirm it. Remove it again if it is still there.",
     "task.checklist.refresh-failed": "Could not refresh {$key}",
     "task.checklist.refresh-failed-text": "Its latest version could not be loaded.",
     "task.checklist.refresh-retry": "Retry",

@@ -3760,6 +3760,8 @@
     "organization.quotas.files-open": "Voir les fichiers",
     "task.checklist.refresh-failed": "Impossible d’actualiser {$key}",
     "task.checklist.refresh-failed-text": "Sa dernière version n’a pas pu être chargée.",
-    "task.checklist.refresh-retry": "Réessayer"
+    "task.checklist.refresh-retry": "Réessayer",
+    "task.checklist.remove-unconfirmed": "« {$item} » n’a peut-être pas été supprimé",
+    "task.checklist.remove-unconfirmed-text": "Le serveur ne l’a pas confirmé. Supprimez-le de nouveau s’il est toujours là."
   }
 }

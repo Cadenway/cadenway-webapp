@@ -316,14 +316,60 @@ describe('TaskDetailSectionsStore', () => {
       expect(toasts.error).not.toHaveBeenCalled();
     });
 
-    it('shows the item again with the failure toast when the read after a lost answer still has it', async () => {
+    it('keeps the item hidden while the removal settles and takes it as removed on the 4 s read', async () => {
+      vi.useFakeTimers();
+      api['removeChecklistItem'].mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+      (detail['reload'] as Mock)
+        .mockResolvedValueOnce(true)
+        .mockResolvedValueOnce(true)
+        .mockImplementationOnce(() => {
+          task.set({ ...TASK, version: 5, checklistItems: [TASK.checklistItems[1]] });
+          return Promise.resolve(true);
+        });
+
+      const removing: Promise<boolean> = store.removeItem(TASK.checklistItems[0]);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(detail['reload']).toHaveBeenCalledTimes(2);
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      await expect(removing).resolves.toBe(true);
+      expect(detail['reload']).toHaveBeenCalledTimes(3);
+      expect(store.checklist().map((item: { id: string }) => item.id)).toEqual(['i2']);
+      expect(toasts.error).not.toHaveBeenCalled();
+      expect((toasts as unknown as Record<string, Mock>)['warning']).not.toHaveBeenCalled();
+    });
+
+    it('shows an item still there after the last read again with a warning, never the failure toast', async () => {
+      vi.useFakeTimers();
       api['removeChecklistItem'].mockRejectedValue(new HttpErrorResponse({ status: 0 }));
 
-      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(false);
+      const removing: Promise<boolean> = store.removeItem(TASK.checklistItems[0]);
+      await vi.advanceTimersByTimeAsync(14_000);
 
-      expect(detail['reload']).toHaveBeenCalledTimes(1);
+      await expect(removing).resolves.toBe(false);
+      expect(detail['reload']).toHaveBeenCalledTimes(4);
       expect(store.checklist()).toHaveLength(2);
-      expect(toasts.error).toHaveBeenCalledTimes(1);
+      expect(toasts.error).not.toHaveBeenCalled();
+      expect((toasts as unknown as Record<string, Mock>)['warning']).toHaveBeenCalledWith(
+        '“Mockup approved” may not have been removed',
+        { description: 'The server did not confirm it. Remove it again if it is still there.' },
+      );
+    });
+
+    it('stops reading once another task opens', async () => {
+      vi.useFakeTimers();
+      api['removeChecklistItem'].mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+
+      const removing: Promise<boolean> = store.removeItem(TASK.checklistItems[0]);
+      await vi.advanceTimersByTimeAsync(0);
+      (detail['taskKey'] as WritableSignal<string>).set('CAD-490');
+      await vi.advanceTimersByTimeAsync(14_000);
+
+      await expect(removing).resolves.toBe(false);
+      expect(detail['reload']).toHaveBeenCalledTimes(1);
+      expect(toasts.error).not.toHaveBeenCalled();
+      expect((toasts as unknown as Record<string, Mock>)['warning']).not.toHaveBeenCalled();
     });
 
     it('reads the task again when the answer carries no version', async () => {
@@ -376,12 +422,16 @@ describe('TaskDetailSectionsStore', () => {
       );
     });
 
-    it('does not decide a lost answer on a stale task when the read fails', async () => {
+    it('does not decide a lost answer on a stale task when every read fails', async () => {
+      vi.useFakeTimers();
       api['removeChecklistItem'].mockRejectedValue(new HttpErrorResponse({ status: 503 }));
       (detail['reload'] as Mock).mockResolvedValue(false);
 
-      await expect(store.removeItem(TASK.checklistItems[0])).resolves.toBe(false);
+      const removing: Promise<boolean> = store.removeItem(TASK.checklistItems[0]);
+      await vi.advanceTimersByTimeAsync(14_000);
 
+      await expect(removing).resolves.toBe(false);
+      expect(detail['reload']).toHaveBeenCalledTimes(4);
       expect(store.checklist()).toHaveLength(2);
       expect(toasts.error).toHaveBeenCalledTimes(1);
       expect(toasts.error).toHaveBeenCalledWith('Could not refresh CAD-482', expect.anything());

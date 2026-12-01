@@ -419,10 +419,13 @@ your unsaved changes are restored from this device.`) and offers `Keep my versio
     so the task is read again and nothing is toasted; a removal so confirmed keeps the item hidden
     even when that read fails (`TaskDetailStore.reload` reports whether it brought the task back),
     which then shows `Could not refresh <KEY>` with `Retry` rather than the stale task's item; a `412` reads the task again with the
-    `<KEY> changed elsewhere` warning; a lost answer (no status, `408`, `5xx`) reads the task
-    again and lets the read decide: the item gone counts as removed, the item still there comes
-    back with the failure toast, and a failed read decides nothing (the item shows with
-    `Could not refresh <KEY>` and `Retry`); any other refusal, `409 task.archived` included, shows the
+    `<KEY> changed elsewhere` warning; a lost answer (no status, `408`, `5xx`) keeps the item
+    hidden while the task is read at once, then 2, 4 and 8 s later
+    (`CHECKLIST_SETTLE_DELAYS_MS`), since the removal may still be under way and reads only
+    confirm: the item gone on any read counts as removed; still there after the last read, it is
+    unconfirmed and shows again with `“<item>” may not have been removed`, never the failure
+    toast; when no read succeeds it shows with `Could not refresh <KEY>` and `Retry`; opening
+    another task stops the reads; any other refusal, `409 task.archived` included, shows the
     item again with the failure toast; no undo, like the other checklist writes), the
     attachments (`cw-attachment` tiles, `Add` and the drop zone, 25 MB refused with `File too
 large` and an empty file with `Empty file`, a name already attached skipped, files being sent
@@ -604,6 +607,7 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
 | `task.cancel-dialog.close`, `task.create.close`                                                       | Close button of the dialog brick.                                                       |
 | `task.detail.failed*`, `task.detail.*-failed`, `task.detail.conflict*`                                | The mockup draws no refused or conflicting write.                                       |
 | `task.checklist.menu`, `task.checklist.remove`                                                        | The mockup removes no checklist item; worded as the comments' menu and `Supprimer`.     |
+| `task.checklist.remove-unconfirmed`, `task.checklist.remove-unconfirmed-text`                         | The mockup draws no removal whose outcome stays unknown.                                |
 | `task.checklist.refresh-failed`, `task.checklist.refresh-failed-text`, `task.checklist.refresh-retry` | The mockup draws no failed read after a write; `Réessayer` is the mockup's word.        |
 | `task.detail.parent.failed`, `task.detail.parent.loading`, `task.detail.list.*`                       | The mockup's pickers are popovers without a failed read or search.                      |
 | `task.detail.trashed-with-one`, `task.detail.reminder.hour*`, `task.detail.reminder.*-at`             | Singular form and time formats the mockup writes inline.                                |

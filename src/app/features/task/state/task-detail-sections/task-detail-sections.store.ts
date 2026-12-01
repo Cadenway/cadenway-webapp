@@ -25,6 +25,7 @@ import type {
 import { TaskVersionConflict } from '../../models/task-write-error/task-write-error.model';
 import { mentionSpans } from '../../utils/task-detail-sections/task-detail-sections.util';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
+import { CHECKLIST_SETTLE_DELAYS_MS } from './checklist-settle-delays.token';
 
 /**
  * Constant UNVERSIONED_WRITE
@@ -459,6 +460,8 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
       })(),
       _detail: inject(TaskDetailStore),
       _toasts: inject(CwToastService),
+      _settleDelays: inject(CHECKLIST_SETTLE_DELAYS_MS),
+      _life: { destroyed: false, waits: new Set<() => void>() },
     })),
     withComputed((store) => ({
       peopleById: computed(
@@ -499,22 +502,51 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
         item: TaskChecklistItem,
         settle: () => void,
       ): Promise<boolean> => {
-        if (store._detail.taskKey() !== key) {
-          settle();
-          return false;
+        let answered: boolean = false;
+        for (let attempt: number = 0; attempt <= store._settleDelays.length; attempt += 1) {
+          if (attempt > 0) await pause(store._settleDelays[attempt - 1] ?? 0);
+          if (store._life.destroyed || store._detail.taskKey() !== key) {
+            settle();
+            return false;
+          }
+          const fresh: boolean = await store._detail.reload();
+          if (store._life.destroyed || store._detail.taskKey() !== key) {
+            settle();
+            return false;
+          }
+          if (!fresh) continue;
+          answered = true;
+          const present: boolean = (store._detail.task()?.checklistItems ?? []).some(
+            (entry: TaskChecklistItem): boolean => entry.id === item.id,
+          );
+          if (!present) {
+            settle();
+            return true;
+          }
         }
-        const fresh: boolean = await store._detail.reload();
         settle();
-        if (!fresh) {
-          if (store._detail.taskKey() === key) refreshFailed(key);
+        if (!answered) {
+          refreshFailed(key);
           return false;
         }
-        const kept: boolean = (store._detail.task()?.checklistItems ?? []).some(
-          (entry: TaskChecklistItem): boolean => entry.id === item.id,
+        store._toasts.warning(
+          $localize`:@@task.checklist.remove-unconfirmed:“${item.text}:item:” may not have been removed`,
+          {
+            description: $localize`:@@task.checklist.remove-unconfirmed-text:The server did not confirm it. Remove it again if it is still there.`,
+          },
         );
-        if (kept) failed();
-        return !kept;
+        return false;
       };
+      const pause: (ms: number) => Promise<void> = (ms: number): Promise<void> =>
+        new Promise<void>((resolve: () => void): void => {
+          const stop: () => void = (): void => {
+            clearTimeout(timer);
+            store._life.waits.delete(stop);
+            resolve();
+          };
+          const timer: ReturnType<typeof setTimeout> = setTimeout(stop, ms);
+          store._life.waits.add(stop);
+        });
       const refreshFailed: (key: string) => void = (key: string): void => {
         store._toasts.error(
           $localize`:@@task.checklist.refresh-failed:Could not refresh ${key}:key:`,
@@ -922,6 +954,8 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
       },
       onDestroy(store): void {
         store.flushDescription();
+        store._life.destroyed = true;
+        for (const stop of [...store._life.waits]) stop();
       },
     }),
   );
@@ -939,11 +973,13 @@ function createTaskDetailSectionsStore(): Type<TaskDetailSectionsStoreInstance> 
  * already gone, `404 checklist-item.not-found`, keeps the item hidden for good and reads the task
  * again, a failed read showing `Could not refresh <KEY>` with `Retry` rather than the stale task's
  * item (the task's next versioned write then answers `412` and reads it again); a `412` reads it
- * again and warns; a lost answer (`isUnknownWriteOutcome`: no status, `408`, `5xx`) reads the task
- * again and lets a read that succeeded decide, the item gone counting as removed and the item
- * still there coming back with the failure toast, while a failed read shows the item with
- * `Could not refresh <KEY>` and `Retry`; any other failure shows the item again with the failure
- * toast), subtask creation with its depth and size limits (the depth reads the parent's
+ * again and warns; a lost answer (`isUnknownWriteOutcome`: no status, `408`, `5xx`) keeps the
+ * item hidden while the task is read at once, then 2, 4 and 8 s later
+ * (`CHECKLIST_SETTLE_DELAYS_MS`), since the removal may still be under way: reads only confirm,
+ * so the item gone on any read counts as removed, and an item still there after the last read is
+ * unconfirmed, shown again with `“<item>” may not have been removed`, never the failure toast;
+ * when no read succeeds, `Could not refresh <KEY>` and `Retry` show; opening another task stops
+ * the reads; any other failure shows the item again with the failure toast), subtask creation with its depth and size limits (the depth reads the parent's
  * parent, again whenever the task moves under another parent; a refusal names the limit until
  * then or until the subtask count changes; a creation sent again after a failure reuses its
  * `Idempotency-Key`), and the organization's member directory that names
