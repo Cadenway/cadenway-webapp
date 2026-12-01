@@ -321,6 +321,62 @@ describe('AccountPreferencesStore', () => {
     expect(toasts.error).not.toHaveBeenCalled();
   });
 
+  it('settles a version mismatch against a newer load, not against an older reread', async () => {
+    let answer: (value: AccountPreferencesSettings) => void = (): void => undefined;
+    await start();
+    api.write.mockRejectedValueOnce(problem(412, 'request.version-mismatch'));
+    api.read.mockReturnValueOnce(
+      new Promise<AccountPreferencesSettings>(
+        (resolve: (value: AccountPreferencesSettings) => void) => {
+          answer = resolve;
+        },
+      ),
+    );
+
+    store.choose({ key: 'listDensity', value: 'compact' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.read).toHaveBeenCalledTimes(2);
+    api.read.mockResolvedValueOnce(settings(9, { listDensity: 'comfortable' }));
+    await store.load();
+    answer(settings(8, { listDensity: 'compact' }));
+    await settle();
+
+    expect(
+      api.write.mock.calls.map(
+        ([, version]: [AccountPreferenceChange, number, string]): number => version,
+      ),
+    ).toEqual([7, 9]);
+    expect(store.shown()?.listDensity).toBe('compact');
+  });
+
+  it('does not confirm a lost answer from an older reread once a newer load disagrees', async () => {
+    let answer: (value: AccountPreferencesSettings) => void = (): void => undefined;
+    await start();
+    api.write.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    api.read.mockReturnValueOnce(
+      new Promise<AccountPreferencesSettings>(
+        (resolve: (value: AccountPreferencesSettings) => void) => {
+          answer = resolve;
+        },
+      ),
+    );
+
+    store.choose({ key: 'weekStart', value: 'sunday' });
+    await vi.advanceTimersByTimeAsync(0);
+    api.read.mockResolvedValue(settings(9, { weekStart: 'saturday' }));
+    await store.load();
+    answer(settings(8, { weekStart: 'sunday' }));
+    await settle();
+
+    expect(api.write).toHaveBeenCalledTimes(1);
+    expect(store.shown()?.weekStart).toBe('saturday');
+    expect(toasts.success).not.toHaveBeenCalled();
+    expect(toasts.warning).toHaveBeenCalledWith('Could not confirm the preference', {
+      description:
+        'The server did not answer. Your choice may still be saved: check it again in a moment.',
+    });
+  });
+
   it('confirms an unanswered write only by a later read holding it, and never sends it again', async () => {
     await start();
     api.write.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
