@@ -180,17 +180,34 @@ describe('InvitationLinkStore', () => {
     expect(api.create.mock.calls[1][1]).not.toBe(api.create.mock.calls[0][1]);
   });
 
-  it('repeats a regeneration of unknown outcome under its key', async () => {
+  it('repeats a regeneration of unknown outcome under its key, even once a reread shows a new link', async () => {
     api.regenerate.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
     const store: InvitationLinkStoreInstance = await create();
+    api.current.mockResolvedValueOnce({ ...LINK, id: 'link-2', token: 'second' });
 
     expect(await store.regenerate()).toBe('uncertain');
     await TestBed.inject(ApplicationRef).whenStable();
+    expect(store.current()?.id).toBe('link-2');
     expect(await store.regenerate()).toBe('done');
 
     expect(api.regenerate.mock.calls[1][0]).toBe(api.regenerate.mock.calls[0][0]);
   });
 
+  it('keeps the regeneration key through a refused disabling, and drops it after a success', async () => {
+    api.regenerate.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    api.disable.mockRejectedValueOnce(problem(403, 'organization.role-forbidden'));
+    const store: InvitationLinkStoreInstance = await create();
+
+    expect(await store.regenerate()).toBe('uncertain');
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(await store.disable()).toBe('failed');
+    expect(await store.regenerate()).toBe('done');
+    await store.regenerate();
+
+    const keys: unknown[] = api.regenerate.mock.calls.map((call: unknown[]) => call[0]);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
   it('reads the link again when the replay names a replaced link', async () => {
     const store: InvitationLinkStoreInstance = await create();
     api.regenerate.mockRejectedValueOnce(problem(409, 'invitation-link.replay-superseded'));

@@ -492,8 +492,8 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
   `Idempotency-Key` (`crypto.randomUUID()`). A write of unknown outcome (`isUnknownWriteOutcome`)
   keeps its key and reads the link again, without taking that read as its answer, and warns
   `The invitation link may not have changed` / `Doing it again is safe.`: repeating the same
-  action (the same settings, or a regeneration of the same link) sends the same key, so the
-  gateway replays the original token instead of rotating again. A definite answer drops the key.
+  action (the same settings, or any regeneration, whatever link a reread shows since: the key belongs to the user action) sends the same key, so the
+  gateway replays the original token instead of rotating again. A success drops the key, as does a definite refusal of the kept action; a refusal of another action keeps it.
   `409 invitation-link.replay-superseded` reads the link again and says
   `The invitation link changed meanwhile` / `The current link is shown.`; another refusal toasts
   `The invitation link could not be changed`. A write is bound to the organization and the page

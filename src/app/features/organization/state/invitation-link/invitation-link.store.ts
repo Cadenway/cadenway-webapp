@@ -61,7 +61,8 @@ export type InvitationLinkOutcome =
  *
  * @description
  * The `Idempotency-Key` of a write whose outcome is unknown, kept so that repeating the same
- * action sends it again: the same settings for a creation, the same link for a regeneration.
+ * action sends it again: the same settings for a creation, any regeneration (the key belongs to the
+ * user action, not to the link a reread shows, which the lost regeneration may itself have made).
  */
 interface KeptKey {
   // #region Properties
@@ -91,7 +92,8 @@ interface KeptKey {
    * Property subject
    *
    * @description
-   * What the action was sent with: the settings of a creation, the link id of a regeneration.
+   * What the action was sent with: the settings of a creation; `REGENERATION` for a regeneration,
+   * which takes no settings.
    *
    * @type {string}
    * @readonly
@@ -262,6 +264,16 @@ export interface InvitationLinkStoreInstance {
 }
 
 /**
+ * Constant REGENERATION
+ *
+ * @description
+ * The subject of a regeneration, which takes no settings: any regeneration repeats the one kept.
+ *
+ * @type {string}
+ */
+const REGENERATION: string = 'regeneration';
+
+/**
  * Function settingsSubject
  *
  * @description
@@ -281,9 +293,11 @@ function settingsSubject(settings: InvitationLinkSettings): string {
  * Creates the store of the invitation link card, provided by the Members page. The link is a
  * secondary read keyed by the workspace organization, for the owner and administrators only; a
  * failure shows inline with `Retry`. One write runs at a time. Each user action sends a fresh
- * `Idempotency-Key`, except the repetition of an action whose outcome was unknown (same settings,
- * or the same link to regenerate), which sends the key kept, so the gateway replays the original
- * token rather than rotating again. A definite answer drops the key. A `409
+ * `Idempotency-Key`, except the repetition of an action whose outcome was unknown (a creation with
+ * the same settings, or any regeneration, whatever link a reread shows since), which sends the key
+ * kept, so the gateway replays the original token rather than rotating again, or answers
+ * `replay-superseded`. A success drops the key, as does a definite refusal of the kept action; a
+ * refusal of another action, which applied nothing, keeps it. A `409
  * invitation-link.replay-superseded` reads the link again: the replayed token no longer works. A
  * write of unknown outcome reads the link again, without taking that read as its answer. Every
  * write is bound to the organization shown when it starts and to the page; a switch drops the key
@@ -344,8 +358,9 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
         } catch (error: unknown) {
           if (!stillWanted() || isDroppedOrganizationWrite(error)) return 'dropped';
           const problem: ReturnType<typeof readProblem> = readProblem(error);
+          const ownKey: boolean = store._kept()?.action === action;
           if (problem?.status === 409 && problem.code === 'invitation-link.replay-superseded') {
-            patchState(store, { _kept: null });
+            if (ownKey) patchState(store, { _kept: null });
             store.link.reload();
             return 'superseded';
           }
@@ -354,9 +369,9 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
             store.link.reload();
             return 'uncertain';
           }
-          // A definite refusal applied nothing and stores no replay: a later action may run under
-          // a new key.
-          patchState(store, { _kept: null });
+          // A definite refusal applied nothing and stores no replay: a later repetition of the
+          // same action may run under a new key. A refusal of another action leaves the kept key.
+          if (ownKey) patchState(store, { _kept: null });
           return 'failed';
         } finally {
           if (!destroyRef.destroyed) patchState(store, { pending: null });
@@ -404,13 +419,13 @@ function createInvitationLinkStore(): Type<InvitationLinkStoreInstance> {
         regenerate(): Promise<InvitationLinkOutcome> {
           const link: OrganizationInvitationLink | null = store.current();
           if (link === null) return Promise.resolve('skipped');
-          const key: string = keyFor('regenerate', link.id);
+          const key: string = keyFor('regenerate', REGENERATION);
           return write(
             'regenerate',
             () => store._api.regenerate(key),
             (organizationId: string) => {
               patchState(store, {
-                _kept: { organizationId, action: 'regenerate', subject: link.id, key },
+                _kept: { organizationId, action: 'regenerate', subject: REGENERATION, key },
               });
             },
           );
