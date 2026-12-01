@@ -1,0 +1,137 @@
+<section
+  class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4"
+  aria-labelledby="members-link-title"
+  data-testid="invitation-link"
+>
+  <div class="flex items-start justify-between gap-4">
+    <div class="grid gap-0.5">
+      <h2 id="members-link-title" class="text-sm leading-5 font-medium">
+        <ng-container i18n="@@organization.members.link-title">Invitation link</ng-container>
+      </h2>
+      <p class="text-xs text-muted-foreground" data-testid="invitation-link-hint">{{ hint() }}</p>
+    </div>
+    <cw-switch
+      class="shrink-0"
+      ariaLabel="Invitation link"
+      i18n-ariaLabel="@@organization.members.link-title"
+      [checked]="on()"
+      [disabled]="loading() || failed() || pending() !== null"
+      (checkedChange)="toggle($event)"
+      data-testid="invitation-link-switch"
+    />
+  </div>
+
+  @if (loading()) {
+    <div cwSkeleton class="h-8 w-full rounded-lg" aria-hidden="true"></div>
+  } @else if (failed()) {
+    <cw-alert variant="destructive" role="alert" data-testid="invitation-link-failed">
+      <cw-alert-description i18n="@@organization.members.link-failed"
+        >The invitation link could not be loaded.</cw-alert-description
+      >
+      <cw-alert-actions>
+        <button
+          cwButton
+          type="button"
+          variant="outline"
+          size="sm"
+          (click)="retried.emit()"
+          data-testid="invitation-link-retry"
+        >
+          <ng-container i18n="@@organization.members.retry">Retry</ng-container>
+        </button>
+      </cw-alert-actions>
+    </cw-alert>
+  } @else if (url(); as address) {
+    <cw-input-group class="bg-muted">
+      <cw-input-group-addon>
+        <ng-icon name="phosphorLinkSimpleBold" aria-hidden="true" />
+      </cw-input-group-addon>
+      <input
+        cwInputGroupInput
+        type="text"
+        readonly
+        class="font-mono text-xs"
+        aria-label="Invitation link"
+        i18n-aria-label="@@organization.members.link-title"
+        [value]="address"
+        data-testid="invitation-link-url"
+      />
+      <cw-input-group-addon align="inline-end">
+        <button
+          cwInputGroupButton
+          type="button"
+          size="xs"
+          [disabled]="pending() === 'regenerate' || pending() === 'disable'"
+          (click)="copied.emit()"
+          data-testid="invitation-link-copy"
+        >
+          <ng-icon name="phosphorCopyBold" aria-hidden="true" />
+          <ng-container i18n="@@organization.members.link-copy">Copy</ng-container>
+        </button>
+        <button
+          cwInputGroupButton
+          type="button"
+          size="xs"
+          class="text-muted-foreground hover:text-foreground"
+          [disabled]="pending() !== null"
+          [attr.aria-busy]="pending() === 'regenerate' || null"
+          (click)="regenerated.emit()"
+          data-testid="invitation-link-regenerate"
+        >
+          <ng-container i18n="@@organization.members.link-regenerate">Regenerate</ng-container>
+        </button>
+      </cw-input-group-addon>
+    </cw-input-group>
+    @if (expiredText(); as notice) {
+      <p
+        class="flex items-center gap-1 text-xs font-medium text-destructive"
+        role="status"
+        data-testid="invitation-link-expired"
+      >
+        <ng-icon
+          name="phosphorWarningCircleFill"
+          size="0.875rem"
+          class="shrink-0"
+          aria-hidden="true"
+        />
+        {{ notice }}
+      </p>
+    }
+  } @else {
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div class="flex items-center gap-2">
+        <span id="members-link-validity" class="text-sm" i18n="@@organization.members.link-validity"
+          >Valid for</span
+        >
+        <cw-select
+          size="sm"
+          class="w-32"
+          ariaLabel="Valid for"
+          i18n-ariaLabel="@@organization.members.link-validity"
+          [value]="validity()"
+          [disabled]="pending() !== null"
+          (valueChange)="pickValidity($event)"
+          data-testid="invitation-link-validity"
+        >
+          @for (option of validities; track option.value) {
+            <cw-select-option [value]="option.value">{{ option.label }}</cw-select-option>
+          }
+        </cw-select>
+      </div>
+      @if (domain()) {
+        <div class="flex items-center gap-2">
+          <cw-checkbox
+            id="members-link-restrict"
+            [checked]="restricted()"
+            [disabled]="pending() !== null"
+            (checkedChange)="restricted.set($event)"
+            data-testid="invitation-link-restrict"
+          />
+          <label for="members-link-restrict" class="text-sm select-none">{{
+            restrictLabel()
+          }}</label>
+        </div>
+      }
+    </div>
+  }
+</section>

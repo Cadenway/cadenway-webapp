@@ -3,7 +3,7 @@
  *
  * @description
  * Methods and paths whose generated public validators declare If-Organization-Match in
- * @cadenway/contracts 0.50.0. Match full paths so unrelated operations do not gain the header.
+ * @cadenway/contracts 0.51.0. Match full paths so unrelated operations do not gain the header.
  *
  * @type {ReadonlyArray<readonly [string, RegExp]>}
  */
@@ -106,6 +106,15 @@ export const ORGANIZATION_PIN_OPERATIONS: readonly (readonly [string, RegExp])[]
   ['GET', /^\/v1\/organization\/logo$/],
   ['PUT', /^\/v1\/organization\/logo$/],
   ['DELETE', /^\/v1\/organization\/logo$/],
+  ['GET', /^\/v1\/organization\/audit-log$/],
+  ['GET', /^\/v1\/organization\/audit-log\/export$/],
+  ['GET', /^\/v1\/organization\/invitation-link$/],
+  ['POST', /^\/v1\/organization\/invitation-link$/],
+  ['DELETE', /^\/v1\/organization\/invitation-link$/],
+  ['POST', /^\/v1\/organization\/invitation-link\/regenerate$/],
+  ['GET', /^\/v1\/organization\/ownership-transfer$/],
+  ['POST', /^\/v1\/organization\/ownership-transfer$/],
+  ['DELETE', /^\/v1\/organization\/ownership-transfer$/],
   ['GET', /^\/v1\/members\/[^/]+\/avatar$/],
   ['POST', /^\/v1\/realtime\/tickets$/],
   ['GET', /^\/v1\/reminders$/],

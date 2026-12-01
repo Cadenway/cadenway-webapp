@@ -22,6 +22,16 @@ const CHALLENGE_KEY: string = 'cadenway-sign-in-challenge';
 const RETURN_KEY: string = 'cadenway-sign-in-return';
 
 /**
+ * Constant LINK_TOKEN_KEY
+ *
+ * @description
+ * `sessionStorage` key of the token of the invitation link being joined.
+ *
+ * @type {string}
+ */
+const LINK_TOKEN_KEY: string = 'cadenway-invitation-link-token';
+
+/**
  * Service AuthStorageService
  *
  * @description
@@ -98,6 +108,31 @@ export class AuthStorageService {
    */
   public keepReturnUrl(path: string | null): void {
     this.set(RETURN_KEY, path);
+  }
+
+  /**
+   * Method invitationLinkToken
+   *
+   * @description
+   * The token of the invitation link the person opened in this tab, kept while they sign in or
+   * sign up, so the join page finds it again once `/invite/link` opens without its fragment.
+   *
+   * @returns {string | null} The token, or null.
+   */
+  public invitationLinkToken(): string | null {
+    return this.get(LINK_TOKEN_KEY);
+  }
+
+  /**
+   * Method keepInvitationLinkToken
+   *
+   * @description
+   * Keeps or clears the token of the invitation link being joined.
+   *
+   * @param {string | null} token - The token, or null.
+   */
+  public keepInvitationLinkToken(token: string | null): void {
+    this.set(LINK_TOKEN_KEY, token);
   }
 
   /**

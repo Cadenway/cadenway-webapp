@@ -1,0 +1,149 @@
+<cw-table-container class="rounded-lg border border-border">
+  <table
+    cwTable
+    class="min-w-[760px] max-md:block max-md:min-w-0"
+    [attr.aria-busy]="loading() || null"
+    data-testid="audit-log-table"
+  >
+    <caption class="sr-only" i18n="@@organization.audit-log.table">
+      Audit log
+    </caption>
+    <thead cwTableHeader class="max-md:hidden">
+      <tr cwTableRow>
+        <th cwTableHead class="w-40" i18n="@@organization.audit-log.column-date">Date</th>
+        <th cwTableHead class="w-44" i18n="@@organization.audit-log.column-author">Author</th>
+        <th cwTableHead i18n="@@organization.audit-log.column-action">Action</th>
+        <th cwTableHead class="w-36" i18n="@@organization.audit-log.column-ip">IP address</th>
+      </tr>
+    </thead>
+    <tbody cwTableBody class="max-md:block">
+      @if (loading()) {
+        @for (placeholder of skeleton; track placeholder) {
+          <tr cwTableRow class="max-md:flex max-md:h-auto max-md:p-3" aria-hidden="true">
+            <td cwTableCell colspan="4" class="max-md:block max-md:w-full">
+              <span class="flex items-center gap-4">
+                <div cwSkeleton class="h-3 w-24"></div>
+                <div cwSkeleton class="h-3 w-28"></div>
+                <div cwSkeleton class="h-3 flex-1"></div>
+                <div cwSkeleton class="h-3 w-20"></div>
+              </span>
+            </td>
+          </tr>
+        }
+      } @else {
+        @for (entry of rows(); track entry.id) {
+          @let view = line(entry);
+          <tr
+            cwTableRow
+            class="max-md:flex max-md:h-auto max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1.5 max-md:p-3"
+            data-testid="audit-entry"
+          >
+            <td
+              cwTableCell
+              class="text-xs whitespace-nowrap text-muted-foreground tabular-nums max-md:block max-md:basis-full max-md:px-0"
+              data-testid="audit-entry-date"
+            >
+              {{ when(entry) }}
+            </td>
+            <td cwTableCell class="max-md:block max-md:px-0">
+              <button
+                cwButton
+                type="button"
+                variant="ghost"
+                size="xs"
+                class="-ml-1.5 max-w-full gap-2 font-normal"
+                [attr.aria-label]="filterLabel(entry)"
+                [title]="filterLabel(entry)"
+                (click)="pick(entry)"
+                data-testid="audit-entry-author"
+              >
+                <span
+                  class="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground"
+                  aria-hidden="true"
+                  >{{ initials(entry) }}</span
+                >
+                <span class="truncate text-sm">{{ author(entry) }}</span>
+              </button>
+            </td>
+            <td
+              cwTableCell
+              class="whitespace-normal max-md:block max-md:basis-full max-md:px-0"
+              data-testid="audit-entry-action"
+            >
+              <span class="flex items-center gap-2 text-sm">
+                @if (view.warning) {
+                  <ng-icon
+                    [name]="view.icon"
+                    size="0.875rem"
+                    class="shrink-0 text-balise"
+                    aria-hidden="true"
+                  />
+                } @else {
+                  <ng-icon
+                    [name]="view.icon"
+                    size="0.875rem"
+                    class="shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                }
+                <span
+                  >{{ view.action }}
+                  @if (view.target) {
+                    <span class="text-muted-foreground">{{ view.target }}</span>
+                  }
+                </span>
+              </span>
+            </td>
+            <td
+              cwTableCell
+              class="font-mono text-xs text-muted-foreground max-md:block max-md:px-0"
+              data-testid="audit-entry-ip"
+            >
+              {{ entry.ipAddress ?? '—' }}
+            </td>
+          </tr>
+        } @empty {
+          <tr class="max-md:block">
+            <td colspan="4" class="max-md:block">
+              <cw-empty size="sm" data-testid="audit-log-empty">
+                <cw-empty-header>
+                  <cw-empty-media>
+                    <ng-icon name="phosphorClipboardTextBold" aria-hidden="true" />
+                  </cw-empty-media>
+                  @if (filtered()) {
+                    <cw-empty-title i18n="@@organization.audit-log.empty-filtered"
+                      >No action matches these filters</cw-empty-title
+                    >
+                  } @else {
+                    <cw-empty-title i18n="@@organization.audit-log.empty-title"
+                      >No action recorded yet</cw-empty-title
+                    >
+                    <cw-empty-description i18n="@@organization.audit-log.empty-text"
+                      >Sensitive actions on the organization show here as they
+                      happen.</cw-empty-description
+                    >
+                  }
+                </cw-empty-header>
+                @if (filtered()) {
+                  <cw-empty-content>
+                    <button
+                      cwButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      (click)="filtersCleared.emit()"
+                      data-testid="audit-log-clear-filters"
+                      i18n="@@organization.audit-log.clear-filters"
+                    >
+                      Clear filters
+                    </button>
+                  </cw-empty-content>
+                }
+              </cw-empty>
+            </td>
+          </tr>
+        }
+      }
+    </tbody>
+  </table>
+</cw-table-container>

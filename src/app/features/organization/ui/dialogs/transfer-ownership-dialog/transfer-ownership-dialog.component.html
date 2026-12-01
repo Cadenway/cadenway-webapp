@@ -1,0 +1,108 @@
+<cw-dialog [(open)]="open" [pending]="pending()" data-testid="transfer-dialog">
+  <cw-dialog-header>
+    <h2 cwDialogTitle>{{ title() }}</h2>
+    <p cwDialogDescription i18n="@@organization.general.transfer-dialog-text">
+      The new owner receives billing and will be able to delete the organization. You will stay an
+      administrator.
+    </p>
+  </cw-dialog-header>
+
+  <form id="transfer-form" class="flex flex-col gap-2" novalidate (submit)="send($event)">
+    <span
+      id="transfer-recipient-label"
+      class="text-sm leading-none font-medium"
+      i18n="@@organization.general.transfer-recipient"
+      >New owner</span
+    >
+    @if (failed()) {
+      <cw-alert variant="destructive" role="alert" data-testid="transfer-candidates-failed">
+        <cw-alert-description i18n="@@organization.general.transfer-candidates-failed"
+          >The members could not be loaded.</cw-alert-description
+        >
+        <cw-alert-actions>
+          <button
+            cwButton
+            type="button"
+            variant="outline"
+            size="sm"
+            (click)="retried.emit()"
+            data-testid="transfer-candidates-retry"
+          >
+            <ng-container i18n="@@organization.general.transfer-retry">Retry</ng-container>
+          </button>
+        </cw-alert-actions>
+      </cw-alert>
+    } @else if (candidates() === null) {
+      <div cwSkeleton class="h-8 w-full rounded-lg" aria-hidden="true"></div>
+    } @else if (administrators().length + members().length === 0) {
+      <p class="text-sm text-muted-foreground" role="status" data-testid="transfer-no-candidate">
+        <ng-container i18n="@@organization.general.transfer-no-candidate"
+          >Nobody can become the owner yet: invite an administrator or a member first.</ng-container
+        >
+      </p>
+    } @else {
+      <cw-select
+        ariaLabel="New owner"
+        i18n-ariaLabel="@@organization.general.transfer-recipient"
+        [value]="chosen()"
+        [disabled]="pending()"
+        (valueChange)="pick($event)"
+        data-testid="transfer-recipient"
+      >
+        @if (administrators().length > 0) {
+          <cw-select-group
+            label="Administrators"
+            i18n-label="@@organization.general.transfer-group-admins"
+          >
+            @for (candidate of administrators(); track candidate.memberId) {
+              <cw-select-option [value]="candidate.memberId">
+                <span
+                  class="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground"
+                  aria-hidden="true"
+                  >{{ initials(candidate) }}</span
+                >
+                {{ candidate.name }}
+              </cw-select-option>
+            }
+          </cw-select-group>
+        }
+        @if (members().length > 0) {
+          <cw-select-group
+            label="Members"
+            i18n-label="@@organization.general.transfer-group-members"
+          >
+            @for (candidate of members(); track candidate.memberId) {
+              <cw-select-option [value]="candidate.memberId">
+                <span
+                  class="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground"
+                  aria-hidden="true"
+                  >{{ initials(candidate) }}</span
+                >
+                {{ candidate.name }}
+              </cw-select-option>
+            }
+          </cw-select-group>
+        }
+      </cw-select>
+    }
+    <p class="text-xs text-muted-foreground" i18n="@@organization.general.transfer-recipient-hint">
+      Administrators and members of the organization; guests cannot become owners.
+    </p>
+  </form>
+
+  <cw-dialog-footer>
+    <button cwButton cwDialogClose type="button" variant="outline">
+      <ng-container i18n="@@organization.general.transfer-dialog-cancel">Cancel</ng-container>
+    </button>
+    <button
+      cwButton
+      type="submit"
+      form="transfer-form"
+      [disabled]="blocked() && !pending()"
+      [loading]="pending()"
+      data-testid="transfer-submit"
+    >
+      <ng-container i18n="@@organization.general.transfer-submit">Transfer ownership</ng-container>
+    </button>
+  </cw-dialog-footer>
+</cw-dialog>

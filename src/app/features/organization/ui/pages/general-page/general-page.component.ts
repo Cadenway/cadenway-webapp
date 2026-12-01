@@ -3,9 +3,12 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   linkedSignal,
   type Signal,
+  signal,
+  untracked,
   viewChild,
   type WritableSignal,
 } from '@angular/core';
@@ -22,6 +25,7 @@ import { type Navigation, Router } from '@angular/router';
 import { CwAlert, CwAlertActions, CwAlertDescription } from '@cadenway/ui/components/alert';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard, CwCardContent, CwCardHeader, CwCardTitle } from '@cadenway/ui/components/card';
+import { provideCwDialogLabels } from '@cadenway/ui/components/dialog';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
 import { CwToastService } from '@cadenway/ui/components/toast';
 
@@ -46,9 +50,17 @@ import type {
   OrganizationProfileForm,
   OrganizationSaveResult,
 } from '../../../models/organization/organization-profile.interface';
+import type { TransferCandidate } from '../../../models/ownership-transfer/ownership-transfer.interface';
 import { OrganizationProfileStore } from '../../../state/organization-profile/organization-profile.store';
+import {
+  type OwnershipTransferOutcome,
+  OwnershipTransferStore,
+  type OwnershipTransferStoreInstance,
+} from '../../../state/ownership-transfer/ownership-transfer.store';
 import { OrganizationForm } from '../../components/organization-form/organization-form.component';
 import { OrganizationLogo } from '../../components/organization-logo/organization-logo.component';
+import { OwnershipTransferCard } from '../../components/ownership-transfer-card/ownership-transfer-card.component';
+import { TransferOwnershipDialog } from '../../dialogs/transfer-ownership-dialog/transfer-ownership-dialog.component';
 
 /**
  * Constant DESCRIPTION_LIMIT
@@ -386,8 +398,16 @@ function withSlug(url: string, from: string, to: string): string | null {
     DiscardChangesDialog,
     OrganizationForm,
     OrganizationLogo,
+    OwnershipTransferCard,
+    TransferOwnershipDialog,
   ],
-  providers: [OrganizationProfileStore],
+  providers: [
+    OrganizationProfileStore,
+    OwnershipTransferStore,
+    provideCwDialogLabels(() => ({
+      close: $localize`:@@organization.general.dialog-close:Close`,
+    })),
+  ],
   templateUrl: './general-page.component.html',
 })
 export class GeneralPage implements UnsavedChanges {
@@ -662,6 +682,42 @@ export class GeneralPage implements UnsavedChanges {
   protected readonly dirty: Signal<boolean> = computed(
     (): boolean => Object.keys(this.change()).length > 0,
   );
+
+  /**
+   * Property transfers
+   *
+   * @description
+   * The transfer of ownership, read and written for the owner only.
+   *
+   * @type {OwnershipTransferStoreInstance}
+   * @readonly
+   */
+  protected readonly transfers: OwnershipTransferStoreInstance = inject(OwnershipTransferStore);
+
+  /**
+   * Property transferOpen
+   *
+   * @description
+   * Whether the transfer dialog shows.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  protected readonly transferOpen: WritableSignal<boolean> = signal<boolean>(false);
+
+  /**
+   * Property transferCandidates
+   *
+   * @description
+   * The candidates of the transfer dialog, null until read.
+   *
+   * @type {Signal<readonly TransferCandidate[] | null>}
+   * @readonly
+   */
+  protected readonly transferCandidates: Signal<readonly TransferCandidate[] | null> = computed(
+    (): readonly TransferCandidate[] | null =>
+      this.transfers.candidates.hasValue() ? this.transfers.candidates.value() : null,
+  );
   // #endregion
 
   // #region Constructor
@@ -669,12 +725,21 @@ export class GeneralPage implements UnsavedChanges {
    * Constructor
    *
    * @description
-   * Asks the browser to confirm leaving the tab while edits are unsaved.
+   * Asks the browser to confirm leaving the tab while edits are unsaved, and closes the transfer
+   * dialog when the workspace organization changes, so that no request is sent for another one.
    *
    * @constructor
    */
   public constructor() {
     warnBeforeUnload((): boolean => this.dirty());
+    let followed: string | null = null;
+    effect((): void => {
+      const organizationId: string = this.workspace.organization().id;
+      untracked((): void => {
+        if (followed !== null && followed !== organizationId) this.transferOpen.set(false);
+        followed = organizationId;
+      });
+    });
   }
   // #endregion
 
@@ -837,6 +902,137 @@ export class GeneralPage implements UnsavedChanges {
     if (!(await this.store.retryRefresh()) || this.destroyRef.destroyed) return;
     this.collided(base);
     this.followAddress();
+  }
+
+  /**
+   * Method openTransfer
+   *
+   * @description
+   * Opens the transfer dialog and reads its candidates again.
+   */
+  protected openTransfer(): void {
+    this.transfers.loadCandidates();
+    this.transferOpen.set(true);
+  }
+
+  /**
+   * Method submitTransfer
+   *
+   * @description
+   * Asks the member chosen to become the owner, from the organization version shown, and says
+   * how it ended: the mockup's `Transfer request sent` / `<name> must accept it within 7 days.`
+   * closes the dialog; a request of unknown outcome keeps it open, as sending the same request
+   * again is safe; a stale version reads the organization again; a recipient no longer eligible
+   * or gone keeps it open for another choice; unavailable transfers close it. A closed
+   * reauthentication dialog and a dropped request say nothing.
+   *
+   * @param {string} memberId - The proposed owner.
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async submitTransfer(memberId: string): Promise<void> {
+    const organization: OrganizationProfile | null = this.store.current();
+    if (organization === null) return;
+    const name: string =
+      this.transferCandidates()?.find(
+        (candidate: TransferCandidate) => candidate.memberId === memberId,
+      )?.name ?? '';
+    const outcome: OwnershipTransferOutcome = await this.transfers.request(
+      memberId,
+      organization.version,
+    );
+    switch (outcome) {
+      case 'done':
+        this.transferOpen.set(false);
+        this.toasts.success(
+          $localize`:@@organization.general.transfer-sent:Transfer request sent`,
+          {
+            description: $localize`:@@organization.general.transfer-sent-text:${name}:name: must accept it within 7 days.`,
+          },
+        );
+        return;
+      case 'uncertain':
+        this.toasts.warning(
+          $localize`:@@organization.general.transfer-uncertain:The transfer request may not have been sent`,
+          {
+            description: $localize`:@@organization.general.transfer-uncertain-text:Sending it again to the same person is safe.`,
+          },
+        );
+        return;
+      case 'superseded':
+        this.transferOpen.set(false);
+        this.toasts.info(
+          $localize`:@@organization.general.transfer-superseded:The transfer changed meanwhile`,
+          {
+            description: $localize`:@@organization.general.transfer-superseded-text:The current request is shown.`,
+          },
+        );
+        return;
+      case 'outdated':
+        this.toasts.warning(
+          $localize`:@@organization.general.transfer-outdated:The organization changed meanwhile`,
+          {
+            description: $localize`:@@organization.general.transfer-outdated-text:Its latest version is loaded: review it, then try again.`,
+          },
+        );
+        await this.refreshAgain();
+        return;
+      case 'ineligible':
+      case 'member-gone':
+        this.toasts.error(
+          $localize`:@@organization.general.transfer-ineligible:This person can no longer become the owner`,
+          {
+            description: $localize`:@@organization.general.transfer-ineligible-text:Only administrators and members of the organization can. Choose someone else.`,
+          },
+        );
+        return;
+      case 'unavailable':
+        this.transferOpen.set(false);
+        this.toasts.error(
+          $localize`:@@organization.general.transfer-unavailable-title:The transfer of ownership is not available yet`,
+          {
+            description: $localize`:@@organization.general.transfer-unavailable-text:Try again later.`,
+          },
+        );
+        return;
+      case 'failed':
+        this.toasts.error(
+          $localize`:@@organization.general.transfer-failed-title:The transfer request could not be sent`,
+          {
+            description: $localize`:@@organization.general.transfer-failed-text:Try again in a moment.`,
+          },
+        );
+        return;
+      case 'dropped':
+        this.transferOpen.set(false);
+        return;
+      default:
+        return;
+    }
+  }
+
+  /**
+   * Method cancelTransfer
+   *
+   * @description
+   * Cancels the pending transfer (`Transfer request cancelled`); a refusal or an unknown outcome
+   * says so, the transfer being read again for the latter.
+   *
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async cancelTransfer(): Promise<void> {
+    const outcome: OwnershipTransferOutcome = await this.transfers.cancel();
+    if (outcome === 'done') {
+      this.toasts.success(
+        $localize`:@@organization.general.transfer-cancelled:Transfer request cancelled`,
+      );
+    } else if (outcome === 'uncertain' || outcome === 'failed' || outcome === 'unavailable') {
+      this.toasts.error(
+        $localize`:@@organization.general.transfer-cancel-failed:The transfer request could not be cancelled`,
+        {
+          description: $localize`:@@organization.general.transfer-failed-text:Try again in a moment.`,
+        },
+      );
+    }
   }
 
   /**

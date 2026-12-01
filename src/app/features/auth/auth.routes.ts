@@ -25,7 +25,9 @@ import { AuthFlowStore } from './state/auth-flow/auth-flow.store';
  * the application-wide brick labels (`provideCadenwayUiLabels`), the English labels of the code
  * and password-strength bricks, and the `AuthFlowStore` the
  * screens share. A path none of the children matches falls through to the next application
- * route (the workspace under `/:org`). Paths are the ones e-mails and the gateway link to.
+ * route (the workspace under `/:org`). Paths are the ones e-mails and the gateway link to. The
+ * join page of an invitation link, `invite/link`, is declared before the e-mail invitations'
+ * `invite/:invitationId`, whose id is a UUID that `link` never is.
  *
  * @type {Routes}
  */
@@ -134,6 +136,12 @@ export const AUTH_ROUTES: Routes = [
         loadComponent: async (): Promise<Type<unknown>> =>
           (await import('./ui/pages/organization-create-page/organization-create-page.component'))
             .OrganizationCreatePage,
+      },
+      {
+        path: 'invite/link',
+        title: $localize`:@@auth.join-link.title:Join an organization`,
+        loadComponent: async (): Promise<Type<unknown>> =>
+          (await import('./ui/pages/join-link-page/join-link-page.component')).JoinLinkPage,
       },
       {
         path: 'invite/:invitationId',

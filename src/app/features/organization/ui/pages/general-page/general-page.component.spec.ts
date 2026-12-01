@@ -8,13 +8,18 @@ import { CwToastService } from '@cadenway/ui/components/toast';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { RuntimeConfigStore } from '@core/config';
+import { ReauthenticationService } from '@features/account/reauthentication';
 import { RouteErrorBoundary } from '@features/errors/ui/components/route-error-boundary/route-error-boundary.component';
-import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
+import { WORKSPACE_CONTEXT, type WorkspaceRole } from '@features/workspace/ports/workspace-context';
 import { WORKSPACE_REFRESH } from '@features/workspace/ports/workspace-refresh';
 import { unsavedChangesGuard } from '@shared/unsaved-changes';
 
+import { MembersApi } from '../../../data-access/services/members-api/members-api.service';
 import { OrganizationApi } from '../../../data-access/services/organization-api/organization-api.service';
+import { OwnershipTransferApi } from '../../../data-access/services/ownership-transfer-api/ownership-transfer-api.service';
+import type { MemberPage } from '../../../models/member/member.interface';
 import type { OrganizationProfile } from '../../../models/organization/organization-profile.interface';
+import type { PendingOwnershipTransfer } from '../../../models/ownership-transfer/ownership-transfer.interface';
 import { GeneralPage } from './general-page.component';
 
 /**
@@ -35,6 +40,58 @@ const ATELIER_NORD: OrganizationProfile = {
   logoId: null,
   initials: 'AN',
   version: 3,
+};
+
+/**
+ * Constant PENDING
+ *
+ * @description
+ * Camille Martin's request to Ines Robert, pending until 15 November.
+ *
+ * @type {PendingOwnershipTransfer}
+ */
+const PENDING: PendingOwnershipTransfer = {
+  id: 'transfer-1',
+  expired: false,
+  recipientMemberId: 'member-ines',
+  recipientName: 'Inès Robert',
+  expiresAt: '2026-11-15T09:00:00Z',
+};
+
+/**
+ * Constant CANDIDATES
+ *
+ * @description
+ * Atelier Nord's administrators and members, as the picker reads them.
+ *
+ * @type {MemberPage}
+ */
+const CANDIDATES: MemberPage = {
+  items: [
+    {
+      id: 'member-theo',
+      userId: 'user-theo',
+      name: 'Théo Bernard',
+      email: 'theo.bernard@ateliernord.fr',
+      role: 'member',
+      twoStepVerification: null,
+      version: 1,
+    },
+    {
+      id: 'member-ines',
+      userId: 'user-ines',
+      name: 'Inès Robert',
+      email: 'ines.robert@ateliernord.fr',
+      role: 'admin',
+      twoStepVerification: null,
+      version: 2,
+    },
+  ],
+  statuses: [],
+  total: 2,
+  counts: { owner: 1, admin: 1, member: 1, guest: 0 },
+  nextCursor: null,
+  truncated: false,
 };
 
 /**
@@ -170,10 +227,22 @@ const revokeObjectURL: typeof URL.revokeObjectURL = URL.revokeObjectURL.bind(URL
 
 describe('GeneralPage', () => {
   let api: Record<string, Mock>;
-  let toasts: { success: Mock; error: Mock };
+  let toasts: { success: Mock; error: Mock; warning: Mock; info: Mock };
   let refresh: Mock;
+  let role: WorkspaceRole;
+  let transfers: Record<'current' | 'request' | 'cancel', Mock>;
+  let members: { all: Mock };
+  let reauthenticate: Mock;
 
   beforeEach(() => {
+    role = 'admin';
+    transfers = {
+      current: vi.fn(() => Promise.resolve(null)),
+      request: vi.fn(() => Promise.resolve(PENDING)),
+      cancel: vi.fn(() => Promise.resolve()),
+    };
+    members = { all: vi.fn(() => Promise.resolve(CANDIDATES)) };
+    reauthenticate = vi.fn((operation: () => Promise<unknown>) => operation());
     refresh = vi.fn(() => Promise.resolve());
     URL.createObjectURL = vi.fn(() => 'blob:logo');
     URL.revokeObjectURL = vi.fn();
@@ -191,7 +260,7 @@ describe('GeneralPage', () => {
       removeLogo: vi.fn(() => Promise.resolve()),
       refusedFields: vi.fn(() => []),
     };
-    toasts = { success: vi.fn(), error: vi.fn() };
+    toasts = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         provideCadenwayIcons(),
@@ -215,9 +284,21 @@ describe('GeneralPage', () => {
         },
         {
           provide: WORKSPACE_CONTEXT,
-          useValue: { organization: () => ({ id: 'org-nord', slug: 'atelier-nord' }) },
+          useValue: {
+            organization: () => ({ id: 'org-nord', slug: 'atelier-nord' }),
+            role: () => role,
+          },
         },
         { provide: WORKSPACE_REFRESH, useValue: { refresh } },
+        { provide: OwnershipTransferApi, useValue: transfers },
+        { provide: MembersApi, useValue: members },
+        {
+          provide: ReauthenticationService,
+          useValue: {
+            run: (operation: () => Promise<unknown>): Promise<unknown> =>
+              reauthenticate(operation) as Promise<unknown>,
+          },
+        },
       ],
     });
   });
@@ -827,5 +908,119 @@ describe('GeneralPage', () => {
     expect(await leaving).toBe(false);
     expect(TestBed.inject(Router).url).toBe('/atelier-nord/organization/general');
     expect((byTestId(harness, 'organization-name') as HTMLInputElement).value).toBe('Nord');
+  });
+
+  describe('the transfer of ownership', () => {
+    beforeEach(() => {
+      role = 'owner';
+    });
+
+    it('is offered to the owner only, with the mockup text', async () => {
+      const harness: RouterTestingHarness = await open();
+      await expect.poll(() => byTestId(harness, 'ownership-transfer-text') !== null).toBe(true);
+
+      expect(byTestId(harness, 'ownership-transfer-text')?.textContent.trim()).toBe(
+        'You will become an administrator. The new owner manages billing.',
+      );
+      expect(transfers.current).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks the first administrator chosen, from the version shown, and shows the request', async () => {
+      const harness: RouterTestingHarness = await open();
+      await expect.poll(() => byTestId(harness, 'ownership-transfer-open') !== null).toBe(true);
+
+      byTestId(harness, 'ownership-transfer-open')?.click();
+      await expect
+        .poll(() => document.querySelector('[data-testid="transfer-recipient"]'))
+        .not.toBeNull();
+      harness.detectChanges();
+      expect(document.body.textContent).toContain('Transfer ownership of Atelier Nord?');
+      document.querySelector<HTMLButtonElement>('[data-testid="transfer-submit"]')?.click();
+
+      await vi.waitFor(() => {
+        expect(toasts.success).toHaveBeenCalledWith('Transfer request sent', {
+          description: 'Inès Robert must accept it within 7 days.',
+        });
+      });
+      expect(transfers.request).toHaveBeenCalledWith('member-ines', 3, expect.any(String));
+      expect(members.all).toHaveBeenCalledWith(
+        { search: '', roles: ['admin', 'member'] },
+        Number.MAX_SAFE_INTEGER,
+        expect.any(AbortSignal),
+      );
+      await expect
+        .poll(() => byTestId(harness, 'ownership-transfer-text')?.textContent.trim())
+        .toContain('Transfer request sent: Inès Robert must accept it by');
+      expect(byTestId(harness, 'ownership-transfer-cancel')).not.toBeNull();
+    });
+
+    it('sends the request again with the same key after the reauthentication', async () => {
+      transfers.request.mockRejectedValueOnce(problem(403, 'auth.reauthentication-required'));
+      reauthenticate.mockImplementationOnce(async (operation: () => Promise<unknown>) => {
+        try {
+          return await operation();
+        } catch {
+          return operation();
+        }
+      });
+      const harness: RouterTestingHarness = await open();
+      await expect.poll(() => byTestId(harness, 'ownership-transfer-open') !== null).toBe(true);
+      byTestId(harness, 'ownership-transfer-open')?.click();
+      await expect
+        .poll(() => document.querySelector('[data-testid="transfer-recipient"]'))
+        .not.toBeNull();
+
+      document.querySelector<HTMLButtonElement>('[data-testid="transfer-submit"]')?.click();
+
+      await vi.waitFor(() => {
+        expect(transfers.request).toHaveBeenCalledTimes(2);
+      });
+      const [first, second]: unknown[][] = transfers.request.mock.calls;
+      expect(second).toEqual(first);
+    });
+
+    it('keeps the action unavailable until organization-service serves the transfers', async () => {
+      transfers.current.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+      const harness: RouterTestingHarness = await open();
+
+      await expect
+        .poll(() => byTestId(harness, 'ownership-transfer-text')?.textContent.trim())
+        .toBe('The transfer of ownership is not available yet.');
+      expect((byTestId(harness, 'ownership-transfer-open') as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+    });
+
+    it('shows a failed read inline with Retry', async () => {
+      transfers.current.mockRejectedValueOnce(problem(500, 'upstream.failed'));
+      const harness: RouterTestingHarness = await open();
+      await expect.poll(() => byTestId(harness, 'ownership-transfer-retry') !== null).toBe(true);
+
+      byTestId(harness, 'ownership-transfer-retry')?.click();
+
+      await expect.poll(() => byTestId(harness, 'ownership-transfer-open') !== null).toBe(true);
+      expect(transfers.current).toHaveBeenCalledTimes(2);
+    });
+
+    it('cancels a pending request', async () => {
+      transfers.current.mockResolvedValue(PENDING);
+      const harness: RouterTestingHarness = await open();
+      await expect.poll(() => byTestId(harness, 'ownership-transfer-cancel') !== null).toBe(true);
+
+      byTestId(harness, 'ownership-transfer-cancel')?.click();
+
+      await vi.waitFor(() => {
+        expect(toasts.success).toHaveBeenCalledWith('Transfer request cancelled');
+      });
+      await expect.poll(() => byTestId(harness, 'ownership-transfer-open') !== null).toBe(true);
+    });
+
+    it('is not offered to an administrator', async () => {
+      role = 'admin';
+      const harness: RouterTestingHarness = await open();
+
+      expect(byTestId(harness, 'ownership-transfer')).toBeNull();
+      expect(transfers.current).not.toHaveBeenCalled();
+    });
   });
 });

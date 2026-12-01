@@ -122,6 +122,106 @@
       </section>
     }
 
+    @if (transfers.failed()) {
+      <cw-alert
+        variant="destructive"
+        class="[&>ng-icon]:text-inherit"
+        role="alert"
+        data-testid="transfers-error"
+      >
+        <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
+          @if (transfers.unavailable()) {
+            <span i18n="@@auth.organizations.transfers-unavailable"
+              >The transfers of ownership are unavailable right now</span
+            >
+          } @else {
+            <span i18n="@@auth.organizations.transfers-failed"
+              >The transfers of ownership could not be loaded</span
+            >
+          }
+          <button
+            cwButton
+            type="button"
+            variant="outline"
+            size="sm"
+            (click)="transfers.reload()"
+            i18n="@@auth.retry"
+          >
+            Retry
+          </button>
+        </cw-alert-description>
+      </cw-alert>
+    } @else if (transfers.pending().length > 0) {
+      <section class="flex flex-col gap-2" aria-labelledby="org-transfers">
+        <p
+          id="org-transfers"
+          class="text-xs font-medium text-muted-foreground"
+          i18n="@@auth.organizations.transfer-pending"
+        >
+          Transfer of ownership
+        </p>
+        @for (item of transfers.pending(); track item.id) {
+          <div
+            class="flex flex-wrap items-center gap-3 rounded-lg bg-muted px-3 py-2.5"
+            [attr.data-testid]="'transfer-' + item.id"
+          >
+            <span
+              class="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground"
+              aria-hidden="true"
+              >{{ initials(item.organizationName) }}</span
+            >
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span class="leading-5 font-medium">{{ transferLabel(item) }}</span>
+              <span
+                class="text-xs text-muted-foreground"
+                i18n="@@auth.organizations.transfer-expires"
+                >You will manage the billing · expires on {{ item.expiresAt | date: 'd MMM' }}</span
+              >
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                cwButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                [disabled]="transfers.pendingId() !== null"
+                (click)="answerTransfer(item, false)"
+                [attr.data-testid]="'transfer-decline-' + item.id"
+                i18n="@@auth.organizations.transfer-decline"
+              >
+                Decline
+              </button>
+              <button
+                cwButton
+                type="button"
+                variant="outline"
+                size="sm"
+                [disabled]="transfers.pendingId() !== null"
+                [loading]="transfers.pendingId() === item.id"
+                (click)="answerTransfer(item, true)"
+                [attr.data-testid]="'transfer-accept-' + item.id"
+                i18n="@@auth.organizations.accept"
+              >
+                Accept
+              </button>
+            </div>
+          </div>
+        }
+      </section>
+    }
+
+    @if (transferNotice(); as notice) {
+      <p
+        role="status"
+        class="rounded-lg border border-border px-3 py-2 text-xs"
+        [class.text-destructive]="notice.error"
+        [class.text-muted-foreground]="!notice.error"
+        data-testid="transfer-notice"
+      >
+        {{ transferNoticeText() }}
+      </p>
+    }
+
     @if (store.refused(); as refused) {
       <div
         role="status"

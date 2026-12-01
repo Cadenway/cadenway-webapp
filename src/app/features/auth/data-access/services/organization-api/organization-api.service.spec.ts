@@ -148,6 +148,54 @@ describe('OrganizationApi', () => {
     await expect(choice).resolves.toBeUndefined();
   });
 
+  it('sends no retry of the switch once it is abandoned during the wait', async () => {
+    const leaving: AbortController = new AbortController();
+    const choice: Promise<void> = TestBed.inject(OrganizationApi).choose(
+      'org-lumen',
+      true,
+      leaving.signal,
+    );
+    const outcome: Promise<unknown> = choice.catch((error: unknown) => error);
+    await settle();
+    http()
+      .expectOne('/v1/session/organization')
+      .flush({ code: 'organization.not-found' }, { status: 404, statusText: 'Not Found' });
+
+    leaving.abort(new Error('left'));
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    http().expectNone('/v1/session/organization');
+    expect(await outcome).toEqual(new Error('left'));
+  });
+
+  it('withdraws a switch still waiting for the session lock once abandoned', async () => {
+    let release: () => void = (): void => undefined;
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, options: LockOptions, run: () => Promise<void>): Promise<void> =>
+          new Promise<void>((resolve: () => void, reject: (reason: Error) => void) => {
+            options.signal?.addEventListener('abort', () => {
+              reject(new Error('The lock request was withdrawn.'));
+            });
+            release = (): void => {
+              if (options.signal?.aborted !== true) void run().then(resolve, reject);
+            };
+          }),
+      },
+    });
+    const leaving: AbortController = new AbortController();
+    const choice: Promise<unknown> = TestBed.inject(OrganizationApi)
+      .choose('org-lumen', true, leaving.signal)
+      .catch((error: unknown) => error);
+    await settle();
+
+    leaving.abort(new Error('left'));
+    release();
+    await settle();
+
+    http().expectNone('/v1/session/organization');
+    expect(await choice).toEqual(new Error('left'));
+  });
   it('does not retry the switch to a listed organization', async () => {
     const choice: Promise<void> = TestBed.inject(OrganizationApi).choose('org-gone');
     await settle();

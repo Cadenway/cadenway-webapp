@@ -129,6 +129,22 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
       case 'POST /v1/auth/password-reset/confirmation':
         await route.fulfill({ json: { email, closedSessionCount: 3 } });
         return;
+      case 'POST /v1/invitation-links/inspection':
+        await route.fulfill({
+          json: {
+            organization: {
+              id: organization.id,
+              name: organization.name,
+              slug: organization.slug,
+              description: null,
+              memberCount: organization.memberCount,
+            },
+            role: 'member',
+            allowedEmailDomain: 'ateliernord.fr',
+            expiresAt: '2099-12-08T13:07:00Z',
+          },
+        });
+        return;
       case 'POST /v1/auth/sign-out':
         session = false;
         await route.fulfill({ status: 204 });
@@ -153,6 +169,13 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
         return;
       case 'GET /v1/me/invitations':
         await route.fulfill({ json: { items: [], nextCursor: null } });
+        return;
+      // No transfer of ownership is proposed to the person; a 503 would show its unavailable state.
+      case 'GET /v1/me/ownership-transfers':
+        await route.fulfill({ json: { items: [], nextCursor: null } });
+        return;
+      case 'POST /v1/invitation-links/acceptance':
+        await route.fulfill({ json: { ...organization, role: 'member' } });
         return;
       case 'PUT /v1/session/organization':
         selected = true;
@@ -371,4 +394,33 @@ test('a protected workspace link opened signed out comes back after sign-in with
 
   await expect(page).toHaveURL(/\/atelier-nord\/missing\/page\?x=1$/u);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+});
+
+test('an invitation link is joined after sign-in, its token kept out of every address', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page);
+  const token = 'ExampleOnlyInvitationLinkToken000000000';
+
+  await page.goto(`invite/link#token=${token}`);
+
+  await expect(page).toHaveURL(/\/invite\/link$/);
+  await expect(page.getByRole('heading', { name: 'Atelier Nord' })).toBeVisible();
+  await expect(page.getByText('Reserved for @ateliernord.fr addresses.')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign in to join' }).click();
+  await expect(page).toHaveURL(/\/login\?next=%2Finvite%2Flink$/);
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+
+  await expect(page).toHaveURL(/\/invite\/link$/);
+  await page.getByRole('button', { name: 'Join Atelier Nord' }).click();
+
+  await expect(page).toHaveURL(/\/atelier-nord$/);
+  expect(gateway.bodies.get('POST /v1/invitation-links/inspection')).toEqual([
+    { token },
+    { token },
+  ]);
+  expect(gateway.bodies.get('POST /v1/invitation-links/acceptance')).toEqual([{ token }]);
+  expect(gateway.calls.some((call: string) => call.includes(token))).toBe(false);
 });

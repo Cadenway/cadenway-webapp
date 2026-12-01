@@ -16,14 +16,34 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { BillingApi } from '../../../data-access/services/billing-api/billing-api.service';
+import { InvitationLinkApi } from '../../../data-access/services/invitation-link-api/invitation-link-api.service';
 import { InvitationsApi } from '../../../data-access/services/invitations-api/invitations-api.service';
 import { MembersApi } from '../../../data-access/services/members-api/members-api.service';
 import type { InvitationList } from '../../../models/invitation/invitation.interface';
+import type { OrganizationInvitationLink } from '../../../models/invitation-link/invitation-link.interface';
 import type { MemberPage, OrganizationMember } from '../../../models/member/member.interface';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
 import { MembersTable } from '../../components/members-table/members-table.component';
 import { InviteDialog } from '../../dialogs/invite-dialog/invite-dialog.component';
 import { MembersPage } from './members-page.component';
+
+/**
+ * Constant LINK
+ *
+ * @description
+ * Atelier Nord's invitation link of the mockup: @ateliernord.fr addresses, Member, 7 days.
+ *
+ * @type {OrganizationInvitationLink}
+ */
+const LINK: OrganizationInvitationLink = {
+  id: 'link-1',
+  token: 'an-7Kq2fPan-7Kq2fPan-7Kq2fP',
+  role: 'member',
+  validityDays: 7,
+  allowedEmailDomain: 'ateliernord.fr',
+  expired: false,
+  expiresAt: '2026-11-15T09:00:00Z',
+};
 
 /**
  * Function person
@@ -163,6 +183,17 @@ interface Fakes {
   readonly toasts: Record<'success' | 'error' | 'info' | 'warning', Mock>;
 
   /**
+   * Property links
+   *
+   * @description
+   * Fake of `InvitationLinkApi`.
+   *
+   * @type {Record<'current' | 'create' | 'regenerate' | 'disable', Mock>}
+   * @readonly
+   */
+  readonly links: Record<'current' | 'create' | 'regenerate' | 'disable', Mock>;
+
+  /**
    * Property organization
    *
    * @description
@@ -183,11 +214,14 @@ interface Fakes {
  *
  * @param {WorkspaceRole} role - The person's role.
  * @param {Partial<Record<'page' | 'all' | 'changeRole' | 'remove', Mock>>} [overrides] - Fakes.
+ * @param {Partial<Record<'current' | 'create' | 'regenerate' | 'disable', Mock>>} [links] - Link
+ * fakes.
  * @returns {Promise<[ComponentFixture<MembersPage>, Fakes]>} The page and its fakes.
  */
 async function render(
   role: WorkspaceRole,
   overrides: Partial<Record<'page' | 'all' | 'changeRole' | 'remove', Mock>> = {},
+  links: Partial<Record<'current' | 'create' | 'regenerate' | 'disable', Mock>> = {},
 ): Promise<[ComponentFixture<MembersPage>, Fakes]> {
   const ranks: readonly WorkspaceRole[] = ['guest', 'member', 'admin', 'owner'];
   const fakes: Fakes = {
@@ -205,6 +239,15 @@ async function render(
       revoke: vi.fn(),
     },
     toasts: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
+    links: {
+      current: vi.fn(() => Promise.resolve(LINK)),
+      create: vi.fn(() => Promise.resolve(LINK)),
+      regenerate: vi.fn(() =>
+        Promise.resolve({ ...LINK, id: 'link-2', token: 'NewTokenNewTokenNewToken' }),
+      ),
+      disable: vi.fn(() => Promise.resolve()),
+      ...links,
+    },
     organization: signal<WorkspaceOrganization>({
       id: 'o1',
       slug: 'atelier-nord',
@@ -249,6 +292,7 @@ async function render(
       { provide: MembersApi, useValue: fakes.members },
       { provide: InvitationsApi, useValue: fakes.invitations },
       { provide: CwToastService, useValue: fakes.toasts },
+      { provide: InvitationLinkApi, useValue: fakes.links },
     ],
   });
   const fixture: ComponentFixture<MembersPage> = TestBed.createComponent(MembersPage);
@@ -322,6 +366,135 @@ describe('MembersPage', () => {
     ]);
     expect(all('invitation-expiry').map(text)).toEqual(['Expires in 5 days', 'Expired on 2 Nov']);
     expect(find('members-invite')).not.toBeNull();
+  });
+
+  describe('the invitation link', () => {
+    it('shows the link with its token in the fragment, and copies it', async () => {
+      const writeText: Mock = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render('admin');
+      fixture.detectChanges();
+
+      expect(text(find('invitation-link-hint'))).toBe(
+        'Restricted to @ateliernord.fr addresses, Member role, valid for 7 days.',
+      );
+      const url: string = (find('invitation-link-url') as HTMLInputElement).value;
+      expect(url).toMatch(/\/invite\/link#token=an-7Kq2fPan-7Kq2fPan-7Kq2fP$/u);
+
+      find('invitation-link-copy')?.click();
+      await vi.waitFor(() => {
+        expect(fakes.toasts.success).toHaveBeenCalledWith('Link copied', {
+          description: 'Valid for 7 days for @ateliernord.fr addresses.',
+        });
+      });
+      expect(writeText).toHaveBeenCalledWith(url);
+    });
+
+    it('turns the link on with the domain proposed and 7 days, and resends its key after an unknown outcome', async () => {
+      const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render(
+        'admin',
+        {},
+        {
+          current: vi.fn(() => Promise.resolve(null)),
+          create: vi
+            .fn()
+            .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+            .mockResolvedValue(LINK),
+        },
+      );
+      fixture.detectChanges();
+      expect(find('invitation-link-url')).toBeNull();
+
+      find('invitation-link-switch')?.querySelector('button')?.click();
+      await vi.waitFor(() => {
+        expect(fakes.toasts.warning).toHaveBeenCalledWith(
+          'The invitation link may not have changed',
+          { description: 'Doing it again is safe.' },
+        );
+      });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      find('invitation-link-switch')?.querySelector('button')?.click();
+      await vi.waitFor(() => {
+        expect(fakes.links.create).toHaveBeenCalledTimes(2);
+      });
+
+      const [first, second]: unknown[][] = fakes.links.create.mock.calls;
+      expect(first[0]).toEqual({ validityDays: 7, allowedEmailDomain: 'ateliernord.fr' });
+      expect(second[1]).toBe(first[1]);
+    });
+
+    it('regenerates the link and says the old one no longer works', async () => {
+      const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render('owner');
+      fixture.detectChanges();
+
+      find('invitation-link-regenerate')?.click();
+      await vi.waitFor(() => {
+        expect(fakes.toasts.success).toHaveBeenCalledWith('New link generated', {
+          description: 'The old link no longer works.',
+        });
+      });
+      fixture.detectChanges();
+      expect((find('invitation-link-url') as HTMLInputElement).value).toMatch(
+        /#token=NewTokenNewTokenNewToken$/u,
+      );
+    });
+
+    it('disables Copy while the link is regenerated, as its token is about to stop working', async () => {
+      let answer: (link: OrganizationInvitationLink) => void = (): void => undefined;
+      const [fixture]: [ComponentFixture<MembersPage>, Fakes] = await render(
+        'admin',
+        {},
+        {
+          regenerate: vi.fn(
+            () =>
+              new Promise<OrganizationInvitationLink>(
+                (resolve: (link: OrganizationInvitationLink) => void) => {
+                  answer = resolve;
+                },
+              ),
+          ),
+        },
+      );
+      fixture.detectChanges();
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(false);
+
+      find('invitation-link-regenerate')?.click();
+      fixture.detectChanges();
+
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(true);
+      answer({ ...LINK, id: 'link-2', token: 'NewTokenNewTokenNewToken' });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect((find('invitation-link-copy') as HTMLButtonElement).disabled).toBe(false);
+    });
+    it('shows a failed read inline with Retry', async () => {
+      const [fixture]: [ComponentFixture<MembersPage>, Fakes] = await render(
+        'admin',
+        {},
+        {
+          current: vi
+            .fn()
+            .mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }))
+            .mockResolvedValue(LINK),
+        },
+      );
+      fixture.detectChanges();
+
+      expect(find('invitation-link-failed')).not.toBeNull();
+      find('invitation-link-retry')?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(find('invitation-link-failed')).toBeNull();
+      expect(find('invitation-link-url')).not.toBeNull();
+    });
+
+    it('is not offered to a member', async () => {
+      const [, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render('member');
+
+      expect(find('invitation-link')).toBeNull();
+      expect(fakes.links.current).not.toHaveBeenCalled();
+    });
   });
 
   it('shows each colleague status message next to their name, and none when absent', async () => {

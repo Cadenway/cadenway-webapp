@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import {
+  InvitationLinkService,
   InvitationsService,
   type JoinedOrganization,
   type MyOrganizationPage,
@@ -11,20 +12,26 @@ import {
   type ProfileMediaUpload,
   type ReceivedInvitation as ReceivedInvitationDto,
   type ReceivedInvitationPage,
+  OwnershipTransferService,
+  type ReceivedOwnershipTransferPage,
 } from '@cadenway/api-client';
-import { firstValueFrom, from } from 'rxjs';
+import { firstValueFrom, from, Observable, type Subscriber, type Subscription } from 'rxjs';
 
 import { readProblem } from '@core/api';
 
 import type {
+  InvitationLinkPreview,
   OrganizationChoice,
   OrganizationDraft,
   ReceivedInvitation,
+  ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
 import { withSessionLock } from '../../../services/session-lock/session-lock.service';
 import {
+  invitationLinkPreview,
   organizationChoice,
   receivedInvitation,
+  receivedOwnershipTransfer,
 } from '../../adapters/organization/organization.adapter';
 
 /**
@@ -64,6 +71,37 @@ function delay(milliseconds: number): Promise<void> {
 }
 
 /**
+ * Function untilAborted
+ *
+ * @description
+ * Mirrors an observable until a signal aborts, then fails with the signal's reason and
+ * unsubscribes, which, for `withSessionLock`, withdraws a lock request still waiting.
+ *
+ * @template T
+ * @param {Observable<T>} source - The observable.
+ * @param {AbortSignal} [signal] - The signal; none mirrors the source as it is.
+ * @returns {Observable<T>} The observable, abandoned on abort.
+ */
+function untilAborted<T>(source: Observable<T>, signal?: AbortSignal): Observable<T> {
+  if (signal === undefined) return source;
+  return new Observable<T>((subscriber: Subscriber<T>) => {
+    if (signal.aborted) {
+      subscriber.error(signal.reason);
+      return undefined;
+    }
+    const abort: () => void = (): void => {
+      subscriber.error(signal.reason);
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    const subscription: Subscription = source.subscribe(subscriber);
+    return (): void => {
+      signal.removeEventListener('abort', abort);
+      subscription.unsubscribe();
+    };
+  });
+}
+
+/**
  * Function retryOn
  *
  * @description
@@ -73,14 +111,19 @@ function delay(milliseconds: number): Promise<void> {
  * @param {() => Promise<T>} call - The call to repeat.
  * @param {(status: number, code: string | null) => boolean} retryable - Which failures to retry.
  * @param {number} attempts - Total attempts.
- * @returns {Promise<T>} The first success, or the last failure.
+ * @param {AbortSignal} [signal] - Stops the attempts: none starts once it is aborted, the wait
+ * before a retry included.
+ * @returns {Promise<T>} The first success, or the last failure; rejects with the signal's reason
+ * once aborted.
  */
 async function retryOn<T>(
   call: () => Promise<T>,
   retryable: (status: number, code: string | null) => boolean,
   attempts: number,
+  signal?: AbortSignal,
 ): Promise<T> {
   for (let attempt: number = 1; ; attempt += 1) {
+    signal?.throwIfAborted();
     try {
       return await call();
     } catch (error: unknown) {
@@ -125,6 +168,29 @@ export class OrganizationApi {
    * @readonly
    */
   private readonly invitations: InvitationsService = inject(InvitationsService);
+
+  /**
+   * Property links
+   *
+   * @description
+   * Generated invitation link operations: the inspection and the acceptance.
+   *
+   * @type {InvitationLinkService}
+   * @readonly
+   */
+  private readonly links: InvitationLinkService = inject(InvitationLinkService);
+
+  /**
+   * Property transfers
+   *
+   * @description
+   * Generated transfer of ownership operations: the list, acceptance and decline of the proposed
+   * owner.
+   *
+   * @type {OwnershipTransferService}
+   * @readonly
+   */
+  private readonly transfers: OwnershipTransferService = inject(OwnershipTransferService);
 
   /**
    * Property media
@@ -227,6 +293,93 @@ export class OrganizationApi {
   }
 
   /**
+   * Method inspectLink
+   *
+   * @description
+   * Reads the organization of an invitation link without a session. The token travels in the
+   * body, never in a URL of the API. An unknown, replaced or disabled token rejects with
+   * `404 invitation-link.not-found`, an expired one with `409 invitation-link.expired`.
+   *
+   * @param {string} token - The token read from the fragment of the link.
+   * @returns {Promise<InvitationLinkPreview>} What the join page shows.
+   */
+  public async inspectLink(token: string): Promise<InvitationLinkPreview> {
+    return invitationLinkPreview(await firstValueFrom(this.links.inspectInvitationLink({ token })));
+  }
+
+  /**
+   * Method acceptLink
+   *
+   * @description
+   * Joins the organization of an invitation link; a person already a member gets their membership
+   * as it is. `404 user.not-synchronized`, right after a sign-up, is retried for a few seconds.
+   * The session does not move to it.
+   *
+   * @param {string} token - The token read from the fragment of the link.
+   * @returns {Promise<OrganizationChoice>} The joined organization.
+   */
+  public async acceptLink(token: string): Promise<OrganizationChoice> {
+    const joined: JoinedOrganization = await retryOn(
+      () => firstValueFrom(this.links.acceptInvitationLink({ token })),
+      (status: number, code: string | null) => status === 404 && code === 'user.not-synchronized',
+      MEMBERSHIP_ATTEMPTS,
+    );
+    return organizationChoice(joined);
+  }
+
+  /**
+   * Method listReceivedTransfers
+   *
+   * @description
+   * Lists the pending transfers of ownership proposed to the caller, from every organization,
+   * most recent first, following the pages.
+   *
+   * @returns {Promise<readonly ReceivedOwnershipTransfer[]>} The transfers.
+   */
+  public async listReceivedTransfers(): Promise<readonly ReceivedOwnershipTransfer[]> {
+    const items: ReceivedOwnershipTransfer[] = [];
+    let cursor: string | undefined;
+    do {
+      const page: ReceivedOwnershipTransferPage = await firstValueFrom(
+        this.transfers.listReceivedOwnershipTransfers({ cursor, limit: 100 }),
+      );
+      items.push(...page.items.map(receivedOwnershipTransfer));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    return items;
+  }
+
+  /**
+   * Method acceptTransfer
+   *
+   * @description
+   * Becomes the owner of the organization of a transfer; the previous owner becomes an
+   * administrator. `404 ownership-transfer.not-found` or `409 ownership-transfer.not-pending`
+   * when it no longer stands.
+   *
+   * @param {string} transferId - The transfer.
+   * @returns {Promise<void>} Resolves once accepted.
+   */
+  public async acceptTransfer(transferId: string): Promise<void> {
+    await firstValueFrom(this.transfers.acceptOwnershipTransfer(transferId, {}));
+  }
+
+  /**
+   * Method declineTransfer
+   *
+   * @description
+   * Declines a transfer; nothing changes in the organization, and its owner may ask again.
+   *
+   * @param {string} transferId - The transfer.
+   * @returns {Promise<void>} Resolves once declined.
+   */
+  public async declineTransfer(transferId: string): Promise<void> {
+    await firstValueFrom(this.transfers.declineOwnershipTransfer(transferId, {}), {
+      defaultValue: undefined,
+    });
+  }
+
+  /**
    * Method choose
    *
    * @description
@@ -235,16 +388,31 @@ export class OrganizationApi {
    *
    * @param {string} organizationId - Organization identifier.
    * @param {boolean} justJoined - Whether the caller has just created or joined it.
-   * @returns {Promise<void>} Resolves once the session moved.
+   * @param {AbortSignal} [signal] - Abandons the switch: aborted while it waits for the session
+   * lock or between retries, no switch is sent; it is checked again once the lock is held, right
+   * before the request. A request already sent is not undone.
+   * @returns {Promise<void>} Resolves once the session moved; rejects with the signal's reason once
+   * abandoned.
    */
-  public async choose(organizationId: string, justJoined: boolean = false): Promise<void> {
+  public async choose(
+    organizationId: string,
+    justJoined: boolean = false,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await retryOn(
       () =>
         firstValueFrom(
-          withSessionLock(() => this.organizations.switchOrganization({ organizationId })),
+          untilAborted(
+            withSessionLock(() => {
+              signal?.throwIfAborted();
+              return this.organizations.switchOrganization({ organizationId });
+            }),
+            signal,
+          ),
         ),
       (status: number) => status === 404,
       justJoined ? MEMBERSHIP_ATTEMPTS : 1,
+      signal,
     );
   }
 

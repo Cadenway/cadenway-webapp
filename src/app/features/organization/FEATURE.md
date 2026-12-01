@@ -40,11 +40,11 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
 - Billing and Quotas are owner only because `billing.yaml` answers the owner only
   (`Organisation.dc.html` line 321); Quotas reads the same `getBillingSubscription`.
 - Each page is a stub (WP0 of steps 7 and 8) showing the mockup's section title in the
-  organization column (`max-w-4xl`); packages O1 to O6 replace them. General (O1) and Security (O5) are built. Integrations and the Audit
-  log stay stubs until their backends exist (B7, B11): each shows the mockup's lead under its
-  title and an outlined "not available yet" state (`organization.integrations.unavailable`,
-  `organization.audit-log.unavailable`). The stubs read no data, so they have no loading or
-  error state yet.
+  organization column (`max-w-4xl`); packages O1 to O6 replace them. General (O1), Security (O5)
+  and the Audit log (O6, on contracts 0.51.0) are built. Integrations stays a stub until its
+  backend exists (B7): it shows the mockup's lead under its title and an outlined "not available
+  yet" state (`organization.integrations.unavailable`). The stub reads no data, so it has no
+  loading or error state yet.
 - A failed primary read of a section renders the default error boundary in the shell, titled
   `Could not load this section` by the mounting route's `data`.
 
@@ -109,12 +109,27 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   (optional) for the presence dots and tabs; `@cadenway/ui` `alert-dialog`, `avatar`, `badge`,
   `dialog`, `empty`, `input-group`, `select`, `skeleton`, `table`, `tabs`, `textarea`, `toast` and
   `tooltip`.
+- General section, transfer of ownership: `OwnershipTransferService` (`getOwnershipTransfer`,
+  `requestOwnershipTransfer`, `cancelOwnershipTransfer`) through
+  `data-access/services/ownership-transfer-api` (pinned), `MembersService.listMembers` through
+  `MembersApi.all` for the candidates, Account's `reauthentication` entry
+  (`ReauthenticationService`, `ReauthenticationCancelledError`); `@cadenway/ui` `dialog` and
+  `select` (`cw-select-group`).
+- Members section, invitation link: `InvitationLinkService` (`getInvitationLink`,
+  `createInvitationLink`, `regenerateInvitationLink`, `disableInvitationLink`) through
+  `data-access/services/invitation-link-api` (pinned), Core's `AppLinkService` for the address,
+  Account's `ports/account-preferences` for the expiry date; `@cadenway/ui` `alert`, `checkbox`,
+  `input-group`, `select`, `skeleton`, `switch` and `toast`.
 - Quotas section: the shared `SubscriptionStore` (no request of its own); `@cadenway/ui` `button`,
   `card`, `empty`, `meter`, `skeleton` and `toast`.
 
 - Billing section: `BillingService` (`listBillingInvoices`, `startBillingCheckout`) through
   `data-access/services/billing-api`; `@cadenway/ui` `button`, `empty`, `skeleton`, `table`,
   `toast` and `tooltip`.
+- Audit log section: `AuditLogService` (`listAuditLog`, `exportAuditLog`) through
+  `data-access/services/audit-log-api` (both pinned with `If-Organization-Match`); Account's
+  `ports/account-preferences` (`injectAccountDatePattern`) for the dates; `@shared/initials`;
+  `@cadenway/ui` `alert`, `button`, `empty`, `select`, `skeleton`, `table` and `toast`.
 
 ## Invariants
 
@@ -190,8 +205,9 @@ loaded.` with `Retry`; the banner stays hidden until a retry succeeds.
   card the contract serves: the logo, `Name`, `Address` (the page host, then the slug),
   `Description (optional)` with its `N / 280` count of the trimmed text, `Website` and
   `Default language` (Français, English, Deutsch with their flags), and the `Unsaved changes`
-  footer with `Cancel` and `Save`. The verified domains card (gap B10) and the danger zone,
-  transfer and deletion (gap B12), are not rendered.
+  footer with `Cancel` and `Save`, then, for the owner, the `Danger zone` with the transfer of
+  ownership (see below). The verified domains card (gap B10) and the organization's deletion,
+  which no contract serves yet, are not rendered.
 - The read of the current organization is the primary read, keyed by the workspace
   organization: a switch reads the next one; its failure reaches the route's error boundary. The
   logo image is a secondary read keyed by `<organization id>:<logo id>`, so a save that keeps the
@@ -247,6 +263,45 @@ be loaded.` with `Retry`, until a read or a save confirms the organization (anot
 - A default language a later contract adds shows `Choose a language` and is sent only once another
   option is picked.
 - Below 768 px the fields take one column, the logo row and the footer wrap.
+
+#### Transfer of ownership (gap B12, contracts 0.51.0)
+
+- The owner (`WORKSPACE_CONTEXT.role()` `owner`) sees the `Danger zone` card
+  (`Organisation.dc.html` lines 213-218) with its `Transfer ownership` row; nobody else sees it
+  or reads the transfer. `GeneralPage` provides the page-scoped `OwnershipTransferStore`, whose
+  read of the transfer (`getOwnershipTransfer`, keyed by the workspace organization) is
+  secondary: a skeleton line while read, `The transfer of ownership could not be loaded.` with
+  `Retry` on failure. `404 ownership-transfer.not-found` is no transfer: the row shows the
+  mockup's `You will become an administrator. The new owner manages billing.` and `Transfer`.
+  A pending transfer shows `Transfer request sent: <name> must accept it by <date>.` with
+  `Cancel the request` (`cancelOwnershipTransfer`, `Transfer request cancelled`); an expired one
+  says when it lapsed and offers `Transfer` again.
+- Until organization-service enables the transfers, every route answers
+  `503 upstream.unavailable`: the row says `The transfer of ownership is not available yet.` and
+  `Transfer` stays disabled; a request answered so closes the dialog with the same message.
+- `Transfer` opens `TransferOwnershipDialog` (lines 695-702): `Transfer ownership of <name>?`,
+  the mockup's text, `New owner` grouped into `Administrators` then `Members` (read with
+  `MembersApi.all`, roles `admin,member`, every page, so every eligible member can be chosen, again at each opening; guests and the
+  owner are never offered), the first one chosen as the mockup does, its note, `Cancel` and
+  `Transfer ownership`, disabled only when nobody can be chosen (the mockup's
+  `transferBlocked`). A failed read of the candidates shows an inline error with `Retry`.
+- `Transfer ownership` sends `requestOwnershipTransfer` with `If-Match` on the organization
+  version shown and an `Idempotency-Key` per user action, through Account's
+  `ReauthenticationService`: `403 auth.reauthentication-required` opens its dialog, then the same
+  request is sent again with the same key and version; a closed dialog says nothing. A request
+  of unknown outcome (`isUnknownWriteOutcome`) keeps the dialog open, reads the transfer again,
+  warns `The transfer request may not have been sent` / `Sending it again to the same person is
+safe.`, and a request to the same member sends the kept key, so the gateway replays the
+  original transfer instead of replacing it. `409 ownership-transfer.replay-superseded` reads the
+  transfer again; `412 request.version-mismatch` reads the organization again
+  (`The organization changed meanwhile`); `422 ownership-transfer.recipient-ineligible` and
+  `404 member.not-found` read the candidates again and ask for someone else. Success closes the
+  dialog with the mockup's `Transfer request sent` / `<name> must accept it within 7 days.`. A
+  request is bound to the organization and the page: after a switch, or once the page is gone,
+  it sends nothing more (the retry after the reauthentication included) and says nothing; a
+  switch closes the dialog.
+- The proposed owner answers on Auth's chooser (`/organizations`, see Auth's `FEATURE.md`): the
+  mockup has no page for them.
 
 ### Members (`members`, package O2)
 
@@ -351,7 +406,7 @@ cancelled` / `...resent`) and
   row, or closes the invite dialog, with no toast: the workspace recovery takes over.
 - `<n> free seats` (summary) and `<n> seats available on the <plan> plan.` (dialog) show to the
   owner only, who alone reads billing (gap Q1); the invite dialog then refuses more members than
-  free seats. The last-activity column (gap M1) and the invitation link card (B12) are left out.
+  free seats. The last-activity column (gap M1) is left out.
 - Invite splits the addresses on spaces, commas and semicolons, keeps each once, and checks them as
   the contract does (zod's `email()`, 254 characters at most); it refuses an invalid one, none, or
   more than 50, then reads the invitations again. A `400` whose `details.issues[].path` is
@@ -411,6 +466,39 @@ cancelled` / `...resent`) and
   from it proves nothing. Writes of unknown outcome are settled from `getInvitation` instead.
 - Counts pick their singular or plural text with `Intl.PluralRules($localize.locale)`, so French
   reads `0 membre` as the mockup does.
+
+#### Invitation link (gap B12, contracts 0.51.0)
+
+- The `Invitation link` card (`Organisation.dc.html` lines 300-316) closes the section for the
+  owner and administrators (`can('admin')`), with the page-scoped `InvitationLinkStore`; a member
+  neither sees it nor reads it. Its read (`getInvitationLink`, keyed by the workspace
+  organization; `404 invitation-link.not-found` is the switch off) is secondary: a skeleton line
+  while read, an inline `The invitation link could not be loaded.` with `Retry` on failure.
+- While on, the card shows the link `<page origin>/<locale>/invite/link#token=<token>` (built by
+  Core's `AppLinkService`, the token in the fragment, which no server receives), read-only, with
+  `Copy` (the mockup's `Link copied` with the link's days and domain, or `Copy failed`) and
+  `Regenerate` (`New link generated` / `The old link no longer works.`). The hint states the
+  link's settings as the mockup's (`Restricted to @ateliernord.fr addresses, Member role, valid
+for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on <date>.` and that
+  `Regenerate` makes it work again.
+- While off, the card offers the settings of the link to create, which the mockup does not draw:
+  `Valid for` 1, 7 (default) or 30 days and `Only addresses @<domain>` with the domain of the
+  person's address, checked by default, as the contract has the application propose it; the role
+  is `Member`, the only one a link grants. The switch turns it on with them (`createInvitationLink`)
+  or off (`disableInvitationLink`), without a toast, as the mockup's switch. To change the
+  settings of a link, it is turned off and on again.
+- One write runs at a time; every control is disabled meanwhile, and the switch shows the state
+  being sent, put back to the link's when a write is refused. Each user action sends a fresh
+  `Idempotency-Key` (`crypto.randomUUID()`). A write of unknown outcome (`isUnknownWriteOutcome`)
+  keeps its key and reads the link again, without taking that read as its answer, and warns
+  `The invitation link may not have changed` / `Doing it again is safe.`: repeating the same
+  action (the same settings, or any regeneration, whatever link a reread shows since: the key belongs to the user action) sends the same key, so the
+  gateway replays the original token instead of rotating again. A success drops the key, as does a definite refusal of the kept action; a refusal of another action keeps it.
+  `409 invitation-link.replay-superseded` reads the link again and says
+  `The invitation link changed meanwhile` / `The current link is shown.`; another refusal toasts
+  `The invitation link could not be changed`. A write is bound to the organization and the page
+  it started on: after a switch, or a `412 organization.context-changed`, it says nothing, and
+  the key is dropped with the organization.
 - Screen readers hear a row's presence as `Status: Active | Away | Do not disturb | Offline`
   (`Organisation.dc.html` line 1843), then the name once; the avatar is hidden from them.
 - Below 768 px both tables become cards (header hidden, member cell full width, actions right)
@@ -574,7 +662,59 @@ February 2027`; the contract's end is the start of the next period) and the amou
 - Below 768 px the invoices become cards (header hidden, number full width, link right) and the
   upgrade button wraps under the plan title.
 
+### Audit log (`audit-log`, package O6, gap B11)
+
+- `AuditLogPage` provides the page-scoped `AuditLogStore`. It shows what `listAuditLog` serves
+  (`Organisation.dc.html` lines 630-652): the title, the lead with the retention of the answer
+  (`retentionDays`: `the last 90 days`, `the last 2 years` on Enterprise), `Export (CSV)`, the
+  table (`Date`, `Author` with initials, `Action` with its icon and muted target, `IP address`,
+  an em dash when none was recorded) and `Show more`. Entries come the most recent first, 50 per
+  page; `Show more` appends the next page by its cursor alone (a cursor carries its filters), each
+  entry once, and a cursor answered back unchanged ends the list.
+- Filters (a product decision: the mockup draws none, the contract serves them and the export's
+  row limit asks for them): `Category` (all, organization, members, invitations, billing),
+  `Period` (whole log, last 24 hours, last 7 or 30 days, counted back from the read and sent as
+  `occurredFrom`) and the author: each author in the table is a button
+  (`Show only the actions of <name>`) that narrows the log to their `actor.id`, shown as a
+  removable `Author: <name>` chip. A filter change reads the first page again and drops the later
+  pages and any page answered for an earlier request, even when the filters came back to the same ones meanwhile (each request, filter change, retry and switch moves a request counter). A switch to another organization clears
+  the filters, which never reach another organization's read.
+- The organization's first page is the primary read: the section skeleton until it answers, its
+  failure reaches the route's error boundary. Afterwards a failed read of other filters shows the
+  section's error panel in place with `Retry`, a completed read without entries shows
+  `No action recorded yet` (or `No action matches these filters` with `Clear filters`), and a
+  failed `Show more` keeps the rows with an inline alert and its own `Retry`.
+- Each action the contract lists (`AuditAction`, contracts 0.51.0) has its wording, built from
+  the target and the details (`changed the role of Inès Robert` / `Member → Administrator`,
+  `sent a quota alert` / `Storage at 80%`, `invited` / the address, the link's domain and days);
+  an action a later contract adds keeps its row as `made a change` with its key, an author type
+  a later contract adds shows its id, a deleted account shows `Deleted account`, and the system
+  shows `Cadenway`.
+- `Export (CSV)` downloads `exportAuditLog` with the filters of the page shown (the same
+  `occurredFrom`), saved under the gateway's `Content-Disposition` name with the mockup's
+  `Export ready` toast. `422 audit-log.export-row-limit-reached` toasts
+  `Too many entries to export` with `details.maxRows` and how to narrow it; another refusal
+  toasts `Export failed`; a browser that refuses the download toasts the mockup's
+  `Export not possible`. An export answered after a switch, or once the page is gone, saves and
+  says nothing.
+- The mockup's sign-in, API token, two-step policy, SAML and invoice rows are not recorded by the
+  contract yet (identity-service and billing-service publish no such organization facts); they
+  appear once their producers publish them, with a label to add here then.
+- Below 768 px the rows become cards and the filters wrap.
+
 ## Copy not taken word for word from the mockup
+
+Audit log section (`organization.audit-log.*`):
+
+| Unit                                                                                                                                                                                     | Reason                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `lead`, `lead-year`, `lead-years`                                                                                                                                                        | The mockup's lead with the retention the API answers, listing what the contract records (no sign-ins or tokens yet). |
+| `filters`, `category*`, `period*`, `actor-chip`, `actor-clear`, `filter-author`, `select-*`                                                                                              | The mockup draws no filter.                                                                                          |
+| `organization-created`, `organization-updated`, `logo-changed`, `transfer-*`, `ownership-transferred`, `member-joined`, `member-removed`, `invitation-revoked`, `link-*`, `plan-changed` | Actions of the contract the mockup's rows do not show; worded like its `a changé le rôle de`, `a invité` rows.       |
+| `quota-seats`, `quota-other`, `unknown-action`, `deleted-account`, `actor-automation`, `actor-integration`                                                                               | Values the contract allows and the mockup does not draw.                                                             |
+| `empty-title`, `empty-text`, `empty-filtered`, `clear-filters`, `more`, `more-failed`                                                                                                    | The mockup's eight rows fit one page and draw no empty log.                                                          |
+| `export-too-large`, `export-too-large-text`, `export-too-large-text-generic`, `export-failed`, `export-failed-text`                                                                      | The mockup's export cannot be refused; the limit is the contract's.                                                  |
+| `loading`, `failed-title`, `failed-text`, `retry`                                                                                                                                        | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.                          |
 
 | Unit                               | Reason                                                                       |
 | ---------------------------------- | ---------------------------------------------------------------------------- |
@@ -618,6 +758,28 @@ Members section (`organization.members.*`):
 | `remove-text`                                                                                                                                                                                           | `de <organization>` rather than the mockup's `d’Atelier Nord`, for any name.                                    |
 | `invite-placeholder`                                                                                                                                                                                    | English source with `example.com`; the French keeps the mockup's `exemple.fr`.                                  |
 | `avatar-*`, `alert-*`, `dialog-close`, `select-*`                                                                                                                                                       | Texts of the bricks (the avatar's title, hidden from screen readers); the mockup draws none.                    |
+
+General section, transfer of ownership (`organization.general.*`):
+
+| Unit                                                                                                                                                                                                                                                  | Reason                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `transfer-lead`, `transfer-dialog-text`                                                                                                                                                                                                               | The mockup's `Administratrice` for Camille Martin; the English source says `administrator`.        |
+| `transfer-dialog-title`                                                                                                                                                                                                                               | `de <organization>` rather than the mockup's `d'Atelier Nord`, for any name.                       |
+| `transfer-pending`, `transfer-expired`, `transfer-cancel`, `transfer-cancelled`, `transfer-cancel-failed`, `transfer-deleted-account`                                                                                                                 | The mockup draws no pending or expired request; the contract keeps one, cancellable.               |
+| `transfer-unavailable`, `transfer-unavailable-title`, `transfer-unavailable-text`                                                                                                                                                                     | The transfers are not served until organization-service enables them (`503 upstream.unavailable`). |
+| `transfer-failed`, `transfer-retry`, `transfer-candidates-failed`, `transfer-no-candidate`                                                                                                                                                            | The mockup draws no failed read nor an organization without administrators or members.             |
+| `transfer-uncertain`, `transfer-uncertain-text`, `transfer-superseded`, `transfer-superseded-text`, `transfer-outdated`, `transfer-outdated-text`, `transfer-ineligible`, `transfer-ineligible-text`, `transfer-failed-title`, `transfer-failed-text` | The mockup draws no refused or uncertain request.                                                  |
+| `dialog-close`                                                                                                                                                                                                                                        | Text of the dialog brick.                                                                          |
+
+Members section, invitation link (`organization.members.link-*`):
+
+| Unit                                                                                                   | Reason                                                                                                  |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `link-hint`, `link-hint-anyone`, `link-copied-text`, `link-copied-anyone`, `link-days`, `link-one-day` | The mockup's fixed `@ateliernord.fr` and `7 jours` with the link's own domain and days, or for anybody. |
+| `link-validity`, `link-restrict`                                                                       | The mockup draws no setting of the link; the contract's creation takes them.                            |
+| `link-expired`                                                                                         | The contract's `Expiré le {date}`, with how `Regenerate` makes it work again.                           |
+| `link-failed`, `link-failed-write`, `link-failed-write-text`                                           | The mockup draws no failed read or write.                                                               |
+| `link-uncertain`, `link-uncertain-text`, `link-superseded`, `link-superseded-text`                     | The mockup draws no write of unknown outcome nor a replay overtaken by another change.                  |
 
 Quotas section (`organization.quotas.*`):
 

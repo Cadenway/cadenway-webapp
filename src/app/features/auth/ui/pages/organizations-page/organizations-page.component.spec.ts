@@ -8,9 +8,11 @@ import type { AuthProblem } from '../../../models/auth-problem/auth-problem.inte
 import type {
   OrganizationChoice,
   ReceivedInvitation,
+  ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationChoiceStore } from '../../../state/organization-choice/organization-choice.store';
+import { ReceivedTransfersStore } from '../../../state/received-transfers/received-transfers.store';
 import { OrganizationsPage } from './organizations-page.component';
 
 /**
@@ -124,6 +126,27 @@ function chooser(): FakeChooser {
 }
 
 /**
+ * Function receivedTransfers
+ *
+ * @description
+ * Builds a faked store of the transfers of ownership proposed to the person.
+ *
+ * @param {readonly ReceivedOwnershipTransfer[]} pending - The transfers to answer.
+ * @returns {Record<string, unknown>} The fake.
+ */
+function receivedTransfers(pending: readonly ReceivedOwnershipTransfer[]): Record<string, unknown> {
+  return {
+    pending: signal(pending),
+    failed: signal(false),
+    unavailable: signal(false),
+    pendingId: signal(null),
+    reload: vi.fn(),
+    accept: vi.fn(() => Promise.resolve('accepted')),
+    decline: vi.fn(() => Promise.resolve('declined')),
+  };
+}
+
+/**
  * Function render
  *
  * @description
@@ -131,12 +154,14 @@ function chooser(): FakeChooser {
  *
  * @param {FakeChooser} fake - The faked chooser store.
  * @param {Mock} signOut - The faked sign-out.
+ * @param {Record<string, unknown>} [transfers] - The faked store of the transfers proposed.
  * @returns {Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationsPage>; navigate: Mock }>}
  * The page and its fakes.
  */
 async function render(
   fake: FakeChooser,
   signOut: Mock = vi.fn(() => Promise.resolve({ ok: true, value: undefined })),
+  transfers: Record<string, unknown> = receivedTransfers([]),
 ): Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationsPage>; navigate: Mock }> {
   TestBed.configureTestingModule({
     imports: [OrganizationsPage],
@@ -153,7 +178,12 @@ async function render(
     ],
   });
   TestBed.overrideComponent(OrganizationsPage, {
-    set: { providers: [{ provide: OrganizationChoiceStore, useValue: fake.store }] },
+    set: {
+      providers: [
+        { provide: OrganizationChoiceStore, useValue: fake.store },
+        { provide: ReceivedTransfersStore, useValue: transfers },
+      ],
+    },
   });
   const navigate: Mock = vi
     .spyOn(TestBed.inject(Router), 'navigateByUrl')
@@ -232,5 +262,134 @@ describe('OrganizationsPage', () => {
     await fixture.whenStable();
 
     expect(navigate).toHaveBeenCalledWith('/logged-out?reason=signed-out', { replaceUrl: true });
+  });
+
+  describe('the transfers of ownership proposed', () => {
+    /**
+     * Constant TRANSFER
+     *
+     * @description
+     * Camille Martin offers Ines Robert to become the owner of Atelier Nord.
+     *
+     * @type {ReceivedOwnershipTransfer}
+     */
+    const TRANSFER: ReceivedOwnershipTransfer = {
+      id: 'transfer-1',
+      organizationId: 'org-atelier-nord',
+      organizationName: 'Atelier Nord',
+      organizationSlug: 'atelier-nord',
+      requesterName: 'Camille Martin',
+      expiresAt: '2026-11-15T09:00:00Z',
+    };
+
+    it('lists a transfer with Accept and Decline, and reads the organizations again once accepted', async () => {
+      const fake: FakeChooser = chooser();
+      const transfers: Record<string, unknown> = receivedTransfers([TRANSFER]);
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        transfers,
+      );
+
+      expect(host.querySelector('[data-testid="transfer-transfer-1"]')?.textContent).toContain(
+        'Camille Martin offers you to become the owner of Atelier Nord',
+      );
+      host.querySelector<HTMLButtonElement>('[data-testid="transfer-accept-transfer-1"]')?.click();
+      await fixture.whenStable();
+
+      expect(transfers['accept']).toHaveBeenCalledWith(TRANSFER);
+      expect(fake.store['reload']).toHaveBeenCalledOnce();
+      expect(host.querySelector('[data-testid="transfer-notice"]')?.textContent.trim()).toBe(
+        'You are now the owner of Atelier Nord.',
+      );
+    });
+
+    it('says when a transfer no longer stands', async () => {
+      const transfers: Record<string, unknown> = receivedTransfers([TRANSFER]);
+      transfers['decline'] = vi.fn(() => Promise.resolve('gone'));
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        transfers,
+      );
+
+      host.querySelector<HTMLButtonElement>('[data-testid="transfer-decline-transfer-1"]')?.click();
+      await fixture.whenStable();
+
+      expect(host.querySelector('[data-testid="transfer-notice"]')?.textContent.trim()).toBe(
+        'This transfer of Atelier Nord is no longer pending.',
+      );
+    });
+
+    it('shows a failed list inline with Retry', async () => {
+      const transfers: Record<string, unknown> = receivedTransfers([]);
+      transfers['failed'] = signal(true);
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        transfers,
+      );
+
+      const error: Element | null = host.querySelector('[data-testid="transfers-error"]');
+      expect(error?.textContent).toContain('The transfers of ownership could not be loaded');
+      error?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(transfers['reload']).toHaveBeenCalledOnce();
+    });
+
+    it('tells the role the organizations show once an acceptance of unknown outcome left the transfer', async () => {
+      const fake: FakeChooser = chooser();
+      const transfers: Record<string, unknown> = receivedTransfers([TRANSFER]);
+      transfers['accept'] = vi.fn(() => Promise.resolve('unsettled-gone'));
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        transfers,
+      );
+
+      host.querySelector<HTMLButtonElement>('[data-testid="transfer-accept-transfer-1"]')?.click();
+      await fixture.whenStable();
+
+      expect(fake.store['reload']).toHaveBeenCalledOnce();
+      expect(host.querySelector('[data-testid="transfer-notice"]')?.textContent.trim()).toBe(
+        'This transfer of Atelier Nord is no longer pending. Your role in Atelier Nord: Owner.',
+      );
+    });
+
+    it('never calls an answer of unknown outcome a failure while the transfer still shows', async () => {
+      const transfers: Record<string, unknown> = receivedTransfers([TRANSFER]);
+      transfers['accept'] = vi.fn(() => Promise.resolve('unsettled-pending'));
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        transfers,
+      );
+
+      host.querySelector<HTMLButtonElement>('[data-testid="transfer-accept-transfer-1"]')?.click();
+      await fixture.whenStable();
+
+      const notice: string | undefined = host
+        .querySelector('[data-testid="transfer-notice"]')
+        ?.textContent.trim();
+      expect(notice).toBe(
+        'Your answer about Atelier Nord may not be recorded yet: the transfer still shows as pending.',
+      );
+      expect(notice).not.toContain('Try again');
+    });
+
+    it('says the transfers are unavailable on a 503, with Retry', async () => {
+      const transfers: Record<string, unknown> = receivedTransfers([]);
+      transfers['failed'] = signal(true);
+      transfers['unavailable'] = signal(true);
+      const { host }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        transfers,
+      );
+
+      const error: Element | null = host.querySelector('[data-testid="transfers-error"]');
+      expect(error?.textContent).toContain('The transfers of ownership are unavailable right now');
+      expect(error?.querySelector('button')?.textContent.trim()).toBe('Retry');
+    });
   });
 });
