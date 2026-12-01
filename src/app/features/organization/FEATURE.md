@@ -281,7 +281,7 @@ be loaded.` with `Retry`, until a read or a save confirms the organization (anot
   `Transfer` stays disabled; a request answered so closes the dialog with the same message.
 - `Transfer` opens `TransferOwnershipDialog` (lines 695-702): `Transfer ownership of <name>?`,
   the mockup's text, `New owner` grouped into `Administrators` then `Members` (read with
-  `MembersApi.all`, roles `admin,member`, at most 2,000, again at each opening; guests and the
+  `MembersApi.all`, roles `admin,member`, every page, so every eligible member can be chosen, again at each opening; guests and the
   owner are never offered), the first one chosen as the mockup does, its note, `Cancel` and
   `Transfer ownership`, disabled only when nobody can be chosen (the mockup's
   `transferBlocked`). A failed read of the candidates shows an inline error with `Retry`.

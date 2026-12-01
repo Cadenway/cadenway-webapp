@@ -46,11 +46,12 @@ import type {
  * Constant CANDIDATES_LIMIT
  *
  * @description
- * Most administrators and members the recipient picker reads, as the presence tabs of Members.
+ * No limit: the recipient picker reads every page of administrators and members, so every
+ * eligible member can be chosen, however large the organization.
  *
  * @type {number}
  */
-const CANDIDATES_LIMIT: number = 2_000;
+const CANDIDATES_LIMIT: number = Number.MAX_SAFE_INTEGER;
 
 /**
  * Constant UNAVAILABLE

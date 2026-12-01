@@ -945,7 +945,7 @@ describe('GeneralPage', () => {
       expect(transfers.request).toHaveBeenCalledWith('member-ines', 3, expect.any(String));
       expect(members.all).toHaveBeenCalledWith(
         { search: '', roles: ['admin', 'member'] },
-        2000,
+        Number.MAX_SAFE_INTEGER,
         expect.any(AbortSignal),
       );
       await expect

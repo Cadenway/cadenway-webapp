@@ -15,6 +15,7 @@ import {
 
 import { MembersApi } from '../../data-access/services/members-api/members-api.service';
 import { OwnershipTransferApi } from '../../data-access/services/ownership-transfer-api/ownership-transfer-api.service';
+import type { OrganizationMember } from '../../models/member/member.interface';
 import type { PendingOwnershipTransfer } from '../../models/ownership-transfer/ownership-transfer.interface';
 import {
   OwnershipTransferStore,
@@ -66,6 +67,7 @@ function organization(id: string): WorkspaceOrganization {
 
 describe('OwnershipTransferStore', () => {
   let api: Record<'current' | 'request' | 'cancel', Mock>;
+  let members: { all: Mock };
   let run: Mock;
   let shown: WritableSignal<WorkspaceOrganization>;
   let role: WorkspaceRole;
@@ -83,7 +85,7 @@ describe('OwnershipTransferStore', () => {
       providers: [
         OwnershipTransferStore,
         { provide: OwnershipTransferApi, useValue: api },
-        { provide: MembersApi, useValue: { all: vi.fn() } },
+        { provide: MembersApi, useValue: members },
         { provide: ReauthenticationService, useValue: { run } },
         { provide: WORKSPACE_CONTEXT, useValue: { organization: shown, role: () => role } },
       ],
@@ -100,6 +102,7 @@ describe('OwnershipTransferStore', () => {
       cancel: vi.fn(() => Promise.resolve()),
     };
     run = vi.fn((operation: () => Promise<unknown>) => operation());
+    members = { all: vi.fn() };
     shown = signal(organization('org-nord'));
     role = 'owner';
   });
@@ -232,5 +235,40 @@ describe('OwnershipTransferStore', () => {
 
     expect(await store.cancel()).toBe('done');
     expect(store.current()).toBeNull();
+  });
+
+  it('offers every administrator and member, beyond the first pages, and no guest', async () => {
+    const many: OrganizationMember[] = Array.from(
+      { length: 2_500 },
+      (_: unknown, index: number) => ({
+        id: `member-${String(index)}`,
+        userId: `user-${String(index)}`,
+        name: `Member ${String(index)}`,
+        email: `member${String(index)}@ateliernord.fr`,
+        role: index % 10 === 0 ? 'admin' : 'member',
+        twoStepVerification: null,
+        version: 1,
+      }),
+    );
+    members.all.mockResolvedValueOnce({
+      items: [...many, { ...many[0], id: 'member-guest', role: 'guest' }],
+      statuses: [],
+      total: 2_501,
+      counts: { owner: 1, admin: 250, member: 2_250, guest: 1 },
+      nextCursor: null,
+      truncated: false,
+    });
+    const store: OwnershipTransferStoreInstance = await create();
+
+    store.loadCandidates();
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(members.all).toHaveBeenCalledWith(
+      { search: '', roles: ['admin', 'member'] },
+      Number.MAX_SAFE_INTEGER,
+      expect.any(AbortSignal),
+    );
+    expect(store.candidates.value()).toHaveLength(2_500);
+    expect(store.candidates.value()?.at(-1)?.memberId).toBe('member-2499');
   });
 });
