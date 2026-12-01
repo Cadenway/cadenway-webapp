@@ -145,6 +145,26 @@ function without(
 }
 
 /**
+ * Function committedUserId
+ *
+ * @description
+ * The signed-in person's id, or null while the workspace resolver has not committed the
+ * context yet. The store is created by an environment initializer of the `/:org` route, whose
+ * injector exists before that resolver runs, and the context throws when read that early; the
+ * read is still tracked, so the id follows as soon as the context is committed.
+ *
+ * @param {WorkspaceContextPort} workspace - The workspace context.
+ * @returns {string | null} The id, or null before the context is committed.
+ */
+function committedUserId(workspace: WorkspaceContextPort): string | null {
+  try {
+    return workspace.user().id;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Function labelOf
  *
  * @description
@@ -275,8 +295,11 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
       },
     })),
     withComputed((store) => {
+      const currentUserId: Signal<string | null> = computed((): string | null =>
+        committedUserId(store._workspace),
+      );
       const bound: Signal<boolean> = computed(
-        (): boolean => store._userId() === store._workspace.user().id,
+        (): boolean => store._userId() !== null && store._userId() === currentUserId(),
       );
       const shown: Signal<AccountPreferences | null> = computed((): AccountPreferences | null => {
         const preferences: AccountPreferences | null | undefined = store._settings()?.preferences;
@@ -284,6 +307,7 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
         return { ...preferences, ...store._pending() };
       });
       return {
+        _currentUserId: currentUserId,
         supported: (): boolean => shown() !== null,
         loaded: (): boolean => bound() && store._settings() !== null,
         readFailed: (): boolean => bound() && store._readFailed(),
@@ -472,8 +496,8 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
         else toastUnknown();
       };
       return {
-        _bind: signalMethod<string>((userId: string): void => {
-          if (store._userId() === userId) return;
+        _bind: signalMethod<string | null>((userId: string | null): void => {
+          if (userId === null || store._userId() === userId) return;
           patchState(store, {
             _userId: userId,
             _settings: null,
@@ -502,7 +526,7 @@ function createAccountPreferencesStore(): Type<AccountPreferencesStoreInstance> 
     }),
     withHooks({
       onInit(store): void {
-        store._bind(computed((): string => store._workspace.user().id));
+        store._bind(store._currentUserId);
         store._applyShortcuts(computed((): boolean => store.preferences().singleKeyShortcuts));
       },
       onDestroy(store): void {

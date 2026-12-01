@@ -82,7 +82,10 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   status message from its contract pictogram and text (see Status message).
 - `providers` also publishes `provideAccountPreferences()`, which provides
   `AccountPreferencesStore` and `ACCOUNT_PREFERENCES` on the `/:org` route, after
-  `provideStatusMessage()`.
+  `provideStatusMessage()`, and creates the store with the route's injector (an environment
+  initializer), so the preferences are read and the single-key shortcuts applied when the
+  workspace starts, without the Preferences page. The store reads nothing until the workspace
+  resolver commits the person.
 - `ports/account-preferences` publishes `ACCOUNT_PREFERENCES` (`AccountPreferencesPort`:
   `preferences`, a signal of the five preferences, the contract's defaults while unknown or not
   served) and their types. It is ready but not listed above, since no feature reads it yet: the
@@ -365,8 +368,11 @@ accessibility` card (`List density` as a welded toggle group, `Reduce motion` an
     preferences (which also hides the controls) or with another value, a refusal and a write
     never sent put the saved value back with `Could not save`. `412 request.version-mismatch`
     reads again: a read holding the value counts as saved, otherwise the pick is sent once more
-    against the version read. A write without a known outcome (no answer, `408`, `5xx`) is never
-    sent again: the account is read at once, then 2, 4 and 8 s later
+    against the version read. The patch runs under the exclusive session lock and waits 10 s at
+    most for its answer (`WRITE_TIMEOUT`, as the status message's writes), so a stalled
+    connection releases the lock for sign-in, sign-out and organization switches. A write
+    without a known outcome (no answer, that timeout, `408`, `5xx`) is never sent again: the
+    account is read at once, then 2, 4 and 8 s later
     (`ACCOUNT_PREFERENCES_SETTLE_DELAYS_MS`), and only a read past the version sent holding the
     value confirms it; otherwise the last read value shows with `Could not confirm the
 preference`. A session held by another account stops the write silently, the saved value
