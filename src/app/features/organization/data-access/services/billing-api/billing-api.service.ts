@@ -9,10 +9,12 @@ import {
   BillingService,
   type BillingSubscription,
   type BillingSubscriptionDetails,
+  type BillingUsage,
 } from '@cadenway/api-client';
 import { firstValueFrom, fromEvent, type Observable, takeUntil } from 'rxjs';
 
 import type { PlanOffer } from '../../../models/billing-plan/billing-plan.interface';
+import type { MonthlyUsage } from '../../../models/billing-usage/billing-usage.interface';
 import type { InvoicePage } from '../../../models/invoice/invoice.interface';
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
 import type {
@@ -22,6 +24,7 @@ import type {
   SubscriptionDetails,
 } from '../../../models/subscription-details/subscription-details.interface';
 import { toPlanOffers } from '../../adapters/billing-plan/billing-plan.adapter';
+import { toMonthlyUsage } from '../../adapters/billing-usage/billing-usage.adapter';
 import {
   type InvoicePageDto,
   secureUrl,
@@ -149,6 +152,23 @@ export class BillingApi {
       this.billing.getBillingSubscription(),
     );
     return toOrganizationSubscription(subscription);
+  }
+
+  /**
+   * Method usage
+   *
+   * @description
+   * Reads the current organization's monthly API calls and automation runs
+   * (`GET /v1/billing/usage`). Only an owner may read them; others get `403`. Rejects with `503`
+   * (with `Retry-After`) while Billing cannot read its counters or the plan, and with an error
+   * when the answer does not follow the contract.
+   *
+   * @param {AbortSignal} [signal] - Abort signal of the resource.
+   * @returns {Promise<MonthlyUsage>} The counters of the month.
+   */
+  public async usage(signal?: AbortSignal): Promise<MonthlyUsage> {
+    const usage: BillingUsage = await abortable(this.billing.getBillingUsage(), signal);
+    return toMonthlyUsage(usage);
   }
 
   /**

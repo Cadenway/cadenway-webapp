@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { ApplicationRef, type DebugElement, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -14,6 +14,10 @@ import {
 
 import { BillingApi } from '../../../data-access/services/billing-api/billing-api.service';
 import { LargestFilesApi } from '../../../data-access/services/largest-files-api/largest-files-api.service';
+import type {
+  MonthlyCounter,
+  MonthlyUsage,
+} from '../../../models/billing-usage/billing-usage.interface';
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
 import { QuotasPage } from './quotas-page.component';
@@ -76,12 +80,98 @@ function usage(seatsUsed: number, storageUsedBytes: number): OrganizationSubscri
  * A Billing refusal as the generated client rejects it.
  *
  * @param {number} status - HTTP status.
+ * @param {Record<string, string>} [headers] - Response headers.
  * @returns {Error} The rejection.
  */
-function httpError(status: number): Error {
+function httpError(status: number, headers: Record<string, string> = {}): Error {
   return new Error('Billing refused', {
-    cause: new HttpErrorResponse({ status, url: '/v1/billing/subscription' }),
+    cause: new HttpErrorResponse({
+      status,
+      url: '/v1/billing/subscription',
+      headers: new HttpHeaders(headers),
+    }),
   });
+}
+
+/**
+ * Function refusedUsage
+ *
+ * @description
+ * A monthly counters read Billing refuses (`403`), which shows nothing.
+ *
+ * @returns {Mock<() => Promise<MonthlyUsage>>} The fake.
+ */
+function refusedUsage(): Mock<() => Promise<MonthlyUsage>> {
+  return vi.fn(() => Promise.reject(httpError(403)));
+}
+
+/**
+ * Function counter
+ *
+ * @description
+ * A counter limited to `limit`, measured since the start of November 2026.
+ *
+ * @param {number} used - Units counted.
+ * @param {number} limit - Monthly limit.
+ * @returns {MonthlyCounter} The counter.
+ */
+function counter(used: number, limit: number): MonthlyCounter {
+  return {
+    used,
+    allowance: { kind: 'limited', limit },
+    measuredSince: Date.parse('2026-11-01T00:00:00Z'),
+  };
+}
+
+/**
+ * Function november
+ *
+ * @description
+ * Monthly counters of November 2026, by default the mockup's 412,000 of 500,000 API calls and
+ * 8,214 of 10,000 automation runs (`Organisation.dc.html` lines 1631-1632).
+ *
+ * @param {MonthlyCounter} [apiCalls] - The API calls.
+ * @param {MonthlyCounter} [automationRuns] - The automation runs.
+ * @returns {MonthlyUsage} The counters.
+ */
+function november(
+  apiCalls: MonthlyCounter = counter(412_000, 500_000),
+  automationRuns: MonthlyCounter = counter(8214, 10_000),
+): MonthlyUsage {
+  return {
+    periodStart: Date.parse('2026-11-01T00:00:00Z'),
+    periodEnd: Date.parse('2026-12-01T00:00:00Z'),
+    apiCalls,
+    automationRuns,
+  };
+}
+
+/**
+ * Function atClock
+ *
+ * @description
+ * Fakes the clock only (the reads keep their real timers) at the given instant.
+ *
+ * @param {string} instant - ISO 8601 instant.
+ */
+function atClock(instant: string): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(instant));
+}
+
+/**
+ * Function rowIds
+ *
+ * @description
+ * The test ids of the limits card's rows, in their order.
+ *
+ * @param {HTMLElement} host - The page element.
+ * @returns {string[]} The ids.
+ */
+function rowIds(host: HTMLElement): string[] {
+  return [...host.querySelectorAll('[data-testid^="quota-"]')]
+    .map((element: Element) => element.getAttribute('data-testid') ?? '')
+    .filter((id: string) => !id.endsWith('-retry'));
 }
 
 /**
@@ -120,18 +210,23 @@ interface Rendered {
  * Function render
  *
  * @description
- * Renders the page over the shared store, whose Billing read is faked.
+ * Renders the page over the shared store, whose Billing reads are faked.
  *
  * @param {Mock<() => Promise<OrganizationSubscription>>} subscription - Fake of the Billing read.
+ * @param {Mock<() => Promise<MonthlyUsage>>} [monthly] - Fake of the monthly counters read,
+ * refused with a `403` by default (nothing shown).
  * @returns {Rendered} The page and its fakes.
  */
-function render(subscription: Mock<() => Promise<OrganizationSubscription>>): Rendered {
+function render(
+  subscription: Mock<() => Promise<OrganizationSubscription>>,
+  monthly: Mock<() => Promise<MonthlyUsage>> = refusedUsage(),
+): Rendered {
   const toasts: { success: Mock; error: Mock } = { success: vi.fn(), error: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
       provideCadenwayIcons(),
       { provide: WORKSPACE_CONTEXT, useValue: workspace },
-      { provide: BillingApi, useValue: { subscription } },
+      { provide: BillingApi, useValue: { subscription, usage: monthly } },
       { provide: CwToastService, useValue: toasts },
       SubscriptionStore,
     ],
@@ -149,17 +244,19 @@ function render(subscription: Mock<() => Promise<OrganizationSubscription>>): Re
  * page of the organization.
  *
  * @param {Mock<() => Promise<OrganizationSubscription>>} subscription - Fake of the Billing read.
+ * @param {Mock<() => Promise<MonthlyUsage>>} [monthly] - Fake of the monthly counters read.
  * @returns {Promise<Rendered>} The page and its fakes, before its own refresh settled.
  */
 async function renderAfterRead(
   subscription: Mock<() => Promise<OrganizationSubscription>>,
+  monthly: Mock<() => Promise<MonthlyUsage>> = refusedUsage(),
 ): Promise<Rendered> {
   const toasts: { success: Mock; error: Mock } = { success: vi.fn(), error: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
       provideCadenwayIcons(),
       { provide: WORKSPACE_CONTEXT, useValue: workspace },
-      { provide: BillingApi, useValue: { subscription } },
+      { provide: BillingApi, useValue: { subscription, usage: monthly } },
       { provide: CwToastService, useValue: toasts },
       SubscriptionStore,
     ],
@@ -503,5 +600,198 @@ describe('QuotasPage', () => {
       });
     });
     expect(toasts.success).not.toHaveBeenCalled();
+  });
+
+  describe('monthly counters', () => {
+    it('shows the mockup API calls and automation runs, the cycle and the forecast', async () => {
+      atClock('2026-11-21T18:00:00Z');
+      const { fixture }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        vi.fn(() => Promise.resolve(november())),
+      );
+      const host: HTMLElement = await settle(fixture);
+
+      expect(host.querySelector('[data-testid="quotas-cycle"]')?.textContent.trim()).toBe(
+        'Cycle from November 1 to November 30, 2026 · monthly counters reset in 10 days.',
+      );
+      expect(rowIds(host)).toEqual([
+        'quota-seats',
+        'quota-storage',
+        'quota-api-calls',
+        'quota-automation-runs',
+        'quota-guests',
+      ]);
+      const api: HTMLElement | null = row(host, 'api-calls');
+      expect(api?.getAttribute('data-zone')).toBe('high');
+      expect(api?.querySelector('[role="meter"]')?.getAttribute('aria-valuetext')).toBe(
+        '412,000 / 500,000',
+      );
+      expect(api?.textContent).toContain('API calls (month)');
+      expect(api?.textContent).toContain(
+        'High: at the current pace, the limit will be reached on November 26.',
+      );
+      const runs: HTMLElement | null = row(host, 'automation-runs');
+      expect(runs?.getAttribute('data-zone')).toBe('high');
+      expect(runs?.querySelector('[role="meter"]')?.getAttribute('aria-valuetext')).toBe(
+        '8,214 / 10,000',
+      );
+      expect(runs?.textContent).toContain('Automation runs (month)');
+      expect(runs?.textContent).toContain(
+        'High: at the current pace, the limit will be reached on November 26.',
+      );
+      expect(
+        fixture.debugElement
+          .queryAll(By.directive(CwMeter))
+          .map((meter: DebugElement) => (meter.componentInstance as CwMeter).marker()),
+      ).toEqual([20, 80_000_000_000, 400_000, 8000]);
+    });
+
+    it('writes the room left at a pace that ends the month below the limit, and a limit reached', async () => {
+      atClock('2026-11-21T18:00:00Z');
+      const { fixture }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        vi.fn(() => Promise.resolve(november(counter(100_000, 500_000), counter(10_000, 10_000)))),
+      );
+      const host: HTMLElement = await settle(fixture);
+
+      expect(row(host, 'api-calls')?.getAttribute('data-zone')).toBe('normal');
+      expect(row(host, 'api-calls')?.textContent).toContain('400,000 left this month.');
+      expect(row(host, 'automation-runs')?.getAttribute('data-zone')).toBe('critical');
+      expect(row(host, 'automation-runs')?.textContent).toContain(
+        'Critical: the monthly limit is reached.',
+      );
+    });
+
+    it('shows an unlimited or contract counter without a gauge, and when counting started', async () => {
+      atClock('2026-12-20T10:00:00Z');
+      const since: number = Date.parse('2026-12-14T09:30:00Z');
+      const { fixture }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        vi.fn(() =>
+          Promise.resolve({
+            periodStart: Date.parse('2026-12-01T00:00:00Z'),
+            periodEnd: Date.parse('2027-01-01T00:00:00Z'),
+            apiCalls: { used: 912_400, allowance: { kind: 'contract' }, measuredSince: since },
+            automationRuns: { used: 37, allowance: { kind: 'unlimited' }, measuredSince: since },
+          } satisfies MonthlyUsage),
+        ),
+      );
+      const host: HTMLElement = await settle(fixture);
+
+      expect(host.querySelector('[data-testid="quotas-cycle"]')?.textContent.trim()).toBe(
+        'Cycle from December 1 to December 31, 2026 · monthly counters reset in 12 days.',
+      );
+      expect(row(host, 'api-calls')?.querySelector('[role="meter"]')).toBeNull();
+      expect(row(host, 'api-calls')?.textContent).toContain('912,400');
+      expect(row(host, 'api-calls')?.textContent).toContain(
+        'Set by your contract. Counted since December 14.',
+      );
+      expect(row(host, 'automation-runs')?.querySelector('[role="meter"]')).toBeNull();
+      expect(row(host, 'automation-runs')?.textContent).toContain('37');
+      expect(row(host, 'automation-runs')?.textContent).toContain(
+        'Unlimited. Counted since December 14.',
+      );
+    });
+
+    it('holds the counters gauges as skeletons while they are read', async () => {
+      const { fixture }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        vi.fn(() => new Promise<MonthlyUsage>(() => undefined)),
+      );
+      const host: HTMLElement = fixture.nativeElement as HTMLElement;
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(row(host, 'seats')?.textContent).toContain('18 / 25');
+      });
+      expect(row(host, 'api-calls')?.textContent).toContain('API calls (month)');
+      expect(row(host, 'api-calls')?.getAttribute('aria-busy')).toBe('true');
+      expect(row(host, 'automation-runs')?.getAttribute('aria-busy')).toBe('true');
+      expect(host.querySelector('[data-testid="quotas-cycle"]')).toBeNull();
+    });
+
+    it('shows Billing unavailable in their place with its Retry-After, and reads again on Retry', async () => {
+      atClock('2026-11-21T18:00:00Z');
+      const monthly: Mock<() => Promise<MonthlyUsage>> = vi
+        .fn<() => Promise<MonthlyUsage>>()
+        .mockRejectedValueOnce(httpError(503, { 'Retry-After': '30' }))
+        .mockResolvedValue(november());
+      const { fixture }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        monthly,
+      );
+      const host: HTMLElement = await settle(fixture);
+
+      const failure: HTMLElement | null = row(host, 'monthly-usage');
+      expect(failure?.getAttribute('role')).toBe('alert');
+      expect(failure?.textContent).toContain(
+        'The monthly API calls and automation runs are unavailable right now.',
+      );
+      expect(failure?.textContent).toContain('Try again in 30 seconds.');
+      expect(row(host, 'seats')?.textContent).toContain('18 / 25');
+      expect(row(host, 'guests')).not.toBeNull();
+      expect(host.querySelector('[data-testid="quotas-failed"]')).toBeNull();
+
+      host.querySelector<HTMLButtonElement>('[data-testid="quota-monthly-usage-retry"]')?.click();
+      await vi.waitFor(async () => {
+        await settle(fixture);
+        expect(row(host, 'api-calls')?.textContent).toContain('412,000 / 500,000');
+      });
+      expect(monthly).toHaveBeenCalledTimes(2);
+      expect(row(host, 'monthly-usage')).toBeNull();
+    });
+
+    it('tells another failure apart from an unavailable Billing', async () => {
+      const { fixture }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        vi.fn(() => Promise.reject(httpError(500))),
+      );
+      const host: HTMLElement = await settle(fixture);
+
+      expect(row(host, 'monthly-usage')?.textContent).toContain(
+        'The monthly API calls and automation runs could not be loaded.',
+      );
+      expect(row(host, 'monthly-usage')?.textContent).toContain('Try again in a moment.');
+    });
+
+    it('exports the counters with their limits and shares', async () => {
+      atClock('2026-11-27T10:00:00Z');
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+      let saved: Blob | undefined;
+      vi.spyOn(URL, 'createObjectURL').mockImplementation((blob: Blob | MediaSource) => {
+        saved = blob as Blob;
+        return 'blob:usage';
+      });
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      const { fixture, toasts }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        vi.fn(() =>
+          Promise.resolve(
+            november(counter(412_000, 500_000), {
+              used: 37,
+              allowance: { kind: 'unlimited' },
+              measuredSince: Date.parse('2026-11-01T00:00:00Z'),
+            }),
+          ),
+        ),
+      );
+      const host: HTMLElement = await settle(fixture);
+
+      host.querySelector<HTMLButtonElement>('[data-testid="quotas-export"]')?.click();
+      await vi.waitFor(() => {
+        expect(toasts.success).toHaveBeenCalled();
+      });
+
+      expect(await saved?.text()).toBe(
+        [
+          'Section,Metric,Value,Limit,Usage or change',
+          'Team plan limits,Seats,18,25,72.0%',
+          'Team plan limits,Storage (GB),92.4,100,92.4%',
+          'Team plan limits,API calls (month),412000,500000,82.4%',
+          'Team plan limits,Automation runs (month),37,,',
+          'Team plan limits,Guests,4,,',
+          '',
+        ].join('\r\n'),
+      );
+    });
   });
 });

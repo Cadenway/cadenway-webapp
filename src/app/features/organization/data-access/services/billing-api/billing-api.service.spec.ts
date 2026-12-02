@@ -9,6 +9,7 @@ import { NEVER, of } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { PlanOffer } from '../../../models/billing-plan/billing-plan.interface';
+import type { MonthlyUsage } from '../../../models/billing-usage/billing-usage.interface';
 import type { SubscriptionDetails } from '../../../models/subscription-details/subscription-details.interface';
 import { BillingApi, retryAfterSeconds } from './billing-api.service';
 
@@ -158,6 +159,35 @@ describe('BillingApi', () => {
     controller.abort();
 
     await expect(read).rejects.toThrow();
+  });
+
+  it('reads the monthly counters as display models', async () => {
+    billing['getBillingUsage'] = vi.fn(() =>
+      of({
+        period: { start: '2026-11-01T00:00:00Z', end: '2026-12-01T00:00:00Z' },
+        apiCalls: {
+          used: 412_000,
+          allowance: { kind: 'limited', limit: 500_000 },
+          measuredSince: '2026-11-01T00:00:00Z',
+        },
+        automationRuns: {
+          used: 8214,
+          allowance: { kind: 'limited', limit: 10_000 },
+          measuredSince: '2026-11-01T00:00:00Z',
+        },
+      }),
+    );
+
+    const usage: MonthlyUsage = await TestBed.inject(BillingApi).usage();
+
+    expect(billing['getBillingUsage']).toHaveBeenCalledWith();
+    expect(usage.periodEnd).toBe(Date.parse('2026-12-01T00:00:00Z'));
+    expect(usage.apiCalls).toEqual({
+      used: 412_000,
+      allowance: { kind: 'limited', limit: 500_000 },
+      measuredSince: Date.parse('2026-11-01T00:00:00Z'),
+    });
+    expect(usage.automationRuns.used).toBe(8214);
   });
 
   it('starts the Team checkout with its idempotency key and the interval chosen', async () => {

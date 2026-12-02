@@ -11,30 +11,61 @@
     </cw-card-action>
   </cw-card-header>
   <cw-card-content class="flex flex-col gap-5">
-    @for (meter of meters(); track meter.id) {
-      @if (meter.limit === null) {
-        <div [attr.data-testid]="'quota-' + meter.id">
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-sm font-medium">{{ meter.label }}</span>
-            <span class="shrink-0 text-sm text-muted-foreground tabular-nums">{{
-              meter.text
-            }}</span>
-          </div>
-          @if (meter.note) {
-            <p class="mt-1.5 text-xs text-muted-foreground">{{ meter.note }}</p>
-          }
+    @for (row of meters(); track row.id) {
+      @if (pendingOf(row); as pending) {
+        <div
+          class="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3"
+          role="alert"
+          [attr.data-testid]="'quota-' + pending.id"
+        >
+          <ng-icon
+            size="1rem"
+            class="text-destructive"
+            [name]="pending.unavailable ? 'phosphorPlugsBold' : 'phosphorWarningCircleBold'"
+            aria-hidden="true"
+          />
+          <p class="min-w-0 flex-1 text-sm">
+            <span class="font-medium">{{ pending.message }}</span>
+            <span class="text-muted-foreground"> {{ pending.detail }}</span>
+          </p>
+          <button
+            cwButton
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="quota-monthly-usage-retry"
+            (click)="retried.emit()"
+            i18n="@@organization.quotas.usage-retry"
+          >
+            Retry
+          </button>
         </div>
-      } @else {
-        <cw-meter
-          [attr.data-testid]="'quota-' + meter.id"
-          [label]="meter.label"
-          [value]="meter.used"
-          [max]="meter.limit"
-          [marker]="0.8 * meter.limit"
-          [zone]="meter.zone"
-          [format]="format(meter)"
-          [note]="meter.note"
-        />
+      } @else if (meterOf(row); as meter) {
+        @if (meter.limit === null) {
+          <div [attr.data-testid]="'quota-' + meter.id">
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-sm font-medium">{{ meter.label }}</span>
+              <span class="shrink-0 text-sm text-muted-foreground tabular-nums">{{
+                meter.text
+              }}</span>
+            </div>
+            @if (meter.note) {
+              <p class="mt-1.5 text-xs text-muted-foreground">{{ meter.note }}</p>
+            }
+          </div>
+        } @else {
+          <cw-meter
+            [attr.data-testid]="'quota-' + meter.id"
+            [label]="meter.label"
+            [value]="meter.used"
+            [max]="meter.limit"
+            [marker]="0.8 * meter.limit"
+            [zone]="meter.zone"
+            [format]="format(meter)"
+            [note]="meter.note"
+            [loading]="meter.loading ?? false"
+          />
+        }
       }
     }
   </cw-card-content>

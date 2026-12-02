@@ -110,6 +110,8 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
 ## Dependencies
 
 - `@cadenway/api-client`: `AuthService.reauthenticate` through `data-access/`.
+- API tokens: Organization's `ui/components/api-usage-strip` (`ApiUsageStrip`) for the API usage
+  strip.
 - `@cadenway/api-client`: `NotificationPreferencesService.getNotificationPreferences` and
   `updateNotificationPreferences`, each after `AuthService.getCurrentUser` under Auth's
   `withSessionLock` (`notifications`), through `data-access/`; `@cadenway/ui` `card`,
@@ -228,8 +230,12 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   today's calendar date a whole number of years ahead (the `1 year` option), and a date
   otherwise; within 7 days it shows in grenat. Below 768 px the table becomes cards and keeps its
   explicit table, row, column header and cell roles; its header row stays for screen readers only
-  (`sr-only`). Known gap: the API usage strip
-  (`Compte.dc.html` lines 535-540) is hidden until billing counts API calls (B15).
+  (`sr-only`).
+- API tokens, usage: under the header, Organization's `ApiUsageStrip`
+  (`ui/components/api-usage-strip`, `Compte.dc.html` lines 535-540) shows the organization's API
+  calls this month to an owner, with `See quotas`; it reads Billing's monthly counters itself and
+  shows nothing to anyone else, since Billing answers an owner only. Its loading and failure stay
+  in the strip and never reach the page's error boundary.
 
 - `notifications` (`Compte.dc.html` lines 355-403): the `Events` matrix (7 events × in the app,
   email, mobile, each box named `<event> in the app | by email | on mobile`), `Email summary`

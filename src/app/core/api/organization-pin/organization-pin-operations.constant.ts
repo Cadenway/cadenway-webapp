@@ -3,7 +3,7 @@
  *
  * @description
  * Methods and paths whose generated public validators declare If-Organization-Match in
- * @cadenway/contracts 0.52.1. Match full paths so unrelated operations do not gain the header.
+ * @cadenway/contracts 0.53.0. Match full paths so unrelated operations do not gain the header.
  *
  * @type {ReadonlyArray<readonly [string, RegExp]>}
  */
@@ -41,6 +41,7 @@ export const ORGANIZATION_PIN_OPERATIONS: readonly (readonly [string, RegExp])[]
   ['GET', /^\/v1\/automation-runs$/],
   ['GET', /^\/v1\/billing\/subscription$/],
   ['GET', /^\/v1\/billing\/subscription\/details$/],
+  ['GET', /^\/v1\/billing\/usage$/],
   ['PUT', /^\/v1\/billing\/subscription\/seats$/],
   ['DELETE', /^\/v1\/billing\/subscription\/scheduled-seat-change$/],
   ['PUT', /^\/v1\/billing\/subscription\/scheduled-plan-change$/],

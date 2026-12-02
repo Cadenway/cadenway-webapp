@@ -8,6 +8,7 @@ import { provideCadenwayIcons } from '@cadenway/icons';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { ApiUsageStrip } from '@features/organization/ui/components/api-usage-strip';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 import { unsavedChangesGuard } from '@shared/unsaved-changes';
 
@@ -27,6 +28,18 @@ import { ApiTokensPage } from './api-tokens-page.component';
   template: '<p data-testid="boundary">Could not load this section</p>',
 })
 class FakeBoundary {}
+
+/**
+ * Component FakeUsageStrip
+ *
+ * @description
+ * Stands in for Organization's API usage strip, which reads Billing and has its own spec.
+ */
+@Component({
+  selector: 'cw-api-usage-strip',
+  template: '<p data-testid="api-usage-strip">API calls for Atelier Nord this month</p>',
+})
+class FakeUsageStrip {}
 
 /**
  * Component Elsewhere
@@ -129,6 +142,10 @@ describe('ApiTokensPage', () => {
           useValue: { organization: signal({ id: 'o1', name: 'Atelier Nord' }) },
         },
       ],
+    });
+    TestBed.overrideComponent(ApiTokensPage, {
+      remove: { imports: [ApiUsageStrip] },
+      add: { imports: [FakeUsageStrip] },
     });
   });
 
@@ -247,6 +264,21 @@ describe('ApiTokensPage', () => {
     expect(view(harness).querySelectorAll('[role="columnheader"]')).toHaveLength(5);
     expect(view(harness).querySelectorAll('tbody [role="row"]')).toHaveLength(3);
     expect(view(harness).querySelectorAll('tbody [role="cell"]')).toHaveLength(15);
+  });
+
+  it('shows the API usage strip between the header and the tokens', async () => {
+    const harness: RouterTestingHarness = await open();
+
+    const strip: Element | null = view(harness).querySelector('[data-testid="api-usage-strip"]');
+    expect(strip).not.toBeNull();
+    expect(
+      view(harness)
+        .querySelector('header')
+        ?.compareDocumentPosition(strip as Node),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(strip?.compareDocumentPosition(view(harness).querySelector('table') as Node)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it('words an expiry up to 90 days in days and a whole year ahead in years', async () => {

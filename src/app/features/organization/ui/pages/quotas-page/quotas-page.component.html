@@ -10,6 +10,9 @@
         >
           Quotas and usage
         </h1>
+        @if (cycle(); as cycleLine) {
+          <p class="text-sm text-muted-foreground" data-testid="quotas-cycle">{{ cycleLine }}</p>
+        }
       </div>
       <button
         cwButton
@@ -47,7 +50,7 @@
       </cw-alert>
     }
 
-    <cw-quota-meters [title]="limitsTitle()" [meters]="meters()" />
+    <cw-quota-meters [title]="limitsTitle()" [meters]="meters()" (retried)="usage.retry()" />
 
     <section
       class="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-4"
