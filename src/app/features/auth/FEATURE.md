@@ -17,7 +17,7 @@ its children matches falls through to the next application route.
 
 | Path                       | Screen                                                            | Guard            |
 | -------------------------- | ----------------------------------------------------------------- | ---------------- |
-| `/login`                   | Providers, company SSO entry, password, e-mail code entry         |                  |
+| `/login`                   | Configured providers, company SSO entry, password, e-mail code    |                  |
 | `/login/sso`               | Work address checked with `discoverSignInMethods`                 |                  |
 | `/login/code`              | E-mail code sign-in (`Otp`, sign-in usage)                        |                  |
 | `/login/two-step`          | Two-step challenge: app, security key, backup code                |                  |
@@ -57,11 +57,11 @@ was scheduled, whose session the gateway already ended.
   `InvitationLinkService` (`inspectInvitationLink`, `acceptInvitationLink`), `OwnershipTransferService`
   (`listReceivedOwnershipTransfers`, `acceptOwnershipTransfer`, `declineOwnershipTransfer`),
   `OrganizationDeletionService` (`listOwnedOrganizationDeletions`, `cancelOrganizationDeletion`),
-  `ProfileMediaService`)
+  `ProfileMediaService`, `SignInProvidersService.listEnabledSignInProviders`)
   through `data-access/`; `@simplewebauthn/browser` for the security key.
 - `@layouts/auth-layout` and `@layouts/auth-layout/providers` (root route only), `@core/theme`,
   `@core/config` (`siteUrl`), `@core/api` (`readProblem`), `@core/locale`
-  (`LocaleService.remember()` before the login, sign-up and SSO pages hand the browser to a
+  (`LocaleService.remember()` before the login and SSO pages hand the browser to a
   provider, so the return to `/auth/federated/continue` keeps the locale), `@core/ui-labels`
   (`provideCadenwayUiLabels`, on the root route), `@shared/initials` (`initialsOf`, the
   organization marks of `/organizations` and `/organizations/new`).
@@ -77,6 +77,16 @@ was scheduled, whose session the gateway already ended.
   screen with `Sign in again` (`auth.two-step.sign-in-again`).
 - The federated continuation is redeemed once per flow store, with an empty body; the gateway
   clears the cookie on every outcome.
+- The sign-in screen offers only the social providers the deployment configures
+  (`listEnabledSignInProviders`, contracts 0.60.0, read once per page; only GitHub for now), in
+  the mockup's order: none while the list is read, when it is empty or when its read fails,
+  since the gateway refuses a provider it does not configure. Company SSO stays. A provider signs
+  in only to an account that linked it from Account › Security (`Sign-in providers`, owned by
+  Account).
+- Deviation from `Inscription.dc.html`: the sign-up screen shows no provider button and no
+  `or with your email address` separator, since no federated flow creates an account yet
+  (`auth.yaml`, `listEnabledSignInProviders`). The mockup draws the Google, GitHub, Microsoft and
+  GitLab buttons there.
 - Sign-in, its second step, the address verification, the federated continuation, sign-out and
   the session's organization switch run under the exclusive `withSessionLock`. After a creation,
   the switch to the new organization, the check that it is current and the logo upload run under

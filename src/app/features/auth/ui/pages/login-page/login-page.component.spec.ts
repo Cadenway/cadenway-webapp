@@ -70,14 +70,21 @@ interface Rendered {
  *
  * @param {SessionResult} result - The sign-in outcome.
  * @param {boolean} prefilled - Whether the address comes from a remembered account.
+ * @param {() => Promise<readonly string[]>} enabledProviders - The providers the deployment
+ * configures.
  * @returns {Promise<Rendered>} The page and its fakes.
  */
-async function render(result: SessionResult, prefilled: boolean = false): Promise<Rendered> {
+async function render(
+  result: SessionResult,
+  prefilled: boolean = false,
+  enabledProviders: () => Promise<readonly string[]> = () => Promise.resolve(['google', 'github']),
+): Promise<Rendered> {
   const flow: Record<string, unknown> = {
     email: signal(prefilled ? 'camille.martin@ateliernord.fr' : ''),
     prefilled: signal(prefilled),
     rememberMe: signal(true),
     federatedStarting: signal(false),
+    enabledProviders: vi.fn(enabledProviders),
     setReturnUrl: vi.fn(),
     setEmail: vi.fn(),
     setRememberMe: vi.fn(),
@@ -230,5 +237,30 @@ describe('LoginPage', () => {
 
     expect(page.flow['startFederatedSignIn']).toHaveBeenCalledWith('github');
     expect(page.host.textContent).toContain('Sign-in is unavailable. Try again in a moment.');
+  });
+
+  it('offers only the providers the deployment configures, in the mockup order', async () => {
+    const page: Rendered = await render({ kind: 'challenge' }, false, () =>
+      Promise.resolve(['github', 'google']),
+    );
+
+    const labels: string[] = Array.from(
+      page.host.querySelectorAll('[data-testid="provider-buttons"] button'),
+    ).map((button: Element) => button.textContent.trim());
+    expect(labels).toEqual(['Google', 'GitHub']);
+    expect(page.host.textContent).not.toContain('Microsoft');
+    expect(page.host.textContent).toContain('Continue with company SSO');
+  });
+
+  it('offers no provider when none is configured or the list cannot be read', async () => {
+    const none: Rendered = await render({ kind: 'challenge' }, false, () => Promise.resolve([]));
+    expect(none.host.querySelector('[data-testid="provider-buttons"]')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const failed: Rendered = await render({ kind: 'challenge' }, false, () =>
+      Promise.reject(new Error('offline')),
+    );
+    expect(failed.host.querySelector('[data-testid="provider-buttons"]')).toBeNull();
+    expect(failed.host.textContent).toContain('Continue with company SSO');
   });
 });

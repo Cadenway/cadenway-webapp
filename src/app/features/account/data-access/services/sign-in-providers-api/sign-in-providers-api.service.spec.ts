@@ -1,0 +1,116 @@
+import { TestBed } from '@angular/core/testing';
+import { AuthService, SignInProvidersService } from '@cadenway/api-client';
+import { of, throwError } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+
+import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
+import { SignInProvidersApi } from './sign-in-providers-api.service';
+
+describe('SignInProvidersApi', () => {
+  let auth: { getCurrentUser: Mock };
+  let providers: Record<string, Mock>;
+  let api: SignInProvidersApi;
+
+  beforeEach(() => {
+    auth = { getCurrentUser: vi.fn(() => of({ id: 'u-camille' })) };
+    providers = {
+      listEnabledSignInProviders: vi.fn(() => of({ providers: [{ provider: 'github' }] })),
+      listLinkedSignInProviders: vi.fn(() =>
+        of({
+          items: [
+            {
+              provider: 'github',
+              accountLabel: '@cmartin',
+              enabled: true,
+              linkedAt: '2026-05-12T16:05:00Z',
+              lastUsedAt: null,
+            },
+          ],
+          hasPassword: true,
+        }),
+      ),
+      startSignInProviderLink: vi.fn(() =>
+        of({ authorizationUrl: 'https://github.com/login/oauth/authorize?state=s' }),
+      ),
+      finishSignInProviderLink: vi.fn(() =>
+        of({
+          provider: 'github',
+          accountLabel: '@cmartin',
+          enabled: true,
+          linkedAt: '2026-11-09T13:24:00Z',
+          lastUsedAt: null,
+        }),
+      ),
+      unlinkSignInProvider: vi.fn(() => of(undefined)),
+    };
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, _options: LockOptions, run: () => Promise<void>): Promise<void> =>
+          run(),
+      },
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: auth },
+        { provide: SignInProvidersService, useValue: providers },
+      ],
+    });
+    api = TestBed.inject(SignInProvidersApi);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    TestBed.resetTestingModule();
+  });
+
+  it('reads the configured providers and the links of the checked account', async () => {
+    await expect(api.overview('u-camille')).resolves.toEqual({
+      rows: [
+        {
+          provider: 'github',
+          name: 'GitHub',
+          icon: 'svglGithubLight',
+          linked: true,
+          accountLabel: '@cmartin',
+          enabled: true,
+        },
+      ],
+      hasPassword: true,
+    });
+    expect(auth.getCurrentUser).toHaveBeenCalled();
+  });
+
+  it('reads and writes nothing for another account', async () => {
+    await expect(api.overview('u-lea')).rejects.toBeInstanceOf(AccountChangedError);
+    await expect(api.unlink('u-lea', 'github')).rejects.toBeInstanceOf(AccountChangedError);
+    expect(providers['listLinkedSignInProviders']).not.toHaveBeenCalled();
+    expect(providers['unlinkSignInProvider']).not.toHaveBeenCalled();
+  });
+
+  it('starts, finishes and removes a link', async () => {
+    await expect(api.startLink('u-camille', 'github')).resolves.toBe(
+      'https://github.com/login/oauth/authorize?state=s',
+    );
+    expect(providers['startSignInProviderLink']).toHaveBeenCalledWith({ provider: 'github' });
+    await expect(api.finishLink('u-camille')).resolves.toBe('github');
+    expect(providers['finishSignInProviderLink']).toHaveBeenCalledWith({});
+    await api.unlink('u-camille', 'github');
+    expect(providers['unlinkSignInProvider']).toHaveBeenCalledWith('github');
+  });
+
+  it('refuses an authorization address that is not HTTPS', async () => {
+    providers['startSignInProviderLink'].mockReturnValueOnce(
+      of({ authorizationUrl: 'http://github.com/authorize' }),
+    );
+    await expect(api.startLink('u-camille', 'github')).rejects.toThrow();
+  });
+
+  it('tells a write never sent from a lost answer', async () => {
+    auth.getCurrentUser.mockReturnValueOnce(
+      throwError(() => new Error('The session lock could not be taken.')),
+    );
+    await expect(api.unlink('u-camille', 'github')).rejects.toBeInstanceOf(WriteNotSentError);
+    expect(providers['unlinkSignInProvider']).not.toHaveBeenCalled();
+  });
+});

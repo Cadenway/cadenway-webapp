@@ -1,0 +1,100 @@
+import { inject, Service } from '@angular/core';
+
+import { readProblem } from '@core/api';
+
+import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
+import { SignInProvidersApi } from '../../data-access/services/sign-in-providers-api/sign-in-providers-api.service';
+import type {
+  LinkFinishOutcome,
+  SignInProvider,
+} from '../../models/sign-in-provider/sign-in-provider.interface';
+import {
+  refusalOf,
+  refusedProvider,
+} from '../../utils/sign-in-provider-refusal/sign-in-provider-refusal.util';
+
+/**
+ * Service SignInProviderLinkOutcome
+ *
+ * @description
+ * Finishes a link continuation for `SignInProviderLinkPage` and carries its outcome to the
+ * `Sign-in providers` card of `SecurityPage`, which the page opens next. Provided by the
+ * componentless parent of `ACCOUNT_ROUTES`, so both pages share it while the account settings
+ * stay open; it holds no secret, only which provider was linked or why it was not. The card takes
+ * the outcome once.
+ *
+ * `finish` redeems the continuation cookie once per call (the gateway clears it on every
+ * outcome). A link made (`201`) is `linked`; a refusal of the contract keeps its reason and the
+ * provider `details.provider` names; a lost answer (no status, `408`, `5xx`) is `unconfirmed`,
+ * since the link may have been made: the card's own read then tells. A session held by another
+ * account sends nothing and keeps no outcome.
+ */
+@Service({ autoProvided: false })
+export class SignInProviderLinkOutcome {
+  // #region Properties
+  /**
+   * Property api
+   *
+   * @description
+   * The sign-in provider operations.
+   *
+   * @type {SignInProvidersApi}
+   * @readonly
+   */
+  private readonly api: SignInProvidersApi = inject(SignInProvidersApi);
+
+  /**
+   * Property outcome
+   *
+   * @description
+   * The outcome not yet shown, or null.
+   *
+   * @type {LinkFinishOutcome | null}
+   */
+  private outcome: LinkFinishOutcome | null = null;
+  // #endregion
+
+  // #region Methods
+  /**
+   * Method finish
+   *
+   * @description
+   * Finishes the link the provider returned from and keeps its outcome for the card, replacing
+   * one not yet shown.
+   *
+   * @param {string} userId - The account the page shows.
+   * @returns {Promise<LinkFinishOutcome | null>} The outcome, or null when another account holds
+   * the session.
+   */
+  public async finish(userId: string): Promise<LinkFinishOutcome | null> {
+    let outcome: LinkFinishOutcome;
+    try {
+      const provider: SignInProvider | null = await this.api.finishLink(userId);
+      outcome = provider === null ? { kind: 'unconfirmed' } : { kind: 'linked', provider };
+    } catch (error: unknown) {
+      if (error instanceof AccountChangedError) return null;
+      const status: number | undefined = readProblem(error)?.status;
+      outcome =
+        status === 0 || status === 408 || (status !== undefined && status >= 500)
+          ? { kind: 'unconfirmed' }
+          : { kind: 'refused', reason: refusalOf(error), provider: refusedProvider(error) };
+    }
+    this.outcome = outcome;
+    return outcome;
+  }
+
+  /**
+   * Method take
+   *
+   * @description
+   * Returns the outcome not yet shown and forgets it.
+   *
+   * @returns {LinkFinishOutcome | null} The outcome, or null.
+   */
+  public take(): LinkFinishOutcome | null {
+    const outcome: LinkFinishOutcome | null = this.outcome;
+    this.outcome = null;
+    return outcome;
+  }
+  // #endregion
+}

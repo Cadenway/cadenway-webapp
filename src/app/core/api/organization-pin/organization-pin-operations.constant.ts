@@ -214,4 +214,12 @@ export const ORGANIZATION_PIN_OPERATIONS: readonly (readonly [string, RegExp])[]
   ['DELETE', /^\/v1\/trash\/entries\/[^/]+$/],
   ['POST', /^\/v1\/trash\/entries\/[^/]+\/restore$/],
   ['POST', /^\/v1\/trash\/empty$/],
+  ['POST', /^\/v1\/import-uploads$/],
+  ['POST', /^\/v1\/imports$/],
+  ['GET', /^\/v1\/imports$/],
+  ['GET', /^\/v1\/imports\/[^/]+$/],
+  ['POST', /^\/v1\/imports\/[^/]+\/columns$/],
+  ['POST', /^\/v1\/imports\/[^/]+\/start$/],
+  ['POST', /^\/v1\/imports\/[^/]+\/cancel$/],
+  ['GET', /^\/v1\/imports\/[^/]+\/report$/],
 ];

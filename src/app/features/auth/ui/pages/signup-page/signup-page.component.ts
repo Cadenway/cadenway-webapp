@@ -30,13 +30,10 @@ import {
 import { NgIcon } from '@ng-icons/core';
 
 import { RuntimeConfigStore } from '@core/config';
-import { LocaleService } from '@core/locale';
 
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
-import type { FederatedProvider } from '../../../models/session/session.interface';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
-import { ProviderButtons } from '../../components/provider-buttons/provider-buttons.component';
 
 /**
  * Constant PASSWORD_MIN_LENGTH
@@ -102,8 +99,10 @@ interface SignupModel {
  * Component SignupPage
  *
  * @description
- * Account creation of `Inscription.dc.html` (`/signup`): social providers, then name, work address,
- * password with `cw-password-strength` and the acceptance of the terms. A taken address shows
+ * Account creation of `Inscription.dc.html` (`/signup`): name, work address, password with
+ * `cw-password-strength` and the acceptance of the terms. Unlike the mockup, it shows no provider
+ * button: a federated sign-in only reaches an account already linked to the provider account and
+ * never creates one (`listEnabledSignInProviders` in `auth.yaml`). A taken address shows
  * `An account already uses this address: sign in.` on the field; a created account
  * opens `/signup/verify`.
  */
@@ -120,7 +119,6 @@ interface SignupModel {
     CwPasswordStrengthLevel,
     FormField,
     NgIcon,
-    ProviderButtons,
     RouterLink,
   ],
   templateUrl: './signup-page.component.html',
@@ -197,18 +195,6 @@ export class SignupPage {
    * @readonly
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
-
-  /**
-   * Property locale
-   *
-   * @description
-   * Remembers the locale of this build before the browser leaves for the provider, so the return
-   * to `/auth/federated/continue` (no locale segment) opens the same locale.
-   *
-   * @type {LocaleService}
-   * @readonly
-   */
-  private readonly locale: LocaleService = inject(LocaleService);
 
   /**
    * Property model
@@ -359,27 +345,6 @@ export class SignupPage {
       },
     });
     focusFirstError(this.signupForm);
-  }
-
-  /**
-   * Method startProvider
-   *
-   * @description
-   * Signs up through a provider: the gateway links or creates the account on return.
-   *
-   * @param {FederatedProvider} provider - The provider.
-   * @returns {Promise<void>} Resolves once the redirect started or was refused.
-   */
-  protected async startProvider(provider: FederatedProvider): Promise<void> {
-    this.problem.set(null);
-    const result: StepResult<string> | null = await this.flow.startFederatedSignIn(provider);
-    if (result === null || this.destroyRef.destroyed) return;
-    if (!result.ok) {
-      this.problem.set(result.problem);
-      return;
-    }
-    this.locale.remember();
-    window.location.assign(result.value);
   }
   // #endregion
 }

@@ -71,6 +71,19 @@
       (backupCodesRequested)="generateCodes()"
     />
 
+    <cw-sign-in-providers-card
+      [overview]="providers.overview()"
+      [failed]="providers.failed()"
+      [busy]="providers.busy()"
+      [busyProvider]="providers.busyProvider()"
+      [disabled]="store.busy() !== null"
+      [notice]="providersNotice()"
+      (linkRequested)="linkProvider($event)"
+      (unlinkRequested)="unlinkProvider($event)"
+      (retryRequested)="providers.reload()"
+      (noticeClosed)="providersNotice.set(null)"
+    />
+
     <cw-sessions-list
       [sessions]="overview.sessions"
       [busyId]="store.busy() === 'revoke' ? store.busyId() : null"

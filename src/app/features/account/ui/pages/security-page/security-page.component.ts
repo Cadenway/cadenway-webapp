@@ -25,13 +25,31 @@ import { type CwToastAction, CwToastService } from '@cadenway/ui/components/toas
 import { NgIcon } from '@ng-icons/core';
 import { take } from 'rxjs';
 
+import { LocaleService } from '@core/locale';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
 import { type UnsavedChanges, warnBeforeUnload } from '@shared/unsaved-changes';
 
+import { providerName } from '../../../constants/sign-in-providers/sign-in-providers.constants';
 import type { AccountSession } from '../../../models/session/session.interface';
+import type {
+  LinkFinishOutcome,
+  LinkStartOutcome,
+  SignInProvider,
+  UnlinkOutcome,
+} from '../../../models/sign-in-provider/sign-in-provider.interface';
+import { SignInProviderLinkOutcome } from '../../../services/sign-in-provider-link-outcome/sign-in-provider-link-outcome.service';
+import { SignInProvidersStore } from '../../../state/sign-in-providers/sign-in-providers.store';
+import {
+  linkFailedTitle,
+  refusalText,
+} from '../../../utils/sign-in-provider-refusal/sign-in-provider-refusal.util';
+import {
+  SignInProvidersCard,
+  type SignInProvidersNotice,
+} from '../../components/sign-in-providers-card/sign-in-providers-card.component';
 import type {
   BackupCodesOutcome,
   DisableOutcome,
@@ -106,9 +124,16 @@ const CONFIRMED_ACTIONS: ReadonlySet<SecurityAction> = new Set<SecurityAction>([
  *   without WebAuthn) opens `SecurityKeyNameDialog`, then the browser's prompt. `Turn off`,
  *   `Remove` and the sessions' `Revoke` and `Sign out the others` ask through one
  *   `cw-alert-dialog`.
+ * - `SignInProvidersCard`, read by the page-scoped `SignInProvidersStore` as a secondary read
+ *   (its failure stays in the card with `Retry`). `Link` starts the provider's flow through the
+ *   reauthentication, remembers the locale and hands the browser to the provider; the return
+ *   (`SignInProviderLinkPage`) leaves its outcome in `SignInProviderLinkOutcome`, which this page
+ *   takes once: `<Provider> linked` toasts, a refusal or an unconfirmed link shows as the card's
+ *   notice. `Unlink` removes the link through the reauthentication, without a confirmation, as
+ *   the mockup does, and toasts `<Provider> unlinked`, or why it was refused (the last sign-in
+ *   method: `Keep at least one method: password or linked provider.`).
  * - `SessionsList`.
- * The mockup's `Sign-in providers` card is not rendered: the contract has no linked providers yet
- * (gap B8). Copying writes to the clipboard and toasts (`Copy failed` when it refuses);
+ * Copying writes to the clipboard and toasts (`Copy failed` when it refuses);
  * downloading saves `cadenway-backup-codes.txt` with a header naming the account. The key and the
  * codes live in page signals only while their dialog shows, and are forgotten once it has left;
  * they never reach a toast, the store or a log. Leaving the page waits for a write on its way
@@ -135,9 +160,10 @@ const CONFIRMED_ACTIONS: ReadonlySet<SecurityAction> = new Set<SecurityAction>([
     PasswordChangeDialog,
     SecurityKeyNameDialog,
     SessionsList,
+    SignInProvidersCard,
     TwoStepCard,
   ],
-  providers: [SecurityStore],
+  providers: [SecurityStore, SignInProvidersStore],
   templateUrl: './security-page.component.html',
 })
 export class SecurityPage implements UnsavedChanges {
@@ -152,6 +178,53 @@ export class SecurityPage implements UnsavedChanges {
    * @readonly
    */
   protected readonly store: InstanceType<typeof SecurityStore> = inject(SecurityStore);
+
+  /**
+   * Property providers
+   *
+   * @description
+   * The `Sign-in providers` card's read and writes.
+   *
+   * @type {InstanceType<typeof SignInProvidersStore>}
+   * @readonly
+   */
+  protected readonly providers: InstanceType<typeof SignInProvidersStore> =
+    inject(SignInProvidersStore);
+
+  /**
+   * Property providersNotice
+   *
+   * @description
+   * The notice of the `Sign-in providers` card: why the last link did not happen, or that it
+   * could not be confirmed; null once closed.
+   *
+   * @type {WritableSignal<SignInProvidersNotice | null>}
+   * @readonly
+   */
+  protected readonly providersNotice: WritableSignal<SignInProvidersNotice | null> = signal(null);
+
+  /**
+   * Property linkOutcome
+   *
+   * @description
+   * The outcome a link continuation left for the card.
+   *
+   * @type {SignInProviderLinkOutcome}
+   * @readonly
+   */
+  private readonly linkOutcome: SignInProviderLinkOutcome = inject(SignInProviderLinkOutcome);
+
+  /**
+   * Property localeService
+   *
+   * @description
+   * Remembers the locale of this build before the browser leaves for a provider, so the return
+   * to the link continuation (no locale segment) opens the same locale.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly localeService: LocaleService = inject(LocaleService);
 
   /**
    * Property workspace
@@ -220,7 +293,9 @@ export class SecurityPage implements UnsavedChanges {
    * @type {Signal<boolean>}
    * @readonly
    */
-  protected readonly busy: Signal<boolean> = computed((): boolean => this.store.busy() !== null);
+  protected readonly busy: Signal<boolean> = computed(
+    (): boolean => this.store.busy() !== null || this.providers.busy() !== null,
+  );
 
   /**
    * Property passwordOpen
@@ -430,12 +505,15 @@ export class SecurityPage implements UnsavedChanges {
    * Constructor
    *
    * @description
-   * Asks the browser to confirm closing the tab while a write is on its way or codes show.
+   * Asks the browser to confirm closing the tab while a write is on its way or codes show, and
+   * shows the outcome a link continuation left for the `Sign-in providers` card.
    *
    * @constructor
    */
   public constructor() {
     warnBeforeUnload((): boolean => this.hasUnsavedChanges());
+    const outcome: LinkFinishOutcome | null = this.linkOutcome.take();
+    if (outcome !== null) this.showLinkOutcome(outcome);
   }
   // #endregion
 
@@ -452,6 +530,7 @@ export class SecurityPage implements UnsavedChanges {
   public hasUnsavedChanges(): boolean {
     return (
       this.store.sending() ||
+      this.providers.sending() ||
       this.codesDelivery !== null ||
       this.setupCodes() !== null ||
       this.backupCodes() !== null
@@ -471,6 +550,7 @@ export class SecurityPage implements UnsavedChanges {
    */
   public async confirmDiscard(): Promise<boolean> {
     if (this.store.sending()) await this.store.sent();
+    if (this.providers.sending()) await this.providers.sent();
     const delivery: Promise<void> | null = this.codesDelivery;
     if (delivery !== null && this.store.busy() === null) await delivery;
     return this.setupCodes() === null && this.backupCodes() === null;
@@ -923,6 +1003,118 @@ export class SecurityPage implements UnsavedChanges {
         return;
       default:
         return;
+    }
+  }
+
+  /**
+   * Method linkProvider
+   *
+   * @description
+   * `Link`: starts the provider's flow (through the reauthentication), remembers the locale and
+   * hands the browser to the provider. A refusal toasts why; a closed reauthentication shows
+   * nothing.
+   *
+   * @param {SignInProvider} provider - The provider.
+   * @returns {Promise<void>} Resolves once the browser left or the refusal showed.
+   */
+  protected async linkProvider(provider: SignInProvider): Promise<void> {
+    this.providersNotice.set(null);
+    const outcome: LinkStartOutcome = await this.providers.link(provider);
+    switch (outcome.kind) {
+      case 'redirect':
+        this.localeService.remember();
+        this.document.defaultView?.location.assign(outcome.url);
+        return;
+      case 'refused':
+        this.toasts.error(linkFailedTitle(providerName(provider)), {
+          description: refusalText(outcome.reason, providerName(provider)),
+        });
+        return;
+      default:
+        return;
+    }
+  }
+
+  /**
+   * Method unlinkProvider
+   *
+   * @description
+   * `Unlink`: removes the link (through the reauthentication) and toasts the mockup's
+   * `<Provider> unlinked`, or why it was refused, or a warning that stays until closed when the
+   * removal could not be confirmed.
+   *
+   * @param {SignInProvider} provider - The provider.
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async unlinkProvider(provider: SignInProvider): Promise<void> {
+    this.providersNotice.set(null);
+    const name: string = providerName(provider);
+    const outcome: UnlinkOutcome = await this.providers.unlink(provider);
+    switch (outcome.kind) {
+      case 'unlinked':
+        this.toasts.success(
+          $localize`:@@account.security.provider-unlinked:${name}:name: unlinked`,
+          {
+            description: $localize`:@@account.security.provider-unlinked-text:You will no longer be able to sign in with this provider.`,
+          },
+        );
+        return;
+      case 'refused':
+        this.toasts.error(
+          $localize`:@@account.security.provider-unlink-failed:${name}:name: could not be unlinked`,
+          { description: refusalText(outcome.reason, name) },
+        );
+        return;
+      case 'unconfirmed':
+        this.warnUntilClosed(
+          $localize`:@@account.security.provider-unlink-unconfirmed:The removal of ${name}:name: could not be confirmed`,
+          {
+            description: $localize`:@@account.security.provider-unlink-unconfirmed-text:Reload the page to see whether it was unlinked.`,
+          },
+        );
+        return;
+      default:
+        return;
+    }
+  }
+
+  /**
+   * Method showLinkOutcome
+   *
+   * @description
+   * Shows how a link continuation ended: the mockup's `<Provider> linked` toast, or a notice in
+   * the card for a refusal or a link the gateway did not confirm.
+   *
+   * @param {LinkFinishOutcome} outcome - The outcome.
+   */
+  private showLinkOutcome(outcome: LinkFinishOutcome): void {
+    switch (outcome.kind) {
+      case 'linked': {
+        const name: string = providerName(outcome.provider);
+        this.toasts.success(
+          $localize`:@@account.security.provider-linked-toast:${name}:name: linked`,
+          {
+            description: $localize`:@@account.security.provider-linked-toast-text:You can now sign in with ${name}:name:.`,
+          },
+        );
+        return;
+      }
+      case 'refused': {
+        const name: string | null =
+          outcome.provider === null ? null : providerName(outcome.provider);
+        this.providersNotice.set({
+          variant: 'destructive',
+          title: linkFailedTitle(name),
+          description: refusalText(outcome.reason, name),
+        });
+        return;
+      }
+      default:
+        this.providersNotice.set({
+          variant: 'warning',
+          title: $localize`:@@account.security.provider-link-unconfirmed:The link could not be confirmed`,
+          description: $localize`:@@account.security.provider-link-unconfirmed-text:Check the list below; link the provider again if it is missing.`,
+        });
     }
   }
 

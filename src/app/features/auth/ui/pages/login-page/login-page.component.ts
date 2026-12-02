@@ -7,6 +7,8 @@ import {
   input,
   type InputSignal,
   type OnInit,
+  resource,
+  type ResourceRef,
   type Signal,
   signal,
   type WritableSignal,
@@ -76,7 +78,8 @@ interface LoginModel {
  * Component LoginPage
  *
  * @description
- * The sign-in screen of `Main.dc.html` (`/login`): social providers, the company SSO entry
+ * The sign-in screen of `Main.dc.html` (`/login`): the social providers the deployment
+ * configures (`listEnabledSignInProviders`, none while it is read or when it fails), the company SSO entry
  * (`/login/sso`), the password form with `Stay signed in for 30 days`, the e-mail code entry
  * (`/login/code`) and the links to `/forgot` and `/signup`. A wrong password shows the attempts
  * left before the lockout; a lockout shows `Account locked for 15 minutes.` An address
@@ -236,6 +239,34 @@ export class LoginPage implements OnInit {
    * @readonly
    */
   protected readonly problem: WritableSignal<AuthProblem | null> = signal(null);
+
+  /**
+   * Property providersRead
+   *
+   * @description
+   * The read of the providers the deployment configures, once per page, as the contract allows.
+   *
+   * @type {ResourceRef<readonly FederatedProvider[] | undefined>}
+   * @readonly
+   */
+  private readonly providersRead: ResourceRef<readonly FederatedProvider[] | undefined> = resource({
+    loader: (): Promise<readonly FederatedProvider[]> => this.flow.enabledProviders(),
+  });
+
+  /**
+   * Property providers
+   *
+   * @description
+   * The provider buttons to show: none while the read runs or after it failed, since a provider
+   * the deployment does not configure refuses the sign-in.
+   *
+   * @type {Signal<readonly FederatedProvider[]>}
+   * @readonly
+   */
+  protected readonly providers: Signal<readonly FederatedProvider[]> = computed(
+    (): readonly FederatedProvider[] =>
+      this.providersRead.hasValue() ? this.providersRead.value() : [],
+  );
 
   /**
    * Property alert

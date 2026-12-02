@@ -19,15 +19,16 @@ screen that formats dates, starts weeks, sets a list's density or animates. Sign
 Workspace mounts `ACCOUNT_ROUTES` below `/:org/account`, inside the settings shell. A componentless
 parent provides the English texts of `cw-password-strength` and `cw-input-otp` to the sections.
 
-| Path            | Page (`ui/pages/…`)                        | Title                  | Guards                               |
-| --------------- | ------------------------------------------ | ---------------------- | ------------------------------------ |
-| `''`            | redirects to `profile`                     |                        |                                      |
-| `profile`       | `profile-page` (`ProfilePage`)             | `Profile`              | `canDeactivate: unsavedChangesGuard` |
-| `security`      | `security-page` (`SecurityPage`)           | `Security and sign-in` | `canDeactivate: unsavedChangesGuard` |
-| `notifications` | `notifications-page` (`NotificationsPage`) | `Notifications`        |                                      |
-| `preferences`   | `preferences-page` (`PreferencesPage`)     | `Preferences`          |                                      |
-| `api-tokens`    | `api-tokens-page` (`ApiTokensPage`)        | `API tokens`           | `canDeactivate: unsavedChangesGuard` |
-| `**`            | Errors' `ERRORS_ROUTES` (404 in the shell) |                        |                                      |
+| Path                                  | Page (`ui/pages/…`)                                     | Title                  | Guards                               |
+| ------------------------------------- | ------------------------------------------------------- | ---------------------- | ------------------------------------ |
+| `''`                                  | redirects to `profile`                                  |                        |                                      |
+| `profile`                             | `profile-page` (`ProfilePage`)                          | `Profile`              | `canDeactivate: unsavedChangesGuard` |
+| `security`                            | `security-page` (`SecurityPage`)                        | `Security and sign-in` | `canDeactivate: unsavedChangesGuard` |
+| `security/sign-in-providers/continue` | `sign-in-provider-link-page` (`SignInProviderLinkPage`) | `Linking a provider`   |                                      |
+| `notifications`                       | `notifications-page` (`NotificationsPage`)              | `Notifications`        |                                      |
+| `preferences`                         | `preferences-page` (`PreferencesPage`)                  | `Preferences`          |                                      |
+| `api-tokens`                          | `api-tokens-page` (`ApiTokensPage`)                     | `API tokens`           | `canDeactivate: unsavedChangesGuard` |
+| `**`                                  | Errors' `ERRORS_ROUTES` (404 in the shell)              |                        |                                      |
 
 - Each page is a stub (WP0 of steps 7 and 8) showing the mockup's section title in the account
   column (`max-w-3xl`); packages A1 to A5 replace them. The stubs read no data, so they have no
@@ -52,6 +53,11 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   account, its two-step verification and its sessions at once, shows the section skeleton while
   loading and lets a failed read reach the error boundary. `unsavedChangesGuard` waits for a
   write on its way and keeps backup codes shown once.
+- `security/sign-in-providers/continue` is the return from a provider after `Link` (see
+  Sign-in providers). The gateway redirects the browser to the slug-less
+  `/account/security/sign-in-providers/continue` (`auth.yaml`, `FederatedSignInContinuation`),
+  which Workspace sends to this path in the session's organization. The componentless parent
+  provides `SignInProviderLinkOutcome`, which this page and `SecurityPage` share.
 
 ## Public entry points
 
@@ -143,6 +149,12 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   Auth's `withSessionLock`, through `data-access/`; `@simplewebauthn/browser` for the key
   ceremony; `@cadenway/ui` `alert`, `alert-dialog`, `badge`, `card`, `dialog`, `input`,
   `input-otp`, `password-strength`, `qr-code` and `skeleton`.
+- Sign-in providers: `@cadenway/api-client` `SignInProvidersService` (`listEnabledSignInProviders`,
+  `listLinkedSignInProviders`, `startSignInProviderLink`, `finishSignInProviderLink`,
+  `unlinkSignInProvider`, contracts 0.60.0), each after `getCurrentUser` under Auth's
+  `withSessionLock`, through `data-access/`; `@core/locale` (`LocaleService.remember()` before
+  the browser leaves for a provider); `@cadenway/ui` `alert`, `badge`, `button`, `card`,
+  `skeleton`, `spinner`; the svgl brand icons of `@cadenway/icons`.
 
 - Profile: `AuthService` (`getCurrentUser`, `updateCurrentUser`), `AccountService`
   (`requestEmailChange`, `confirmEmailChange`, `scheduleAccountDeletion`), the avatar operations
@@ -514,9 +526,8 @@ preference`. A session held by another account stops the write silently, the sav
 ### Security (`security`, package A2)
 
 - `security` (`Compte.dc.html` lines 267-353, dialogs 578-591, 637-693) shows the `Password`
-  card, `TwoStepCard` and `SessionsList`. The `Sign-in providers` card is not rendered: the
-  contract has no linked providers yet (gap B8). Sessions show the address only: the contract
-  derives no place from it.
+  card, `TwoStepCard`, `SignInProvidersCard` and `SessionsList`. Sessions show the address only:
+  the contract derives no place from it.
 - `SecurityStore` (page-scoped on `SecurityPage`) reads the section as one primary read keyed
   by `WORKSPACE_CONTEXT`'s user, so a page reused for another account reads that one's. Its
   writes run one at a time through `ReauthenticationService.run`; each is bound to the account
@@ -579,6 +590,53 @@ key:`, then the key grouped by 4 with `Copy the key` (copied without spaces). St
   temporary object URL revoked a second later.
 - Below 768 px the rows wrap (`flex-wrap`), as the mockup draws them; dialogs take the brick's
   phone width.
+
+### Sign-in providers (gap B8, contracts 0.60.0)
+
+- `SignInProvidersCard` (`Compte.dc.html` lines 316-327 and 1632-1640) follows the two-step card:
+  the lead `Keep at least one method: password or linked provider.`, then one row per provider
+  the deployment configures (`listEnabledSignInProviders`, in its order; only GitHub for now),
+  with its brand icon, `Linked · <account>` (`Linked` when the provider named no account) or
+  `Not linked`, and `Unlink` (destructive) or `Link` (outlined), named `Unlink GitHub` and
+  `Link GitHub` for screen readers. A link whose provider is no longer configured
+  (`enabled: false`) stays listed after them with a `No longer available` badge and only
+  `Unlink`. A provider this version does not know is left out.
+- `SignInProvidersStore` (page-scoped on `SecurityPage`) reads both lists at once, keyed by
+  `WORKSPACE_CONTEXT`'s user, as a secondary read: skeleton rows while it loads, an inline
+  `The sign-in providers could not be loaded.` with `Retry` when it fails (the rest of the
+  section stays usable, also while the gateway answers `503` before identity-service serves the
+  routes), and `No sign-in provider is available.` for no configured provider and no link.
+  `SignInProvidersApi` checks the session's account under the session lock before each call, as
+  `SecurityApi` does. One write runs at a time; it is bound to the account shown when it starts
+  and to the page, and a closed reauthentication shows nothing.
+- `Link` runs `startSignInProviderLink` through `ReauthenticationService.run`, accepts only an
+  HTTPS authorization address without credentials, remembers the locale
+  (`LocaleService.remember()`) and hands the browser to the provider. A refusal
+  (`auth.provider-not-enabled`, `auth.provider-already-linked`, another failure) toasts
+  `<Provider> could not be linked` with its reason.
+- The provider returns through the gateway to `security/sign-in-providers/continue`.
+  `SignInProviderLinkPage` says `Linking the provider…` and finishes the link once
+  (`finishSignInProviderLink`, an empty body that redeems the HttpOnly continuation cookie),
+  keeps the outcome in `SignInProviderLinkOutcome`, then opens `security` in its place. The
+  security page takes the outcome once: a link made toasts the mockup's `<Provider> linked`,
+  `You can now sign in with <Provider>.`; a refusal shows as a notice in the card, closable,
+  until the next link or unlink: `auth.provider-link-expired`, `auth.provider-link-cancelled`,
+  `auth.provider-link-failed`, `auth.provider-account-linked-elsewhere` (naming the provider,
+  never the other account), `auth.provider-already-linked`, `auth.provider-not-enabled`. A
+  lost answer (no status, `408`, `5xx`) may have linked it: the notice says the link could not
+  be confirmed, and the card's own read shows whether it was. A session held by another account
+  sends nothing and keeps no outcome.
+- `Unlink` runs `unlinkSignInProvider` through `ReauthenticationService.run`, without a
+  confirmation, as the mockup does, and shows the row `Not linked` (a link no longer configured
+  leaves the card) with the mockup's `<Provider> unlinked`, `You will no longer be able to sign
+in with this provider.`; a link already gone (`404 sign-in-provider.not-found`) counts as
+  removed. `409 auth.last-sign-in-method` toasts `<Provider> could not be unlinked` with
+  `Keep at least one method: password or linked provider.`; `503 upstream.unavailable` (the
+  company SSO membership could not be checked, or identity-service does not serve the route
+  yet) is a refusal that keeps the link. Any other lost answer reads the card again at once,
+  then 2, 4 and 8 s later (`SECURITY_REREAD_DELAYS`), until a read shows the link gone;
+  otherwise a warning that stays until closed says the removal could not be confirmed. Leaving
+  the page waits for a removal on its way (`unsavedChangesGuard`).
 
 ## Copy not taken word for word from the mockup
 
@@ -649,25 +707,30 @@ Profile section (`account.profile.*`):
 
 Security section (`account.security.*`):
 
-| Unit                                                                                                                                                                                                                                                                                                                   | Reason                                                                                                                |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `keys-list`, `key-added-used`, `key-added-unused`, `key-remove`, `key-remove-label`, `remove-key-title`, `remove-key-description`, `key-removed`, `key-removed-text`, `key-remove-failed`                                                                                                                              | The mockup draws no list of keys and no removal; the contract has both.                                               |
-| `key-name-title`, `key-name-description`, `key-name-label`, `key-name-placeholder`, `key-name-required`, `key-name-too-long`                                                                                                                                                                                           | The contract requires a key name the mockup does not ask for (`auth.yaml` "Nom de la clé").                           |
-| `key-failed`, `key-refused`, `key-expired`, `key-limit`                                                                                                                                                                                                                                                                | The mockup draws no refused key.                                                                                      |
-| `keys-summary` (`=0`, `=1`)                                                                                                                                                                                                                                                                                            | Singular and empty forms of the mockup's `N clés : …`.                                                                |
-| `session-active-minutes`, `session-active-days` (`=1`), `sessions-timeout-*`                                                                                                                                                                                                                                           | The mockup shows fixed samples; the other units follow its wording.                                                   |
-| `sessions-empty`, `session-unknown-device`, `session-revoke-label`                                                                                                                                                                                                                                                     | States and accessible names the mockup does not draw.                                                                 |
-| `sessions-closed-one`, `session-revoke-failed`, `sessions-close-failed`                                                                                                                                                                                                                                                | Singular form, and refusals the mockup does not draw.                                                                 |
-| `two-step-required-everyone`, `two-step-required-unknown`, `two-step-required-others`                                                                                                                                                                                                                                  | The mockup knows only the workspace organization's requirement for administrators.                                    |
-| `app-configured`                                                                                                                                                                                                                                                                                                       | The mockup's line without ` · méthode principale`, for another primary method.                                        |
-| `setup-qr`                                                                                                                                                                                                                                                                                                             | The QR code's accessible name, which the mockup's placeholder (`QR code généré`) does not give.                       |
-| `setup-code-invalid`, `setup-code-required`, `setup-expired`, `setup-expired-text`, `setup-failed`, `setup-confirm-failed`                                                                                                                                                                                             | The mockup draws no refused or expired setup.                                                                         |
-| `app-replaced`, `app-replaced-text`                                                                                                                                                                                                                                                                                    | The mockup draws no reconfiguration, which keeps the backup codes.                                                    |
-| `backup-download`                                                                                                                                                                                                                                                                                                      | The mockup offers no download at the setup's step 3; the codes must be saved there too.                               |
-| `backup-dialog-description` (`=0`, `=1`)                                                                                                                                                                                                                                                                               | Singular and generic forms of `Les 7 codes précédents ne fonctionnent plus.`                                          |
-| `codes-failed`, `password-failed`, `two-step-disable-failed`, `try-again`                                                                                                                                                                                                                                              | The mockup draws no failed write.                                                                                     |
-| `codes-file`                                                                                                                                                                                                                                                                                                           | English source file name; the French one is the mockup's.                                                             |
-| `password-current-required`, `password-too-short`, `password-compromised`, `password-incorrect`, `password-incorrect-attempts`, `password-locked`                                                                                                                                                                      | The mockup disables `Modifier le mot de passe` and draws no refusal; the wording follows the reauthentication dialog. |
-| `disable-title`, `disable-description`, `disable-confirm`, `two-step-disabled`, `two-step-disabled-text`, `two-step-still-required`, `two-step-still-required-text`                                                                                                                                                    | The mockup turns two-step verification off with no confirmation, toast or refusal.                                    |
-| `password-unconfirmed`, `password-unconfirmed-text`, `setup-unconfirmed`, `setup-unconfirmed-text`, `two-step-enabled-unseen`, `two-step-enabled-unseen-text`, `codes-unseen`, `codes-unseen-text`, `codes-unconfirmed`, `codes-unconfirmed-text`, `two-step-disable-unconfirmed`, `two-step-disable-unconfirmed-text` | The mockup draws no lost answer; these warnings follow the read again of the section.                                 |
-| `key-unconfirmed`, `key-unconfirmed-text`, `key-remove-unconfirmed`, `key-remove-unconfirmed-text`, `session-revoke-unconfirmed`, `session-revoke-unconfirmed-text`, `sessions-close-unconfirmed`, `sessions-close-unconfirmed-text`                                                                                   | The mockup draws no lost answer; these neutral warnings follow the reads again of the section.                        |
+| Unit                                                                                                                                                                                                                                                                                                                   | Reason                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `keys-list`, `key-added-used`, `key-added-unused`, `key-remove`, `key-remove-label`, `remove-key-title`, `remove-key-description`, `key-removed`, `key-removed-text`, `key-remove-failed`                                                                                                                              | The mockup draws no list of keys and no removal; the contract has both.                                                                                        |
+| `key-name-title`, `key-name-description`, `key-name-label`, `key-name-placeholder`, `key-name-required`, `key-name-too-long`                                                                                                                                                                                           | The contract requires a key name the mockup does not ask for (`auth.yaml` "Nom de la clé").                                                                    |
+| `key-failed`, `key-refused`, `key-expired`, `key-limit`                                                                                                                                                                                                                                                                | The mockup draws no refused key.                                                                                                                               |
+| `keys-summary` (`=0`, `=1`)                                                                                                                                                                                                                                                                                            | Singular and empty forms of the mockup's `N clés : …`.                                                                                                         |
+| `session-active-minutes`, `session-active-days` (`=1`), `sessions-timeout-*`                                                                                                                                                                                                                                           | The mockup shows fixed samples; the other units follow its wording.                                                                                            |
+| `sessions-empty`, `session-unknown-device`, `session-revoke-label`                                                                                                                                                                                                                                                     | States and accessible names the mockup does not draw.                                                                                                          |
+| `sessions-closed-one`, `session-revoke-failed`, `sessions-close-failed`                                                                                                                                                                                                                                                | Singular form, and refusals the mockup does not draw.                                                                                                          |
+| `two-step-required-everyone`, `two-step-required-unknown`, `two-step-required-others`                                                                                                                                                                                                                                  | The mockup knows only the workspace organization's requirement for administrators.                                                                             |
+| `app-configured`                                                                                                                                                                                                                                                                                                       | The mockup's line without ` · méthode principale`, for another primary method.                                                                                 |
+| `setup-qr`                                                                                                                                                                                                                                                                                                             | The QR code's accessible name, which the mockup's placeholder (`QR code généré`) does not give.                                                                |
+| `setup-code-invalid`, `setup-code-required`, `setup-expired`, `setup-expired-text`, `setup-failed`, `setup-confirm-failed`                                                                                                                                                                                             | The mockup draws no refused or expired setup.                                                                                                                  |
+| `app-replaced`, `app-replaced-text`                                                                                                                                                                                                                                                                                    | The mockup draws no reconfiguration, which keeps the backup codes.                                                                                             |
+| `backup-download`                                                                                                                                                                                                                                                                                                      | The mockup offers no download at the setup's step 3; the codes must be saved there too.                                                                        |
+| `backup-dialog-description` (`=0`, `=1`)                                                                                                                                                                                                                                                                               | Singular and generic forms of `Les 7 codes précédents ne fonctionnent plus.`                                                                                   |
+| `codes-failed`, `password-failed`, `two-step-disable-failed`, `try-again`                                                                                                                                                                                                                                              | The mockup draws no failed write.                                                                                                                              |
+| `codes-file`                                                                                                                                                                                                                                                                                                           | English source file name; the French one is the mockup's.                                                                                                      |
+| `password-current-required`, `password-too-short`, `password-compromised`, `password-incorrect`, `password-incorrect-attempts`, `password-locked`                                                                                                                                                                      | The mockup disables `Modifier le mot de passe` and draws no refusal; the wording follows the reauthentication dialog.                                          |
+| `disable-title`, `disable-description`, `disable-confirm`, `two-step-disabled`, `two-step-disabled-text`, `two-step-still-required`, `two-step-still-required-text`                                                                                                                                                    | The mockup turns two-step verification off with no confirmation, toast or refusal.                                                                             |
+| `password-unconfirmed`, `password-unconfirmed-text`, `setup-unconfirmed`, `setup-unconfirmed-text`, `two-step-enabled-unseen`, `two-step-enabled-unseen-text`, `codes-unseen`, `codes-unseen-text`, `codes-unconfirmed`, `codes-unconfirmed-text`, `two-step-disable-unconfirmed`, `two-step-disable-unconfirmed-text` | The mockup draws no lost answer; these warnings follow the read again of the section.                                                                          |
+| `key-unconfirmed`, `key-unconfirmed-text`, `key-remove-unconfirmed`, `key-remove-unconfirmed-text`, `session-revoke-unconfirmed`, `session-revoke-unconfirmed-text`, `sessions-close-unconfirmed`, `sessions-close-unconfirmed-text`                                                                                   | The mockup draws no lost answer; these neutral warnings follow the reads again of the section.                                                                 |
+| `provider-linked-plain`, `provider-unavailable`, `providers-empty`, `providers-failed`, `providers-retry`, `providers-loading`, `provider-link-label`, `provider-unlink-label`                                                                                                                                         | States and accessible names of the providers card the mockup does not draw (no account name, a provider no longer configured, none configured, a failed read). |
+| `provider-expired`, `provider-cancelled`, `provider-failed`, `provider-linked-elsewhere`, `provider-linked-elsewhere-any`, `provider-already-linked`, `provider-not-enabled`, `provider-link-failed`, `provider-link-failed-any`, `provider-unlink-failed`                                                             | Refusals of the contract (`auth.yaml`, tag `sign-in-providers`), worded after its problem titles.                                                              |
+| `provider-last-method`                                                                                                                                                                                                                                                                                                 | The card's lead, as the contract's `auth.last-sign-in-method` title words the refusal.                                                                         |
+| `provider-link-unconfirmed`, `provider-link-unconfirmed-text`, `provider-unlink-unconfirmed`, `provider-unlink-unconfirmed-text`                                                                                                                                                                                       | The mockup draws no lost answer.                                                                                                                               |
+| `provider-continue-heading`, `provider-continue-pending`, `account.route.provider-continue`                                                                                                                                                                                                                            | The link continuation page is not in the mockup.                                                                                                               |

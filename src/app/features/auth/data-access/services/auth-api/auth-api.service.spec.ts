@@ -148,6 +148,21 @@ describe('AuthApi', () => {
     });
   });
 
+  it('lists the configured providers it knows, once each, in the gateway order', async () => {
+    const providers: Promise<readonly string[]> = TestBed.inject(AuthApi).enabledProviders();
+    http()
+      .expectOne('/v1/auth/sign-in-providers')
+      .flush({
+        providers: [
+          { provider: 'github' },
+          { provider: 'okta' },
+          { provider: 'google' },
+          { provider: 'github' },
+        ],
+      });
+    await expect(providers).resolves.toEqual(['github', 'google']);
+  });
+
   it('redeems the federated continuation with an empty body', async () => {
     const result: Promise<SignInOutcome> = TestBed.inject(AuthApi).finishFederatedSignIn();
     await settle();

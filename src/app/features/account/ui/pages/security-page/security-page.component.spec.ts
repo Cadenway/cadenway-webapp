@@ -11,11 +11,17 @@ import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 import { unsavedChangesGuard } from '@shared/unsaved-changes';
 
 import { SecurityApi } from '../../../data-access/services/security-api/security-api.service';
+import { SignInProvidersApi } from '../../../data-access/services/sign-in-providers-api/sign-in-providers-api.service';
 import type { AccountSession } from '../../../models/session/session.interface';
+import type {
+  LinkFinishOutcome,
+  SignInProvidersOverview,
+} from '../../../models/sign-in-provider/sign-in-provider.interface';
 import type { SecurityOverview } from '../../../models/two-step/security-overview.interface';
 import type { BackupCodeSet, TwoStepOverview } from '../../../models/two-step/two-step.interface';
 import { ReauthenticationService } from '../../../reauthentication/reauthentication.service';
 import { SecurityKeyRegistration } from '../../../services/security-key-registration/security-key-registration.service';
+import { SignInProviderLinkOutcome } from '../../../services/sign-in-provider-link-outcome/sign-in-provider-link-outcome.service';
 import { SECURITY_REREAD_DELAYS } from '../../../state/security/security-reread-delays.token';
 import { SecurityPage } from './security-page.component';
 
@@ -182,11 +188,43 @@ function overview(twoStep: TwoStepOverview): SecurityOverview {
   };
 }
 
+/**
+ * Constant PROVIDERS
+ *
+ * @description
+ * Camille's `Sign-in providers` card: GitHub linked (`@cmartin`), Google not linked.
+ *
+ * @type {SignInProvidersOverview}
+ */
+const PROVIDERS: SignInProvidersOverview = {
+  rows: [
+    {
+      provider: 'google',
+      name: 'Google',
+      icon: 'svglGoogle',
+      linked: false,
+      accountLabel: null,
+      enabled: true,
+    },
+    {
+      provider: 'github',
+      name: 'GitHub',
+      icon: 'svglGithubLight',
+      linked: true,
+      accountLabel: '@cmartin',
+      enabled: true,
+    },
+  ],
+  hasPassword: true,
+};
+
 describe('SecurityPage', () => {
   let api: Record<string, Mock>;
   let keys: { supported: Mock; create: Mock };
   let toasts: { success: Mock; error: Mock; warning: Mock };
   let writeText: Mock;
+  let providersApi: Record<string, Mock>;
+  let linkOutcome: LinkFinishOutcome | null;
 
   /**
    * Function configure
@@ -208,6 +246,8 @@ describe('SecurityPage', () => {
         ),
         { provide: SecurityApi, useValue: api },
         { provide: SecurityKeyRegistration, useValue: keys },
+        { provide: SignInProvidersApi, useValue: providersApi },
+        { provide: SignInProviderLinkOutcome, useValue: { take: () => linkOutcome } },
         { provide: SECURITY_REREAD_DELAYS, useValue: [0, 0, 0, 0] },
         {
           provide: ReauthenticationService,
@@ -243,6 +283,12 @@ describe('SecurityPage', () => {
       disableTwoStep: vi.fn(() => Promise.resolve()),
     };
     keys = { supported: vi.fn(() => true), create: vi.fn() };
+    providersApi = {
+      overview: vi.fn(() => Promise.resolve(PROVIDERS)),
+      startLink: vi.fn(() => Promise.resolve('https://github.com/login/oauth/authorize')),
+      unlink: vi.fn(() => Promise.resolve()),
+    };
+    linkOutcome = null;
     toasts = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
     writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -375,8 +421,87 @@ describe('SecurityPage', () => {
       'Firefox 132 · Windows 11 This device 192.0.2.14 Active now',
       'Cadenway · iPhone 15 198.51.100.7 2 h ago Revoke',
     ]);
-    expect(view(harness).textContent).not.toContain('Sign-in providers');
+    expect([...view(harness).querySelectorAll('[data-testid="provider-row"]')].map(text)).toEqual([
+      'Google Not linked Link',
+      'GitHub Linked · @cmartin Unlink',
+    ]);
     expect(view(harness).querySelector('[data-testid="boundary"]')).toBeNull();
+  });
+
+  it('keeps a failed read of the providers in their card, whose Retry reads them again', async () => {
+    providersApi['overview'].mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+    const harness: RouterTestingHarness = await open();
+
+    expect(text(byTestId('providers-failed'))).toContain(
+      'The sign-in providers could not be loaded.',
+    );
+    expect(byTestId('two-step-card')).not.toBeNull();
+    byTestId('providers-retry')?.click();
+    await vi.waitFor(async () => {
+      await harness.fixture.whenStable();
+      expect(view(harness).querySelectorAll('[data-testid="provider-row"]')).toHaveLength(2);
+    });
+    expect(providersApi['overview']).toHaveBeenCalledTimes(2);
+  });
+
+  it('unlinks a provider and toasts it, or says why it was refused', async () => {
+    const harness: RouterTestingHarness = await open();
+    providersApi['unlink'].mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { status: 409, code: 'auth.last-sign-in-method', details: { provider: 'github' } },
+      }),
+    );
+    view(harness).querySelector<HTMLButtonElement>('[aria-label="Unlink GitHub"]')?.click();
+    await vi.waitFor(() => {
+      expect(toasts.error).toHaveBeenCalledWith('GitHub could not be unlinked', {
+        description: 'Keep at least one method: password or linked provider.',
+      });
+    });
+
+    view(harness).querySelector<HTMLButtonElement>('[aria-label="Unlink GitHub"]')?.click();
+    await vi.waitFor(async () => {
+      await harness.fixture.whenStable();
+      expect(text(view(harness).querySelectorAll('[data-testid="provider-row"]')[1])).toBe(
+        'GitHub Not linked Link',
+      );
+    });
+    expect(toasts.success).toHaveBeenCalledWith('GitHub unlinked', {
+      description: 'You will no longer be able to sign in with this provider.',
+    });
+  });
+
+  it('toasts a refused link start', async () => {
+    const harness: RouterTestingHarness = await open();
+    providersApi['startLink'].mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { status: 409, code: 'auth.provider-not-enabled' },
+      }),
+    );
+    view(harness).querySelector<HTMLButtonElement>('[aria-label="Link Google"]')?.click();
+    await vi.waitFor(() => {
+      expect(toasts.error).toHaveBeenCalledWith('Google could not be linked', {
+        description: 'This sign-in provider is not available.',
+      });
+    });
+  });
+
+  it('shows the outcome of a link continuation: a toast, or a notice in the card', async () => {
+    linkOutcome = { kind: 'linked', provider: 'github' };
+    await open();
+    expect(toasts.success).toHaveBeenCalledWith('GitHub linked', {
+      description: 'You can now sign in with GitHub.',
+    });
+    TestBed.resetTestingModule();
+    configure();
+
+    linkOutcome = { kind: 'refused', reason: 'linked-elsewhere', provider: 'github' };
+    await open();
+    expect(text(byTestId('providers-notice'))).toContain('GitHub could not be linked');
+    expect(text(byTestId('providers-notice'))).toContain(
+      'This GitHub account is already linked to another Cadenway account.',
+    );
   });
 
   it('keeps the registered keys removable where the browser has no WebAuthn', async () => {

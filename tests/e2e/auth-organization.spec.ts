@@ -109,6 +109,10 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
       case 'POST /v1/auth/sign-in/federated/start':
         await route.fulfill({ json: { authorizationUrl: providerUrl } });
         return;
+      // Only GitHub is configured, as in the first deployment.
+      case 'GET /v1/auth/sign-in-providers':
+        await route.fulfill({ json: { providers: [{ provider: 'github' }] } });
+        return;
       case 'POST /v1/auth/sign-up':
       case 'POST /v1/auth/sign-in/code':
       case 'POST /v1/auth/password-reset':
@@ -303,6 +307,9 @@ test('a provider sign-in starts at the gateway and continues once on return', as
   });
 
   await page.goto('login');
+  // Only the providers the deployment configures are offered.
+  await expect(page.getByRole('button', { name: 'GitHub' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Google' })).toHaveCount(0);
   await page.getByRole('button', { name: 'GitHub' }).click();
 
   await expect(page).toHaveURL(/\/organizations$/);
@@ -318,6 +325,9 @@ test('sign-up verifies the address with its code', async ({ page }) => {
   const gateway = await stubGateway(page);
 
   await page.goto('signup');
+  await expect(page.getByLabel('Full name')).toBeVisible();
+  // No federated flow creates an account, so the sign-up offers no provider.
+  await expect(page.getByRole('button', { name: 'GitHub' })).toHaveCount(0);
   await page.getByLabel('Full name').fill('Camille Martin');
   await page.getByLabel('Work email address').fill(email);
   await page.getByLabel('Password', { exact: true }).fill('atelier-nord-2026');
