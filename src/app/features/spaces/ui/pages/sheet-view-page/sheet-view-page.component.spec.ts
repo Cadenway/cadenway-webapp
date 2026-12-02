@@ -340,7 +340,7 @@ describe('SheetViewPage', () => {
   it('titles the sortable headers with their order and the custom field, not the time spent', async () => {
     const fixture: ComponentFixture<SheetViewPage> = await render();
     const host: HTMLElement = fixture.nativeElement as HTMLElement;
-    const titleOf = (name: string): string | null => {
+    const titleOf: (name: string) => string | null = (name: string): string | null => {
       const header: Element | undefined = [...host.querySelectorAll('[role="columnheader"]')].find(
         (element: Element): boolean => element.textContent.trim() === name,
       );

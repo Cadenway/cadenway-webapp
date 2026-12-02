@@ -415,7 +415,7 @@ describe('GanttViewPage', () => {
 
     const harness: RouterTestingHarness = await open();
     const host: HTMLElement = hostOf(harness);
-    const rowOf = (name: string): HTMLElement => {
+    const rowOf: (name: string) => HTMLElement = (name: string): HTMLElement => {
       const row: HTMLElement | undefined = [
         ...host.querySelectorAll<HTMLElement>('[role="row"]'),
       ].find((element: HTMLElement): boolean => element.textContent.includes(name));
