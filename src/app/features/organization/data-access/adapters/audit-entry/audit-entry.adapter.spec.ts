@@ -35,6 +35,32 @@ describe('toAuditEntry', () => {
     expect(view.details.thresholdPercent).toBeNull();
   });
 
+  it('keeps the metric and the month of a monthly quota alert', () => {
+    const alert: AuditEntry = {
+      ...ROLE_CHANGE,
+      category: 'billing',
+      action: 'quota.threshold-reached',
+      actor: { type: 'system', id: 'billing-service', name: null },
+      target: { type: 'quota', id: 'api-calls', label: null },
+      ipAddress: null,
+      details: { metric: 'api-calls', thresholdPercent: 80, periodStart: '2026-11-01T00:00:00Z' },
+    };
+
+    expect(toAuditEntry(alert).details).toMatchObject({
+      metric: 'api-calls',
+      thresholdPercent: 80,
+      periodStart: '2026-11-01T00:00:00Z',
+    });
+    expect(
+      toAuditEntry({ ...alert, details: { metric: 'automation-runs', thresholdPercent: 100 } })
+        .details,
+    ).toMatchObject({ metric: 'automation-runs', periodStart: null });
+    expect(
+      toAuditEntry({ ...alert, details: { metric: 'api-calls', periodStart: 'last month' } })
+        .details.periodStart,
+    ).toBeNull();
+  });
+
   it('keeps an action and an actor type a later contract adds', () => {
     const view: AuditEntryView = toAuditEntry({
       ...ROLE_CHANGE,

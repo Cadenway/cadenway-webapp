@@ -45,6 +45,7 @@ function entry(id: string): AuditEntryView {
       plan: null,
       metric: null,
       thresholdPercent: null,
+      periodStart: null,
       validityDays: null,
       allowedEmailDomain: null,
       reason: null,

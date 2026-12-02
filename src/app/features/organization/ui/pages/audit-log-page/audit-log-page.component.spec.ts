@@ -35,6 +35,7 @@ const NO_DETAILS: AuditEntryView['details'] = {
   plan: null,
   metric: null,
   thresholdPercent: null,
+  periodStart: null,
   validityDays: null,
   allowedEmailDomain: null,
   reason: null,
@@ -228,6 +229,48 @@ describe('AuditLogPage', () => {
       'Show only the actions of Inès Robert',
     ]);
     expect(texts(harness, 'audit-entry-ip')).toEqual(['192.0.2.14', '—', '198.51.100.23']);
+  });
+
+  it('words the monthly quota alerts with the UTC month measured', async () => {
+    const alert: AuditEntryView = ENTRIES[1];
+    api.page.mockResolvedValueOnce({
+      items: [
+        {
+          ...alert,
+          id: 'q3',
+          details: {
+            ...NO_DETAILS,
+            metric: 'api-calls',
+            thresholdPercent: 80,
+            periodStart: '2026-11-01T00:00:00Z',
+          },
+        },
+        {
+          ...alert,
+          id: 'q2',
+          details: { ...NO_DETAILS, metric: 'automation-runs', thresholdPercent: 100 },
+        },
+        {
+          ...alert,
+          id: 'q1',
+          details: {
+            ...NO_DETAILS,
+            metric: 'guests',
+            thresholdPercent: 80,
+            periodStart: '2026-12-01T00:00:00Z',
+          },
+        },
+      ],
+      nextCursor: null,
+      retentionDays: 90,
+    });
+    const harness: RouterTestingHarness = await open();
+
+    expect(texts(harness, 'audit-entry-action')).toEqual([
+      'sent a quota alert API calls (month) at 80% · November 2026',
+      'sent a quota alert Automation runs (month) at 100%',
+      'sent a quota alert guests at 80% · December 2026',
+    ]);
   });
 
   it('names a retention of two years', async () => {

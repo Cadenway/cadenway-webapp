@@ -1728,6 +1728,8 @@
     "organization.audit-log.transfer-ineligible": "no longer eligible",
     "organization.audit-log.quota-storage": "Storage at {$percent}%",
     "organization.audit-log.quota-seats": "Seats at {$percent}%",
+    "organization.audit-log.quota-api-calls": "API calls (month) at {$percent}%",
+    "organization.audit-log.quota-automation-runs": "Automation runs (month) at {$percent}%",
     "organization.audit-log.quota-other": "{$metric} at {$percent}%",
     "organization.audit-log.organization-created": "created the organization",
     "organization.audit-log.organization-updated": "updated the organization profile",
