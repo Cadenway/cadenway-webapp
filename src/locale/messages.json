@@ -3208,6 +3208,8 @@
     "spaces.sheet.columns": "Columns",
     "spaces.sheet.columns-hidden-one": "Columns · {$count} hidden",
     "spaces.sheet.columns-hidden": "Columns · {$count} hidden",
+    "spaces.sheet.sort-title": "Sort by {$column}",
+    "spaces.sheet.field-sort-title": "Custom field · Sort by {$column}",
     "spaces.sheet.edit-label": "{$column} of {$key}",
     "spaces.sheet.open": "Open {$key}",
     "spaces.sheet.done-one": "{$count} done",

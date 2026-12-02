@@ -2999,6 +2999,8 @@
     "spaces.sheet.loading": "Chargement de la feuille",
     "spaces.sheet.open": "Ouvrir {$key}",
     "spaces.sheet.region": "Feuille",
+    "spaces.sheet.sort-title": "Trier par {$column}",
+    "spaces.sheet.field-sort-title": "Champ personnalisé · Trier par {$column}",
     "spaces.sheet.show-all": "Tout afficher",
     "spaces.sheet.spent-pending": "Total dès que toutes les lignes sont lues",
     "spaces.sheet.sum": "Σ {$value}",

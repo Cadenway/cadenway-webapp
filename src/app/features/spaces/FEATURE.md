@@ -336,10 +336,8 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
   first read reaches the route's error boundary; a failed refresh shows inline with Retry; an
   empty read shows the mockup's `No task matches the search or the filters.`; a read stopped at
   2,000 tasks says so.
-- `cw-data-table` 0.10.0 reads a new column child's required `key` in its virtual window before
-  that column's first binding, which a custom field column (bound key) hits: the page opens the
-  virtual window and gives the rows one rendering after the custom field columns change
-  (`virtualReady`). The lasting fix is in `@cadenway/ui`.
+- A sortable header is titled `Sort by <column>` and a custom field's `Custom field · Sort by
+<field>` (`headerTitle`), never its accessible name; `Time spent` does not sort and has none.
 - Known gaps:
   - G6: `TaskSummary` has no `spentMinutes`. The sheet reads `getTaskTimeSummary` for each row the
     virtual table renders (`SheetSpentCell.shown`), four at a time, again when a task detail
@@ -352,8 +350,7 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
     task detail.
   - The due date edits with the browser's date field, without the mockup's `Today` and `Clear`
     popover; emptying it clears the due date.
-  - The headers have no `Sort by …` or `Custom field ·` title (the table's headers take no title),
-    and a custom field header has no type icon.
+  - A custom field header has no type icon.
   - Under 768 px the table shows its phone grid (name, due date, estimate) instead of the
     mockup's horizontal scroll.
   - No realtime notice covers custom field definitions or time entries (G13).

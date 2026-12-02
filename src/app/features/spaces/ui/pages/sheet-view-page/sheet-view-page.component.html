@@ -30,14 +30,14 @@
 
   <cw-data-table
     class="flex min-h-0 flex-1 flex-col"
-    [virtual]="virtualReady()"
+    virtual
     manual
     editable
     selectable
     phoneLayout="grid"
     density="default"
     [page]="null"
-    [data]="virtualReady() ? sheet.groups().rows : noRows"
+    [data]="sheet.groups().rows"
     [trackBy]="rowId"
     [rowLabel]="rowLabel"
     [groupBy]="sheet.groupBy() === null ? null : 'group'"
@@ -78,7 +78,13 @@
       <span class="truncate font-medium">{{ groupLabel(key) }}</span>
     </ng-template>
 
-    <cw-data-table-column key="name" sortable [header]="labels.name" [width]="320">
+    <cw-data-table-column
+      key="name"
+      sortable
+      [header]="labels.name"
+      [headerTitle]="sortTitle(labels.name)"
+      [width]="320"
+    >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="flex w-full min-w-0 items-center gap-1.5">
           <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
@@ -119,7 +125,13 @@
       <ng-template cwFooterCell>{{ countText() }}</ng-template>
     </cw-data-table-column>
 
-    <cw-data-table-column key="status" sortable [header]="labels.status" [width]="148">
+    <cw-data-table-column
+      key="status"
+      sortable
+      [header]="labels.status"
+      [headerTitle]="sortTitle(labels.status)"
+      [width]="148"
+    >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="flex min-w-0 items-center gap-1.5">
           <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
@@ -129,7 +141,13 @@
       <ng-template cwFooterCell>{{ doneText() }}</ng-template>
     </cw-data-table-column>
 
-    <cw-data-table-column key="priority" sortable [header]="labels.priority" [width]="128">
+    <cw-data-table-column
+      key="priority"
+      sortable
+      [header]="labels.priority"
+      [headerTitle]="sortTitle(labels.priority)"
+      [width]="128"
+    >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <span
           class="flex min-w-0 items-center gap-1.5"
@@ -142,7 +160,13 @@
       </ng-template>
     </cw-data-table-column>
 
-    <cw-data-table-column key="people" sortable [header]="labels.people" [width]="116">
+    <cw-data-table-column
+      key="people"
+      sortable
+      [header]="labels.people"
+      [headerTitle]="sortTitle(labels.people)"
+      [width]="116"
+    >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="flex -space-x-1">
           @for (person of rowPeople(row); track person.id) {
@@ -164,7 +188,13 @@
       </ng-template>
     </cw-data-table-column>
 
-    <cw-data-table-column key="due" sortable [header]="labels.due" [width]="136">
+    <cw-data-table-column
+      key="due"
+      sortable
+      [header]="labels.due"
+      [headerTitle]="sortTitle(labels.due)"
+      [width]="136"
+    >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <cw-task-due-date [due]="row.task.due" [status]="row.status" />
       </ng-template>
@@ -190,6 +220,7 @@
       sortable
       align="end"
       [header]="labels.estimate"
+      [headerTitle]="sortTitle(labels.estimate)"
       [width]="112"
     >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
@@ -238,7 +269,13 @@
       </ng-template>
     </cw-data-table-column>
 
-    <cw-data-table-column key="labels" sortable [header]="labels.labels" [width]="180">
+    <cw-data-table-column
+      key="labels"
+      sortable
+      [header]="labels.labels"
+      [headerTitle]="sortTitle(labels.labels)"
+      [width]="180"
+    >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         @if (row.task.labels.length > 0) {
           <cw-task-label-chips [labels]="row.task.labels" />
@@ -248,7 +285,13 @@
       </ng-template>
     </cw-data-table-column>
 
-    <cw-data-table-column key="list" sortable [header]="labels.list" [width]="150">
+    <cw-data-table-column
+      key="list"
+      sortable
+      [header]="labels.list"
+      [headerTitle]="sortTitle(labels.list)"
+      [width]="150"
+    >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="min-w-0 truncate">{{ listText(row) }}</span>
       </ng-template>
@@ -259,6 +302,7 @@
         sortable
         [key]="fieldKey(field)"
         [header]="field.name"
+        [headerTitle]="fieldSortTitle(field.name)"
         [align]="field.type === 'number' ? 'end' : 'start'"
         [width]="field.type === 'number' ? 96 : 172"
       >
