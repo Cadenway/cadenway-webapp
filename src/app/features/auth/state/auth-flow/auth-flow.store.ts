@@ -349,6 +349,18 @@ interface AuthFlowStoreInstance {
   startFederatedSignIn(provider: FederatedProvider): Promise<StepResult<string> | null>;
 
   /**
+   * Method enabledProviders
+   *
+   * @description
+   * Reads the social providers the deployment configures, the only ones the sign-in screen
+   * offers. It rejects when the read fails or the signal aborts it.
+   *
+   * @param {AbortSignal} [signal] - Cancels the request.
+   * @returns {Promise<readonly FederatedProvider[]>} The providers, possibly none.
+   */
+  enabledProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]>;
+
+  /**
    * Method startSso
    *
    * @description
@@ -655,6 +667,9 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           },
           startFederatedSignIn(provider: FederatedProvider): Promise<StepResult<string> | null> {
             return startFederated(provider);
+          },
+          enabledProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]> {
+            return api.enabledProviders(signal);
           },
           async startSso(email: string): Promise<SsoResult> {
             const methods: StepResult<readonly string[]> = await step(() =>

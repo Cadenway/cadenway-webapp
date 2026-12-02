@@ -148,6 +148,33 @@ describe('AuthApi', () => {
     });
   });
 
+  it('lists the configured providers it knows, once each, in the gateway order', async () => {
+    const providers: Promise<readonly string[]> = TestBed.inject(AuthApi).enabledProviders();
+    http()
+      .expectOne('/v1/auth/sign-in-providers')
+      .flush({
+        providers: [
+          { provider: 'github' },
+          { provider: 'okta' },
+          { provider: 'google' },
+          { provider: 'github' },
+        ],
+      });
+    await expect(providers).resolves.toEqual(['github', 'google']);
+  });
+
+  it('cancels the read of the providers when its signal aborts', async () => {
+    const controller: AbortController = new AbortController();
+    const providers: Promise<readonly string[]> = TestBed.inject(AuthApi).enabledProviders(
+      controller.signal,
+    );
+    const request: TestRequest = http().expectOne('/v1/auth/sign-in-providers');
+    controller.abort(new Error('The read took too long.'));
+
+    await expect(providers).rejects.toThrow('The read took too long.');
+    expect(request.cancelled).toBe(true);
+  });
+
   it('redeems the federated continuation with an empty body', async () => {
     const result: Promise<SignInOutcome> = TestBed.inject(AuthApi).finishFederatedSignIn();
     await settle();

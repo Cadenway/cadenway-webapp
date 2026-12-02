@@ -7,6 +7,7 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 import type { SessionResult } from '../../../state/auth-flow/auth-flow.store';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { LoginPage } from './login-page.component';
+import { PROVIDERS_READ_TIMEOUT, PROVIDERS_RETRY_DELAY } from './providers-read.token';
 
 /**
  * Interface Rendered
@@ -70,14 +71,22 @@ interface Rendered {
  *
  * @param {SessionResult} result - The sign-in outcome.
  * @param {boolean} prefilled - Whether the address comes from a remembered account.
+ * @param {(signal?: AbortSignal) => Promise<readonly string[]>} enabledProviders - The read of
+ * the providers the deployment configures.
  * @returns {Promise<Rendered>} The page and its fakes.
  */
-async function render(result: SessionResult, prefilled: boolean = false): Promise<Rendered> {
+async function render(
+  result: SessionResult,
+  prefilled: boolean = false,
+  enabledProviders: (signal?: AbortSignal) => Promise<readonly string[]> = () =>
+    Promise.resolve(['google', 'github']),
+): Promise<Rendered> {
   const flow: Record<string, unknown> = {
     email: signal(prefilled ? 'camille.martin@ateliernord.fr' : ''),
     prefilled: signal(prefilled),
     rememberMe: signal(true),
     federatedStarting: signal(false),
+    enabledProviders: vi.fn(enabledProviders),
     setReturnUrl: vi.fn(),
     setEmail: vi.fn(),
     setRememberMe: vi.fn(),
@@ -92,6 +101,8 @@ async function render(result: SessionResult, prefilled: boolean = false): Promis
       provideRouter([]),
       provideCadenwayIcons(),
       { provide: AuthFlowStore, useValue: flow },
+      { provide: PROVIDERS_RETRY_DELAY, useValue: 0 },
+      { provide: PROVIDERS_READ_TIMEOUT, useValue: 20 },
     ],
   });
   const navigate: Mock = vi
@@ -230,5 +241,105 @@ describe('LoginPage', () => {
 
     expect(page.flow['startFederatedSignIn']).toHaveBeenCalledWith('github');
     expect(page.host.textContent).toContain('Sign-in is unavailable. Try again in a moment.');
+  });
+
+  it('offers only the providers the deployment configures, in the mockup order', async () => {
+    const page: Rendered = await render({ kind: 'challenge' }, false, () =>
+      Promise.resolve(['github', 'google']),
+    );
+
+    const labels: string[] = Array.from(
+      page.host.querySelectorAll('[data-testid="provider-buttons"] button'),
+    ).map((button: Element) => button.textContent.trim());
+    expect(labels).toEqual(['Google', 'GitHub']);
+    expect(page.host.textContent).not.toContain('Microsoft');
+    expect(page.host.textContent).toContain('Continue with company SSO');
+  });
+
+  it('offers no provider and no error when none is configured', async () => {
+    const page: Rendered = await render({ kind: 'challenge' }, false, () => Promise.resolve([]));
+
+    expect(page.host.querySelector('[data-testid="provider-buttons"]')).toBeNull();
+    expect(page.host.querySelector('[data-testid="providers-failed"]')).toBeNull();
+    expect(page.host.textContent).toContain('Continue with company SSO');
+  });
+
+  it('reads the providers once more after a passing failure, without an error', async () => {
+    let reads: number = 0;
+    const page: Rendered = await render({ kind: 'challenge' }, false, () => {
+      reads += 1;
+      return reads === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(['github']);
+    });
+    await expect
+      .poll(async () => {
+        await page.fixture.whenStable();
+        return page.host.querySelector('[data-testid="provider-buttons"]')?.textContent.trim();
+      })
+      .toBe('GitHub');
+
+    expect(page.flow['enabledProviders']).toHaveBeenCalledTimes(2);
+    expect(page.host.querySelector('[data-testid="providers-failed"]')).toBeNull();
+  });
+
+  it('cancels a read that never answers, tries once more, then offers Retry', async () => {
+    const signals: AbortSignal[] = [];
+    const page: Rendered = await render(
+      { kind: 'challenge' },
+      false,
+      (signal?: AbortSignal) =>
+        new Promise<readonly string[]>((_resolve, reject: (reason: Error) => void) => {
+          if (signal === undefined) return;
+          signals.push(signal);
+          signal.addEventListener('abort', () => {
+            reject(new Error('The read was cancelled.'));
+          });
+        }),
+    );
+    await expect
+      .poll(async () => {
+        await page.fixture.whenStable();
+        return page.host.querySelector('[data-testid="providers-failed"]')?.textContent ?? '';
+      })
+      .toContain('The other sign-in methods could not be loaded.');
+
+    expect(page.flow['enabledProviders']).toHaveBeenCalledTimes(2);
+    expect(signals.map((signal: AbortSignal) => signal.aborted)).toEqual([true, true]);
+    expect(page.host.querySelector('[data-testid="providers-retry"]')).not.toBeNull();
+    expect(page.host.querySelector<HTMLInputElement>('#login-email')?.disabled).toBe(false);
+  });
+
+  it('says the providers could not be loaded, keeps the password form usable and retries', async () => {
+    let reads: number = 0;
+    const page: Rendered = await render(
+      { kind: 'signed-in', destination: '/atelier-nord' },
+      false,
+      () => {
+        reads += 1;
+        return reads <= 2 ? Promise.reject(new Error('offline')) : Promise.resolve(['github']);
+      },
+    );
+    await expect
+      .poll(async () => {
+        await page.fixture.whenStable();
+        return page.host.querySelector('[data-testid="providers-failed"]')?.textContent ?? '';
+      })
+      .toContain('The other sign-in methods could not be loaded.');
+    expect(page.host.querySelector('[data-testid="provider-buttons"]')).toBeNull();
+
+    await signIn(page);
+    expect(page.flow['signInWithPassword']).toHaveBeenCalledWith(
+      'camille.martin@ateliernord.fr',
+      'atelier-nord',
+    );
+
+    page.host.querySelector<HTMLButtonElement>('[data-testid="providers-retry"]')?.click();
+    await expect
+      .poll(async () => {
+        await page.fixture.whenStable();
+        return page.host.querySelector('[data-testid="provider-buttons"]')?.textContent.trim();
+      })
+      .toBe('GitHub');
+    expect(page.host.querySelector('[data-testid="providers-failed"]')).toBeNull();
+    expect(page.flow['enabledProviders']).toHaveBeenCalledTimes(3);
   });
 });

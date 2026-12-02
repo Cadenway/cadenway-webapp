@@ -5,13 +5,17 @@ import { provideCwPasswordStrengthLabels } from '@cadenway/ui/components/passwor
 
 import { unsavedChangesGuard } from '@shared/unsaved-changes';
 
+import { SignInProviderLinkOutcome } from './services/sign-in-provider-link-outcome/sign-in-provider-link-outcome.service';
+
 /**
  * Constant ACCOUNT_ROUTES
  *
  * @description
  * The account settings sections, mounted by Workspace below `/:org/account` inside the settings
  * shell. `''` opens `profile`; `profile`, `security`, `notifications`, `preferences` and
- * `api-tokens` load their page. `profile` keeps unsaved edits with `unsavedChangesGuard`,
+ * `api-tokens` load their page. `security/sign-in-providers/continue` is the return from a
+ * provider after `Link`, which finishes the link and opens `security`; the parent provides the
+ * `SignInProviderLinkOutcome` both share. `profile` keeps unsaved edits with `unsavedChangesGuard`,
  * `security` uses it to wait for a write on its way and keep backup codes shown once, and
  * `api-tokens` uses it to keep a token creation in progress or its secret. A failed primary read
  * renders the router's default error component, `RouteErrorBoundary`, in the
@@ -45,6 +49,7 @@ export const ACCOUNT_ROUTES: Routes = [
         digit: $localize`:@@account.labels.password-digit:At least one digit`,
         symbol: $localize`:@@account.labels.password-symbol:At least one symbol`,
       })),
+      SignInProviderLinkOutcome,
     ],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'profile' },
@@ -61,6 +66,14 @@ export const ACCOUNT_ROUTES: Routes = [
         canDeactivate: [unsavedChangesGuard],
         loadComponent: async (): Promise<Type<unknown>> =>
           (await import('./ui/pages/security-page/security-page.component')).SecurityPage,
+      },
+      {
+        path: 'security/sign-in-providers/continue',
+        title: $localize`:@@account.route.provider-continue:Linking a provider`,
+        loadComponent: async (): Promise<Type<unknown>> =>
+          (
+            await import('./ui/pages/sign-in-provider-link-page/sign-in-provider-link-page.component')
+          ).SignInProviderLinkPage,
       },
       {
         path: 'notifications',

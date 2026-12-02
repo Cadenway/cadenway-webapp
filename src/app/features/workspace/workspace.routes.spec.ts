@@ -1996,6 +1996,10 @@ describe('WORKSPACE_ROUTES', () => {
     ['/account', '/atelier-nord/account/profile'],
     ['/account/notifications?tab=email', '/atelier-nord/account/notifications?tab=email'],
     ['/org/quotas', '/atelier-nord/organization/quotas'],
+    [
+      '/account/security/sign-in-providers/continue',
+      '/atelier-nord/account/security/sign-in-providers/continue',
+    ],
   ])('redirects the e-mail link %s to %s', async (link: string, target: string) => {
     const router: Router = TestBed.inject(Router);
 

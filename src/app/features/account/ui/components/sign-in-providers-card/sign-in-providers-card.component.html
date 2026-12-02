@@ -1,0 +1,156 @@
+<cw-card role="region" aria-labelledby="security-providers-title" data-testid="providers-card">
+  <cw-card-header>
+    <h2
+      id="security-providers-title"
+      class="text-base leading-5 font-semibold"
+      i18n="@@account.security.providers-title"
+    >
+      Sign-in providers
+    </h2>
+    <cw-card-description i18n="@@account.security.providers-lead"
+      >Keep at least one method: password or linked provider.</cw-card-description
+    >
+  </cw-card-header>
+
+  @if (notice(); as shown) {
+    <div class="px-4">
+      <cw-alert
+        [variant]="shown.variant"
+        role="alert"
+        dismissible
+        data-testid="providers-notice"
+        (dismissed)="noticeClosed.emit()"
+      >
+        <cw-alert-title>{{ shown.title }}</cw-alert-title>
+        <cw-alert-description>{{ shown.description }}</cw-alert-description>
+      </cw-alert>
+    </div>
+  }
+
+  @if (overview(); as card) {
+    <ul class="flex flex-col px-4">
+      @for (row of card.rows; track row.provider) {
+        <li
+          class="flex flex-wrap items-center gap-3 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
+          data-testid="provider-row"
+        >
+          <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
+            <ng-icon [name]="row.icon" aria-hidden="true" />
+          </div>
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="flex flex-wrap items-center gap-2 leading-5 font-medium">
+              <span class="truncate">{{ row.name }}</span>
+              @if (!row.enabled) {
+                <span
+                  cwBadge
+                  variant="secondary"
+                  size="sm"
+                  data-testid="provider-unavailable"
+                  i18n="@@account.security.provider-unavailable"
+                  >No longer available</span
+                >
+              }
+            </span>
+            <span class="truncate text-sm text-muted-foreground" data-testid="provider-detail">
+              @if (row.linked) {
+                @if (row.accountLabel; as label) {
+                  <ng-container i18n="@@account.security.provider-linked"
+                    >Linked · {{ label }}</ng-container
+                  >
+                } @else {
+                  <ng-container i18n="@@account.security.provider-linked-plain"
+                    >Linked</ng-container
+                  >
+                }
+              } @else {
+                <ng-container i18n="@@account.security.provider-not-linked"
+                  >Not linked</ng-container
+                >
+              }
+            </span>
+          </div>
+          @if (row.linked) {
+            <button
+              cwButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              class="text-destructive"
+              [attr.aria-label]="unlinkLabel(row)"
+              [disabled]="(disabled() || busy() !== null) && !spinning(row)"
+              [loading]="spinning(row)"
+              data-testid="provider-unlink"
+              (click)="unlinkRequested.emit(row.provider)"
+              i18n="@@account.security.provider-unlink"
+            >
+              Unlink
+            </button>
+          } @else {
+            <button
+              cwButton
+              type="button"
+              variant="outline"
+              size="sm"
+              [attr.aria-label]="linkLabel(row)"
+              [disabled]="(disabled() || busy() !== null) && !spinning(row)"
+              [loading]="spinning(row)"
+              data-testid="provider-link"
+              (click)="linkRequested.emit(row.provider)"
+              i18n="@@account.security.provider-link"
+            >
+              Link
+            </button>
+          }
+        </li>
+      } @empty {
+        <li class="text-sm text-muted-foreground" i18n="@@account.security.providers-empty">
+          No sign-in provider is available.
+        </li>
+      }
+    </ul>
+  } @else if (failed()) {
+    <div class="px-4">
+      <cw-alert variant="destructive" role="alert" data-testid="providers-failed">
+        <cw-alert-description i18n="@@account.security.providers-failed"
+          >The sign-in providers could not be loaded.</cw-alert-description
+        >
+        <cw-alert-actions>
+          <button
+            cwButton
+            variant="outline"
+            size="sm"
+            type="button"
+            data-testid="providers-retry"
+            (click)="retryRequested.emit()"
+            i18n="@@account.security.providers-retry"
+          >
+            Retry
+          </button>
+        </cw-alert-actions>
+      </cw-alert>
+    </div>
+  } @else {
+    <div
+      class="flex flex-col px-4"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading the sign-in providers"
+      i18n-aria-label="@@account.security.providers-loading"
+      data-testid="providers-loading"
+    >
+      @for (row of [1, 2]; track row) {
+        <div
+          class="flex items-center gap-3 border-b border-border py-2.5 first:pt-0 last:border-b-0 last:pb-0"
+          aria-hidden="true"
+        >
+          <div cwSkeleton class="size-8 rounded-lg"></div>
+          <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div cwSkeleton class="h-3 w-24"></div>
+            <div cwSkeleton class="h-2.5 w-40"></div>
+          </div>
+          <div cwSkeleton class="h-7 w-20 rounded-md"></div>
+        </div>
+      }
+    </div>
+  }
+</cw-card>

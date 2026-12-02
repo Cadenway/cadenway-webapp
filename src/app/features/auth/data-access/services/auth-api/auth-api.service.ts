@@ -2,6 +2,8 @@ import type { HttpResponse } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import {
   AuthService,
+  type EnabledSignInProvider,
+  type EnabledSignInProviders,
   type FederatedAuthorization,
   type PasswordResetCompleted,
   type PasswordResetLink as PasswordResetLinkDto,
@@ -10,9 +12,10 @@ import {
   type SignedIn,
   type SignInChallenge,
   type SignInMethods,
+  SignInProvidersService,
 } from '@cadenway/api-client';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { firstValueFrom, type Observable } from 'rxjs';
+import { firstValueFrom, fromEvent, map, type Observable, takeUntil } from 'rxjs';
 
 import type {
   FederatedProvider,
@@ -29,6 +32,21 @@ import {
   signInOutcome,
   twoStepChallenge,
 } from '../../adapters/session/session.adapter';
+
+/**
+ * Constant FEDERATED_PROVIDERS
+ *
+ * @description
+ * The social providers this version can draw a button for.
+ *
+ * @type {ReadonlySet<string>}
+ */
+const FEDERATED_PROVIDERS: ReadonlySet<string> = new Set<FederatedProvider>([
+  'google',
+  'github',
+  'microsoft',
+  'gitlab',
+]);
 
 /**
  * Function locked
@@ -94,6 +112,17 @@ export class AuthApi {
   private readonly auth: AuthService = inject(AuthService);
 
   /**
+   * Property signInProviders
+   *
+   * @description
+   * Generated sign-in provider operations, for the providers the deployment configures.
+   *
+   * @type {SignInProvidersService}
+   * @readonly
+   */
+  private readonly signInProviders: SignInProvidersService = inject(SignInProvidersService);
+
+  /**
    * Property securityKey
    *
    * @description
@@ -144,6 +173,46 @@ export class AuthApi {
         this.auth.signInWithPassword({ email, password, rememberMe }, { observe: 'response' }),
       ),
     );
+  }
+
+  /**
+   * Method enabledProviders
+   *
+   * @description
+   * Lists the social providers the deployment configures (`listEnabledSignInProviders`), in the
+   * order the sign-in screen shows them. A provider this version does not know is left out. No
+   * session needed.
+   *
+   * @param {AbortSignal} [signal] - Cancels the request: it is unsubscribed and the promise
+   * rejects with the signal's reason.
+   * @returns {Promise<readonly FederatedProvider[]>} The providers, possibly none.
+   */
+  public async enabledProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]> {
+    signal?.throwIfAborted();
+    const request: Observable<EnabledSignInProviders> =
+      this.signInProviders.listEnabledSignInProviders();
+    const { providers }: EnabledSignInProviders = await firstValueFrom(
+      signal === undefined
+        ? request
+        : request.pipe(
+            takeUntil(
+              fromEvent(signal, 'abort').pipe(
+                map((): never => {
+                  throw signal.reason;
+                }),
+              ),
+            ),
+          ),
+    );
+    return [
+      ...new Set(
+        providers
+          .map(({ provider }: EnabledSignInProvider): string => provider)
+          .filter((provider: string): provider is FederatedProvider =>
+            FEDERATED_PROVIDERS.has(provider),
+          ),
+      ),
+    ];
   }
 
   /**

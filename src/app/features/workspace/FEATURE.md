@@ -3,7 +3,8 @@
 ## Purpose
 
 The organization-scoped workspace under `/:org`: the session and slug guards, the context resolver,
-the workspace context (user, organization, role, plan), the redirects of slug-less e-mail links, and
+the workspace context (user, organization, role, plan), the redirects of slug-less e-mail links
+and of the gateway's link continuation, and
 the mounting of the `app-shell` and `settings-shell` layouts with their slot bindings, and the shell
 chrome no other feature owns: the organizations menu, the rail's theme button, the keyboard
 shortcuts dialog, the settings shell's organization square and `Back to the application` link,
@@ -16,6 +17,10 @@ belong to Auth.
   backend e-mails. A guard on a componentless route redirects each of them to the session's current
   organization: `/<slug>`, `/<slug>/account/profile`, `/<slug>/account/:section` and
   `/<slug>/organization/:section`, keeping the query parameters and the fragment.
+- `/account/security/sign-in-providers/continue` is the fixed address the gateway returns to after
+  a provider when the person links it (`auth.yaml`, `FederatedSignInContinuation`). The same guard
+  redirects it to `/<slug>/account/security/sign-in-providers/continue`, Account's link
+  continuation; signed out, it opens the sign-in screen with the address as `?next=`.
 - A slug that is a reserved first segment (`RESERVED_SLUGS` of `@core/routing`) is never opened
   or redirected to: `organizationGuard` and `slugRedirectGuard` send it to `/organizations`, so
   `/home` cannot redirect to itself while organization-service does not refuse such slugs yet.
