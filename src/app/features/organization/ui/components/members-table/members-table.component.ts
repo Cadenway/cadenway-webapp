@@ -36,6 +36,7 @@ import { NgIcon } from '@ng-icons/core';
 
 import { StatusMessageLabel } from '@features/account/ui/components/status-message-label';
 
+import { memberActivityLabel } from '../../../models/member/member-activity.util';
 import { memberRoleLabel } from '../../../models/member/member-role-label.util';
 import { takesSingular } from '../../../models/member/plural-form.util';
 import type {
@@ -110,16 +111,18 @@ const AVATAR_PRESENCE: Readonly<Record<MemberRow['presence'], CwAvatarPresence>>
  * `Members pagination` (`1–8 of 21 people`, `Previous`, `Next`). Columns: `Member` (avatar with
  * the live presence dot, name, `(you)` on the person's own row, address), `Role` (the owner's
  * `Owner` badge; for an editor a select `Administrator | Member | Guest` named `Role of <name>`,
- * otherwise the role as text), `Two-step` (`Set up` / `Not set up`, only with `showTwoStep`) and
- * the remove button `Remove <name> from the organization`, shown on row hover or focus from
- * 768 px and always on a phone. The avatar is hidden from screen readers, which hear
+ * otherwise the role as text), `Two-step` (`Set up` / `Not set up`, only with `showTwoStep`),
+ * `Activity` (`Now`, `5 min ago`, `Yesterday`, `Never`, see `memberActivityLabel`, worded against
+ * `now`; shown only while a row carries `lastActiveAt`, which the API tells the owner and
+ * administrators only) and the remove button `Remove <name> from the organization`, shown on row
+ * hover or focus from 768 px and always on a phone. The avatar is hidden from screen readers, which hear
  * `Status: <presence>` then the name once. The owner's and the person's own rows cannot be
  * edited; a row with a write being sent is marked `aria-busy` and keeps its focus (the store
  * ignores its picks). `focusRow` moves the focus to another row after a removal. Below 768 px the header is hidden and each row becomes a card:
- * the member cell takes the full width, the actions go right. While `loading` without rows it
+ * the member cell takes the full width, the role, two-step and activity follow and wrap as the
+ * mockup's cards do, the actions go right. While `loading` without rows it
  * shows eight skeleton rows; a completed read without rows shows `No member matches`, with
- * `Clear filters` when `filtered`. The last-activity column of the mockup is left out: the
- * contract has no such field (gap M1). Presentational: every action is emitted.
+ * `Clear filters` when `filtered`. Presentational: every action is emitted.
  */
 @Component({
   selector: 'cw-members-table',
@@ -263,6 +266,18 @@ export class MembersTable {
   public readonly filtered: InputSignal<boolean> = input<boolean>(false);
 
   /**
+   * Property now
+   *
+   * @description
+   * The present moment the `Activity` cells are worded against, in milliseconds; the page moves
+   * it with its clock so the relative times stay true while the list stays open.
+   *
+   * @type {InputSignal<number>}
+   * @readonly
+   */
+  public readonly now: InputSignal<number> = input<number>(0);
+
+  /**
    * Property roleChanged
    *
    * @description
@@ -351,6 +366,20 @@ export class MembersTable {
   private readonly host: ElementRef<HTMLElement> = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /**
+   * Property showActivity
+   *
+   * @description
+   * Whether the `Activity` column shows: a row of the page carries `lastActiveAt`, which the API
+   * answers the owner and administrators only, once the gateway runs contracts 0.58.0.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly showActivity: Signal<boolean> = computed((): boolean =>
+    this.rows().some((member: MemberRow): boolean => member.lastActiveAt !== undefined),
+  );
+
+  /**
    * Property columns
    *
    * @description
@@ -359,7 +388,9 @@ export class MembersTable {
    * @type {Signal<number>}
    * @readonly
    */
-  protected readonly columns: Signal<number> = computed((): number => (this.showTwoStep() ? 4 : 3));
+  protected readonly columns: Signal<number> = computed(
+    (): number => 3 + (this.showTwoStep() ? 1 : 0) + (this.showActivity() ? 1 : 0),
+  );
 
   /**
    * Property range
@@ -429,6 +460,21 @@ export class MembersTable {
       offline: $localize`:@@organization.members.status-offline:Offline`,
     }[member.presence];
     return $localize`:@@organization.members.status:Status: ${status}:status:`;
+  }
+
+  /**
+   * Method activityLabel
+   *
+   * @description
+   * The `Activity` cell of a row, empty when its answer did not tell it.
+   *
+   * @param {MemberRow} member - The row.
+   * @returns {string} `Now`, `<n> min ago`, `Yesterday`, `Never`, and so on.
+   */
+  protected activityLabel(member: MemberRow): string {
+    return member.lastActiveAt === undefined
+      ? ''
+      : memberActivityLabel(member.lastActiveAt, member.me, this.now());
   }
 
   /**

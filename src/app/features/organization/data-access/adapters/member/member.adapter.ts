@@ -31,16 +31,36 @@ export function toMemberRole(role: string): MemberRole {
 }
 
 /**
+ * Function toLastActiveAt
+ *
+ * @description
+ * Reads `lastActiveAt` (contracts 0.58.0, "Last activity"): null stays null (`Never`), a date
+ * becomes its milliseconds, and an absent field or an unreadable date tells nothing.
+ *
+ * @param {string | null | undefined} value - The field as the API sends it.
+ * @returns {number | null | undefined} The window's start, null, or undefined when untold.
+ */
+function toLastActiveAt(value: string | null | undefined): number | null | undefined {
+  if (value === null) return null;
+  if (value === undefined) return undefined;
+  const at: number = Date.parse(value);
+  return Number.isFinite(at) ? at : undefined;
+}
+
+/**
  * Function toOrganizationMember
  *
  * @description
  * Keeps what the members table shows of a membership. `twoStepVerificationEnabled` is absent for
  * a caller who is neither the owner nor an administrator: the model then holds null.
+ * `lastActiveAt` is absent for them too, and the model then leaves it out, so the table can tell
+ * an untold activity from `null` (`Never`).
  *
  * @param {Member} member - `GET /v1/members` item.
  * @returns {OrganizationMember} Display model of the membership.
  */
 export function toOrganizationMember(member: Member): OrganizationMember {
+  const lastActiveAt: number | null | undefined = toLastActiveAt(member.lastActiveAt);
   return {
     id: member.id,
     userId: member.userId,
@@ -49,6 +69,7 @@ export function toOrganizationMember(member: Member): OrganizationMember {
     role: toMemberRole(member.role),
     twoStepVerification: member.twoStepVerificationEnabled ?? null,
     version: member.version,
+    ...(lastActiveAt === undefined ? {} : { lastActiveAt }),
   };
 }
 

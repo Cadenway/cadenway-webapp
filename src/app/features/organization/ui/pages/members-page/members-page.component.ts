@@ -3,6 +3,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   Injector,
@@ -77,6 +78,17 @@ import {
 } from '../../dialogs/invite-dialog/invite-dialog.component';
 
 /**
+ * Constant ACTIVITY_CLOCK_MS
+ *
+ * @description
+ * How often the `Activity` cells are worded again, in milliseconds: often enough for the minutes
+ * shown, which the API moves by windows of 5 minutes.
+ *
+ * @type {number}
+ */
+const ACTIVITY_CLOCK_MS: number = 30_000;
+
+/**
  * Component MembersPage
  *
  * @description
@@ -87,8 +99,9 @@ import {
  * and administrators (`WORKSPACE_CONTEXT.can('admin')`) also change roles, remove members after
  * the confirmation `Remove <name> from the organization?`, invite, and see the pending
  * invitations and the `Two-step` column, which the API gives them only. Members see a read-only
- * view. The free seats show to the owner only, who alone reads billing (gap Q1); the last
- * activity column (gap M1) and the invitation link card (B12) have no contract and are left out.
+ * view. The free seats show to the owner only, who alone reads billing (gap Q1). The `Activity`
+ * column shows what the API tells the owner and administrators (gap M1, contracts 0.58.0),
+ * worded against the page's clock, which moves every `ACTIVITY_CLOCK_MS`.
  * States: the section skeleton until the first read resolves; a failed first read throws into the
  * route's error boundary (`Could not load this section`, whose Retry runs the route again); a
  * later failed read shows the same panel in place with `Retry`. Provides its page-scoped
@@ -510,6 +523,18 @@ export class MembersPage {
             .toLowerCase();
     return domain === '' ? null : domain;
   });
+
+  /**
+   * Property now
+   *
+   * @description
+   * The page's clock, in milliseconds, which the `Activity` cells are worded against: it moves
+   * every `ACTIVITY_CLOCK_MS` while the page lives, so `Now` turns into `5 min ago` without a read.
+   *
+   * @type {WritableSignal<number>}
+   * @readonly
+   */
+  protected readonly now: WritableSignal<number> = signal(Date.now());
   // #endregion
 
   // #region Constructor
@@ -518,11 +543,18 @@ export class MembersPage {
    *
    * @description
    * Closes and resets every dialog when the workspace organization changes, so that neither the
-   * typed addresses nor the member to remove carry over to the next organization.
+   * typed addresses nor the member to remove carry over to the next organization, and starts the
+   * clock of the `Activity` cells, stopped with the page.
    *
    * @constructor
    */
   public constructor() {
+    const clock: ReturnType<typeof setInterval> = setInterval((): void => {
+      this.now.set(Date.now());
+    }, ACTIVITY_CLOCK_MS);
+    inject(DestroyRef).onDestroy((): void => {
+      clearInterval(clock);
+    });
     let followed: string | null = null;
     effect((): void => {
       const organizationId: string = this.workspace.organization().id;

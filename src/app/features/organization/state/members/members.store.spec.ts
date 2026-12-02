@@ -664,6 +664,20 @@ describe('MembersStore', () => {
     });
   });
 
+  it('keeps the last activity read when a role change answers without it', async () => {
+    const at: number = Date.UTC(2026, 10, 24, 9, 5);
+    const { store }: Harness = await setup({
+      page: vi.fn(() =>
+        Promise.resolve(page([CAMILLE, INES, { ...THEO, lastActiveAt: at }, NADIA])),
+      ),
+      changeRole: vi.fn(() => Promise.resolve({ ...THEO, role: 'admin', version: 2 })),
+    });
+
+    await store.changeRole(rowOf(store, 'tb'), 'admin');
+
+    expect(rowOf(store, 'tb')).toMatchObject({ role: 'admin', lastActiveAt: at });
+  });
+
   it('keeps a confirmed role over a read issued before the change settled', async () => {
     const answer: Deferred<OrganizationMember> = deferred<OrganizationMember>();
     const stale: Deferred<MemberPage> = deferred<MemberPage>();
