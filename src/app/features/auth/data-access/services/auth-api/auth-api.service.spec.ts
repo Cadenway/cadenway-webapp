@@ -90,6 +90,23 @@ async function settle(): Promise<void> {
   });
 }
 
+/**
+ * Function readBefore
+ *
+ * @description
+ * Lets a sign-in step take the session lock, then answers its read of the session before the
+ * step, signed out.
+ *
+ * @returns {Promise<void>} Resolves once the step itself may be expected.
+ */
+async function readBefore(): Promise<void> {
+  await settle();
+  http()
+    .expectOne('/v1/me')
+    .flush({ code: 'auth.unauthenticated' }, { status: 401, statusText: 'Unauthorized' });
+  await settle();
+}
+
 describe('AuthApi', () => {
   const assert: Mock = vi.fn();
 
@@ -124,7 +141,7 @@ describe('AuthApi', () => {
       'secret',
       true,
     );
-    await settle();
+    await readBefore();
     const request: TestRequest = http().expectOne('/v1/auth/sign-in');
     expect(request.request.body).toEqual({
       email: 'camille.martin@ateliernord.fr',
@@ -142,7 +159,7 @@ describe('AuthApi', () => {
       'secret',
       false,
     );
-    await settle();
+    await readBefore();
     http().expectOne('/v1/auth/sign-in').flush(signedIn);
     await expect(second).resolves.toEqual({
       kind: 'signed-in',
@@ -179,7 +196,7 @@ describe('AuthApi', () => {
 
   it('redeems the federated continuation with an empty body', async () => {
     const result: Promise<SignInOutcome> = TestBed.inject(AuthApi).finishFederatedSignIn();
-    await settle();
+    await readBefore();
     const request: TestRequest = http().expectOne('/v1/auth/sign-in/federated/finish');
     expect(request.request.body).toEqual({});
     request.flush(signedIn);
@@ -215,7 +232,7 @@ describe('AuthApi', () => {
       '123456',
       true,
     );
-    await settle();
+    await readBefore();
     const request: TestRequest = http().expectOne('/v1/auth/sign-in/challenge/authenticator-app');
     expect(request.request.body).toEqual({
       token: 'fixture-challenge-token',
@@ -235,7 +252,7 @@ describe('AuthApi', () => {
     http()
       .expectOne('/v1/auth/sign-in/challenge/security-key/options')
       .flush({ options: { challenge: 'abc' }, expiresAt: '2099-12-08T13:07:00Z' });
-    await settle();
+    await readBefore();
     expect(assert).toHaveBeenCalledWith({ challenge: 'abc' });
     const answer: TestRequest = http().expectOne('/v1/auth/sign-in/challenge/security-key');
     expect(answer.request.body).toMatchObject({ token: 'token', trustDevice: false });
@@ -258,7 +275,7 @@ describe('AuthApi', () => {
     await expect(signUp).resolves.toBeUndefined();
 
     const verify: Promise<unknown> = api.verifySignUp('c@a.fr', '123456', 'p');
-    await settle();
+    await readBefore();
     http().expectOne('/v1/auth/sign-up/verification').flush(signedIn);
     await expect(verify).resolves.toMatchObject({ email: 'camille.martin@ateliernord.fr' });
 
@@ -302,7 +319,7 @@ describe('AuthApi', () => {
         .expectOne('/v1/me')
         .flush({ code: 'auth.session-expired' }, { status: 401, statusText: 'Unauthorized' });
       await expect(signOut).resolves.toBeUndefined();
-      expect(localStorage.getItem('cadenway-session-uncertain')).toBeNull();
+      expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
     });
 
     it('stays an unknown outcome while the session still reads', async () => {
@@ -335,6 +352,122 @@ describe('AuthApi', () => {
     });
   });
 
+  describe('when the gateway never answers a sign-in step', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /**
+     * Function stallStep
+     *
+     * @description
+     * Answers the read before the step with `before`, lets the step stall past the session lock's
+     * bound, then answers the read after it with `after`.
+     *
+     * @param {string} path - The step's path.
+     * @param {Record<string, unknown> | null} before - The account before, or null for none.
+     * @param {Record<string, unknown> | null} after - The account after, or null for none.
+     * @returns {Promise<void>} Resolves once both reads are answered.
+     */
+    async function stallStep(
+      path: string,
+      before: Record<string, unknown> | null,
+      after: Record<string, unknown> | null,
+    ): Promise<void> {
+      const answer: (request: TestRequest, account: Record<string, unknown> | null) => void = (
+        request: TestRequest,
+        account: Record<string, unknown> | null,
+      ): void => {
+        if (account === null) {
+          request.flush(
+            { code: 'auth.unauthenticated' },
+            { status: 401, statusText: 'Unauthorized' },
+          );
+        } else {
+          request.flush(account);
+        }
+      };
+      await vi.advanceTimersByTimeAsync(0);
+      answer(http().expectOne('/v1/me'), before);
+      await vi.advanceTimersByTimeAsync(0);
+      const step: TestRequest = http().expectOne(path);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(step.cancelled).toBe(true);
+      answer(http().expectOne('/v1/me'), after);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+
+    it('opens the session it proves the step opened: none before, the expected account after', async () => {
+      vi.useFakeTimers();
+      const signIn: Promise<SignInOutcome> = TestBed.inject(AuthApi).signInWithPassword(
+        'Camille.Martin@AtelierNord.fr',
+        'secret',
+        true,
+      );
+
+      await stallStep('/v1/auth/sign-in', null, user);
+
+      await expect(signIn).resolves.toEqual({
+        kind: 'signed-in',
+        account: { name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' },
+      });
+    });
+
+    it('never takes the session that was already there, nor another account, as proof', async () => {
+      vi.useFakeTimers();
+      const api: AuthApi = TestBed.inject(AuthApi);
+
+      const again: Promise<unknown> = api
+        .signInWithCode('camille.martin@ateliernord.fr', '123456', true)
+        .catch((error: unknown) => error);
+      await stallStep('/v1/auth/sign-in/code/verification', user, user);
+      expect(await again).toBeInstanceOf(WriteOutcomeUnknownError);
+
+      const other: Promise<unknown> = api
+        .verifySignUp('lucas@ateliernord.fr', '123456', 'p')
+        .catch((error: unknown) => error);
+      await stallStep('/v1/auth/sign-up/verification', null, user);
+      expect(await other).toBeInstanceOf(WriteOutcomeUnknownError);
+    });
+
+    it('takes a federated continuation as opened only when the session changed account', async () => {
+      vi.useFakeTimers();
+      const api: AuthApi = TestBed.inject(AuthApi);
+      const lucas: Record<string, unknown> = { ...user, email: 'lucas@ateliernord.fr' };
+
+      const unchanged: Promise<unknown> = api
+        .finishFederatedSignIn()
+        .catch((error: unknown) => error);
+      await stallStep('/v1/auth/sign-in/federated/finish', user, user);
+      expect(await unchanged).toBeInstanceOf(WriteOutcomeUnknownError);
+
+      const changed: Promise<SignInOutcome> = api.finishFederatedSignIn();
+      await stallStep('/v1/auth/sign-in/federated/finish', lucas, user);
+      await expect(changed).resolves.toMatchObject({
+        kind: 'signed-in',
+        account: { email: 'camille.martin@ateliernord.fr' },
+      });
+    });
+
+    it('keeps the outcome unknown when the session could not be read before the step', async () => {
+      vi.useFakeTimers();
+      const signIn: Promise<unknown> = TestBed.inject(AuthApi)
+        .signInWithPassword('camille.martin@ateliernord.fr', 'secret', true)
+        .catch((error: unknown) => error);
+
+      await vi.advanceTimersByTimeAsync(0);
+      http()
+        .expectOne('/v1/me')
+        .flush({ code: 'upstream.unavailable' }, { status: 503, statusText: 'Unavailable' });
+      await vi.advanceTimersByTimeAsync(0);
+      http().expectOne('/v1/auth/sign-in');
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(await signIn).toBeInstanceOf(WriteOutcomeUnknownError);
+      http().expectNone('/v1/me');
+    });
+  });
+
   it('sends no sign-out the uncertainty fence finds already signed out', async () => {
     localStorage.setItem('cadenway-session-uncertain', String(Date.now() + 30_000));
     const api: AuthApi = TestBed.inject(AuthApi);
@@ -347,6 +480,6 @@ describe('AuthApi', () => {
 
     await expect(signOut).resolves.toBeUndefined();
     http().expectNone('/v1/auth/sign-out');
-    expect(localStorage.getItem('cadenway-session-uncertain')).toBeNull();
+    expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
   });
 });

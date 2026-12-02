@@ -14,8 +14,12 @@ const SESSION_UNCERTAIN_KEY: string = 'cadenway-session-uncertain';
  * Constant SESSION_UNCERTAINTY_MS
  *
  * @description
- * How long a session mutation without an answer keeps the next ones fenced, in milliseconds:
- * past it a gateway that has not committed the mutation is not expected to.
+ * How long a session mutation without an answer keeps the next ones fenced, in milliseconds,
+ * counted from the expiry of its bound, so from later than its dispatch. The gateway and the
+ * services give a public request 10 s (`DEFAULT_REQUEST_BUDGET_MS` of `@cadenway/nest-common`,
+ * the budget the gateway forwards as `X-Request-Timeout-Ms`) and abandon it past that; 60 s is
+ * six times that budget. A read of the session never shortens it: no snapshot proves that an
+ * unanswered mutation will not commit, so the marker only expires with time.
  *
  * @type {number}
  */
@@ -43,13 +47,20 @@ function storage(): Storage | null {
  *
  * @description
  * Records, for every tab, that an exclusive session mutation got no answer and may still be
- * committed, for `SESSION_UNCERTAINTY_MS`. Without storage nothing is recorded.
+ * committed, for `SESSION_UNCERTAINTY_MS` from now; a marker running longer is kept. Without
+ * storage nothing is recorded.
  *
  * @param {number} [now] - The current time, in milliseconds since the epoch.
  */
 export function markSessionUncertain(now: number = Date.now()): void {
   try {
-    storage()?.setItem(SESSION_UNCERTAIN_KEY, String(now + SESSION_UNCERTAINTY_MS));
+    const store: Storage | null = storage();
+    const running: number = Number(store?.getItem(SESSION_UNCERTAIN_KEY) ?? Number.NaN);
+    const until: number = now + SESSION_UNCERTAINTY_MS;
+    store?.setItem(
+      SESSION_UNCERTAIN_KEY,
+      String(Number.isFinite(running) && running > until ? running : until),
+    );
   } catch {
     return;
   }
@@ -59,9 +70,9 @@ export function markSessionUncertain(now: number = Date.now()): void {
  * Function clearSessionUncertainty
  *
  * @description
- * Forgets the marker once a read of the session settled what the session holds.
+ * Forgets an expired or unreadable marker.
  */
-export function clearSessionUncertainty(): void {
+function clearSessionUncertainty(): void {
   try {
     storage()?.removeItem(SESSION_UNCERTAIN_KEY);
   } catch {

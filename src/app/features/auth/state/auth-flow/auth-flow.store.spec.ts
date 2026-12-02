@@ -158,32 +158,16 @@ describe('AuthFlowStore', () => {
     });
   });
 
-  it('opens the session a sign-in cut short by the session lock bound opened anyway', async () => {
-    const checkSession: Mock = vi.fn(() =>
-      Promise.resolve({ ...camille, email: 'Camille.Martin@AtelierNord.fr' }),
-    );
-    const store: AuthFlowStore = setup({
-      signInWithCode: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
-      checkSession,
-    });
-    store.setEmail(camille.email);
-
-    await expect(store.signInWithCode('123456')).resolves.toEqual({
-      kind: 'signed-in',
-      destination: '/atelier-nord',
-    });
-    expect(checkSession).toHaveBeenCalledOnce();
-  });
-
-  it('keeps a sign-in cut short by the lock bound an unknown outcome without its session', async () => {
-    const checkSession: Mock = vi
+  it('keeps a sign-in step of unknown outcome as such, never as a refusal', async () => {
+    const answerWithAuthenticatorApp: Mock = vi
       .fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ name: 'Lucas Bernard', email: 'lucas@ateliernord.fr' })
-      .mockRejectedValueOnce(new Error('The session read got no answer in time.'));
+      .mockRejectedValue(new WriteOutcomeUnknownError(20_000));
     const store: AuthFlowStore = setup({
-      signInWithPassword: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
-      checkSession,
+      signInWithPassword: vi
+        .fn()
+        .mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000))
+        .mockResolvedValueOnce({ kind: 'challenge', token: 'challenge-token', challenge }),
+      answerWithAuthenticatorApp,
     });
     const unknown: SessionResult = {
       kind: 'failed',
@@ -191,40 +175,19 @@ describe('AuthFlowStore', () => {
     };
 
     await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
-    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
-    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
-    expect(checkSession).toHaveBeenCalledTimes(3);
     expect(store.account()).toBeNull();
-  });
-
-  it('opens the session of a second step cut short by the lock bound for the challenge address', async () => {
-    const store: AuthFlowStore = setup({
-      signInWithPassword: (): Promise<SignInOutcome> =>
-        Promise.resolve({ kind: 'challenge', token: 'challenge-token', challenge }),
-      answerWithAuthenticatorApp: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
-      checkSession: vi.fn(() => Promise.resolve(camille)),
-    });
     await store.signInWithPassword(camille.email, 'secret');
-
     await expect(
       store.answerChallenge({ method: 'authenticator-app', code: '123456' }, false),
-    ).resolves.toEqual({ kind: 'signed-in', destination: '/atelier-nord' });
-    expect(store.challenge()).toBeNull();
+    ).resolves.toEqual(unknown);
+    expect(answerWithAuthenticatorApp).toHaveBeenCalledWith(
+      'challenge-token',
+      '123456',
+      false,
+      camille.email,
+    );
+    expect(store.challenge()).toEqual(challenge);
   });
-
-  it('reads the session again only for a request cut short by the lock bound', async () => {
-    const checkSession: Mock = vi.fn(() => Promise.resolve(camille));
-    const store: AuthFlowStore = setup({
-      signInWithPassword: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 0 })),
-      checkSession,
-    });
-
-    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toMatchObject({
-      kind: 'failed',
-    });
-    expect(checkSession).not.toHaveBeenCalled();
-  });
-
   it('keeps a challenge for the tab until the flow ends, and reads it again after a reload', async () => {
     const answerWithAuthenticatorApp: Mock = vi.fn(() => Promise.resolve(camille));
     const inspectChallenge: Mock = vi.fn(() => Promise.resolve(challenge));
@@ -253,7 +216,12 @@ describe('AuthFlowStore', () => {
     await expect(
       reloaded.answerChallenge({ method: 'authenticator-app', code: '123456' }, true),
     ).resolves.toEqual({ kind: 'signed-in', destination: '/atelier-nord' });
-    expect(answerWithAuthenticatorApp).toHaveBeenCalledWith('challenge-token', '123456', true);
+    expect(answerWithAuthenticatorApp).toHaveBeenCalledWith(
+      'challenge-token',
+      '123456',
+      true,
+      camille.email,
+    );
     expect(sessionStorage.getItem('cadenway-sign-in-challenge')).toBeNull();
     expect(reloaded.challenge()).toBeNull();
   });

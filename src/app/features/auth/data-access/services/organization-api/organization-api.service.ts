@@ -522,9 +522,9 @@ export class OrganizationApi {
    *
    * @description
    * Whether the session's current organization reads as the given one, after a switch whose
-   * outcome is unknown, within `SESSION_READ_BOUND_MS`: past it the read is cancelled. A read that
-   * answers settles the cross-tab uncertainty marker (`SessionMutation.settled`); a failed or
-   * late read proves nothing and answers false.
+   * outcome is unknown, within `SESSION_READ_BOUND_MS`: past it the read is cancelled. A failed or
+   * late read proves nothing and answers false. The cross-tab uncertainty marker stays either way:
+   * the switch may still commit later.
    *
    * @param {string} organizationId - The organization the switch was for.
    * @returns {Promise<boolean>} Whether the session is in it.
@@ -540,7 +540,6 @@ export class OrganizationApi {
     } catch {
       return false;
     }
-    this.mutations.settled();
     return organization.id === organizationId;
   }
 

@@ -332,7 +332,12 @@ describe('OrganizationApi', () => {
     http().expectOne('/v1/organization').flush(currentOrganization);
     await expect(moved).resolves.toBeUndefined();
 
+    expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
     const stayed: Promise<unknown> = api.choose('org-lumen').catch((error: unknown) => error);
+    await settle();
+    http()
+      .expectOne('/v1/me')
+      .flush({ id: 'u-camille', name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' });
     await settle();
     http().expectOne('/v1/session/organization');
     await vi.advanceTimersByTimeAsync(20_000);

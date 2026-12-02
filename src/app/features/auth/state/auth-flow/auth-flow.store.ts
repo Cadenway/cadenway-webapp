@@ -24,7 +24,6 @@ import type {
 } from '../../models/session/session.interface';
 import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
 import { RememberedAccountsService } from '../../services/remembered-accounts/remembered-accounts.service';
-import { WriteOutcomeUnknownError } from '../../services/session-lock/write-outcome-unknown.error';
 import { safeReturnUrl } from '../../utils/return-url/return-url.util';
 
 /**
@@ -560,10 +559,10 @@ const initialState: AuthFlowState = {
  * opens remembers its account on this device when `Stay signed in for 30 days` is ticked, clears the tab's
  * challenge token, and resolves the
  * destination: the `?next=` path, else `/<slug>` of the session's organization, else
- * `/organizations` when the person must still choose. A sign-in, a second step or an address
- * verification not answered within the session lock's bound (`WriteOutcomeUnknownError`) reads
- * the session again: a session of the address it was for opens as if answered; otherwise it fails
- * with `outcomeUnknown`, which no screen shows as a refusal.
+ * `/organizations` when the person must still choose. A sign-in, a second step, an address
+ * verification or a federated continuation not answered within the session lock's bound opens
+ * only the session `AuthApi` proves it opened; otherwise it fails with `outcomeUnknown`, which no
+ * screen shows as a refusal.
  *
  * @returns {Type<AuthFlowStoreInstance>} The store provider.
  */
@@ -603,41 +602,14 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           return { kind: 'signed-in', destination: await destination() };
         };
 
-        // A request that may open a session but was not answered within the session lock's bound
-        // (`WriteOutcomeUnknownError`) may have opened it anyway: the session read again, within
-        // 8 s (`AuthApi.checkSession`), tells. It counts only for the address the request was for,
-        // when known, so a session another tab opened meanwhile is not taken for it; a read that
-        // tells nothing leaves the unknown outcome as it is.
-        const recovered: (error: unknown, email: string | null) => Promise<SessionResult> = async (
-          error: unknown,
-          email: string | null,
-        ): Promise<SessionResult> => {
-          const failed: SessionResult = { kind: 'failed', problem: authProblem(error) };
-          if (!(error instanceof WriteOutcomeUnknownError)) return failed;
-          let account: SignedInAccount | null;
-          try {
-            account = await api.checkSession();
-          } catch {
-            return failed;
-          }
-          if (account === null) return failed;
-          return email === null || account.email.toLowerCase() === email.toLowerCase()
-            ? opened(account)
-            : failed;
-        };
-
-        const settle: (
+        const settle: (outcome: () => Promise<SignInOutcome>) => Promise<SessionResult> = async (
           outcome: () => Promise<SignInOutcome>,
-          email: string | null,
-        ) => Promise<SessionResult> = async (
-          outcome: () => Promise<SignInOutcome>,
-          email: string | null,
         ): Promise<SessionResult> => {
           let result: SignInOutcome;
           try {
             result = await outcome();
           } catch (error: unknown) {
-            return recovered(error, email);
+            return { kind: 'failed', problem: authProblem(error) };
           }
           if (result.kind === 'signed-in') return opened(result.account);
           storage.keepChallengeToken(result.token);
@@ -694,7 +666,7 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           },
           signInWithPassword(email: string, password: string): Promise<SessionResult> {
             patchState(store, { email });
-            return settle(() => api.signInWithPassword(email, password, store.rememberMe()), email);
+            return settle(() => api.signInWithPassword(email, password, store.rememberMe()));
           },
           startFederatedSignIn(provider: FederatedProvider): Promise<StepResult<string> | null> {
             return startFederated(provider);
@@ -715,7 +687,7 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
               : { kind: 'failed', problem: started.problem };
           },
           finishFederatedSignIn(): Promise<SessionResult> {
-            finishing ??= settle(() => api.finishFederatedSignIn(), null);
+            finishing ??= settle(() => api.finishFederatedSignIn());
             return finishing;
           },
           requestSignInCode(email: string): Promise<StepResult> {
@@ -723,8 +695,7 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
             return step(() => api.requestSignInCode(email));
           },
           signInWithCode(code: string): Promise<SessionResult> {
-            const email: string = store.email();
-            return settle(() => api.signInWithCode(email, code, store.rememberMe()), email);
+            return settle(() => api.signInWithCode(store.email(), code, store.rememberMe()));
           },
           async loadChallenge(): Promise<boolean> {
             if (store.challenge() !== null && store._challengeToken() !== null) return true;
@@ -756,28 +727,22 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
               };
             }
             const email: string = store.challenge()?.email ?? store.email();
-            const send: () => Promise<SignedInAccount> = (): Promise<SignedInAccount> => {
+            const account: StepResult<SignedInAccount> = await step(() => {
               switch (answer.method) {
                 case 'authenticator-app':
-                  return api.answerWithAuthenticatorApp(token, answer.code, trustDevice);
+                  return api.answerWithAuthenticatorApp(token, answer.code, trustDevice, email);
                 case 'backup-code':
-                  return api.answerWithBackupCode(token, answer.code, trustDevice);
+                  return api.answerWithBackupCode(token, answer.code, trustDevice, email);
                 case 'security-key':
-                  return api.answerWithSecurityKey(token, trustDevice);
+                  return api.answerWithSecurityKey(token, trustDevice, email);
               }
-            };
-            let account: SignedInAccount;
-            try {
-              account = await send();
-            } catch (error: unknown) {
-              const result: SessionResult = await recovered(error, email);
-              if (result.kind === 'failed' && result.problem.code === 'auth.challenge-expired') {
-                storage.keepChallengeToken(null);
-                patchState(store, { challenge: null, _challengeToken: null });
-              }
-              return result;
+            });
+            if (account.ok) return opened(account.value);
+            if (account.problem.code === 'auth.challenge-expired') {
+              storage.keepChallengeToken(null);
+              patchState(store, { challenge: null, _challengeToken: null });
             }
-            return opened(account);
+            return { kind: 'failed', problem: account.problem };
           },
           abandonSignUp(): void {
             patchState(store, { _signUp: null });
@@ -808,13 +773,12 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
                 problem: { status: 422, code: 'auth.sign-up-replaced', remainingAttempts: null },
               };
             }
-            let account: SignedInAccount;
-            try {
-              account = await api.verifySignUp(pending.email, code, pending.password);
-            } catch (error: unknown) {
-              return recovered(error, pending.email);
-            }
-            return opened(account);
+            const account: StepResult<SignedInAccount> = await step(() =>
+              api.verifySignUp(pending.email, code, pending.password),
+            );
+            return account.ok
+              ? opened(account.value)
+              : { kind: 'failed', problem: account.problem };
           },
           resendSignUpCode(): Promise<StepResult> {
             const email: string | null = store._signUp()?.email ?? null;

@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '@cadenway/api-client';
-import { firstValueFrom, NEVER, Observable, of, throwError } from 'rxjs';
+import { firstValueFrom, NEVER, Observable, of, type Subscription, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { SessionUnconfirmedError } from '../../../services/session-lock/session-unconfirmed.error';
@@ -62,14 +62,30 @@ describe('SessionMutation', () => {
     expect(Number(localStorage.getItem(MARKER))).toBe(Date.now() + 60_000);
   });
 
-  it('reads the session first while uncertain, then lets a mutation of a signed-in page go', async () => {
+  it('reads the session first while uncertain, then lets a mutation of a signed-in page go, keeping the marker', async () => {
     localStorage.setItem(MARKER, String(Date.now() + 30_000));
     const operation: Mock = vi.fn(() => of('signed out'));
 
     await expect(firstValueFrom(mutations.run(operation, 'signed-in'))).resolves.toBe('signed out');
     expect(getCurrentUser).toHaveBeenCalledWith({ cache: 'no-store' });
     expect(operation).toHaveBeenCalledOnce();
-    expect(localStorage.getItem(MARKER)).toBeNull();
+    expect(localStorage.getItem(MARKER)).not.toBeNull();
+  });
+
+  it('records the marker under the lock when the bound expires after the subscriber left', async () => {
+    const outcome: Mock = vi.fn();
+    const left: Subscription = mutations
+      .run(() => NEVER, 'signed-in', 1_000)
+      .subscribe({ next: outcome, error: outcome });
+    await vi.advanceTimersByTimeAsync(0);
+    left.unsubscribe();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(outcome).not.toHaveBeenCalled();
+    expect(Number(localStorage.getItem(MARKER))).toBe(Date.now() + 60_000);
+    await firstValueFrom(mutations.run(() => of('switched'), 'signed-in'));
+    expect(getCurrentUser).toHaveBeenCalledOnce();
   });
 
   it('refuses a mutation, sending nothing, when the session no longer reads signed in', async () => {
@@ -84,7 +100,7 @@ describe('SessionMutation', () => {
     expect(refused).toBeInstanceOf(SessionUnconfirmedError);
     expect((refused as SessionUnconfirmedError).state).toBe('signed-out');
     expect(operation).not.toHaveBeenCalled();
-    expect(localStorage.getItem(MARKER)).toBeNull();
+    expect(localStorage.getItem(MARKER)).not.toBeNull();
   });
 
   it('refuses a mutation and keeps the marker when the session read stalls past 8 s', async () => {

@@ -106,10 +106,14 @@ was scheduled, whose session the gateway already ended.
   second), the entry into a created organization with a logo 60 s (`LOGO_ENTRY_BOUND_MS`, a 5 MiB
   upload on a slow connection). Past its bound the operation's requests are cancelled, its signal
   aborts, the lock is released and an exclusive operation fails with `WriteOutcomeUnknownError`:
-  the gateway may still apply it, so it is never shown as a refusal. A sign-in, its second step,
-  the address verification or the federated continuation cut short reads the session again
-  (`checkSession`, itself bounded to 8 s and cancelled past it): a session of the address it was
-  for (any, for the continuation) opens as if answered; otherwise the problem carries `outcomeUnknown`, which the screens show as
+  the gateway may still apply it, so it is never shown as a refusal.
+- A sign-in step (password, code, second step, address verification, federated continuation)
+  reads under the same lock, right before it is sent, which account the session holds. Cut short,
+  it counts as answered only when the session read again afterwards (`checkSession`, 8 s,
+  cancelled past it) proves it: an account of the step's address (the challenge's for a second
+  step; any for the continuation) that is not the account the session held before, since a
+  session already there proves nothing. Otherwise, a read before or after that tells nothing
+  included, the problem carries `outcomeUnknown`, which the screens show as
   `Sign-in is unavailable` or, on the continuation, as `auth.federated.unconfirmed` (the sign-in
   could not be confirmed), never as a refused key or method. A sign-out cut short counts as done
   once the session reads `401`; a switch cut short (`OrganizationApi.choose`) once the current
@@ -118,23 +122,27 @@ was scheduled, whose session the gateway already ended.
   organization cut short opens `/organizations`, which reads the organizations again.
 - Uncertainty fence (`SessionMutation`): every exclusive session mutation (the sign-in steps,
   sign-out, `OrganizationApi.choose` and `enterCreated`, Workspace's organization guard) runs
-  through it. One that ends with `WriteOutcomeUnknownError` records a marker every tab reads
-  (`localStorage` `cadenway-session-uncertain`, 60 s). While it runs, the next mutation of a page
-  shown to a signed-in person (all but the sign-in steps, which replace the session whatever it
-  holds) first reads the session under the same lock, within 8 s: still signed in, the marker is
-  cleared and the mutation goes; signed out (`401`), the marker is cleared and the mutation is
-  refused with `SessionUnconfirmedError` (`signed-out`) without being sent, which a sign-out takes
-  as done and the other callers show as unavailable, to be tried again; no answer, the marker is
-  kept and the mutation refused (`unread`). A read after an unknown outcome that settles the
-  session (`checkSession`, the switch's current organization read) clears the marker too.
-  Organization-scoped writes are also fenced by the gateway: the organization pin makes it refuse
-  a write for another session organization (`412 organization.context-changed`).
-- Residual risk: the fence only sees a late commit that lands before the next mutation reads the
-  session. A mutation the gateway commits more than 20 s after it was sent, once a later one has
-  read the session or been applied, can still win over that later one (a late organization switch
-  moves the session back; the next workspace navigation's guard reads and switches again). Closing
-  it needs fencing on the gateway (a session version the mutations send and the gateway checks),
-  which the contract does not offer.
+  through it. When one's bound expires, `withSessionLock` records, still under the lock and
+  whether or not the page still waits for it, a marker every tab reads (`localStorage`
+  `cadenway-session-uncertain`). It lasts `SESSION_UNCERTAINTY_MS`, 60 s from the expiry (so from
+  later than the dispatch): six times the 10 s budget the gateway and the services give a public
+  request (`DEFAULT_REQUEST_BUDGET_MS` of `@cadenway/nest-common`), past which they abandon it.
+  Nothing clears it before: no read proves an unanswered mutation will not commit. While it
+  runs, every mutation of a page shown to a signed-in person (all but the sign-in steps, which
+  replace the session whatever it holds) first reads the session under the same lock, within
+  8 s: still signed in, the mutation goes and the marker stays; signed out (`401`), the mutation
+  is refused with `SessionUnconfirmedError` (`signed-out`) without being sent, which a sign-out
+  takes as done and the other callers show as unavailable, to be tried again; no answer, it is
+  refused (`unread`). Organization-scoped writes are also fenced by the gateway: the organization
+  pin makes it refuse a write for another session organization (`412 organization.context-changed`).
+- Residual risk: the fence only sees what a read shows when the next mutation starts. A mutation
+  the gateway commits after its 20 s bound can still win over a later one that read the session
+  first or was applied before it (a late organization switch moves the session back, until the
+  next workspace navigation's guard reads and switches again; a late sign-out closes a session a
+  later step relied on). Closing the gap fully needs ordering on the gateway: a session version
+  that every session mutation sends in `If-Match` and the gateway refuses when stale. The
+  contract offers none; this is proposed as a contracts follow-up (`auth.yaml`, the session
+  mutations).
 - A session that opens remembers its account (name and address only) in `localStorage` only when
   `Stay signed in for 30 days` (`auth.login.remember`) is ticked, then opens `?next=`, else `/<slug>` of the
   session's organization, else `/organizations`. A reserved slug (`RESERVED_SLUGS` of

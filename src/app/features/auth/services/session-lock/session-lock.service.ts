@@ -49,13 +49,17 @@ export const SESSION_WRITE_BOUND_MS: number = 20_000;
  * apply what it received. A shared read also ends when its subscriber unsubscribes; a dispatched
  * exclusive operation keeps its lock until it settles or its bound expires, even if the initiating
  * view unsubscribes. An operation built from promises observes the signal (`underLock`), so
- * nothing runs outside the lock once it is released.
+ * nothing runs outside the lock once it is released. `expired` runs when an exclusive operation's
+ * bound expires, while the lock is still held and whether or not anyone still subscribes, so what
+ * it records is in place before another tab can take the lock.
  *
  * @template T
  * @param {(signal: AbortSignal) => Observable<T>} operation - The single-response operation under
  * the lock, given a signal that aborts when the lock is released or the bound expires.
  * @param {LockMode} mode - Shared for cancellable reads, exclusive for cookie changes and writes.
  * @param {number} [boundMs] - How long the operation may hold the lock, in milliseconds.
+ * @param {() => void} [expired] - Runs under the lock when an exclusive operation's bound expires;
+ * a failure it throws is ignored.
  * @returns {Observable<T>} The response, or an error when browser coordination is unavailable or
  * the bound expired.
  */
@@ -63,6 +67,7 @@ export function withSessionLock<T>(
   operation: (signal: AbortSignal) => Observable<T>,
   mode: LockMode = 'exclusive',
   boundMs: number = mode === 'shared' ? SESSION_READ_BOUND_MS : SESSION_WRITE_BOUND_MS,
+  expired?: () => void,
 ): Observable<T> {
   return new Observable<T>((subscriber) => {
     const environment: { navigator?: { locks?: LockManager } } = globalThis;
@@ -97,6 +102,13 @@ export function withSessionLock<T>(
           subscriber.next(result);
           subscriber.complete();
         } catch (error: unknown) {
+          if (error instanceof WriteOutcomeUnknownError) {
+            try {
+              expired?.();
+            } catch {
+              // A failing record must not keep the lock nor hide the expiry.
+            }
+          }
           held.abort(error);
           throw error;
         } finally {

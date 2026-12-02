@@ -1,6 +1,6 @@
 import { inject, Service } from '@angular/core';
 import { AuthService } from '@cadenway/api-client';
-import { defer, type Observable, tap, timeout } from 'rxjs';
+import { defer, type Observable, timeout } from 'rxjs';
 
 import { readProblem } from '@core/api';
 
@@ -11,11 +11,9 @@ import {
 } from '../../../services/session-lock/session-lock.service';
 import { SessionUnconfirmedError } from '../../../services/session-lock/session-unconfirmed.error';
 import {
-  clearSessionUncertainty,
   isSessionUncertain,
   markSessionUncertain,
 } from '../../../services/session-lock/session-uncertainty';
-import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 
 /**
  * Type SessionBelief
@@ -35,15 +33,15 @@ export type SessionBelief = 'signed-in' | 'any';
  *
  * @description
  * Runs the exclusive session mutations (sign-in steps, sign-out, organization switches) under
- * `withSessionLock`, behind a cross-tab uncertainty fence. A mutation that ends with
- * `WriteOutcomeUnknownError` may still be committed by the gateway after the lock is released, so
- * it records a marker every tab sees (`markSessionUncertain`, 60 s). While it runs, the next
- * mutation that holds a belief reads the session first, under the same lock, within
- * `SESSION_READ_BOUND_MS`: a session that still reads signed in clears the marker and lets the
- * mutation go; one that reads signed out (`401`) clears it and refuses the mutation
- * (`SessionUnconfirmedError` `signed-out`); a read without an answer keeps it and refuses the
- * mutation (`unread`). A refused mutation sent nothing and is to be tried again. A read after an
- * unknown outcome that settles the session (`settled`) clears the marker too.
+ * `withSessionLock`, behind a cross-tab uncertainty fence. A mutation whose bound expires may
+ * still be committed by the gateway after the lock is released, so the expiry records, under the
+ * lock and whether or not anyone still waits for the answer, a marker every tab sees
+ * (`markSessionUncertain`, `SESSION_UNCERTAINTY_MS`). The marker only expires with time: a read
+ * cannot prove an unanswered mutation will not commit. While it runs, every mutation of a
+ * signed-in page first reads the session under the same lock, within `SESSION_READ_BOUND_MS`:
+ * still signed in, the mutation goes and the marker stays; signed out (`401`), the mutation is
+ * refused (`SessionUnconfirmedError` `signed-out`); no answer, it is refused (`unread`). A refused
+ * mutation sent nothing and is to be tried again.
  */
 @Service()
 export class SessionMutation {
@@ -89,30 +87,18 @@ export class SessionMutation {
         }),
       'exclusive',
       boundMs,
-    ).pipe(
-      tap({
-        error: (error: unknown): void => {
-          if (error instanceof WriteOutcomeUnknownError) markSessionUncertain();
-        },
-      }),
+      (): void => {
+        markSessionUncertain();
+      },
     );
-  }
-
-  /**
-   * Method settled
-   *
-   * @description
-   * Forgets the marker once a read after an unknown outcome told what the session holds.
-   */
-  public settled(): void {
-    clearSessionUncertainty();
   }
 
   /**
    * Method confirmSignedIn
    *
    * @description
-   * The fence: reads the session's account under the lock within `SESSION_READ_BOUND_MS`.
+   * The fence: reads the session's account under the lock within `SESSION_READ_BOUND_MS`. It
+   * never clears the marker.
    *
    * @param {AbortSignal} signal - The lock's signal.
    * @returns {Promise<void>} Resolves when the session still reads signed in.
@@ -128,11 +114,11 @@ export class SessionMutation {
       );
     } catch (error: unknown) {
       signal.throwIfAborted();
-      if (readProblem(error)?.status !== 401) throw new SessionUnconfirmedError('unread', error);
-      clearSessionUncertainty();
-      throw new SessionUnconfirmedError('signed-out', error);
+      throw new SessionUnconfirmedError(
+        readProblem(error)?.status === 401 ? 'signed-out' : 'unread',
+        error,
+      );
     }
-    clearSessionUncertainty();
   }
   // #endregion
 }
