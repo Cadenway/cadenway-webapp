@@ -1,5 +1,3 @@
-import { CdkDrag, type CdkDragEnd } from '@angular/cdk/drag-drop';
-import { DOCUMENT } from '@angular/common';
 import {
   Component,
   computed,
@@ -28,11 +26,19 @@ import {
   type CwHeatGridCellLabelContext,
   CwHeatGridChipDef,
   type CwHeatGridColumn,
+  type CwHeatGridItemDrop,
   type CwHeatGridLabels,
   type CwHeatGridRow,
   CwHeatGridTotalDef,
   provideCwHeatGridLabels,
 } from '@cadenway/ui/components/heat-grid';
+import {
+  CwMenu,
+  CwMenuItem,
+  CwMenuLabel,
+  CwMenuSeparator,
+  CwMenuTriggerFor,
+} from '@cadenway/ui/components/menu';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 import { NgIcon } from '@ng-icons/core';
 
@@ -88,17 +94,6 @@ const UNASSIGNED_ROW: string = '-none';
  * @type {number}
  */
 const DAY_CAPACITY_HOURS: number = WORKLOAD_DAY_CAPACITY_MINUTES / 60;
-
-/**
- * Constant DRAG_START_DELAY
- *
- * @description
- * How long a chip is held before it drags, in milliseconds: at once with a mouse, after a press
- * on a touch screen, so the grid still scrolls under a finger.
- *
- * @type {{ touch: number; mouse: number }}
- */
-const DRAG_START_DELAY: { touch: number; mouse: number } = { touch: 300, mouse: 0 };
 
 /**
  * Constant WORKLOAD_EMPTY
@@ -183,6 +178,10 @@ function workloadLabels(locale: string): Partial<CwHeatGridLabels> {
         : $localize`:@@spaces.workload.of-capacity:${value}:value: of ${cellCapacity}:capacity:`,
     meter: (row: string, total: string, rowCapacity: string): string =>
       $localize`:@@spaces.workload.meter:Workload of ${row}:row:: ${total}:total: of ${rowCapacity}:capacity:`,
+    moveStart: $localize`:@@spaces.workload.move-start:Moving: choose a cell with the arrow keys, Enter to drop, Escape to cancel.`,
+    moveDone: (row: string, column: string): string =>
+      $localize`:@@spaces.workload.move-done:Dropped in ${row}:row: · ${column}:day:.`,
+    moveCancel: $localize`:@@spaces.workload.move-cancel:Move cancelled.`,
   };
 }
 
@@ -209,11 +208,12 @@ function capitalized(text: string): string {
  * names the weeks; `Today`, `Previous week` and `Next week` move them. A cell shows its hours
  * and bar and its first two tasks as chips; the cell (or `+n`) opens the popover of the day's
  * tasks with their hours. A chip or a popover line opens its task's detail; its context menu
- * (right click, Menu key, Shift F10, long press) is the task menu (`cw-task-menu`, writing
- * through `ViewTaskWritesStore` over `ListTasksStore`). Dragging a chip onto another row
- * reassigns the task (`WorkloadViewStore.reassign`, with a toast and `Undo`); the row under the
- * pointer is tinted while dragging. The drag is pointer only: the menu's `Assign` reassigns from
- * the keyboard. The total column shows each person's hours over 60 h, the note and meter, and
+ * (right click, Menu key, Shift F10, long press) offers `Reassign…` and `Task actions`, the task
+ * menu (`cw-task-menu`, writing through `ViewTaskWritesStore` over `ListTasksStore`) as a
+ * submenu. Dragging a chip onto another row (`cw-heat-grid` `dragItems`, which tints the target
+ * cell and its row header) reassigns the task (`WorkloadViewStore.reassign`, with a toast and
+ * `Undo`); `Reassign…` starts the grid's keyboard move of the chip, whose arrows choose the
+ * cell and Enter drops it there the same way. The total column shows each person's hours over 60 h, the note and meter, and
  * the time they recorded on the list over the two weeks. The view reads the list's tasks with the
  * view's query (for the menu and the tools' count) and the workload; a first read that fails
  * reaches the route's error boundary, a failed refresh offers `Retry` in place, and so does a
@@ -224,7 +224,6 @@ function capitalized(text: string): string {
 @Component({
   selector: 'cw-workload-view-page',
   imports: [
-    CdkDrag,
     CwAlertDialog,
     CwAlertDialogAction,
     CwAlertDialogCancel,
@@ -235,6 +234,11 @@ function capitalized(text: string): string {
     CwHeatGrid,
     CwHeatGridChipDef,
     CwHeatGridTotalDef,
+    CwMenu,
+    CwMenuItem,
+    CwMenuLabel,
+    CwMenuSeparator,
+    CwMenuTriggerFor,
     CwStatusIcon,
     NgIcon,
     TaskCancelDialog,
@@ -293,17 +297,6 @@ export class WorkloadViewPage {
    * @readonly
    */
   protected readonly emptyText: string = WORKLOAD_EMPTY;
-
-  /**
-   * Property dragDelay
-   *
-   * @description
-   * Hold before a chip drags.
-   *
-   * @type {{ touch: number; mouse: number }}
-   * @readonly
-   */
-  protected readonly dragDelay: { touch: number; mouse: number } = DRAG_START_DELAY;
 
   /**
    * Property page
@@ -383,17 +376,6 @@ export class WorkloadViewPage {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
   /**
-   * Property document
-   *
-   * @description
-   * Finds the row under a dropped chip.
-   *
-   * @type {Document}
-   * @readonly
-   */
-  private readonly document: Document = inject(DOCUMENT);
-
-  /**
    * Property locale
    *
    * @description
@@ -416,16 +398,18 @@ export class WorkloadViewPage {
   protected readonly hours: (hours: number) => string = hoursFormat(this.locale);
 
   /**
-   * Property dragging
+   * Property menuMove
    *
    * @description
-   * Key of the task whose chip is being dragged, null otherwise: the chip lets the pointer
-   * through to the row under it, and that row is tinted.
+   * The keyboard move of the chip whose menu opened last (the grid's `move`), null when the grid
+   * gives none: the menu's `Reassign…` starts it.
    *
-   * @type {WritableSignal<string | null>}
+   * @type {WritableSignal<(() => void) | null>}
    * @readonly
    */
-  protected readonly dragging: WritableSignal<string | null> = signal<string | null>(null);
+  protected readonly menuMove: WritableSignal<(() => void) | null> = signal<(() => void) | null>(
+    null,
+  );
 
   /**
    * Property menuTask
@@ -690,16 +674,6 @@ export class WorkloadViewPage {
    * @readonly
    */
   protected readonly truncatedText: string = $localize`:@@spaces.workload.truncated:Tasks past the first ${this.capCount}:count: cannot be reassigned from this view.`;
-
-  /**
-   * Property suppressClick
-   *
-   * @description
-   * Set while the click that ends a drag arrives, so a dropped chip does not open its task.
-   *
-   * @type {boolean}
-   */
-  private suppressClick: boolean = false;
   // #endregion
 
   // #region Constructor
@@ -733,12 +707,11 @@ export class WorkloadViewPage {
    *
    * @description
    * Opens the detail of a chip's or a popover line's task over the view, the task as shown as
-   * the header's preview; not for the click that ends a drag.
+   * the header's preview.
    *
    * @param {WorkloadEntry} entry - The task of the cell.
    */
   protected open(entry: WorkloadEntry): void {
-    if (this.suppressClick) return;
     this.writes.open(entry.taskKey, entry.task ?? undefined);
   }
 
@@ -794,63 +767,51 @@ export class WorkloadViewPage {
    * Method openMenu
    *
    * @description
-   * Remembers the task whose menu opens.
+   * Remembers the task whose menu opens and the grid's keyboard move of its chip.
    *
    * @param {WorkloadEntry} entry - The task of the cell.
+   * @param {(() => void) | undefined} move - The grid's keyboard move of the chip.
    */
-  protected openMenu(entry: WorkloadEntry): void {
+  protected openMenu(entry: WorkloadEntry, move: (() => void) | undefined): void {
     this.menuTask.set(entry.task);
+    this.menuMove.set(move ?? null);
   }
 
   /**
-   * Method dragStarted
+   * Method startMove
    *
    * @description
-   * A chip starts dragging: it lets the pointer through to the rows under it.
-   *
-   * @param {WorkloadEntry} entry - The dragged task.
+   * The chip menu's `Reassign…`: starts the grid's keyboard move of the chip once the menu has
+   * closed and given the focus back to the chip, so the move's focus on the chip's cell holds.
+   * The arrows then choose a cell and Enter drops the chip there (`dropped`).
    */
-  protected dragStarted(entry: WorkloadEntry): void {
-    this.dragging.set(entry.taskKey);
+  protected startMove(): void {
+    const move: (() => void) | null = this.menuMove();
+    if (move) queueMicrotask(move);
   }
 
   /**
-   * Method dragEnded
+   * Method dropped
    *
    * @description
-   * A chip is dropped: on another row of the grid, the task is reassigned from the chip's row to
-   * that row; anywhere else, nothing changes. The chip goes back to its place either way, and
-   * moves with the task once reassigned.
+   * A chip dropped on another cell, with the pointer or the keyboard: on another row, the task is
+   * reassigned from the chip's row to that row (`WorkloadViewStore.reassign`, with a toast and
+   * `Undo`); on another day of its own row, or for a task past the reader's cap (unread, so it
+   * cannot be written), nothing changes. The grid moves nothing itself: the chip moves with the
+   * task once reassigned.
    *
-   * @param {CdkDragEnd} event - The end of the drag.
-   * @param {WorkloadEntry} entry - The dragged task.
-   * @param {CwHeatGridRow<WorkloadEntry>} row - The row it was dragged from.
+   * @param {CwHeatGridItemDrop<WorkloadEntry>} drop - The chip, its cell and the target cell.
    */
-  protected dragEnded(
-    event: CdkDragEnd,
-    entry: WorkloadEntry,
-    row: CwHeatGridRow<WorkloadEntry>,
-  ): void {
-    const target: string | null =
-      this.document
-        .elementFromPoint(event.dropPoint.x, event.dropPoint.y)
-        ?.closest('[data-cw-row]')
-        ?.getAttribute('data-cw-row') ?? null;
-    event.source.reset();
-    this.dragging.set(null);
-    this.suppressClick = true;
-    setTimeout((): void => {
-      this.suppressClick = false;
-    });
-    const to: CwHeatGridRow<WorkloadEntry> | undefined = this.rows().find(
-      (candidate: CwHeatGridRow<WorkloadEntry>): boolean => candidate.key === target,
-    );
-    if (!to || to.key === row.key || !entry.task) return;
+  protected dropped(drop: CwHeatGridItemDrop<WorkloadEntry>): void {
+    const task: TaskSummary | null = drop.item.task;
+    const from: CwHeatGridRow<WorkloadEntry> = drop.source.row;
+    const to: CwHeatGridRow<WorkloadEntry> = drop.target.row;
+    if (to.key === from.key || !task) return;
     void this.workload.reassign({
-      task: entry.task,
-      from: row.key === UNASSIGNED_ROW ? null : row.key,
+      task,
+      from: from.key === UNASSIGNED_ROW ? null : from.key,
       to: to.key === UNASSIGNED_ROW ? null : to.key,
-      fromName: row.label,
+      fromName: from.label,
       toName: to.label,
     });
   }

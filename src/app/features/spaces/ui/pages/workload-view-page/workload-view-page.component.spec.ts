@@ -1,9 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, type InputSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, withComponentInputBinding, withErrorBoundaries } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import {
+  CwHeatGrid,
+  type CwHeatGridColumn,
+  type CwHeatGridRow,
+} from '@cadenway/ui/components/heat-grid';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -17,7 +23,7 @@ import { isRouteError, UnavailableRouteError } from '@shared/route-errors';
 import { ListTasksApi } from '../../../data-access/services/list-tasks-api/list-tasks-api.service';
 import { WorkloadApi } from '../../../data-access/services/workload-api/workload-api.service';
 import type { ListTaskPage } from '../../../models/list-rows/list-rows.interface';
-import type { WorkloadSnapshot } from '../../../models/workload/workload.interface';
+import type { WorkloadEntry, WorkloadSnapshot } from '../../../models/workload/workload.interface';
 import { ListPageStore } from '../../../state/list-page/list-page.store';
 import { ListViewStore } from '../../../state/list-view/list-view.store';
 import { SpacesNavigationStore } from '../../../state/spaces-navigation/spaces-navigation.store';
@@ -489,37 +495,26 @@ describe('WorkloadViewPage', () => {
   it('reassigns a chip dropped on another row, with a toast that offers Undo', async () => {
     const harness: RouterTestingHarness = await open();
     const host: HTMLElement = hostOf(harness);
-    const chip: HTMLElement | null | undefined = rowOf(host, 'Camille Martin')?.querySelector(
-      '[data-testid="workload-chip"]',
-    );
-    const target: HTMLElement | null | undefined = rowOf(host, 'Inès Robert')?.querySelector(
-      '[role="gridcell"]',
-    );
-    expect(chip && target).toBeTruthy();
-    const document: Document = host.ownerDocument;
-    const elementFromPoint: Mock = vi.fn(() => target);
-    Object.defineProperty(document, 'elementFromPoint', {
-      configurable: true,
-      value: elementFromPoint,
-    });
+    const grid: CwHeatGrid<WorkloadEntry> = harness.routeDebugElement?.query(
+      By.directive(CwHeatGrid),
+    ).componentInstance as CwHeatGrid<WorkloadEntry>;
+    const rows: readonly CwHeatGridRow<WorkloadEntry>[] = grid.rows();
+    const camille: CwHeatGridRow<WorkloadEntry> = rows[0];
+    const ines: CwHeatGridRow<WorkloadEntry> = rows[1];
+    const column: CwHeatGridColumn = grid.columns()[0];
+    const item: WorkloadEntry | undefined = camille.cells[column.key].items?.[0];
+    expect(item?.taskKey).toBe('CAD-482');
+    if (!item) return;
 
-    chip?.dispatchEvent(
-      new MouseEvent('mousedown', {
-        bubbles: true,
-        clientX: 10,
-        clientY: 10,
-        button: 0,
-        buttons: 1,
-        detail: 1,
-      }),
-    );
-    document.dispatchEvent(
-      new MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: 60, buttons: 1 }),
-    );
-    document.dispatchEvent(
-      new MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: 90, buttons: 1 }),
-    );
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 10, clientY: 90 }));
+    grid.itemDrop.emit({
+      item,
+      source: { row: camille, column },
+      target: { row: camille, column: grid.columns()[1] },
+    });
+    await settle(harness);
+    expect(bulk).not.toHaveBeenCalled();
+
+    grid.itemDrop.emit({ item, source: { row: camille, column }, target: { row: ines, column } });
     await settle(harness);
 
     expect(bulk.mock.calls.map((call) => call[1])).toEqual([
@@ -531,6 +526,43 @@ describe('WorkloadViewPage', () => {
       undo: expect.any(Function) as unknown,
     });
     expect(rowOf(host, 'Inès Robert')?.textContent).toContain('CAD-482');
-    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  it('reassigns a chip from the keyboard with Reassign, the arrows and Enter', async () => {
+    const harness: RouterTestingHarness = await open();
+    const host: HTMLElement = hostOf(harness);
+    const chip: HTMLElement | null | undefined = rowOf(host, 'Camille Martin')?.querySelector(
+      '[data-testid="workload-chip"]',
+    );
+    expect(chip).toBeTruthy();
+
+    chip?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await settle(harness);
+    const reassign: HTMLElement | undefined = [
+      ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+    ].find((element: HTMLElement): boolean => element.textContent.trim() === 'Reassign…');
+    expect(reassign).toBeDefined();
+    expect(
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].some(
+        (element: HTMLElement): boolean => element.textContent.trim() === 'Task actions',
+      ),
+    ).toBe(true);
+    reassign?.click();
+    await settle(harness);
+
+    const active: Element | null = document.activeElement;
+    expect(active?.getAttribute('role')).toBe('gridcell');
+    expect(active?.closest('[role="row"]')?.textContent).toContain('Camille Martin');
+    active?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await settle(harness);
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    await settle(harness);
+
+    expect(bulk.mock.calls.map((call) => call[1])).toEqual([
+      { type: 'assign', userId: 'u-ines' },
+      { type: 'unassign', userId: 'u-camille' },
+    ]);
   });
 });

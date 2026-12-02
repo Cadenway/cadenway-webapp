@@ -397,9 +397,10 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
   with: when they differ from the read ones (a write of the menu, a reassignment in flight, a
   newer read of the task), the task's minutes of each day are split evenly between them until
   the next read; a task shown cancelled, moved or deleted leaves the grid.
-- Reassignment: a chip is a CDK drag (`cdkDrag`, at once with a mouse, after 300 ms on a touch
-  screen). Dropped on another row (found under the pointer by the grid's `data-cw-row`), it
-  calls `WorkloadViewStore.reassign`, which records a targeted change of the task's assignees:
+- Reassignment: `cw-heat-grid`'s `dragItems` makes each chip a drag (at once with a mouse, after
+  300 ms on a touch screen) and tints the target cell and its row header. A chip dropped on a
+  cell of another row (`itemDrop`; another day of its own row changes nothing) calls
+  `WorkloadViewStore.reassign`, which records a targeted change of the task's assignees:
   the target to assign (unless it is `Unassigned`) and the source to unassign, merged into the
   change of the drags still running (a later drag overrides an earlier one for the same person),
   and shows it at once. One worker per task then sends one write at a time through
@@ -421,19 +422,21 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
     `CAD-482 was assigned to Y but stays assigned to X.` with an `Undo` of what was applied
     (removing the target at the version it left).
 
-  Leaving the view dismisses the `Undo` toasts. From the keyboard, the chip's menu (`Assign`)
-  reassigns.
+  Leaving the view dismisses the `Undo` toasts. From the keyboard, the chip's menu (right click,
+  Menu key, Shift F10, long press) offers `Reassign…`, which starts the grid's keyboard move of
+  the chip (`move`): the arrows choose a cell, Enter drops the chip there through the same
+  `itemDrop`, Escape cancels, each step announced (`Moving: …`, `Dropped in …`,
+  `Move cancelled.`). The menu's `Task actions` opens `cw-task-menu` as a submenu.
 
 - `N` creates a task in the list while the view lives. Without any task matching the view, the
   mockup's filter text shows under the grid.
 - Dependencies added: `ListsService.queryGetListWorkload`, `TaskTimeService.getListTimesheet`,
-  `@cadenway/ui` `heat-grid` and `status-icon`, `@angular/cdk/drag-drop`.
+  `@cadenway/ui` `heat-grid`, `menu` and `status-icon`.
 - Known gaps:
-  - `cw-heat-grid` has no drag hooks: the drop target is found with `document.elementFromPoint`
-    and the brick's `data-cw-row` attribute, and the hovered row is tinted by a page style on
-    `tbody tr:hover`. A drop target and a row highlight in the brick are the lasting fix.
-  - The drag is pointer only; the task menu's `Assign` toggles one person at a time, so the
-    keyboard reassignment takes two steps (add, then remove).
+  - `dragItems` has no per-chip switch: the chip of a task past the reader's cap drags, and its
+    drop changes nothing (its tooltip says it cannot be reassigned here; its menu stays disabled).
+  - The task actions of a chip are one level down (`Task actions`): `cw-task-menu` takes no
+    extra item.
   - The popover of a cell cannot be closed by the page: opening a task from it relies on the
     popover closing as the detail takes the focus.
   - Workload rows carry no milestone flag (G15) and no version: both come from `ListTasksStore`,
