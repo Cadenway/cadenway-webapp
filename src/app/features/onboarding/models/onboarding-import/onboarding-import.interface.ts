@@ -1,0 +1,351 @@
+import type { OnboardingImportStatus, OnboardingImportTool } from './onboarding-import.type';
+
+/**
+ * Interface OnboardingImportTransfer
+ *
+ * @description
+ * A reserved upload and its signed transfer (`ImportUpload`): a multipart POST to `url` with
+ * `fields` unchanged, then the file as the last part `file`, without the application's credentials.
+ * The URL and the fields are never logged.
+ */
+export interface OnboardingImportTransfer {
+  // #region Properties
+  /**
+   * Property uploadId
+   *
+   * @description
+   * The reservation, from which an import is created.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly uploadId: string;
+
+  /**
+   * Property url
+   *
+   * @description
+   * The signed multipart destination.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly url: string;
+
+  /**
+   * Property fields
+   *
+   * @description
+   * The signed form fields, appended before the file.
+   *
+   * @type {Readonly<Record<string, string>>}
+   * @readonly
+   */
+  readonly fields: Readonly<Record<string, string>>;
+
+  /**
+   * Property expiresAt
+   *
+   * @description
+   * Exclusive expiry of the signed transfer, in epoch milliseconds (five minutes after the
+   * reservation).
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly expiresAt: number;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingImportPerson
+ *
+ * @description
+ * A person of the source file (`ImportSourceMember`), whom the assistant pairs with a member.
+ */
+export interface OnboardingImportPerson {
+  // #region Properties
+  /**
+   * Property value
+   *
+   * @description
+   * The key sent back in `memberMapping` (Trello username, Jira account id, CSV cell).
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly value: string;
+
+  /**
+   * Property displayName
+   *
+   * @description
+   * The name the file gives, or null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly displayName: string | null;
+
+  /**
+   * Property email
+   *
+   * @description
+   * The address the file gives (a CSV cell), or null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly email: string | null;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingDirectoryMember
+ *
+ * @description
+ * A member of the organization other than a guest (`GET /v1/members`), whom an imported task may be
+ * assigned to.
+ */
+export interface OnboardingDirectoryMember {
+  // #region Properties
+  /**
+   * Property userId
+   *
+   * @description
+   * The account, sent in `memberMapping`.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly userId: string;
+
+  /**
+   * Property name
+   *
+   * @description
+   * The account's full name.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly name: string;
+
+  /**
+   * Property email
+   *
+   * @description
+   * The account's address.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly email: string;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingImportPair
+ *
+ * @description
+ * A source person paired with a member (`ImportMemberMapping`).
+ */
+export interface OnboardingImportPair {
+  // #region Properties
+  /**
+   * Property value
+   *
+   * @description
+   * The person's `value` in the analysis.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly value: string;
+
+  /**
+   * Property userId
+   *
+   * @description
+   * The member's account.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly userId: string;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingImportProgress
+ *
+ * @description
+ * Tasks prepared so far while the import is `queued` or `running` (the write happens at the end).
+ */
+export interface OnboardingImportProgress {
+  // #region Properties
+  /**
+   * Property done
+   *
+   * @description
+   * Tasks prepared.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly done: number;
+
+  /**
+   * Property total
+   *
+   * @description
+   * Tasks to prepare.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly total: number;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingImportResult
+ *
+ * @description
+ * What a completed import wrote (`ImportResult`).
+ */
+export interface OnboardingImportResult {
+  // #region Properties
+  /**
+   * Property firstListId
+   *
+   * @description
+   * The first list created, opened after the import, or null when the answer names none.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly firstListId: string | null;
+
+  /**
+   * Property tasksCreated
+   *
+   * @description
+   * Tasks and subtasks created.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly tasksCreated: number;
+
+  /**
+   * Property skippedCount
+   *
+   * @description
+   * Source items for which no task was created.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly skippedCount: number;
+
+  /**
+   * Property adjustedCount
+   *
+   * @description
+   * Tasks created with at least one adjustment.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly adjustedCount: number;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingImportRun
+ *
+ * @description
+ * An import of the person, as the gateway last answered it (`Import`).
+ */
+export interface OnboardingImportRun {
+  // #region Properties
+  /**
+   * Property id
+   *
+   * @description
+   * The import.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly id: string;
+
+  /**
+   * Property source
+   *
+   * @description
+   * The tool the file comes from, or null for a source a later contract adds.
+   *
+   * @type {OnboardingImportTool | null}
+   * @readonly
+   */
+  readonly source: OnboardingImportTool | null;
+
+  /**
+   * Property status
+   *
+   * @description
+   * Where it stands.
+   *
+   * @type {OnboardingImportStatus}
+   * @readonly
+   */
+  readonly status: OnboardingImportStatus;
+
+  /**
+   * Property people
+   *
+   * @description
+   * The source people of the analysis (the 200 most used), empty before `ready`.
+   *
+   * @type {readonly OnboardingImportPerson[]}
+   * @readonly
+   */
+  readonly people: readonly OnboardingImportPerson[];
+
+  /**
+   * Property progress
+   *
+   * @description
+   * Tasks prepared while `queued` or `running`, else null.
+   *
+   * @type {OnboardingImportProgress | null}
+   * @readonly
+   */
+  readonly progress: OnboardingImportProgress | null;
+
+  /**
+   * Property result
+   *
+   * @description
+   * What it wrote once `completed`, else null.
+   *
+   * @type {OnboardingImportResult | null}
+   * @readonly
+   */
+  readonly result: OnboardingImportResult | null;
+
+  /**
+   * Property failure
+   *
+   * @description
+   * The failure code once `failed` (`ImportFailureCode`, `file-missing`, `format-unrecognized`...),
+   * else null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly failure: string | null;
+  // #endregion
+}

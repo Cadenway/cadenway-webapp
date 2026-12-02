@@ -858,6 +858,7 @@ through `SpaceStatusesApi` (`data-access/services/space-statuses-api/`, `updateS
 | `ports/space-directory`    | docs, goals, archives                                            |
 | `ports/navigation-refresh` | trash, archives, onboarding                                      |
 | `utils/space-look`         | onboarding                                                       |
+| `utils/file-download`      | onboarding                                                       |
 
 `providers` publishes, for the `/:org` route that loads the shell:
 
@@ -915,6 +916,10 @@ first three unaccented letters in capitals, completed with `X`, empty for a blan
 `LookColor` type. The space dialog and the look picker use them too. Onboarding's assistant
 proposes the same prefix for the first space, draws the same swatches without `gris` and names the
 colors with the same words.
+
+`utils/file-download` publishes `saveTextFile(document, fileName, content, type?)`, which hands a
+text file to the browser's download through a temporary object URL (false when the browser has no
+`URL.createObjectURL`). The list export uses it, and Onboarding saves an import's report with it.
 
 ## Dependencies
 

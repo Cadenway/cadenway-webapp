@@ -3,10 +3,12 @@ import {
   afterNextRender,
   Component,
   computed,
+  effect,
   type ElementRef,
   inject,
   Injector,
   type Signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { CwButton } from '@cadenway/ui/components/button';
@@ -22,12 +24,15 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import type { OnboardingStep } from '../../../models/onboarding/onboarding.type';
+import type { OnboardingImportStage } from '../../../models/onboarding-import/onboarding-import.type';
 import { OnboardingStore } from '../../../state/onboarding/onboarding.store';
+import { OnboardingImportStore } from '../../../state/onboarding-import/onboarding-import.store';
 import {
   type OnboardingFinishFailure,
   type OnboardingNextAction,
   OnboardingWizardStore,
 } from '../../../state/onboarding-wizard/onboarding-wizard.store';
+import { OnboardingImportRunPanel } from '../onboarding-import-run-panel/onboarding-import-run-panel.component';
 import { OnboardingImportStep } from '../onboarding-import-step/onboarding-import-step.component';
 import { OnboardingPresetStep } from '../onboarding-preset-step/onboarding-preset-step.component';
 import { OnboardingSpaceStep } from '../onboarding-space-step/onboarding-space-step.component';
@@ -91,6 +96,7 @@ interface WizardStepLabel {
     CwStep,
     CwStepper,
     NgIcon,
+    OnboardingImportRunPanel,
     OnboardingImportStep,
     OnboardingPresetStep,
     OnboardingSpaceStep,
@@ -134,6 +140,17 @@ export class OnboardingWizard {
    * @readonly
    */
   protected readonly onboarding: OnboardingStore = inject(OnboardingStore);
+
+  /**
+   * Property importer
+   *
+   * @description
+   * The `Import` screen's state, provided by the host.
+   *
+   * @type {OnboardingImportStore}
+   * @readonly
+   */
+  protected readonly importer: OnboardingImportStore = inject(OnboardingImportStore);
 
   /**
    * Property defaultName
@@ -319,6 +336,16 @@ export class OnboardingWizard {
    * @readonly
    */
   private readonly injector: Injector = inject(Injector);
+
+  /**
+   * Property importStage
+   *
+   * @description
+   * The import stage last seen, to move the focus when the `Import` screen swaps its content.
+   *
+   * @type {OnboardingImportStage}
+   */
+  private importStage: OnboardingImportStage = 'idle';
   // #endregion
 
   // #region Constructor
@@ -327,13 +354,25 @@ export class OnboardingWizard {
    *
    * @description
    * Moves the focus to the title once the window is shown. The title also carries
-   * `cdkFocusInitial`, so the dialog's own first focus lands there too.
+   * `cdkFocusInitial`, so the dialog's own first focus lands there too. It moves there again when
+   * the `Import` screen swaps its source cards for the import's progress, when the import stops
+   * and when the cards come back, since the focused control goes away each time.
    *
    * @constructor
    */
   public constructor() {
     afterNextRender((): void => {
       this.focusTitle();
+    });
+    effect((): void => {
+      const stage: OnboardingImportStage = this.importer.stage();
+      const before: OnboardingImportStage = this.importStage;
+      this.importStage = stage;
+      if (before !== stage && (before === 'idle' || stage === 'idle' || stage === 'stopped')) {
+        untracked((): void => {
+          this.focusTitleAfterRender();
+        });
+      }
     });
   }
   // #endregion

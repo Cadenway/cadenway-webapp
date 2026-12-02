@@ -21,7 +21,8 @@
           variant="ghost"
           size="sm"
           class="ml-auto text-muted-foreground"
-          [disabled]="store.finishing() || store.inviting()"
+          [class.invisible]="store.provisioned()"
+          [disabled]="store.finishing() || store.inviting() || store.provisioned()"
           (click)="store.skip()"
           data-testid="onboarding-skip"
         >
@@ -91,7 +92,33 @@
               />
             }
             @case ('import') {
-              <cw-onboarding-import-step />
+              @if (importer.stage() === 'idle') {
+                <cw-onboarding-import-step
+                  [source]="importer.source()"
+                  [fileName]="importer.fileName()"
+                  [fileSize]="importer.fileSize()"
+                  [upload]="importer.upload()"
+                  [uploadPercent]="importer.uploadPercent()"
+                  [uploadError]="importer.uploadError()"
+                  [disabled]="store.finishing()"
+                  (sourceChange)="importer.pickSource($event)"
+                  (fileChosen)="importer.addFile($event)"
+                  (retried)="importer.retryUpload()"
+                  (removed)="importer.removeFile()"
+                />
+              } @else {
+                <cw-onboarding-import-run-panel
+                  [stage]="importer.stage()"
+                  [run]="importer.run()"
+                  [problem]="importer.problem()"
+                  [cancellable]="importer.cancellable()"
+                  [cancelling]="importer.cancelling()"
+                  (cancelled)="importer.cancel()"
+                  (retried)="store.retryImport()"
+                  (anotherFile)="importer.chooseAnother()"
+                  (left)="store.leaveWithoutImport()"
+                />
+              }
             }
           }
 
@@ -123,45 +150,55 @@
             </div>
           }
 
-          <div class="flex items-center justify-between gap-2">
-            @if (store.stepIndex() > 0) {
+          @if (store.step() !== 'import' || importer.stage() === 'idle') {
+            <div class="flex items-center justify-between gap-2">
+              @if (store.stepIndex() > 0 && !store.provisioned()) {
+                <button
+                  cwButton
+                  type="button"
+                  variant="ghost"
+                  size="lg"
+                  [disabled]="store.finishing() || store.inviting()"
+                  (click)="back()"
+                  data-testid="onboarding-back"
+                >
+                  <ng-icon name="phosphorArrowLeftBold" aria-hidden="true" />
+                  <ng-container i18n="@@onboarding.wizard.back">Back</ng-container>
+                </button>
+              }
+              <span class="flex-1"></span>
               <button
                 cwButton
                 type="button"
-                variant="ghost"
                 size="lg"
-                [disabled]="store.finishing() || store.inviting()"
-                (click)="back()"
-                data-testid="onboarding-back"
+                [loading]="store.finishing() || store.inviting()"
+                [disabled]="store.nextBlocked()"
+                (click)="next()"
+                data-testid="onboarding-next"
               >
-                <ng-icon name="phosphorArrowLeftBold" aria-hidden="true" />
-                <ng-container i18n="@@onboarding.wizard.back">Back</ng-container>
+                @switch (nextAction()) {
+                  @case ('create') {
+                    <ng-container i18n="@@onboarding.wizard.create">Create the space</ng-container>
+                  }
+                  @case ('skip') {
+                    <ng-container i18n="@@onboarding.wizard.pass">Skip</ng-container>
+                  }
+                  @case ('import') {
+                    <ng-container i18n="@@onboarding.import.start">Start the import</ng-container>
+                  }
+                  @case ('open') {
+                    <ng-container i18n="@@onboarding.import.open-space"
+                      >Open the space</ng-container
+                    >
+                  }
+                  @default {
+                    <ng-container i18n="@@onboarding.wizard.continue">Continue</ng-container>
+                  }
+                }
+                <ng-icon name="phosphorArrowRightBold" aria-hidden="true" />
               </button>
-            }
-            <span class="flex-1"></span>
-            <button
-              cwButton
-              type="button"
-              size="lg"
-              [loading]="store.finishing() || store.inviting()"
-              [disabled]="store.step() === 'space' && store.nameBlank()"
-              (click)="next()"
-              data-testid="onboarding-next"
-            >
-              @switch (nextAction()) {
-                @case ('create') {
-                  <ng-container i18n="@@onboarding.wizard.create">Create the space</ng-container>
-                }
-                @case ('skip') {
-                  <ng-container i18n="@@onboarding.wizard.pass">Skip</ng-container>
-                }
-                @default {
-                  <ng-container i18n="@@onboarding.wizard.continue">Continue</ng-container>
-                }
-              }
-              <ng-icon name="phosphorArrowRightBold" aria-hidden="true" />
-            </button>
-          </div>
+            </div>
+          }
         } @else if (onboarding.failed()) {
           <div
             role="alert"

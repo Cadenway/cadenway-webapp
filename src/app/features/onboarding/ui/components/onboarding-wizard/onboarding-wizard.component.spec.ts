@@ -1,9 +1,12 @@
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { CwDropzone } from '@cadenway/ui/components/dropzone';
 import { CwToastService } from '@cadenway/ui/components/toast';
+import { of } from 'rxjs';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { OrganizationPin } from '@core/api';
@@ -16,8 +19,11 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import { OnboardingApi } from '../../../data-access/services/onboarding-api/onboarding-api.service';
+import { OnboardingImportApi } from '../../../data-access/services/onboarding-import-api/onboarding-import-api.service';
 import type { OnboardingProgress } from '../../../models/onboarding/onboarding.interface';
+import type { OnboardingImportRun } from '../../../models/onboarding-import/onboarding-import.interface';
 import { OnboardingStore } from '../../../state/onboarding/onboarding.store';
+import { OnboardingImportStore } from '../../../state/onboarding-import/onboarding-import.store';
 import { OnboardingWizardStore } from '../../../state/onboarding-wizard/onboarding-wizard.store';
 import { OnboardingWizard } from './onboarding-wizard.component';
 
@@ -80,6 +86,27 @@ function progress(
       invitationSent: false,
       boardTried: false,
     },
+  };
+}
+
+/**
+ * Function run
+ *
+ * @description
+ * An import of a Trello export into the provisioned space.
+ *
+ * @param {OnboardingImportRun['status']} status - Its status.
+ * @returns {OnboardingImportRun} The import.
+ */
+function run(status: OnboardingImportRun['status']): OnboardingImportRun {
+  return {
+    id: 'i-1',
+    source: 'trello',
+    status,
+    people: [],
+    progress: null,
+    result: null,
+    failure: null,
   };
 }
 
@@ -189,6 +216,39 @@ interface Harness {
    * @readonly
    */
   readonly invite: Mock;
+
+  /**
+   * Property importApi
+   *
+   * @description
+   * The import operations, each a fake.
+   *
+   * @type {Record<string, Mock>}
+   * @readonly
+   */
+  readonly importApi: Record<string, Mock>;
+
+  /**
+   * Property navigate
+   *
+   * @description
+   * The router's navigation.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly navigate: Mock;
+
+  /**
+   * Property show
+   *
+   * @description
+   * The neutral toast.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly show: Mock;
   // #endregion
 }
 
@@ -221,11 +281,25 @@ async function render(
   const invite: Mock = vi.fn((emails: readonly string[]) =>
     Promise.resolve({ invited: emails.length, skipped: 0, alreadyInvited: 0 }),
   );
+  const importApi: Record<string, Mock> = {
+    reserve: vi.fn(),
+    transfer: vi.fn(),
+    create: vi.fn(),
+    read: vi.fn(),
+    start: vi.fn(),
+    cancel: vi.fn(),
+    report: vi.fn(),
+    directory: vi.fn(() => Promise.resolve([])),
+  };
+  const navigate: Mock = vi.fn(() => Promise.resolve(true));
+  const show: Mock = vi.fn();
   TestBed.configureTestingModule({
     imports: [OnboardingWizard],
     providers: [
       provideCadenwayIcons(),
       OnboardingWizardStore,
+      OnboardingImportStore,
+      { provide: OnboardingImportApi, useValue: importApi },
       {
         provide: OnboardingStore,
         useValue: {
@@ -251,8 +325,8 @@ async function render(
         },
       },
       { provide: NAVIGATION_REFRESH, useValue: { refresh: vi.fn(), refreshCounts: vi.fn() } },
-      { provide: Router, useValue: { navigate: vi.fn(() => Promise.resolve(true)) } },
-      { provide: CwToastService, useValue: { show: vi.fn(), error: vi.fn() } },
+      { provide: Router, useValue: { navigate } },
+      { provide: CwToastService, useValue: { show, error: vi.fn() } },
     ],
   });
   const fixture: ComponentFixture<OnboardingWizard> = TestBed.createComponent(OnboardingWizard);
@@ -268,6 +342,9 @@ async function render(
     recordInvitation,
     retryOwedInvitation,
     invite,
+    importApi,
+    navigate,
+    show,
   };
 }
 
@@ -520,13 +597,9 @@ describe('OnboardingWizard', () => {
       '[data-testid="onboarding-imports"] [role="radio"]',
     ) as HTMLButtonElement[];
     expect(radios.map(labelOf)).toEqual(['Trello', 'Jira', 'CSV file', 'Later']);
-    expect(radios.map((radio: HTMLButtonElement) => radio.disabled)).toEqual([
-      true,
-      true,
-      true,
-      false,
-    ]);
+    expect(radios.some((radio: HTMLButtonElement) => radio.disabled)).toBe(false);
     expect(radios[3]?.getAttribute('aria-checked')).toBe('true');
+    expect(find('onboarding-import-dropzone')).toBeNull();
     expect(find('onboarding-next')?.textContent.trim()).toBe('Create the space');
 
     await click(fixture, find('onboarding-next'));
@@ -666,5 +739,123 @@ describe('OnboardingWizard', () => {
     });
     expect(finish.mock.calls[1]?.[1]).toBe(finish.mock.calls[0]?.[1]);
     expect(document.activeElement).toBe(title());
+  });
+
+  it('uploads a Trello export, imports it into the created space and opens its first list', async () => {
+    const { fixture, finish, importApi, navigate, show }: Harness = await render(
+      progress(2, { step: 'import' }),
+    );
+    importApi['reserve'].mockResolvedValue({
+      uploadId: 'u-1',
+      url: 'https://files.example.com/import-upload',
+      fields: { ticket: 'fixture-ticket' },
+      expiresAt: Date.now() + 300_000,
+    });
+    importApi['transfer'].mockReturnValue(of(40, 100));
+    importApi['create'].mockResolvedValue(run('ready'));
+    importApi['start'].mockResolvedValue({
+      ...run('completed'),
+      result: { firstListId: 'l-imported', tasksCreated: 12, skippedCount: 1, adjustedCount: 0 },
+    });
+
+    const trello: HTMLButtonElement | undefined = (
+      all('[data-testid="onboarding-imports"] [role="radio"]') as HTMLButtonElement[]
+    ).find((radio: HTMLButtonElement) => labelOf(radio) === 'Trello');
+    await click(fixture, trello ?? null);
+
+    expect(find('onboarding-import-hint')?.textContent.trim()).toBe(
+      'In Trello, open the board menu, then Print, export and share, then Export as JSON.',
+    );
+    const next: HTMLButtonElement = find('onboarding-next') as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+
+    const zone: CwDropzone = fixture.debugElement.query(By.directive(CwDropzone))
+      .componentInstance as CwDropzone;
+    zone.filesAdded.emit([new File(['{"name":"Produit"}'], 'produit.json')]);
+    await fixture.whenStable();
+    await vi.waitFor(() => {
+      expect(next.disabled).toBe(false);
+    });
+    expect(importApi['reserve']).toHaveBeenCalledWith(
+      'trello',
+      expect.any(File),
+      expect.any(String),
+    );
+    expect(find('onboarding-import-file')).not.toBeNull();
+
+    await click(fixture, next);
+
+    await vi.waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-imported']);
+    });
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(importApi['create']).toHaveBeenCalledWith(
+      'u-1',
+      'sp-product',
+      expect.any(String),
+      expect.any(String),
+    );
+    expect(importApi['start']).toHaveBeenCalledWith('i-1', []);
+    expect(show).toHaveBeenCalledWith('Space “Product” created', {
+      description: '3 lists · Trello import started',
+    });
+    expect(show).toHaveBeenCalledWith('Import finished', {
+      description: '12 tasks imported · 1 skipped',
+      action: { label: 'Download the report', run: expect.any(Function) as unknown },
+    });
+  });
+
+  it('offers another file or the space without import once the import failed', async () => {
+    const { fixture, importApi, navigate, show }: Harness = await render(
+      progress(2, { step: 'import' }),
+    );
+    importApi['reserve'].mockResolvedValue({
+      uploadId: 'u-1',
+      url: 'https://files.example.com/import-upload',
+      fields: { ticket: 'fixture-ticket' },
+      expiresAt: Date.now() + 300_000,
+    });
+    importApi['transfer'].mockReturnValue(of(100));
+    importApi['create'].mockResolvedValue({ ...run('failed'), failure: 'format-unrecognized' });
+
+    const csv: HTMLButtonElement | undefined = (
+      all('[data-testid="onboarding-imports"] [role="radio"]') as HTMLButtonElement[]
+    ).find((radio: HTMLButtonElement) => labelOf(radio) === 'CSV file');
+    await click(fixture, csv ?? null);
+    const zone: CwDropzone = fixture.debugElement.query(By.directive(CwDropzone))
+      .componentInstance as CwDropzone;
+    zone.filesAdded.emit([new File(['Name\nA'], 'export-projets.csv')]);
+    await fixture.whenStable();
+    const next: HTMLButtonElement = find('onboarding-next') as HTMLButtonElement;
+    await vi.waitFor(() => {
+      expect(next.disabled).toBe(false);
+    });
+    await click(fixture, next);
+
+    await vi.waitFor(() => {
+      expect(find('onboarding-import-stopped')).not.toBeNull();
+    });
+    expect(find('onboarding-import-stopped')?.textContent).toContain(
+      'The file is not in the format expected for this tool.',
+    );
+    expect(find('onboarding-back')).toBeNull();
+    expect(find('onboarding-skip')?.hasAttribute('disabled')).toBe(true);
+    expect(document.activeElement).toBe(title());
+
+    await click(fixture, find('onboarding-import-another'));
+    expect(find('onboarding-import-dropzone')).not.toBeNull();
+    expect(find('onboarding-next')?.textContent.trim()).toBe('Start the import');
+
+    await click(
+      fixture,
+      find('onboarding-imports')?.querySelectorAll('[role="radio"]')[3] as HTMLElement,
+    );
+    expect(find('onboarding-next')?.textContent.trim()).toBe('Open the space');
+    await click(fixture, find('onboarding-next'));
+
+    await vi.waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-backlog']);
+    });
+    expect(show).toHaveBeenCalledWith('Space “Product” created', { description: '3 lists' });
   });
 });
