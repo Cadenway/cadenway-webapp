@@ -1217,6 +1217,7 @@
     "goals.goal.expected-title": "Vertical line: expected progress at this date",
     "goals.goal.progress": "Progress",
     "goals.goal.percent": "{$percent}%",
+    "goals.goal.value-text": "{$percent}%, expected {$expected}%",
     "goals.health.achieved": "Achieved",
     "goals.health.on-track": "On track",
     "goals.health.at-risk": "At risk",

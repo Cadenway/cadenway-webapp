@@ -61,7 +61,10 @@ it (`App.dc.html` line 6964). The settings shells do not bind it: `Compte.dc.htm
   at the end of a 300 ms window. A background read keeps the goals shown while it runs and when it
   fails.
 - The statistics are computed from the goals shown (count, rounded average, on track or achieved,
-  achieved, at risk or behind) with the expected progress of the last read's summary.
+  achieved, at risk or behind) with the expected progress of the last read's summary. The strip is
+  a `cw-stat-group` with `layout="responsive"` (two by two with inner borders below 1024 px). Each
+  goal's `cw-progress` draws the expected progress with its `expected` tick, and its value text
+  reads it (`45%, expected 60%`).
 - Rights (gap G-G3): an owner or administrator creates goals of the organization (`spaceId:
 null`); anyone else gets a required `Space` select of the spaces they `edit`, and no `New goal`
   without one. A goal of the organization is changed by an owner or administrator, a space goal by
@@ -133,7 +136,5 @@ confirmed` asks to submit again, which reuses the key; a draft submitted again w
   A `404` shows `Milestone not found`; a task due before today shows `Late`, otherwise `Upcoming`.
 - A list-progress result names its list from `LIST_DIRECTORY`, or reads `Calculated from its list`
   for an archived list the sidebar does not show (gap G-G2).
-- The expected progress is a tick drawn over `cw-progress`, which has no marker (G-G5, DS2); the
-  statistics strip is laid out two by two below 1024 px over `cw-stat-group` (DS3), with its
-  labels in medium weight, which `cw-stat` does not set (`App.dc.html` line 1579). Below 640 px
-  the progress bar takes its own line.
+- The statistics strip keeps its labels in medium weight, which `cw-stat` does not set
+  (`App.dc.html` line 1579). Below 640 px the progress bar takes its own line.

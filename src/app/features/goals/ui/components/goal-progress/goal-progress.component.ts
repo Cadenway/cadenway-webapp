@@ -63,8 +63,8 @@ interface HealthLook {
  *
  * @description
  * The health pill, the progress bar and the percentage of a goal row (`App.dc.html` lines
- * 1597-1601). The bar is `cw-progress` (`Progress`); a vertical tick over it marks the expected
- * progress, since the brick has no marker (gap G-G5, DS2), and the group's title explains it. The
+ * 1597-1601). The bar is `cw-progress` (`Progress`), whose `expected` tick marks the expected
+ * progress: the group's title explains it, and the bar's value text says it (`45%, expected 60%`). The
  * bar takes its own full-width line below 640 px and 12 rem from there. A health a later contract adds
  * shows no pill. Presentational.
  */
@@ -88,19 +88,14 @@ interface HealthLook {
       title="Vertical line: expected progress at this date"
       i18n-title="@@goals.goal.expected-title"
     >
-      <div class="relative min-w-0 flex-1">
-        <cw-progress
-          [value]="percent()"
-          [variant]="look()?.bar ?? 'default'"
-          [ariaLabel]="progressLabel"
-          [valueText]="percentText()"
-        />
-        <span
-          class="absolute -top-1 h-3.5 w-px bg-foreground/50"
-          [style.left.%]="expected()"
-          aria-hidden="true"
-        ></span>
-      </div>
+      <cw-progress
+        class="min-w-0 flex-1"
+        [value]="percent()"
+        [expected]="expected()"
+        [variant]="look()?.bar ?? 'default'"
+        [ariaLabel]="progressLabel"
+        [valueText]="valueText()"
+      />
       <span
         class="w-10 shrink-0 text-right text-sm font-medium tabular-nums"
         data-testid="goal-percent"
@@ -166,6 +161,21 @@ export class GoalProgress {
    */
   protected readonly percentText: Signal<string> = computed(
     (): string => $localize`:@@goals.goal.percent:${this.percent()}:percent:%`,
+  );
+
+  /**
+   * Property valueText
+   *
+   * @description
+   * What the bar reads to assistive technologies: the progress and the expected progress, which
+   * its tick only draws.
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  protected readonly valueText: Signal<string> = computed(
+    (): string =>
+      $localize`:@@goals.goal.value-text:${this.percent()}:percent:%, expected ${this.expected()}:expected:%`,
   );
 
   /**

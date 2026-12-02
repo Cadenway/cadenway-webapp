@@ -1199,6 +1199,7 @@
     "goals.goal.expected-title": "Trait vertical : avancement attendu à cette date",
     "goals.goal.former-member": "Ancien membre",
     "goals.goal.percent": "{$percent}%",
+    "goals.goal.value-text": "{$percent}%, attendu : {$expected} %",
     "goals.goal.progress": "Avancement",
     "goals.goal.results-one": "{$count} résultat clé",
     "goals.goal.results-other": "{$count} résultats clés",
