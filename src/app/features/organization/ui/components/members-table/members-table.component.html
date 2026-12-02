@@ -14,6 +14,9 @@
         @if (showTwoStep()) {
           <th cwTableHead class="w-36" i18n="@@organization.members.column-two-step">Two-step</th>
         }
+        @if (showActivity()) {
+          <th cwTableHead class="w-32" i18n="@@organization.members.column-activity">Activity</th>
+        }
         <th cwTableHead class="w-12">
           <span class="sr-only" i18n="@@organization.members.column-actions">Actions</span>
         </th>
@@ -104,6 +107,15 @@
                   <ng-container i18n="@@organization.members.two-step-off">Not set up</ng-container>
                 </span>
               }
+            </td>
+          }
+          @if (showActivity()) {
+            <td
+              cwTableCell
+              class="text-xs text-muted-foreground max-md:block max-md:px-0"
+              data-testid="member-activity"
+            >
+              {{ activityLabel(member) }}
             </td>
           }
           <td cwTableCell class="max-md:ml-auto max-md:block max-md:px-0">

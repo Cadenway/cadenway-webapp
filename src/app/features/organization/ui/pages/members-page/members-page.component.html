@@ -122,6 +122,7 @@
         [showTwoStep]="store.editable()"
         [loading]="store.loading()"
         [filtered]="store.filtered()"
+        [now]="now()"
         (roleChanged)="changeRole($event)"
         (removeRequested)="askRemove($event)"
         (previousPage)="store.previous()"

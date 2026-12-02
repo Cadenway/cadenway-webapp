@@ -43,6 +43,20 @@ describe('member adapter', () => {
     expect(toOrganizationMember(member).twoStepVerification).toBeNull();
   });
 
+  it('reads the last activity window as milliseconds, and null as never', () => {
+    expect(
+      toOrganizationMember({ ...INES, lastActiveAt: '2026-11-24T09:05:00Z' }).lastActiveAt,
+    ).toBe(Date.UTC(2026, 10, 24, 9, 5));
+    expect(toOrganizationMember({ ...INES, lastActiveAt: null }).lastActiveAt).toBeNull();
+  });
+
+  it('leaves the last activity out when the answer does not tell it or cannot be read', () => {
+    expect(toOrganizationMember(INES)).not.toHaveProperty('lastActiveAt');
+    expect(toOrganizationMember({ ...INES, lastActiveAt: 'yesterday' })).not.toHaveProperty(
+      'lastActiveAt',
+    );
+  });
+
   it('maps a page with its total, counts and next cursor', () => {
     expect(
       toMemberPage({

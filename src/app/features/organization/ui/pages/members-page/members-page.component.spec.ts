@@ -602,6 +602,92 @@ describe('MembersPage', () => {
     expect(icons).toEqual(['phosphorUsersThreeBold', 'phosphorChatCircleBold']);
   });
 
+  describe('the activity column', () => {
+    /**
+     * Constant NOW
+     *
+     * @description
+     * The clock of the specs: Wednesday 2 December 2026, 10:02 local time.
+     *
+     * @type {Date}
+     */
+    const NOW: Date = new Date(2026, 11, 2, 10, 2);
+
+    /**
+     * Function withActivity
+     *
+     * @description
+     * The first page as an owner or an administrator reads it from contracts 0.58.0: Camille
+     * (the reader) recorded 4 minutes ago, Inès 5 minutes before the clock moves past it, Théo
+     * never, Nadia 3 days ago.
+     *
+     * @returns {MemberPage} The page.
+     */
+    function withActivity(): MemberPage {
+      const page: MemberPage = members(true);
+      const activity: readonly (number | null)[] = [
+        new Date(2026, 11, 2, 9, 58).getTime(),
+        new Date(2026, 11, 2, 9, 58).getTime(),
+        null,
+        new Date(2026, 10, 29, 16, 0).getTime(),
+      ];
+      return {
+        ...page,
+        items: page.items.map((item: OrganizationMember, index: number): OrganizationMember => ({
+          ...item,
+          lastActiveAt: activity[index],
+        })),
+      };
+    }
+
+    /**
+     * Function headers
+     *
+     * @description
+     * The names of the members table's column headers.
+     *
+     * @returns {string[]} Their texts.
+     */
+    function headers(): string[] {
+      const table: HTMLElement | null = document.querySelector<HTMLElement>(
+        'table[aria-label="Organization members"]',
+      );
+      return [...(table?.querySelectorAll<HTMLElement>('th') ?? [])].map(text);
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('words each member activity, Never without one and Now on the reader row', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+      await render('owner', { page: vi.fn(() => Promise.resolve(withActivity())) });
+
+      expect(headers()).toEqual(['Member', 'Role', 'Two-step', 'Activity', 'Actions']);
+      expect(all('member-activity').map(text)).toEqual(['Now', 'Now', 'Never', '3 days ago']);
+    });
+
+    it('moves the relative times with the clock, without reading again', async () => {
+      vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+      const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render('owner', {
+        page: vi.fn(() => Promise.resolve(withActivity())),
+      });
+
+      vi.advanceTimersByTime(60_000);
+      await fixture.whenStable();
+
+      expect(all('member-activity').map(text)).toEqual(['Now', '5 min ago', 'Never', '3 days ago']);
+      expect(fakes.members.page).toHaveBeenCalledTimes(1);
+    });
+
+    it('is left out when the answers do not tell it', async () => {
+      await render('admin');
+
+      expect(headers()).toEqual(['Member', 'Role', 'Two-step', 'Actions']);
+      expect(all('member-activity')).toHaveLength(0);
+    });
+  });
+
   it('shows a member a read-only list without invitations', async () => {
     const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render('member');
     const page: HTMLElement = fixture.nativeElement as HTMLElement;
@@ -611,6 +697,7 @@ describe('MembersPage', () => {
     expect(all('member-remove')).toHaveLength(0);
     expect(all('member-role-text').map(text)).toEqual(['Administrator', 'Member', 'Guest']);
     expect(page.textContent).not.toContain('Two-step');
+    expect(page.textContent).not.toContain('Activity');
     expect(find('invitations-table')).toBeNull();
     expect(find('members-invite')).toBeNull();
     expect(fakes.invitations.list).not.toHaveBeenCalled();

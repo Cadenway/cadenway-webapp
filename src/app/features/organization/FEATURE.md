@@ -479,7 +479,22 @@ cancelled` / `...resent`) and
   row, or closes the invite dialog, with no toast: the workspace recovery takes over.
 - `<n> free seats` (summary) and `<n> seats available on the <plan> plan.` (dialog) show to the
   owner only, who alone reads billing (gap Q1); the invite dialog then refuses more members than
-  free seats. The last-activity column (gap M1) is left out.
+  free seats.
+- The `Activity` column (gap M1, contracts 0.58.0, `members.yaml` "Last activity";
+  `Organisation.dc.html` lines 254 and 269) shows each member's `lastActiveAt`, the start of
+  their last five-minute window of activity in the organization. The API tells it to the owner
+  and administrators only, and only once the gateway runs that version: the column shows while a
+  row of the page carries the field, and is left out otherwise (a member, an older gateway).
+  `null` reads `Never`; the reader's own row and a window that started less than 5 minutes ago
+  (or that the clock places ahead) read `Now`; then `<n> min ago` within the hour, `<n> h ago`
+  the same local day, `Yesterday`, `<n> days ago` within the week, `<n> week(s) ago` within 30
+  days and `<n> month(s) ago` beyond (`memberActivityLabel`, `models/member/`). The page's clock
+  words them again every 30 s without a read; a newer value shows at the next read, since
+  recording an activity sends no realtime notice and moves no member version. A confirmed role
+  change laid over a read keeps the latest known activity of the two (a read that overlapped the
+  change may hold a newer window than its answer), `Never` only when both say so, and the read's
+  when the answer lacks the field. Below 768 px the activity follows the role
+  and the two-step status in the card and wraps with them, as the mockup's cards do.
 - Invite splits the addresses on spaces, commas and semicolons, keeps each once, and checks them as
   the contract does (zod's `email()`, 254 characters at most); it refuses an invalid one, none, or
   more than 50, then reads the invitations again. A `400` whose `details.issues[].path` is
@@ -986,6 +1001,8 @@ Members section (`organization.members.*`):
 | `expires-in`, `expired-on`                                                                                                                                                                              | The mockup's fixed texts with the dates of the contract.                                                        |
 | `tab-count-one`, `tab-count-other`                                                                                                                                                                      | Spoken counts of the role and presence tabs (`cwTab` `countLabel`), which the mockup shows as bare numbers.     |
 | `invitations-failed`                                                                                                                                                                                    | The mockup draws no failed invitations read.                                                                    |
+| `activity-never`                                                                                                                                                                                        | Copy of the contract (`members.yaml`, "Last activity": "Jamais"); every member of the mockup has an activity.   |
+| `activity-months`                                                                                                                                                                                       | Plural of the mockup's `Il y a 1 mois`, with the count.                                                         |
 | `presence-truncated`                                                                                                                                                                                    | The mockup filters its 22 members; the read stops at 2,000.                                                     |
 | `loading`, `failed-title`, `failed-text`, `retry`                                                                                                                                                       | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.                     |
 | `remove-text`                                                                                                                                                                                           | `de <organization>` rather than the mockup's `d’Atelier Nord`, for any name.                                    |

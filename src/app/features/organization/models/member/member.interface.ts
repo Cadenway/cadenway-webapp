@@ -130,6 +130,20 @@ export interface OrganizationMember {
   readonly twoStepVerification: boolean | null;
 
   /**
+   * Property lastActiveAt
+   *
+   * @description
+   * Start of the last five-minute UTC window in which the person used the organization
+   * (`Activity`), in milliseconds since the epoch; null when no activity was recorded (`Never`).
+   * Absent when the answer does not tell it: a caller who is neither the owner nor an
+   * administrator, a gateway before contracts 0.58.0, or an unreadable date.
+   *
+   * @type {number | null | undefined}
+   * @readonly
+   */
+  readonly lastActiveAt?: number | null;
+
+  /**
    * Property version
    *
    * @description
