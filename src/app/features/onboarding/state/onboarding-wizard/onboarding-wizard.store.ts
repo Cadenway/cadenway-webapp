@@ -52,6 +52,8 @@ import type {
 } from '../../models/onboarding/onboarding.interface';
 import type { OnboardingPreset, OnboardingStep } from '../../models/onboarding/onboarding.type';
 import type {
+  OnboardingImportFinish,
+  OnboardingImportRestored,
   OnboardingImportRun,
   OnboardingImportTarget,
 } from '../../models/onboarding-import/onboarding-import.interface';
@@ -289,6 +291,16 @@ interface OnboardingWizardRuns {
    * @type {boolean}
    */
   destroyed: boolean;
+
+  /**
+   * Property pendingFinish
+   *
+   * @description
+   * A `Create the space` a reload left unconfirmed, waiting for the progress to reconcile it.
+   *
+   * @type {OnboardingImportFinish | null}
+   */
+  pendingFinish: OnboardingImportFinish | null;
   // #endregion
 }
 
@@ -448,6 +460,18 @@ interface OnboardingWizardState {
   readonly importing: boolean;
 
   /**
+   * Property restored
+   *
+   * @description
+   * Whether the assistant reopened from the import record this browser kept (a reload, a closed
+   * tab, a lost session): it shows on any page of the organization until closed.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly restored: boolean;
+
+  /**
    * Property _provisioned
    *
    * @description
@@ -516,6 +540,7 @@ const initialState: OnboardingWizardState = {
   inviting: false,
   closed: false,
   importing: false,
+  restored: false,
   _provisioned: null,
   _announced: false,
   _attempt: null,
@@ -663,6 +688,18 @@ interface OnboardingWizardStoreInstance {
    * @readonly
    */
   readonly importing: Signal<boolean>;
+
+  /**
+   * Property restored
+   *
+   * @description
+   * Whether the assistant reopened from the import record this browser kept: the host shows it on
+   * any page of the organization until it closes.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly restored: Signal<boolean>;
 
   /**
    * Property finishing
@@ -916,7 +953,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
   return signalStore(
     withState<OnboardingWizardState>(initialState),
     withProps(() => {
-      const runs: OnboardingWizardRuns = { destroyed: false };
+      const runs: OnboardingWizardRuns = { destroyed: false, pendingFinish: null };
       return {
         _onboarding: inject(OnboardingStore),
         _import: inject(OnboardingImportStore),
@@ -1274,21 +1311,89 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         }
       };
 
+      // Takes the draft from the progress once; later reads never overwrite the edits.
+      const seed: (progress: OnboardingProgress) => void = (progress: OnboardingProgress): void => {
+        if (store.seeded()) return;
+        const wizard: OnboardingProgress['wizard'] = progress.wizard;
+        patchState(store, {
+          seeded: true,
+          step: wizard.step,
+          name: wizard.name ?? defaultName(),
+          color: wizard.color === 'gris' ? DEFAULT_COLOR : wizard.color,
+          preset: wizard.preset,
+        });
+      };
+
+      // Settles a `Create the space` whose outcome a reload lost, from the progress, which names
+      // the one space a person may provision in an organization: provisioned, the import of the
+      // kept file goes on into it; still in progress, the file is given back on the `Import`
+      // screen with the finish's body and key, so `Retry` sends it again safely (the same key
+      // replays an answer the gateway gave meanwhile); closed without a space, the file is dropped.
+      const reconcile: (progress: OnboardingProgress) => void = (
+        progress: OnboardingProgress,
+      ): void => {
+        const finish: OnboardingImportFinish | null = runs.pendingFinish;
+        const organization: WorkspaceOrganization = store._workspace.organization();
+        if (finish === null || !live(organization.id)) return;
+        runs.pendingFinish = null;
+        seed(progress);
+        if (progress.provisioning) {
+          const target: OnboardingImportTarget = {
+            spaceId: progress.provisioning.spaceId,
+            firstListId: progress.provisioning.firstListId,
+          };
+          patchState(store, {
+            step: 'import',
+            closed: false,
+            restored: true,
+            importing: true,
+            failure: null,
+            _attempt: null,
+            _announced: false,
+            _provisioned: { space: finish.space, ...target },
+          });
+          store._navigation.refresh();
+          void drive(organization, store._import.prepare(target));
+          return;
+        }
+        if (progress.wizard.status !== 'in-progress') {
+          store._import.abandon();
+          return;
+        }
+        store._import.release(true);
+        patchState(store, {
+          step: 'import',
+          closed: false,
+          restored: true,
+          failure: 'unknown',
+          _attempt: finish,
+        });
+      };
+
       // After a reload, a closed tab or another session: reopens the assistant on the import its
-      // record keeps for the person in this organization, and resumes it. The creation toast of
-      // the space is not shown again.
+      // record keeps for the person in this organization. A provisioned space's import resumes,
+      // without the space's creation toast again; an unconfirmed `Create the space` waits for the
+      // progress to be reconciled.
       const resume: (organization: WorkspaceOrganization) => void = (
         organization: WorkspaceOrganization,
       ): void => {
-        const target: OnboardingImportTarget | null = store._import.restore();
-        if (target === null) return;
+        const restored: OnboardingImportRestored | null = store._import.restore();
+        if (restored === null) return;
+        if (restored.kind === 'finish') {
+          runs.pendingFinish = restored.finish;
+          store._onboarding.load();
+          const progress: OnboardingProgress | null = store._onboarding.progress();
+          if (progress !== null) reconcile(progress);
+          return;
+        }
         patchState(store, {
           seeded: true,
           step: 'import',
           closed: false,
+          restored: true,
           importing: true,
           _announced: true,
-          _provisioned: { space: null, ...target },
+          _provisioned: { space: null, ...restored.target },
         });
         void drive(organization, store._import.recover());
       };
@@ -1323,7 +1428,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           await drive(organization, store._import.prepare(target));
           return;
         }
-        if (importing) store._import.release();
+        if (importing) store._import.release(false);
         if (progress.provisioning) {
           await store._router
             .navigate(['/', organization.slug, 'l', progress.provisioning.firstListId])
@@ -1360,6 +1465,9 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         const importing: boolean = store._import.hold();
         patchState(store, { finishing: true, failure: null });
         for (;;) {
+          // Kept before the finish goes out, so a reload while the space is provisioned finds the
+          // submitted import and reconciles the finish with the progress.
+          if (importing) store._import.rememberFinish({ space, key, rank });
           try {
             const progress: OnboardingProgress = await store._onboarding.finish(space, key);
             if (!live(organization.id)) return;
@@ -1369,12 +1477,12 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           } catch (error: unknown) {
             if (!live(organization.id)) return;
             if (error instanceof OnboardingWriteDroppedError) {
-              store._import.release();
+              store._import.release(false);
               patchState(store, { finishing: false, _attempt: null });
               return;
             }
             if (isUnknownWriteOutcome(error)) {
-              store._import.release();
+              store._import.release(true);
               patchState(store, {
                 finishing: false,
                 failure: 'unknown',
@@ -1385,7 +1493,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
             const problem: ApiProblem | null = readProblem(error);
             const code: string | null = problem?.code ?? null;
             if (code === 'onboarding.wizard-closed') {
-              store._import.release();
+              store._import.release(false);
               openProvisioned(organization.id);
               return;
             }
@@ -1400,7 +1508,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
               key = crypto.randomUUID();
               continue;
             }
-            store._import.release();
+            store._import.release(false);
             patchState(store, {
               finishing: false,
               _attempt: null,
@@ -1450,19 +1558,14 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
       return {
         _seed: signalMethod<OnboardingProgress | null>(
           (progress: OnboardingProgress | null): void => {
-            if (progress === null || store.seeded()) return;
-            const wizard: OnboardingProgress['wizard'] = progress.wizard;
-            patchState(store, {
-              seeded: true,
-              step: wizard.step,
-              name: wizard.name ?? defaultName(),
-              color: wizard.color === 'gris' ? DEFAULT_COLOR : wizard.color,
-              preset: wizard.preset,
-            });
+            if (progress === null) return;
+            seed(progress);
+            reconcile(progress);
           },
         ),
         _followOrganization: signalMethod<string>((organizationId: string): void => {
           if (organizationId === store._organizationId()) return;
+          runs.pendingFinish = null;
           patchState(store, { ...initialState, _organizationId: organizationId });
           resume(store._workspace.organization());
         }),
@@ -1542,6 +1645,10 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           const organizationId: string | null = store._organizationId();
           const readFailed: boolean =
             store._onboarding.progress() === null && store._onboarding.failed();
+          // Dismissed, the assistant provisions no space: a file kept for an unconfirmed finish is
+          // not imported later.
+          runs.pendingFinish = null;
+          store._import.abandon();
           patchState(store, { closed: true });
           if (organizationId === null) return;
           if (readFailed) {

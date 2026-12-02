@@ -16,6 +16,7 @@ import {
 import { OnboardingImportApi } from '../../data-access/services/onboarding-import-api/onboarding-import-api.service';
 import type {
   OnboardingDirectoryMember,
+  OnboardingImportFinish,
   OnboardingImportRecord,
   OnboardingImportRun,
   OnboardingImportTarget,
@@ -118,10 +119,13 @@ function kept(): OnboardingImportRecord | null {
  */
 function keep(changes: Partial<OnboardingImportRecord>): void {
   const record: OnboardingImportRecord = {
-    ...TARGET,
     source: 'trello',
     fileName: 'produit.json',
+    fileSize: 18,
     uploadId: 'u-1',
+    finish: null,
+    ...TARGET,
+    timeZone: null,
     createKey: null,
     importId: 'i-1',
     step: 'analyzing',
@@ -280,7 +284,6 @@ function setup(): Setup {
     cancel: vi.fn(() => Promise.resolve(run('cancelled'))),
     report: vi.fn(() => Promise.resolve('sourceRef;line;outcome;code;taskKey\n')),
     directory: vi.fn(() => Promise.resolve([CAMILLE])),
-    find: vi.fn(() => Promise.resolve(null)),
   };
   const error: Mock = vi.fn();
   TestBed.configureTestingModule({
@@ -698,10 +701,106 @@ describe('OnboardingImportStore', () => {
     expect(store.fileName()).toBe('produit.json');
     expect(store.pending()).toBe(true);
 
-    store.release();
+    store.release(false);
     store.removeFile();
     expect(store.fileName()).toBeNull();
     expect(store.hold()).toBe(false);
+  });
+
+  describe('the record of a Create the space not confirmed yet', () => {
+    const FINISH: OnboardingImportFinish = {
+      space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+      key: 'k-finish',
+      rank: 0,
+    };
+
+    it('is kept before the finish goes out, with the upload and the finish body and key', async () => {
+      const { store }: Setup = setup();
+      await uploaded(store);
+
+      store.rememberFinish(FINISH);
+      expect(kept()).toBeNull();
+      store.hold();
+      store.rememberFinish(FINISH);
+
+      expect(kept()).toEqual({
+        source: 'trello',
+        fileName: 'produit.json',
+        fileSize: 18,
+        uploadId: 'u-1',
+        finish: FINISH,
+        spaceId: null,
+        firstListId: null,
+        timeZone: null,
+        createKey: null,
+        importId: null,
+        step: 'finishing',
+      });
+    });
+
+    it('stays after a finish of unknown outcome, and goes after a refusal or a change', async () => {
+      const { store }: Setup = setup();
+      await uploaded(store);
+      store.hold();
+      store.rememberFinish(FINISH);
+
+      store.release(true);
+      expect(kept()?.step).toBe('finishing');
+      store.removeFile();
+      expect(kept()).toBeNull();
+
+      await uploaded(store);
+      store.hold();
+      store.rememberFinish(FINISH);
+      store.release(false);
+      expect(kept()).toBeNull();
+    });
+
+    it('shows the uploaded file again after a reload while the finish was pending, then imports it', async () => {
+      const before: Setup = setup();
+      await uploaded(before.store);
+      before.store.hold();
+      before.store.rememberFinish(FINISH);
+
+      const { store, api }: Setup = reload();
+      expect(store.restore()).toEqual({ kind: 'finish', finish: FINISH });
+      expect(store.stage()).toBe('idle');
+      expect(store.tool()).toBe('trello');
+      expect(store.fileName()).toBe('produit.json');
+      expect(store.upload()).toBe('uploaded');
+      expect(store.pending()).toBe(true);
+      expect(store.held()).toBe(true);
+      expect(api['create']).not.toHaveBeenCalled();
+      api['create'].mockResolvedValueOnce(run('ready'));
+
+      await expect(store.prepare(TARGET)).resolves.toBe('started');
+      expect(api['create']).toHaveBeenCalledWith(
+        'u-1',
+        'sp-product',
+        expect.any(String),
+        '00000000-0000-4000-8000-000000000002',
+      );
+      expect(api['reserve']).toHaveBeenCalledTimes(0);
+    });
+
+    it('drops the restored file, and its record, when abandoned', () => {
+      keep({
+        ...TARGET,
+        spaceId: null,
+        firstListId: null,
+        importId: null,
+        finish: FINISH,
+        step: 'finishing',
+      });
+      const { store }: Setup = setup();
+      store.restore();
+
+      store.abandon();
+
+      expect(store.fileName()).toBeNull();
+      expect(store.pending()).toBe(false);
+      expect(kept()).toBeNull();
+    });
   });
 
   describe('the record kept for a reload', () => {
@@ -723,10 +822,13 @@ describe('OnboardingImportStore', () => {
 
       expect(seen).toEqual([
         {
-          ...TARGET,
           source: 'trello',
           fileName: 'produit.json',
+          fileSize: 18,
           uploadId: 'u-1',
+          finish: null,
+          ...TARGET,
+          timeZone: expect.any(String) as unknown,
           createKey: '00000000-0000-4000-8000-000000000002',
           importId: null,
           step: 'creating',
@@ -753,36 +855,58 @@ describe('OnboardingImportStore', () => {
       await expect(before.store.prepare(TARGET)).resolves.toBe('paused');
 
       const { store, api }: Setup = reload();
-      expect(store.restore()).toEqual(TARGET);
+      expect(store.restore()).toEqual({ kind: 'import', target: TARGET });
       expect(store.stage()).toBe('creating');
       expect(store.tool()).toBe('trello');
       expect(store.fileName()).toBe('produit.json');
       api['create'].mockResolvedValueOnce(run('ready'));
 
       await expect(store.recover()).resolves.toBe('started');
-      expect(api['find']).toHaveBeenCalledWith('sp-product', 'produit.json');
-      expect(api['create']).toHaveBeenCalledWith(
-        'u-1',
-        'sp-product',
-        expect.any(String),
-        '00000000-0000-4000-8000-000000000002',
-      );
-      expect(before.api['create'].mock.calls[0]?.[3]).toBe('00000000-0000-4000-8000-000000000002');
+      // The exact first body under the first key: upload, space and time zone.
+      expect(api['create'].mock.calls).toEqual([before.api['create'].mock.calls[0]]);
+      expect(api['create'].mock.calls[0]?.[3]).toBe('00000000-0000-4000-8000-000000000002');
     });
 
-    it('takes the import a lost creation answer made from the person’s imports', async () => {
-      keep({ importId: null, createKey: 'k-create', step: 'creating' });
+    it('never adopts another import of the same file into the space: it replays the creation', async () => {
+      keep({
+        importId: null,
+        createKey: 'k-create',
+        timeZone: 'Europe/Paris',
+        step: 'creating',
+      });
       const { store, api }: Setup = setup();
+      // An earlier, stopped import of the same file into the same space exists on the gateway.
+      api['read'].mockResolvedValue(run('failed', { id: 'i-earlier' }));
+      api['create'].mockResolvedValueOnce(run('running', { id: 'i-2' }));
       store.restore();
-      api['find'].mockResolvedValueOnce(run('running', { progress: { done: 3, total: 9 } }));
 
       await expect(store.recover()).resolves.toBe('started');
-      expect(api['create']).not.toHaveBeenCalled();
-      expect(store.stage()).toBe('running');
+
+      expect(api['read']).not.toHaveBeenCalled();
+      expect(api['create']).toHaveBeenCalledWith('u-1', 'sp-product', 'Europe/Paris', 'k-create');
+      expect(store.run()?.id).toBe('i-2');
       expect(kept()).toEqual(
-        expect.objectContaining({ importId: 'i-1', createKey: null, step: 'running' }),
+        expect.objectContaining({ importId: 'i-2', createKey: null, step: 'running' }),
       );
     });
+
+    it.each([
+      ['another body under the key', problem(422, 'idempotency.key-reused')],
+      ['the upload used once the key expired', problem(409, 'import.upload-used')],
+    ])(
+      'says a replayed creation could not be confirmed after %s',
+      async (_name: string, refusal: HttpErrorResponse) => {
+        keep({ importId: null, createKey: 'k-create', timeZone: 'Europe/Paris', step: 'creating' });
+        const { store, api }: Setup = setup();
+        api['create'].mockRejectedValueOnce(refusal);
+        store.restore();
+
+        await expect(store.recover()).resolves.toBe('stopped');
+
+        expect(store.problem()).toBe('unconfirmed');
+        expect(kept()).toBeNull();
+      },
+    );
 
     it('follows the analysis after a reload during it, and starts the import once ready', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout'] });

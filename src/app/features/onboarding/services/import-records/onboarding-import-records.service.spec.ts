@@ -13,14 +13,39 @@ import { OnboardingImportRecords } from './onboarding-import-records.service';
  * @type {OnboardingImportRecord}
  */
 const RECORD: OnboardingImportRecord = {
-  spaceId: 'sp-product',
-  firstListId: 'l-backlog',
   source: 'trello',
   fileName: 'produit.json',
+  fileSize: 18,
   uploadId: 'u-1',
+  finish: null,
+  spaceId: 'sp-product',
+  firstListId: 'l-backlog',
+  timeZone: 'Europe/Paris',
   createKey: 'k-create',
   importId: null,
   step: 'creating',
+};
+
+/**
+ * Constant FINISHING
+ *
+ * @description
+ * The same import while `Create the space` is unconfirmed.
+ *
+ * @type {OnboardingImportRecord}
+ */
+const FINISHING: OnboardingImportRecord = {
+  ...RECORD,
+  finish: {
+    space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+    key: 'k-finish',
+    rank: 0,
+  },
+  spaceId: null,
+  firstListId: null,
+  timeZone: null,
+  createKey: null,
+  step: 'finishing',
 };
 
 describe('OnboardingImportRecords', () => {
@@ -49,11 +74,23 @@ describe('OnboardingImportRecords', () => {
     expect(records.read('u-camille', 'o-atelier')).toBeNull();
   });
 
+  it('keeps an unconfirmed Create the space with its body and key', () => {
+    records.write('u-camille', 'o-atelier', FINISHING);
+
+    expect(records.read('u-camille', 'o-atelier')).toEqual(FINISHING);
+  });
+
   it('reads a corrupt record, or one that cannot replay its creation, as none', () => {
     localStorage.setItem('cadenway-onboarding-import:u-camille:o-atelier', '{not json');
     expect(records.read('u-camille', 'o-atelier')).toBeNull();
 
     records.write('u-camille', 'o-atelier', { ...RECORD, createKey: null });
+    expect(records.read('u-camille', 'o-atelier')).toBeNull();
+
+    records.write('u-camille', 'o-atelier', { ...RECORD, timeZone: null });
+    expect(records.read('u-camille', 'o-atelier')).toBeNull();
+
+    records.write('u-camille', 'o-atelier', { ...FINISHING, finish: null });
     expect(records.read('u-camille', 'o-atelier')).toBeNull();
 
     records.write('u-camille', 'o-atelier', { ...RECORD, source: 'asana' as 'csv' });

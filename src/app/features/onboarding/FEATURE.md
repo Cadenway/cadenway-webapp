@@ -75,10 +75,10 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   `Idempotency-Key` of its body; called by the assistant and the getting-started invite dialog). Core's `OrganizationPin` adds
   `If-Organization-Match` to the four onboarding operations and to `POST /v1/invitations`.
 - `@cadenway/api-client` through `data-access/` (`OnboardingImportApi`): `ImportsService`
-  (`startImportUpload` and `createImport` with an `Idempotency-Key`, `getImport`, `listImports`
-  after a reload, `startImport`, `cancelImport`, `getImportReport`) and `MembersService.listMembers`
-  (every page, guests left out) for the member pairs. Core's `OrganizationPin` adds `If-Organization-Match` to the eight
-  import operations. The file goes to Storage's signed transfer through an `HttpClient` over
+  (`startImportUpload` and `createImport` with an `Idempotency-Key`, `getImport`, `startImport`,
+  `cancelImport`, `getImportReport`; not `listImports`, since an import is never looked up) and
+  `MembersService.listMembers` (every page, guests left out) for the member pairs. Core's
+  `OrganizationPin` adds `If-Organization-Match` to the eight import operations. The file goes to Storage's signed transfer through an `HttpClient` over
   Angular's `HttpXhrBackend`, outside the application's interceptors (no credentials, no pin):
   the application's fetch backend cannot report upload progress (NG02824).
 - Spaces' `utils/file-download` (`saveTextFile`), which saves an import's report.
@@ -262,7 +262,7 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
     provisioned, the source cards, the drop zone and the file's remove and retry are disabled and
     the store refuses any change, so the import submitted is the one that follows; a finish that
     provisions nothing (a refusal, an unknown outcome, a dropped write, a closed assistant) gives
-    the file back (`release`). Once
+    the file back (`release`), keeping its record only while the finish's outcome is unknown. Once
     `finishOnboarding` provisioned the space, the assistant stays open (`importing`; the host keeps
     it), `Back` and `Set up later` go, and the import begins: `createImport` with the person's time
     zone under an `Idempotency-Key` (the same key after an unknown outcome), then `getImport`
@@ -294,36 +294,56 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
     record when the person comes back to that organization. The focus moves to the title when the
     screen swaps the cards for the progress, when the import stops, when the cards come back and
     when a resumed import's `ready` question comes or goes.
-  - The record (`OnboardingImportRecords`): before each write of the import (`createImport`,
-    `startImport`) and once an answer moves it on (created, started), the store keeps in
-    `localStorage`, under `cadenway-onboarding-import:<userId>:<organizationId>` (try/catch:
-    inaccessible storage keeps nothing and the import simply cannot be resumed), the target space
-    and its first list, the tool, the file name as declared, the upload, the creation's
-    `Idempotency-Key` while its outcome is unknown, the import id once known and the step
-    (`creating`, `analyzing`, `starting`, `running`). Never the file's contents or anything else
-    personal. A corrupt record, or one that could not replay its creation, reads as none. It is
-    forgotten once the import completes, stops (failed, cancelled, expired, refused, upload lost),
-    is discarded, or reads `404 import.not-found`; an organization switch or a destroyed store keeps
-    it. Sign-out does not forget it, so a lost session resumes after signing in again.
+  - The record (`OnboardingImportRecords`): the store keeps in `localStorage`, under
+    `cadenway-onboarding-import:<userId>:<organizationId>` (try/catch: inaccessible storage keeps
+    nothing and the import simply cannot be resumed), the tool, the file name as declared and its
+    size, the upload, and the step, written before each write and once an answer moves the import
+    on:
+    - before each `finishOnboarding` of `Create the space` with a file to import (prefix fallbacks
+      included), `finishing` with that finish's body (name, prefix, template, color), its
+      `Idempotency-Key` and its prefix rank;
+    - before `createImport`, `creating` with the target space and first list, the creation's key
+      and its exact body's time zone; once created, `analyzing` with the import id; before
+      `startImport`, `starting`; once started, `running`.
+      Never the file's contents or anything else personal. A corrupt record, or one that could not
+      resume its step, reads as none. It is forgotten once the import completes, stops (failed,
+      cancelled, expired, refused, upload lost, unconfirmed), is discarded, or reads
+      `404 import.not-found`; a `finishing` record also goes after a definite refusal of the finish,
+      a change or removal of the file, a `Create the space` without a file, and `Set up later`. An
+      unknown finish outcome, an organization switch or a destroyed store keeps it. Auth's sign-out
+      exposes no hook or event a feature may subscribe to, so a sign-out does not forget it (a lost
+      session resumes after signing in again).
   - Resuming: when the assistant's store starts in an organization (a reload, a new tab, a new
-    session, a switch back), `OnboardingImportStore.restore` reads the person's record; with one,
-    the assistant reopens at once on the `Import` screen with the provisioned space (`importing`,
-    `Back` and `Set up later` gone), on any page of the organization, over a deep link too, since
-    the person submitted it there. The creation toast of the space is not shown again. `recover`
-    then reads the import (`getImport`); without an import id (the creation's answer was lost) it
-    first looks for it among the person's imports (`listImports`, first page: the same space and
-    file name), else sends `createImport` again with the record's upload and key, which creates it
-    once or replays the original answer. From there it goes on as before: an import `analyzing`
-    is followed and started when `ready`, as the person is watching; `queued` or `running` is
-    followed to its end; a terminal one shows its outcome (`completed` opens the imported list
-    with `Import finished`, the others the stopped panel). An import found already `ready` asks
-    instead (the chosen behaviour: it sat analysed while nobody watched, so it is not started
-    behind the person's back): `Your import is ready to start` with `Start the import` (the member
-    pairs are proposed then) and `Discard`, which cancels it (`cancelImport`, allowed before the
-    write begins, so it neither waits 24 hours nor blocks another import with
-    `409 import.already-active`), then opens the space's first list; a failed discard toasts and
-    keeps the question. A read that fails pauses with the usual Retry; `404 import.not-found`
-    stops as `The import can no longer be found`.
+    session, a switch back), `OnboardingImportStore.restore` reads the person's record, and the
+    assistant reopens (`restored`) on the `Import` screen, on any page of the organization, over a
+    deep link too, since the person submitted it there.
+    - `finishing` (the space's provisioning was not confirmed): the uploaded file shows again,
+      held, and the assistant reconciles the finish with the progress (`getOnboarding`; it waits for
+      the read, and a failed read leaves the record for the next one), which names the one space a
+      person may provision in an organization. Provisioned: the import of the kept upload goes on
+      into it, with the creation toast and its `<tool> import started` part; still in progress: the
+      file is given back with `The space may not have been created`, whose Retry sends the same
+      body under the same key (a finish that landed meanwhile replays its answer); closed without
+      a space: the file and the record are dropped.
+    - Later steps (`importing`, `Back` and `Set up later` gone, no creation toast again): `recover`
+      reads the import (`getImport`); without an import id (the creation's answer was lost) it
+      sends `createImport` again with the record's key and exact body (upload, space, time zone),
+      which replays the original answer or creates it once. An import is never looked up by its
+      file name or space (`listImports` is not used): an earlier import of the same file into the
+      same space is never adopted. A replay the gateway cannot confirm stops as
+      `The import could not be confirmed` / `It may already be in the space: open it before
+choosing the file again.`: `422 idempotency.key-reused` (another body under the key), or
+      `409 import.upload-used` once the key's 24 hours passed. From there it goes on as before: an
+      import `analyzing` is followed and started when `ready`, as the person is watching; `queued`
+      or `running` is followed to its end; a terminal one shows its outcome (`completed` opens the
+      imported list with `Import finished`, the others the stopped panel). An import found already
+      `ready` asks instead (the chosen behaviour: it sat analysed while nobody watched, so it is not
+      started behind the person's back): `Your import is ready to start` with `Start the import`
+      (the member pairs are proposed then) and `Discard`, which cancels it (`cancelImport`, allowed
+      before the write begins, so it neither waits 24 hours nor blocks another import with
+      `409 import.already-active`), then opens the space's first list; a failed discard toasts and
+      keeps the question. A read that fails pauses with the usual Retry; `404 import.not-found`
+      stops as `The import can no longer be found`.
 - The contract reports no seat outcome for an invitation (`InvitationResult.outcome` is
   `invited`, `already-member` or `already-invited`; "sending an invitation does not consume a
   seat", `members.yaml`), so the assistant has no seat-limit message; any other outcome counts

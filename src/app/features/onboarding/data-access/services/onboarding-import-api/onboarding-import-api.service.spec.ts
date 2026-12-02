@@ -183,45 +183,4 @@ describe('OnboardingImportApi', () => {
     await expect(api.cancel('i-1')).resolves.toMatchObject({ status: 'cancelled' });
     expect(imports['cancelImport']).toHaveBeenCalledWith('i-1', {});
   });
-
-  it('finds the newest import of the file into the space among the person’s imports', async () => {
-    const listed: (id: string, spaceId: string, fileName: string) => Record<string, unknown> = (
-      id: string,
-      spaceId: string,
-      fileName: string,
-    ): Record<string, unknown> => ({
-      id,
-      source: 'trello',
-      fileName,
-      sizeBytes: 18,
-      spaceId,
-      status: 'analyzing',
-      analysis: null,
-      mapping: null,
-      progress: null,
-      result: null,
-      failure: null,
-      createdAt: '2026-11-08T10:12:00Z',
-      updatedAt: '2026-11-08T10:12:00Z',
-      expiresAt: '2026-11-08T10:22:00Z',
-      version: 1,
-    });
-    imports['listImports'] = vi.fn(() =>
-      of({
-        items: [
-          listed('i-3', 'sp-other', 'produit.json'),
-          listed('i-2', 'sp-product', 'produit.json'),
-          listed('i-1', 'sp-product', 'produit.json'),
-        ],
-        nextCursor: null,
-      }),
-    );
-
-    await expect(api.find('sp-product', 'produit.json')).resolves.toMatchObject({
-      id: 'i-2',
-      status: 'analyzing',
-    });
-    await expect(api.find('sp-product', 'other.json')).resolves.toBeNull();
-    expect(imports['listImports']).toHaveBeenCalledWith({ limit: 20 }, { cache: 'no-store' });
-  });
 });

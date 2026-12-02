@@ -1,3 +1,4 @@
+import type { OnboardingSpace } from '../onboarding/onboarding.interface';
 import type {
   OnboardingImportRecordStep,
   OnboardingImportStatus,
@@ -387,14 +388,59 @@ export interface OnboardingImportTarget {
 }
 
 /**
+ * Interface OnboardingImportFinish
+ *
+ * @description
+ * A `Create the space` sent with an import to follow: the `finishOnboarding` body, its
+ * `Idempotency-Key` and the rank of its prefix, so the same body goes out again under the same key.
+ */
+export interface OnboardingImportFinish {
+  // #region Properties
+  /**
+   * Property space
+   *
+   * @description
+   * The finish body (name, prefix, template, color).
+   *
+   * @type {OnboardingSpace}
+   * @readonly
+   */
+  readonly space: OnboardingSpace;
+
+  /**
+   * Property key
+   *
+   * @description
+   * The `Idempotency-Key` it was sent with.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly key: string;
+
+  /**
+   * Property rank
+   *
+   * @description
+   * Position of its prefix among the assistant's prefix candidates.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly rank: number;
+  // #endregion
+}
+
+/**
  * Interface OnboardingImportRecord
  *
  * @description
  * What this browser keeps of an import the assistant submitted, per person and organization, so
- * a reload, a closed tab or a lost session finds it again: the target space, the tool, the file
- * name and the identifiers needed to resume it safely. Never the file's contents.
+ * a reload, a closed tab or a lost session finds it again: the tool, the file name and size, the
+ * upload, the `Create the space` that provisions its space while that is unconfirmed, then the
+ * target space and the identifiers that resume the import safely. Never the file's contents.
  */
-export interface OnboardingImportRecord extends OnboardingImportTarget {
+export interface OnboardingImportRecord {
   // #region Properties
   /**
    * Property source
@@ -411,8 +457,8 @@ export interface OnboardingImportRecord extends OnboardingImportTarget {
    * Property fileName
    *
    * @description
-   * The file's name as declared to the gateway (trimmed), which also finds the import in
-   * `listImports`.
+   * The file's name as declared to the gateway (trimmed), shown again; never used to find the
+   * import.
    *
    * @type {string}
    * @readonly
@@ -420,16 +466,70 @@ export interface OnboardingImportRecord extends OnboardingImportTarget {
   readonly fileName: string;
 
   /**
+   * Property fileSize
+   *
+   * @description
+   * The file's size in bytes, shown again.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly fileSize: number;
+
+  /**
    * Property uploadId
    *
    * @description
-   * The uploaded reservation the import is created from, sent again with `createKey` while the
-   * creation's outcome is unknown.
+   * The uploaded reservation the import is created from.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly uploadId: string;
+
+  /**
+   * Property finish
+   *
+   * @description
+   * The `Create the space` sent while its outcome is unconfirmed (step `finishing`), else null.
+   *
+   * @type {OnboardingImportFinish | null}
+   * @readonly
+   */
+  readonly finish: OnboardingImportFinish | null;
+
+  /**
+   * Property spaceId
+   *
+   * @description
+   * The space that receives the import, once provisioned, else null.
    *
    * @type {string | null}
    * @readonly
    */
-  readonly uploadId: string | null;
+  readonly spaceId: string | null;
+
+  /**
+   * Property firstListId
+   *
+   * @description
+   * Its first list, once provisioned, else null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly firstListId: string | null;
+
+  /**
+   * Property timeZone
+   *
+   * @description
+   * The time zone of the creation body, sent again unchanged with `createKey`.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly timeZone: string | null;
 
   /**
    * Property createKey
@@ -465,3 +565,78 @@ export interface OnboardingImportRecord extends OnboardingImportTarget {
   readonly step: OnboardingImportRecordStep;
   // #endregion
 }
+
+/**
+ * Interface OnboardingImportResumed
+ *
+ * @description
+ * A kept import whose space is provisioned: it resumes into that space.
+ */
+export interface OnboardingImportResumed {
+  // #region Properties
+  /**
+   * Property kind
+   *
+   * @description
+   * Tells it apart from an unconfirmed finish.
+   *
+   * @type {'import'}
+   * @readonly
+   */
+  readonly kind: 'import';
+
+  /**
+   * Property target
+   *
+   * @description
+   * The space it goes into.
+   *
+   * @type {OnboardingImportTarget}
+   * @readonly
+   */
+  readonly target: OnboardingImportTarget;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingImportUnconfirmed
+ *
+ * @description
+ * A kept import whose `Create the space` was sent but not confirmed: the assistant reconciles it
+ * with the onboarding progress before the import goes on.
+ */
+export interface OnboardingImportUnconfirmed {
+  // #region Properties
+  /**
+   * Property kind
+   *
+   * @description
+   * Tells it apart from a provisioned import.
+   *
+   * @type {'finish'}
+   * @readonly
+   */
+  readonly kind: 'finish';
+
+  /**
+   * Property finish
+   *
+   * @description
+   * The finish sent.
+   *
+   * @type {OnboardingImportFinish}
+   * @readonly
+   */
+  readonly finish: OnboardingImportFinish;
+  // #endregion
+}
+
+/**
+ * Type OnboardingImportRestored
+ *
+ * @description
+ * What `OnboardingImportStore.restore` found in the browser's record.
+ *
+ * @type {OnboardingImportResumed | OnboardingImportUnconfirmed}
+ */
+export type OnboardingImportRestored = OnboardingImportResumed | OnboardingImportUnconfirmed;

@@ -34,8 +34,8 @@ import type {
  * file…`, `Matching members…`, `Importing your tasks…`) over a `cw-progress`, determinate with
  * `<done> of <total> tasks prepared` once the gateway reports progress, and offers
  * `Cancel the import` while it may be cancelled. An unknown outcome shows a warning whose Retry
- * resumes. Once stopped (failed, cancelled, expired, refused, lost) it says why, that nothing was
- * imported, and offers `Choose another file` and `Open the space without importing`. An import
+ * resumes. Once stopped (failed, cancelled, expired, refused, lost, unconfirmed) it says why, that
+ * nothing was imported (or that it may already be, when unconfirmed), and offers `Choose another file` and `Open the space without importing`. An import
  * resumed after a reload and found analysed (`ready`) says it is ready to start and offers
  * `Start the import` and `Discard`. It emits the choices and sends nothing.
  */
@@ -389,6 +389,8 @@ export class OnboardingImportRunPanel {
         return $localize`:@@onboarding.import.stopped.upload-lost:The file is no longer available`;
       case 'lost':
         return $localize`:@@onboarding.import.stopped.lost:The import can no longer be found`;
+      case 'unconfirmed':
+        return $localize`:@@onboarding.import.stopped.unconfirmed:The import could not be confirmed`;
       case 'forbidden':
         return $localize`:@@onboarding.import.stopped.forbidden:You cannot import into this space`;
       case 'failed':
@@ -419,6 +421,8 @@ export class OnboardingImportRunPanel {
         return $localize`:@@onboarding.import.stopped.upload-lost-text:Choose the file again to import it.`;
       case 'lost':
         return $localize`:@@onboarding.import.stopped.lost-text:Nothing was imported. Choose the file again to import it.`;
+      case 'unconfirmed':
+        return $localize`:@@onboarding.import.stopped.unconfirmed-text:It may already be in the space: open it before choosing the file again.`;
       case 'forbidden':
         return $localize`:@@onboarding.import.stopped.forbidden-text:Your role on the space does not allow it.`;
       case 'failed':

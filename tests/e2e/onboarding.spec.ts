@@ -197,6 +197,8 @@ interface GatewayOptions {
   readonly holdFirstDraft?: boolean;
   /** The first import creation answers `503`: its outcome is unknown to the application. */
   readonly loseFirstImport?: boolean;
+  /** The finish is applied, but its answer waits until `releaseFinish` (a reload loses it). */
+  readonly holdFinishAnswer?: boolean;
 }
 
 interface Gateway {
@@ -212,6 +214,8 @@ interface Gateway {
   readonly onboarding: () => Onboarding;
   /** Answers the first draft save held by `holdFirstDraft`. */
   readonly releaseFirstDraft: () => void;
+  /** Lets the finish answer held by `holdFinishAnswer` go (to a page that may be gone). */
+  readonly releaseFinish: () => void;
 }
 
 function problem(status: number, code: string) {
@@ -235,6 +239,10 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
     release = resolve;
   });
   let draftsSaved = 0;
+  let releaseFinish: () => void = (): void => undefined;
+  const finishAnswer: Promise<void> = new Promise<void>((resolve: () => void) => {
+    releaseFinish = resolve;
+  });
   const provisioned = (): boolean => onboarding.provisioning !== null;
   const write = (change: (state: Onboarding) => Onboarding) => {
     onboarding = { ...change(onboarding), version: onboarding.version + 1 };
@@ -387,6 +395,11 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
           wizard: { ...state.wizard, ...space, status: 'finished' },
           provisioning: { spaceId: product.id, firstListId: backlog.id },
         }));
+        if (options.holdFinishAnswer === true) {
+          await finishAnswer;
+          // The page that sent it may be gone: its answer is lost.
+          return route.fulfill({ status: 201, ...answer }).catch((): undefined => undefined);
+        }
         return route.fulfill({ status: 201, ...answer });
       }
       case 'POST /v1/invitations': {
@@ -477,8 +490,10 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
         }
         return route.fulfill({ status: 201, json: importOf('analyzing') });
       case 'GET /v1/imports':
-        // The lost creation made nothing: the person has no import yet.
-        return route.fulfill({ json: { items: [], nextCursor: null } });
+        // An earlier, failed import of the same file into the same space: never to be adopted.
+        return route.fulfill({
+          json: { items: [{ ...importOf('failed'), id: 'earlier-import' }], nextCursor: null },
+        });
       case `GET /v1/imports/${importOf('ready').id}`:
         importReads += 1;
         return route.fulfill({ json: importOf(importReads === 1 ? 'ready' : 'completed') });
@@ -509,6 +524,9 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
     onboarding: (): Onboarding => onboarding,
     releaseFirstDraft: (): void => {
       release();
+    },
+    releaseFinish: (): void => {
+      releaseFinish();
     },
   };
 }
@@ -777,7 +795,8 @@ test('an import whose creation was lost resumes after a reload with the same key
   });
   await expect(wizard).toBeHidden();
   await expect(page.getByText('12 tasks imported · 1 skipped')).toBeVisible();
-  expect(gateway.calls).toContain('GET /v1/imports');
+  // The import is identified by its creation key only, never looked up by its file name.
+  expect(gateway.calls).not.toContain('GET /v1/imports');
   expect(gateway.importKeys).toHaveLength(2);
   expect(gateway.importKeys[1]).toBe(gateway.importKeys[0]);
   expect(gateway.bodies.get('POST /v1/imports')?.[1]).toEqual(
@@ -789,4 +808,54 @@ test('an import whose creation was lost resumes after a reload with the same key
   expect(await page.evaluate(() => Object.keys(window.localStorage))).not.toContainEqual(
     expect.stringMatching(/^cadenway-onboarding-import:/u),
   );
+});
+
+test('a reload while Create the space is pending imports the submitted file into the new space', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page, {
+    onboarding: {
+      ...initialOnboarding(),
+      version: 4,
+      wizard: { ...initialOnboarding().wizard, step: 'import', name: 'Product', prefix: 'PRO' },
+    },
+    holdFinishAnswer: true,
+  });
+
+  await page.goto('atelier-nord');
+  const wizard = page.getByTestId('onboarding-wizard');
+  await wizard.getByTestId('onboarding-imports').getByText('Trello', { exact: true }).click();
+  await wizard.locator('input[type="file"]').setInputFiles({
+    name: 'product-roadmap.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"name":"Product roadmap"}'),
+  });
+  const create = wizard.getByRole('button', { name: 'Create the space' });
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect.poll(() => gateway.calls.includes('POST /v1/me/onboarding/finish')).toBe(true);
+
+  // The space is provisioned on the gateway, but the page is reloaded before its answer.
+  await page.reload();
+  gateway.releaseFinish();
+
+  await expect(page).toHaveURL(new RegExp(`/atelier-nord/l/${imported.id}(/list)?$`), {
+    timeout: 15_000,
+  });
+  await expect(wizard).toBeHidden();
+  await expect(page.getByText('12 tasks imported · 1 skipped')).toBeVisible();
+  expect(
+    gateway.calls.filter((call: string) => call === 'POST /v1/me/onboarding/finish'),
+  ).toHaveLength(1);
+  expect(gateway.calls.filter((call: string) => call === 'POST /v1/import-uploads')).toHaveLength(
+    1,
+  );
+  expect(gateway.bodies.get('POST /v1/imports')).toEqual([
+    {
+      uploadId: '019a7010-4b5c-7d6e-8f7a-9b0c1d2e3f50',
+      spaceId: product.id,
+      timeZone: expect.any(String),
+    },
+  ]);
+  expect(gateway.calls).not.toContain('GET /v1/imports');
 });

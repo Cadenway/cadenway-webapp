@@ -283,8 +283,9 @@ export class OnboardingWizardHost {
     const organizationId: string = this.workspace.organization().id;
     if (!this.workspace.can('member') || this.wizard.closed()) return false;
     // The import of the provisioned space, this session's or one resumed from its record after a
-    // reload, keeps the assistant open wherever the person is.
-    if (this.wizard.importing()) return true;
+    // reload (an unconfirmed `Create the space` included), keeps the assistant open wherever the
+    // person is.
+    if (this.wizard.importing() || this.wizard.restored()) return true;
     const started: boolean = this.startedFor() === organizationId;
     if (!started && this.resumedFor() !== organizationId) return false;
     if (this.wizard.finishing()) return true;

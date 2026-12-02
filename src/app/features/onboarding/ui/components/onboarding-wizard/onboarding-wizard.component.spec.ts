@@ -311,7 +311,6 @@ async function render(
     cancel: vi.fn(),
     report: vi.fn(),
     directory: vi.fn(() => Promise.resolve([])),
-    find: vi.fn(() => Promise.resolve(null)),
   };
   arrange?.(importApi);
   const navigate: Mock = vi.fn(() => Promise.resolve(true));
@@ -888,11 +887,14 @@ describe('OnboardingWizard', () => {
     localStorage.setItem(
       'cadenway-onboarding-import:u-camille:o-atelier',
       JSON.stringify({
-        spaceId: 'sp-product',
-        firstListId: 'l-backlog',
         source: 'trello',
         fileName: 'produit.json',
+        fileSize: 18,
         uploadId: 'u-1',
+        finish: null,
+        spaceId: 'sp-product',
+        firstListId: 'l-backlog',
+        timeZone: null,
         createKey: null,
         importId: 'i-1',
         step: 'analyzing',

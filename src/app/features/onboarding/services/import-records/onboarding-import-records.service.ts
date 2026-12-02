@@ -1,6 +1,10 @@
 import { DOCUMENT, inject, Service } from '@angular/core';
 
-import type { OnboardingImportRecord } from '../../models/onboarding-import/onboarding-import.interface';
+import type { OnboardingSpace } from '../../models/onboarding/onboarding.interface';
+import type {
+  OnboardingImportFinish,
+  OnboardingImportRecord,
+} from '../../models/onboarding-import/onboarding-import.interface';
 
 /**
  * Constant RECORD_PREFIX
@@ -31,7 +35,23 @@ const TOOLS: ReadonlySet<string> = new Set(['trello', 'jira', 'csv']);
  *
  * @type {ReadonlySet<string>}
  */
-const STEPS: ReadonlySet<string> = new Set(['creating', 'analyzing', 'starting', 'running']);
+const STEPS: ReadonlySet<string> = new Set([
+  'finishing',
+  'creating',
+  'analyzing',
+  'starting',
+  'running',
+]);
+
+/**
+ * Constant PRESETS
+ *
+ * @description
+ * The templates a stored finish may name.
+ *
+ * @type {ReadonlySet<string>}
+ */
+const PRESETS: ReadonlySet<string> = new Set(['dev', 'mkt', 'agency', 'blank']);
 
 /**
  * Function isText
@@ -60,11 +80,38 @@ function isTextOrNull(value: unknown): value is string | null {
 }
 
 /**
+ * Function isFinish
+ *
+ * @description
+ * Checks a stored `Create the space`: its body, key and prefix rank.
+ *
+ * @param {unknown} value - The parsed value.
+ * @returns {boolean} Whether it can be sent again.
+ */
+function isFinish(value: unknown): value is OnboardingImportFinish {
+  if (typeof value !== 'object' || value === null) return false;
+  const entry: Partial<Record<keyof OnboardingImportFinish, unknown>> = value;
+  if (!isText(entry.key) || typeof entry.rank !== 'number' || !Number.isInteger(entry.rank)) {
+    return false;
+  }
+  if (typeof entry.space !== 'object' || entry.space === null) return false;
+  const space: Partial<Record<keyof OnboardingSpace, unknown>> = entry.space;
+  return (
+    isText(space.name) &&
+    isText(space.prefix) &&
+    isText(space.color) &&
+    typeof space.preset === 'string' &&
+    PRESETS.has(space.preset)
+  );
+}
+
+/**
  * Function isImportRecord
  *
  * @description
- * Checks a stored record, since the storage may be edited or written by another version. A record
- * without an import must keep what replays its creation (the upload and the key).
+ * Checks a stored record, since the storage may be edited or written by another version. Each
+ * step must keep what resumes it: the finish sent (`finishing`), the space and the creation's key
+ * and body (`creating`), or the import (later steps).
  *
  * @param {unknown} value - The parsed value.
  * @returns {boolean} Whether it is a record the assistant can resume.
@@ -72,19 +119,27 @@ function isTextOrNull(value: unknown): value is string | null {
 function isImportRecord(value: unknown): value is OnboardingImportRecord {
   if (typeof value !== 'object' || value === null) return false;
   const entry: Partial<Record<keyof OnboardingImportRecord, unknown>> = value;
-  return (
-    isText(entry.spaceId) &&
-    isText(entry.firstListId) &&
+  const shared: boolean =
     typeof entry.source === 'string' &&
     TOOLS.has(entry.source) &&
     isText(entry.fileName) &&
-    isTextOrNull(entry.uploadId) &&
+    typeof entry.fileSize === 'number' &&
+    isText(entry.uploadId) &&
+    isTextOrNull(entry.spaceId) &&
+    isTextOrNull(entry.firstListId) &&
+    isTextOrNull(entry.timeZone) &&
     isTextOrNull(entry.createKey) &&
     isTextOrNull(entry.importId) &&
+    (entry.finish === null || isFinish(entry.finish)) &&
     typeof entry.step === 'string' &&
-    STEPS.has(entry.step) &&
-    (entry.importId !== null || (entry.uploadId !== null && entry.createKey !== null))
-  );
+    STEPS.has(entry.step);
+  if (!shared) return false;
+  if (entry.step === 'finishing') return entry.finish !== null;
+  if (!isText(entry.spaceId) || !isText(entry.firstListId)) return false;
+  if (entry.step === 'creating') {
+    return entry.importId !== null || (isText(entry.createKey) && isText(entry.timeZone));
+  }
+  return entry.importId !== null;
 }
 
 /**
@@ -93,10 +148,12 @@ function isImportRecord(value: unknown): value is OnboardingImportRecord {
  * @description
  * Keeps, in this browser's `localStorage`, the import the assistant submitted, per person and
  * organization (`cadenway-onboarding-import:<userId>:<organizationId>`), so neither another person
- * on the device nor another organization finds it. A record holds the target space, the tool, the
- * file name and the identifiers that resume the import safely (`OnboardingImportRecord`), never the
- * file's contents. Inaccessible storage reads as no record and ignores writes, so the assistant
- * still works, without recovery after a reload.
+ * on the device nor another organization finds it. A record holds the tool, the file name and size,
+ * the upload, the unconfirmed `Create the space` (its body and key), then the target space and the
+ * identifiers that resume the import safely (`OnboardingImportRecord`), never the file's contents.
+ * Inaccessible storage reads as no record and ignores writes, so the assistant still works,
+ * without recovery after a reload. Auth's sign-out offers no hook a feature may subscribe to, so a
+ * sign-out does not forget it.
  */
 @Service()
 export class OnboardingImportRecords {
@@ -151,11 +208,14 @@ export class OnboardingImportRecords {
       this.document.defaultView?.localStorage.setItem(
         this.key(userId, organizationId),
         JSON.stringify({
-          spaceId: record.spaceId,
-          firstListId: record.firstListId,
           source: record.source,
           fileName: record.fileName,
+          fileSize: record.fileSize,
           uploadId: record.uploadId,
+          finish: record.finish,
+          spaceId: record.spaceId,
+          firstListId: record.firstListId,
+          timeZone: record.timeZone,
           createKey: record.createKey,
           importId: record.importId,
           step: record.step,
