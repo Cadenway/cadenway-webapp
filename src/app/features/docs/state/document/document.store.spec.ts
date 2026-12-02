@@ -406,18 +406,54 @@ describe('DocumentStore', () => {
     expect(store.taskUnconfirmed()).toBe(false);
   });
 
-  it('fails a resent task box only on a definitive refusal', async () => {
+  it('ends unknown, not failed, when a resend is refused, and shows the first write once it commits', async () => {
     const store: InstanceType<typeof DocumentStore> = await opened();
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     api.update
       .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
       .mockRejectedValueOnce(problem(403, 'access.role-insufficient'));
+    api.get.mockResolvedValueOnce(NOTES);
 
     const saving: Promise<DocumentSaveOutcome> = store.saveTaskToggle('- [x] Ship');
     await vi.advanceTimersByTimeAsync(TASK_TOGGLE_RESEND_DELAYS_MS[0]);
 
-    expect(await saving).toEqual({ kind: 'failed' });
+    expect(await saving).toEqual({ kind: 'unknown' });
+    expect(toasts.error).not.toHaveBeenCalled();
+    expect(toasts.warning).toHaveBeenLastCalledWith(
+      'The document may not have been saved',
+      expect.anything(),
+    );
+    expect(store.taskUnconfirmed()).toBe(false);
     expect(store.current()?.version).toBe(3);
+
+    vi.useRealTimers();
+    api.get.mockResolvedValueOnce({ ...NOTES, body: '- [x] Ship', version: 4 });
+    await store.refresh(true);
+    expect(store.current()).toEqual(expect.objectContaining({ body: '- [x] Ship', version: 4 }));
+  });
+
+  it('counts a refused resend as saved when the read holds the first write', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    api.update
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+      .mockRejectedValueOnce(problem(429, 'rate-limit.exceeded'));
+    api.get.mockResolvedValueOnce({ ...NOTES, body: '- [x] Ship', version: 4 });
+
+    const saving: Promise<DocumentSaveOutcome> = store.saveTaskToggle('- [x] Ship');
+    await vi.advanceTimersByTimeAsync(TASK_TOGGLE_RESEND_DELAYS_MS[0]);
+
+    expect(await saving).toEqual({ kind: 'saved' });
+    expect(store.current()?.version).toBe(4);
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('fails a task box on a refusal of its first attempt', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    api.update.mockRejectedValueOnce(problem(403, 'access.role-insufficient'));
+
+    expect(await store.saveTaskToggle('- [x] Ship')).toEqual({ kind: 'failed' });
+    expect(api.update).toHaveBeenCalledTimes(1);
   });
 
   it('opens no edit mode while a task box is saved', async () => {

@@ -137,8 +137,11 @@ the list last shown could not be read.` offers `Retry`. Only without any space o
   `Checking whether the last box change was saved…` under the body, the boxes and `Edit` locked)
   while the same write is resent from the same version after 1 s, 3 s and 9 s
   (`TASK_TOGGLE_RESEND_DELAYS_MS`); `If-Match` applies it at most once, and the contract offers no
-  `Idempotency-Key` on `updateDocument`. Without an answer after the last resend it ends unknown
-  (`The document may not have been saved`); only a definitive refusal fails, with its toast.
+  `Idempotency-Key` on `updateDocument`. Without an answer after the last resend, or when a resend
+  is refused (which proves nothing about the first write), the document is read again: saved when
+  it holds the source, otherwise unknown (`The document may not have been saved`), the read shown
+  and the next read showing a late commit. Only a refusal of the first attempt fails, with its
+  toast.
   `Add a block at the end` gives
   focus to the editor, which cannot place the caret at the end.
 - The rail item reads the router's `isActive` signals instead of `RouterLinkActive`, which removes

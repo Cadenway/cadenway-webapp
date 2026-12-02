@@ -343,8 +343,10 @@ interface DocumentStoreInstance {
    * that body, otherwise its latest version shows (tick again). A lost answer proves nothing, so the
    * save is unconfirmed (`taskUnconfirmed`, with a warning that it may still apply): the same write
    * is resent from the same version after `TASK_TOGGLE_RESEND_DELAYS_MS`, If-Match applying it at
-   * most once, until an answer settles it; still no answer after the last resend is `unknown`.
-   * Only a definitive refusal fails, with a toast, as does a gone document. Ignored in edit mode,
+   * most once, until an answer settles it. Still no answer after the last resend, or a refused
+   * resend (which proves nothing about the first write), reads the document again: `saved` when it
+   * holds the body, otherwise `unknown` with a warning. Only a refusal of the first attempt fails,
+   * with a toast; a gone document toasts too. Ignored in edit mode,
    * without `edit` on its space and while a save or a deletion is under way.
    *
    * @param {string} body - The new source.
@@ -709,10 +711,30 @@ function createDocumentStore(): Type<DocumentStoreInstance> {
               });
               return { kind: 'adopted' };
             };
+          // Once an attempt lost its answer, nothing later proves the first write failed: a read
+          // tells whether it holds the body (saved), otherwise the outcome stays unknown, the stored
+          // document showing what the read found.
+          const settleUnknown: () => Promise<DocumentSaveOutcome> =
+            async (): Promise<DocumentSaveOutcome> => {
+              let fresh: DocumentDetail;
+              try {
+                fresh = await store._api.get(base.id);
+              } catch (reread: unknown) {
+                if (isContextChange(reread) || !stillWanted(organization, base.id)) {
+                  return { kind: 'cancelled' };
+                }
+                return isGone(reread) ? toastGone() : unknown();
+              }
+              if (!stillWanted(organization, base.id)) return { kind: 'cancelled' };
+              stored(fresh);
+              return fresh.body === body ? { kind: 'saved' } : unknown();
+            };
           // A lost answer proves nothing: the write may still commit. The same write is sent again
           // with the same If-Match version, after growing waits: whichever request commits first,
           // the other meets a stale version (412), so the body is applied at most once and a
-          // read then tells what holds. Only a definitive refusal is a failure.
+          // read then tells what holds. A refused resend only proves that resend failed, not the
+          // first write: it ends like the last unanswered resend, read again and unknown unless the
+          // read holds the body. Only a refusal of the first attempt is a failure.
           const reconcile: () => Promise<DocumentSaveOutcome> =
             async (): Promise<DocumentSaveOutcome> => {
               patchState(store, { taskUnconfirmed: true });
@@ -743,10 +765,10 @@ function createDocumentStore(): Type<DocumentStoreInstance> {
                     }
                     if (isGone(error)) return toastGone();
                     if (isVersionMismatch(error)) return await settleStale();
-                    if (!isUncertain(error)) return failed(error);
+                    if (!isUncertain(error)) return await settleUnknown();
                   }
                 }
-                return unknown();
+                return await settleUnknown();
               } finally {
                 patchState(store, { taskUnconfirmed: false });
               }
