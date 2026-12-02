@@ -15,7 +15,7 @@ import {
   SignInProvidersService,
 } from '@cadenway/api-client';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { firstValueFrom, type Observable } from 'rxjs';
+import { firstValueFrom, fromEvent, map, type Observable, takeUntil } from 'rxjs';
 
 import type {
   FederatedProvider,
@@ -183,11 +183,26 @@ export class AuthApi {
    * order the sign-in screen shows them. A provider this version does not know is left out. No
    * session needed.
    *
+   * @param {AbortSignal} [signal] - Cancels the request: it is unsubscribed and the promise
+   * rejects with the signal's reason.
    * @returns {Promise<readonly FederatedProvider[]>} The providers, possibly none.
    */
-  public async enabledProviders(): Promise<readonly FederatedProvider[]> {
+  public async enabledProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]> {
+    signal?.throwIfAborted();
+    const request: Observable<EnabledSignInProviders> =
+      this.signInProviders.listEnabledSignInProviders();
     const { providers }: EnabledSignInProviders = await firstValueFrom(
-      this.signInProviders.listEnabledSignInProviders(),
+      signal === undefined
+        ? request
+        : request.pipe(
+            takeUntil(
+              fromEvent(signal, 'abort').pipe(
+                map((): never => {
+                  throw signal.reason;
+                }),
+              ),
+            ),
+          ),
     );
     return [
       ...new Set(

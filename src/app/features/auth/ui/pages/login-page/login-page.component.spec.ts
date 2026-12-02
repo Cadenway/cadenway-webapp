@@ -7,7 +7,7 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 import type { SessionResult } from '../../../state/auth-flow/auth-flow.store';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { LoginPage } from './login-page.component';
-import { PROVIDERS_RETRY_DELAY } from './providers-retry-delay.token';
+import { PROVIDERS_READ_TIMEOUT, PROVIDERS_RETRY_DELAY } from './providers-read.token';
 
 /**
  * Interface Rendered
@@ -71,14 +71,15 @@ interface Rendered {
  *
  * @param {SessionResult} result - The sign-in outcome.
  * @param {boolean} prefilled - Whether the address comes from a remembered account.
- * @param {() => Promise<readonly string[]>} enabledProviders - The providers the deployment
- * configures.
+ * @param {(signal?: AbortSignal) => Promise<readonly string[]>} enabledProviders - The read of
+ * the providers the deployment configures.
  * @returns {Promise<Rendered>} The page and its fakes.
  */
 async function render(
   result: SessionResult,
   prefilled: boolean = false,
-  enabledProviders: () => Promise<readonly string[]> = () => Promise.resolve(['google', 'github']),
+  enabledProviders: (signal?: AbortSignal) => Promise<readonly string[]> = () =>
+    Promise.resolve(['google', 'github']),
 ): Promise<Rendered> {
   const flow: Record<string, unknown> = {
     email: signal(prefilled ? 'camille.martin@ateliernord.fr' : ''),
@@ -101,6 +102,7 @@ async function render(
       provideCadenwayIcons(),
       { provide: AuthFlowStore, useValue: flow },
       { provide: PROVIDERS_RETRY_DELAY, useValue: 0 },
+      { provide: PROVIDERS_READ_TIMEOUT, useValue: 20 },
     ],
   });
   const navigate: Mock = vi
@@ -277,6 +279,33 @@ describe('LoginPage', () => {
 
     expect(page.flow['enabledProviders']).toHaveBeenCalledTimes(2);
     expect(page.host.querySelector('[data-testid="providers-failed"]')).toBeNull();
+  });
+
+  it('cancels a read that never answers, tries once more, then offers Retry', async () => {
+    const signals: AbortSignal[] = [];
+    const page: Rendered = await render(
+      { kind: 'challenge' },
+      false,
+      (signal?: AbortSignal) =>
+        new Promise<readonly string[]>((_resolve, reject: (reason: Error) => void) => {
+          if (signal === undefined) return;
+          signals.push(signal);
+          signal.addEventListener('abort', () => {
+            reject(new Error('The read was cancelled.'));
+          });
+        }),
+    );
+    await expect
+      .poll(async () => {
+        await page.fixture.whenStable();
+        return page.host.querySelector('[data-testid="providers-failed"]')?.textContent ?? '';
+      })
+      .toContain('The other sign-in methods could not be loaded.');
+
+    expect(page.flow['enabledProviders']).toHaveBeenCalledTimes(2);
+    expect(signals.map((signal: AbortSignal) => signal.aborted)).toEqual([true, true]);
+    expect(page.host.querySelector('[data-testid="providers-retry"]')).not.toBeNull();
+    expect(page.host.querySelector<HTMLInputElement>('#login-email')?.disabled).toBe(false);
   });
 
   it('says the providers could not be loaded, keeps the password form usable and retries', async () => {

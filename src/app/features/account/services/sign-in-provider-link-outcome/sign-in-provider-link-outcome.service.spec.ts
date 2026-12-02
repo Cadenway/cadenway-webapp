@@ -75,6 +75,12 @@ describe('SignInProviderLinkOutcome', () => {
     await outcome.finish('u-camille');
     expect(outcome.take()).toEqual({ kind: 'unconfirmed' });
 
+    finishLink.mockRejectedValueOnce(
+      new HttpErrorResponse({ status: 201, statusText: 'Created', error: 'not json' }),
+    );
+    await outcome.finish('u-camille');
+    expect(outcome.take()).toEqual({ kind: 'unconfirmed' });
+
     finishLink.mockRejectedValueOnce(new AccountChangedError());
     await expect(outcome.finish('u-camille')).resolves.toBeNull();
     expect(outcome.take()).toBeNull();

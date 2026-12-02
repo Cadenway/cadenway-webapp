@@ -5,7 +5,7 @@ import {
   type LinkedSignInProviders,
   SignInProvidersService,
 } from '@cadenway/api-client';
-import { defer, firstValueFrom } from 'rxjs';
+import { defer, firstValueFrom, fromEvent, map, type Observable, takeUntil } from 'rxjs';
 
 import { withSessionLock } from '@features/auth';
 
@@ -21,6 +21,34 @@ import {
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
 import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
+
+/**
+ * Function underLock
+ *
+ * @description
+ * Sends a read held by the session lock and cancels it when the lock ends: the request is
+ * unsubscribed and the promise rejects with the lock signal's reason.
+ *
+ * @template T
+ * @param {Observable<T>} request - The generated client call.
+ * @param {AbortSignal} lockSignal - The signal `withSessionLock` aborts when it releases the lock.
+ * @returns {Promise<T>} The answer.
+ * @throws {unknown} The signal's reason once the lock ended.
+ */
+function underLock<T>(request: Observable<T>, lockSignal: AbortSignal): Promise<T> {
+  lockSignal.throwIfAborted();
+  return firstValueFrom(
+    request.pipe(
+      takeUntil(
+        fromEvent(lockSignal, 'abort').pipe(
+          map((): never => {
+            throw lockSignal.reason;
+          }),
+        ),
+      ),
+    ),
+  );
+}
 
 /**
  * Service SignInProvidersApi
@@ -67,7 +95,9 @@ export class SignInProvidersApi {
    *
    * @description
    * Reads the card: the providers the deployment configures and the links of the account, at
-   * once.
+   * once, under the shared session lock. Nothing is read once the lock ended (its 8 s bound
+   * passed during the account check), and reads under way are cancelled when it ends, so the
+   * card never shows the links of an account another tab signed in meanwhile.
    *
    * @param {string} userId - The account the page shows.
    * @param {AbortSignal} [signal] - Aborts the read when the page no longer needs it.
@@ -78,14 +108,19 @@ export class SignInProvidersApi {
     signal?.throwIfAborted();
     return firstValueFrom(
       withSessionLock(
-        () =>
+        (lockSignal: AbortSignal) =>
           defer(async (): Promise<SignInProvidersOverview> => {
             await this.sessionAccount.check(userId);
+            // The shared lock is released after 8 s: an account check that answers later runs
+            // outside it, where another tab may have changed the session, so nothing more is
+            // read then, and the reads under way are cancelled when the lock ends.
+            lockSignal.throwIfAborted();
             const [enabled, linked]: [EnabledSignInProviders, LinkedSignInProviders] =
               await Promise.all([
-                firstValueFrom(this.providers.listEnabledSignInProviders()),
-                firstValueFrom(this.providers.listLinkedSignInProviders()),
+                underLock(this.providers.listEnabledSignInProviders(), lockSignal),
+                underLock(this.providers.listLinkedSignInProviders(), lockSignal),
               ]);
+            lockSignal.throwIfAborted();
             return toSignInProvidersOverview(enabled, linked);
           }),
         'shared',

@@ -607,7 +607,9 @@ key:`, then the key grouped by 4 with `Copy the key` (copied without spaces). St
   section stays usable, also while the gateway answers `503` before identity-service serves the
   routes), and `No sign-in provider is available.` for no configured provider and no link.
   `SignInProvidersApi` checks the session's account under the session lock before each call, as
-  `SecurityApi` does. One write runs at a time; it is bound to the account shown when it starts
+  `SecurityApi` does. The read runs under the shared lock, which ends after 8 s: an account check
+  that answers later reads nothing, and the reads under way are cancelled when the lock ends, so
+  the card never shows the links of an account another tab signed in meanwhile. One write runs at a time; it is bound to the account shown when it starts
   and to the page, and a closed reauthentication shows nothing.
 - `Link` runs `startSignInProviderLink` through `ReauthenticationService.run`, accepts only an
   HTTPS authorization address without credentials, remembers the locale
@@ -623,7 +625,8 @@ key:`, then the key grouped by 4 with `Copy the key` (copied without spaces). St
   until the next link or unlink: `auth.provider-link-expired`, `auth.provider-link-cancelled`,
   `auth.provider-link-failed`, `auth.provider-account-linked-elsewhere` (naming the provider,
   never the other account), `auth.provider-already-linked`, `auth.provider-not-enabled`. A
-  lost answer (no status, `408`, `5xx`) may have linked it: the notice says the link could not
+  lost answer (no status, `408`, `5xx`, or a `2xx` whose body could not be read) may have
+  linked it: the notice says the link could not
   be confirmed, and the card's own read shows whether it was. A session held by another account
   sends nothing and keeps no outcome.
 - `Unlink` runs `unlinkSignInProvider` through `ReauthenticationService.run`, without a

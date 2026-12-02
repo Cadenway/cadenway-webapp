@@ -38,7 +38,7 @@ import {
 } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
 import { ProviderButtons } from '../../components/provider-buttons/provider-buttons.component';
-import { PROVIDERS_RETRY_DELAY } from './providers-retry-delay.token';
+import { PROVIDERS_READ_TIMEOUT, PROVIDERS_RETRY_DELAY } from './providers-read.token';
 
 /**
  * Interface LoginModel
@@ -85,8 +85,8 @@ interface LoginModel {
  *
  * @description
  * The sign-in screen of `Main.dc.html` (`/login`): the social providers the deployment
- * configures (`listEnabledSignInProviders`: none while it is read; a failed read is tried again
- * once after 2 s, then says `The other sign-in methods could not be loaded.` with `Retry`), the
+ * configures (`listEnabledSignInProviders`: none while it is read; a read that fails or takes
+ * more than 8 s is tried again once after 2 s, then says `The other sign-in methods could not be loaded.` with `Retry`), the
  * company SSO entry
  * (`/login/sso`), the password form with `Stay signed in for 30 days`, the e-mail code entry
  * (`/login/code`) and the links to `/forgot` and `/signup`. A wrong password shows the attempts
@@ -262,12 +262,25 @@ export class LoginPage implements OnInit {
   private readonly retryDelay: number = inject(PROVIDERS_RETRY_DELAY);
 
   /**
+   * Property readTimeout
+   *
+   * @description
+   * How long one read of the providers may take, in milliseconds, before it is cancelled and
+   * counts as failed.
+   *
+   * @type {number}
+   * @readonly
+   */
+  private readonly readTimeout: number = inject(PROVIDERS_READ_TIMEOUT);
+
+  /**
    * Property providersRead
    *
    * @description
    * The read of the providers the deployment configures, once per page, as the contract allows.
-   * A failed read is tried once more after `PROVIDERS_RETRY_DELAY` before it counts as failed,
-   * so a passing failure does not hide the buttons; `Retry` runs it again.
+   * Each attempt is bounded by `PROVIDERS_READ_TIMEOUT` and cancelled with the resource; a failed
+   * or stalled attempt is tried once more after `PROVIDERS_RETRY_DELAY` before the read counts
+   * as failed, so a passing failure does not hide the buttons; `Retry` runs it again.
    *
    * @type {ResourceRef<readonly FederatedProvider[] | undefined>}
    * @readonly
@@ -279,13 +292,14 @@ export class LoginPage implements OnInit {
       abortSignal: AbortSignal;
     }): Promise<readonly FederatedProvider[]> => {
       try {
-        return await this.flow.enabledProviders();
+        return await this.readProviders(abortSignal);
       } catch {
+        abortSignal.throwIfAborted();
         await new Promise<void>((resolve: () => void): void => {
           setTimeout(resolve, this.retryDelay);
         });
         abortSignal.throwIfAborted();
-        return this.flow.enabledProviders();
+        return this.readProviders(abortSignal);
       }
     },
   });
@@ -441,6 +455,34 @@ export class LoginPage implements OnInit {
     }
     this.locale.remember();
     window.location.assign(result.value);
+  }
+
+  /**
+   * Method readProviders
+   *
+   * @description
+   * One read of the configured providers, cancelled when the resource aborts or once
+   * `PROVIDERS_READ_TIMEOUT` passed.
+   *
+   * @param {AbortSignal} abortSignal - The resource's signal.
+   * @returns {Promise<readonly FederatedProvider[]>} The providers.
+   * @throws {Error} When the read fails, is aborted or takes too long.
+   */
+  private async readProviders(abortSignal: AbortSignal): Promise<readonly FederatedProvider[]> {
+    const attempt: AbortController = new AbortController();
+    const stop: () => void = (): void => {
+      attempt.abort(abortSignal.reason);
+    };
+    abortSignal.addEventListener('abort', stop, { once: true });
+    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => {
+      attempt.abort(new Error('The sign-in providers did not answer in time.'));
+    }, this.readTimeout);
+    try {
+      return await this.flow.enabledProviders(attempt.signal);
+    } finally {
+      clearTimeout(timer);
+      abortSignal.removeEventListener('abort', stop);
+    }
   }
 
   /**

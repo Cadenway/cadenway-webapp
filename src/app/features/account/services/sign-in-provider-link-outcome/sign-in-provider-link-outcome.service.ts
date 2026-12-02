@@ -14,6 +14,23 @@ import {
 } from '../../utils/sign-in-provider-refusal/sign-in-provider-refusal.util';
 
 /**
+ * Function isLost
+ *
+ * @description
+ * Whether the finish of a link may have linked the provider although its answer tells nothing:
+ * no answer (status 0), a timeout (`408`), a gateway failure (`5xx`), or a `2xx` whose body could
+ * not be read. The continuation cookie is spent either way, so the card's read tells.
+ *
+ * @param {number | undefined} status - The HTTP status of the failure, undefined when the
+ * request was never sent.
+ * @returns {boolean} Whether the outcome is unknown.
+ */
+function isLost(status: number | undefined): boolean {
+  if (status === undefined) return false;
+  return status === 0 || status === 408 || status >= 500 || (status >= 200 && status < 300);
+}
+
+/**
  * Service SignInProviderLinkOutcome
  *
  * @description
@@ -25,7 +42,8 @@ import {
  *
  * `finish` redeems the continuation cookie once per call (the gateway clears it on every
  * outcome). A link made (`201`) is `linked`; a refusal of the contract keeps its reason and the
- * provider `details.provider` names; a lost answer (no status, `408`, `5xx`) is `unconfirmed`,
+ * provider `details.provider` names; a lost answer (no status, `408`, `5xx`, or a `2xx` whose
+ * body could not be read) is `unconfirmed`,
  * since the link may have been made: the card's own read then tells. A session held by another
  * account sends nothing and keeps no outcome.
  */
@@ -73,11 +91,9 @@ export class SignInProviderLinkOutcome {
       outcome = provider === null ? { kind: 'unconfirmed' } : { kind: 'linked', provider };
     } catch (error: unknown) {
       if (error instanceof AccountChangedError) return null;
-      const status: number | undefined = readProblem(error)?.status;
-      outcome =
-        status === 0 || status === 408 || (status !== undefined && status >= 500)
-          ? { kind: 'unconfirmed' }
-          : { kind: 'refused', reason: refusalOf(error), provider: refusedProvider(error) };
+      outcome = isLost(readProblem(error)?.status)
+        ? { kind: 'unconfirmed' }
+        : { kind: 'refused', reason: refusalOf(error), provider: refusedProvider(error) };
     }
     this.outcome = outcome;
     return outcome;

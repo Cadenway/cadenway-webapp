@@ -80,8 +80,9 @@ was scheduled, whose session the gateway already ended.
 - The sign-in screen offers only the social providers the deployment configures
   (`listEnabledSignInProviders`, contracts 0.60.0, read once per page; only GitHub for now), in
   the mockup's order, since the gateway refuses a provider it does not configure. Nothing shows
-  while the list is read or when it is empty. A failed read is tried once more after 2 s
-  (`PROVIDERS_RETRY_DELAY`); when that fails too, a compact warning where the buttons go says
+  while the list is read or when it is empty. A read that fails, or that takes more than 8 s
+  (`PROVIDERS_READ_TIMEOUT`, which cancels its request, as leaving the page does), is tried once
+  more after 2 s (`PROVIDERS_RETRY_DELAY`); when that fails too, a compact warning where the buttons go says
   `The other sign-in methods could not be loaded.` with `Retry`, which reads the list again,
   since a person whose only method is a linked provider could not sign in otherwise. The
   password form, the e-mail code and company SSO stay usable throughout. A provider signs

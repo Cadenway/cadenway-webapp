@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthService, SignInProvidersService } from '@cadenway/api-client';
-import { of, throwError } from 'rxjs';
+import { finalize, map, of, throwError, timer } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
@@ -86,6 +86,34 @@ describe('SignInProvidersApi', () => {
     await expect(api.unlink('u-lea', 'github')).rejects.toBeInstanceOf(AccountChangedError);
     expect(providers['listLinkedSignInProviders']).not.toHaveBeenCalled();
     expect(providers['unlinkSignInProvider']).not.toHaveBeenCalled();
+  });
+
+  it('reads no provider once the shared lock ended during the account check', async () => {
+    vi.useFakeTimers();
+    const torn: string[] = [];
+    const answered: string[] = [];
+    auth.getCurrentUser.mockReturnValueOnce(timer(7_900).pipe(map(() => ({ id: 'u-camille' }))));
+    for (const name of ['listEnabledSignInProviders', 'listLinkedSignInProviders']) {
+      providers[name].mockReturnValueOnce(
+        timer(500).pipe(
+          map(() => {
+            answered.push(name);
+            return { providers: [], items: [], hasPassword: true };
+          }),
+          finalize(() => torn.push(name)),
+        ),
+      );
+    }
+    const read: Promise<unknown> = api.overview('u-camille');
+    const settled: Promise<unknown> = read.catch((error: unknown) => error);
+
+    await vi.advanceTimersByTimeAsync(9_000);
+
+    await expect(settled).resolves.toBeInstanceOf(Error);
+    await expect(read).rejects.toBeDefined();
+    expect(answered).toEqual([]);
+    expect(torn.sort()).toEqual(['listEnabledSignInProviders', 'listLinkedSignInProviders']);
+    vi.useRealTimers();
   });
 
   it('starts, finishes and removes a link', async () => {
