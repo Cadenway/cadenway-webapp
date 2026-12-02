@@ -48,8 +48,11 @@ describe('HomeStats', () => {
       'Done 31 tasks completed in total',
     ]);
     expect(
-      host.querySelector('[data-testid="home-stats-late"]')?.classList.contains('text-grenat-text'),
-    ).toBe(true);
+      host.querySelector('[data-testid="home-stats-late"]')?.getAttribute('data-value-tone'),
+    ).toBe('negative');
+    expect(host.querySelector('[data-testid="home-stats"]')?.getAttribute('data-layout')).toBe(
+      'responsive',
+    );
   });
 
   it('uses the singular for one task and leaves no late task in the default tone', async () => {
@@ -59,7 +62,7 @@ describe('HomeStats', () => {
     expect(cells(host)[2]).toBe('Today 0 due today');
     expect(cells(host)[3]).toBe('Done 1 task completed in total');
     expect(
-      host.querySelector('[data-testid="home-stats-late"]')?.classList.contains('text-grenat-text'),
-    ).toBe(false);
+      host.querySelector('[data-testid="home-stats-late"]')?.getAttribute('data-value-tone'),
+    ).toBe('default');
   });
 });

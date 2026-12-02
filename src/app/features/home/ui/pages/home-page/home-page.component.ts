@@ -24,6 +24,7 @@ import {
 } from '@cadenway/ui/components/alert-dialog';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
+import { CwStat, CwStatGroup } from '@cadenway/ui/components/stat';
 import { NgIcon } from '@ng-icons/core';
 
 import { InboxDigest } from '@features/inbox';
@@ -118,6 +119,8 @@ const SKELETON_SIDE: readonly (readonly string[])[] = [
     CwAlertDialogTitle,
     CwButton,
     CwSkeleton,
+    CwStat,
+    CwStatGroup,
     HomeLists,
     HomePriorities,
     HomeSprintCard,

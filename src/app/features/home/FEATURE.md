@@ -71,9 +71,9 @@ organization.context-changed`) keeps them silently, with the error of an earlier
 - An organization switch drops the values at once and reads anew; a read of the previous
   organization is aborted and never shown, and its failure never shows the previous
   organization's values.
-- Counters (`cw-stat` in a `cw-stat-group`): four columns from 1024 px, a 2×2 grid with inner
-  borders below (the group's one-row layout is overridden on the page, brick gap DS3); `Late` is
-  grenat above 0. The `Assigned to me` and `Done` hints take the plural form of their count
+- Counters (`cw-stat` in a `cw-stat-group` with `layout="responsive"`, the skeleton too): four
+  columns from 1024 px, a 2×2 grid with inner borders below; `Late` is grenat above 0
+  (`valueTone`). The `Assigned to me` and `Done` hints take the plural form of their count
   (`Intl.PluralRules` of `$localize.locale`); `Today` keeps the mockup's one `due today` hint
   (`App.dc.html` line 6655) whatever the count. `Done` counts every done task assigned to the
   caller (`stats.done`, gap G-H1), so its hint says `in total` instead of the mockup's "since
