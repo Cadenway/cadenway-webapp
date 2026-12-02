@@ -1,5 +1,4 @@
 import {
-  afterRenderEffect,
   Component,
   computed,
   effect,
@@ -583,46 +582,6 @@ export class AutomationsDialog {
   });
 
   /**
-   * Property personGroupShown
-   *
-   * @description
-   * Whether the person chips are rendered.
-   *
-   * @type {Signal<boolean>}
-   * @readonly
-   */
-  private readonly personGroupShown: Signal<boolean> = computed(
-    (): boolean => this.adding() && this.needsPerson() && this.members().length > 0,
-  );
-
-  /**
-   * Property personRendered
-   *
-   * @description
-   * Whether the person chips have rendered once since they appeared.
-   *
-   * @type {WritableSignal<boolean>}
-   * @readonly
-   */
-  private readonly personRendered: WritableSignal<boolean> = signal(false);
-
-  /**
-   * Property personValue
-   *
-   * @description
-   * The person chips' value. While the chips are first rendered it is the first member: in
-   * `@cadenway/ui` 0.8.0, `cw-toggle-group` reads the value of every item up to the selected one
-   * while the items of a `@for` have not all received their `value` yet, which throws when the
-   * selected chip is not the first. Once rendered, it is the chosen person.
-   *
-   * @type {Signal<string | null>}
-   * @readonly
-   */
-  protected readonly personValue: Signal<string | null> = computed((): string | null =>
-    this.personRendered() ? this.person() : (this.members()[0]?.userId ?? null),
-  );
-
-  /**
    * Property priority
    *
    * @description
@@ -796,8 +755,7 @@ export class AutomationsDialog {
    *
    * @description
    * Each opening reads the rules and the runs again and shows `New automation` instead of the
-   * builder, whose values stay as they were (`App.dc.html` line 8566). After each render, it
-   * notes whether the person chips are shown (`personValue`).
+   * builder, whose values stay as they were (`App.dc.html` line 8566).
    *
    * @constructor
    */
@@ -808,9 +766,6 @@ export class AutomationsDialog {
         this.adding.set(false);
         this.store.load();
       });
-    });
-    afterRenderEffect((): void => {
-      this.personRendered.set(this.personGroupShown());
     });
   }
   // #endregion

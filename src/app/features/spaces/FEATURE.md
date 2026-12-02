@@ -1393,10 +1393,6 @@ gateway checks them and `ORGANIZATION_PIN_OPERATIONS` lists them.
 - Known gaps:
   - `automation.executed.v1` is not relayed by the realtime gateway, so `Last runs` refreshes
     only when the dialog opens.
-  - `cw-toggle-group` (`@cadenway/ui` 0.8.0) reads its items' required `value` before every
-    `@for` item has received it. The fixed chips are written out statically. The person chips
-    show the first member until they have rendered once (`personValue`). The lasting fix belongs
-    in the design system.
   - The mockup shows no member's view: the opener is disabled for members (list header).
 - Copy not taken word for word from the mockup:
 
