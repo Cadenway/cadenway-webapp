@@ -1,11 +1,14 @@
 import {
   Component,
+  inject,
   input,
   type InputSignal,
+  LOCALE_ID,
   model,
   type ModelSignal,
   output,
   type OutputEmitterRef,
+  type Signal,
 } from '@angular/core';
 import {
   CwAlertDialog,
@@ -19,15 +22,23 @@ import { CwButton } from '@cadenway/ui/components/button';
 import { CwDropzone } from '@cadenway/ui/components/dropzone';
 import { NgIcon } from '@ng-icons/core';
 
+import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
+
+import type { Person } from '../../../models/person/person.interface';
 import type { TaskAttachment } from '../../../models/task-detail-sections/task-detail-sections.interface';
 import type { TaskAttachmentUpload } from '../../../state/task-attachments/task-attachments.store';
+import {
+  firstName,
+  relativeInstant,
+} from '../../../utils/task-detail-sections/task-detail-sections.util';
 
 /**
  * Component TaskAttachments
  *
  * @description
  * The `Attachments` of `Details` (`App.dc.html` lines 2169-2191): the title, the count and `Add`
- * (several files), the attachments as `cw-attachment` tiles (the name opens the preview,
+ * (several files), the attachments as `cw-attachment` tiles reading `<size> · <first name> ·
+ * <when>` (`uploadedBy`, `uploadedAt` in the account's date format; the name opens the preview,
  * `Remove <name>` asks `Remove “<name>”?` first), the files being sent with an indeterminate
  * spinner and `Sending…` (the transfer reports no percentage), and
  * the drop zone (`Drop files here`, `or click to browse · 25 MB per file`). The list's loading
@@ -64,6 +75,41 @@ export class TaskAttachments {
    */
   public readonly items: InputSignal<readonly TaskAttachment[]> =
     input.required<readonly TaskAttachment[]>();
+
+  /**
+   * Property people
+   *
+   * @description
+   * The member directory, by account, for the uploaders' first names.
+   *
+   * @type {InputSignal<ReadonlyMap<string, Person>>}
+   * @readonly
+   */
+  public readonly people: InputSignal<ReadonlyMap<string, Person>> = input<
+    ReadonlyMap<string, Person>
+  >(new Map());
+
+  /**
+   * Property locale
+   *
+   * @description
+   * The active locale, for the upload times.
+   *
+   * @type {string}
+   * @readonly
+   */
+  private readonly locale: string = inject(LOCALE_ID);
+
+  /**
+   * Property datePattern
+   *
+   * @description
+   * The pattern of the upload days past today, in the account's date format once served.
+   *
+   * @type {Signal<string>}
+   * @readonly
+   */
+  private readonly datePattern: Signal<string> = injectAccountDatePattern('d MMM');
 
   /**
    * Property uploads
@@ -196,6 +242,35 @@ export class TaskAttachments {
   // #endregion
 
   // #region Methods
+  /**
+   * Method uploader
+   *
+   * @description
+   * The first name of who uploaded an attachment, empty when the directory does not hold them.
+   *
+   * @param {TaskAttachment} attachment - The attachment.
+   * @returns {string} The first name.
+   */
+  protected uploader(attachment: TaskAttachment): string {
+    const author: Person | undefined = attachment.authorId
+      ? this.people().get(attachment.authorId)
+      : undefined;
+    return author ? firstName(author.name) : '';
+  }
+
+  /**
+   * Method uploaded
+   *
+   * @description
+   * When an attachment was uploaded, as the detail words it (`just now`, `5 min ago`, `Nov 6`).
+   *
+   * @param {TaskAttachment} attachment - The attachment.
+   * @returns {string} The words.
+   */
+  protected uploaded(attachment: TaskAttachment): string {
+    return relativeInstant(attachment.uploadedAt, new Date(), this.locale, this.datePattern());
+  }
+
   /**
    * Method picked
    *

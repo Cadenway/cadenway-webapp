@@ -11,37 +11,58 @@ import {
   type OutputEmitterRef,
   type Signal,
 } from '@angular/core';
-import { CwButton } from '@cadenway/ui/components/button';
-import { CwDialog, CwDialogHeader, CwDialogTitle } from '@cadenway/ui/components/dialog';
-import { NgIcon } from '@ng-icons/core';
+import {
+  CwAttachmentViewer,
+  type CwAttachmentViewerItem,
+} from '@cadenway/ui/components/attachment';
 
 import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
 
 import type { Person } from '../../../models/person/person.interface';
 import type { TaskAttachment } from '../../../models/task-detail-sections/task-detail-sections.interface';
 import {
-  fileSize,
   firstName,
   isPreviewableImage,
   relativeInstant,
 } from '../../../utils/task-detail-sections/task-detail-sections.util';
 
 /**
+ * Interface TaskAttachmentViewerItem
+ *
+ * @description
+ * A file of the viewer, with the attachment it shows, which its `download` hands back.
+ */
+interface TaskAttachmentViewerItem extends CwAttachmentViewerItem {
+  // #region Properties
+  /**
+   * Property attachment
+   *
+   * @description
+   * The attachment shown.
+   *
+   * @type {TaskAttachment}
+   * @readonly
+   */
+  readonly attachment: TaskAttachment;
+  // #endregion
+}
+
+/**
  * Component TaskAttachmentsPreview
  *
  * @description
- * The preview of an attachment (`App.dc.html` lines 2644-2673, 5021-5034): a full-size dialog
- * named `Preview: <name>` with the name as its title, `<size> · <first name> · <when>`, the position `<i> / <n>`, `Download` and
- * `Close the preview`; `Previous file` and `Next file` (disabled at the ends, also ArrowLeft and
- * ArrowRight), Escape closes (the dialog brick). A raster image shows from its signed address
- * (`imageUrl`, given by the tabs); any other file, and an SVG (never rendered inline), says
- * `Preview unavailable for this type of file.` with `Download · <size>`. `index` is the shown
- * attachment, null while closed.
+ * The preview of an attachment (`App.dc.html` lines 2644-2673, 5021-5034): `cw-attachment-viewer`,
+ * the mockup's dark full-screen layer named `Preview: <name>`, with the name, `<size> · <first
+ * name> · <when>` (the account's date format past today), the position `<i> / <n>`, `Download`
+ * and `Close the preview`; `Previous file` and `Next file` (disabled at the ends, also ArrowLeft
+ * and ArrowRight), Escape closes and the focus goes back to the tile that opened it. A raster
+ * image shows from its signed address (`imageUrl`, given by the tabs for the shown file); any
+ * other file, and an SVG (never rendered inline), says `Preview unavailable for this type of
+ * file.` with `Download · <size>`. `index` is the shown attachment, null while closed.
  */
 @Component({
   selector: 'cw-task-attachments-preview',
-  imports: [CwButton, CwDialog, CwDialogHeader, CwDialogTitle, NgIcon],
-  host: { '(document:keydown)': 'key($event)' },
+  imports: [CwAttachmentViewer],
   templateUrl: './task-attachments-preview.component.html',
 })
 export class TaskAttachmentsPreview {
@@ -105,90 +126,49 @@ export class TaskAttachmentsPreview {
   public readonly downloaded: OutputEmitterRef<TaskAttachment> = output<TaskAttachment>();
 
   /**
-   * Property shown
+   * Property viewerItems
    *
    * @description
-   * The shown attachment, or null.
+   * The files of the viewer: each attachment's name, type, size, uploader's first name and
+   * worded upload time; the shown raster image takes its signed address once given, an SVG is a
+   * plain file.
    *
-   * @type {Signal<TaskAttachment | null>}
+   * @type {Signal<readonly TaskAttachmentViewerItem[]>}
    * @readonly
    */
-  protected readonly shown: Signal<TaskAttachment | null> = computed((): TaskAttachment | null => {
-    const index: number | null = this.index();
-    return index === null ? null : (this.items()[index] ?? null);
-  });
-
-  /**
-   * Property image
-   *
-   * @description
-   * Whether the shown file is an image the preview draws.
-   *
-   * @type {Signal<boolean>}
-   * @readonly
-   */
-  protected readonly image: Signal<boolean> = computed((): boolean => {
-    const shown: TaskAttachment | null = this.shown();
-    return shown !== null && isPreviewableImage(shown.contentType);
-  });
-
-  /**
-   * Property size
-   *
-   * @description
-   * Size of the shown file.
-   *
-   * @type {Signal<string>}
-   * @readonly
-   */
-  protected readonly size: Signal<string> = computed((): string => {
-    const shown: TaskAttachment | null = this.shown();
-    return shown ? fileSize(shown.size, this.locale) : '';
-  });
-
-  /**
-   * Property dialogName
-   *
-   * @description
-   * The accessible name of the dialog, `Preview: <name>` (its title shows the name alone).
-   *
-   * @type {Signal<string>}
-   * @readonly
-   */
-  protected readonly dialogName: Signal<string> = computed((): string => {
-    const name: string = this.shown()?.name ?? '';
-    return $localize`:@@task.attachments.preview-name:Preview: ${name}:name:`;
-  });
-
-  /**
-   * Property meta
-   *
-   * @description
-   * `<size> · <first name> · <when>` of the shown file.
-   *
-   * @type {Signal<string>}
-   * @readonly
-   */
-  protected readonly meta: Signal<string> = computed((): string => {
-    const shown: TaskAttachment | null = this.shown();
-    if (!shown) return '';
-    const author: Person | undefined = shown.authorId
-      ? this.people().get(shown.authorId)
-      : undefined;
-    return [
-      this.size(),
-      author ? firstName(author.name) : null,
-      relativeInstant(shown.uploadedAt, new Date(), this.locale, this.datePattern()),
-    ]
-      .filter((part: string | null): part is string => part !== null && part !== '')
-      .join(' · ');
-  });
+  protected readonly viewerItems: Signal<readonly TaskAttachmentViewerItem[]> = computed(
+    (): readonly TaskAttachmentViewerItem[] => {
+      const shown: number | null = this.index();
+      const url: string | null = this.imageUrl();
+      const people: ReadonlyMap<string, Person> = this.people();
+      const now: Date = new Date();
+      const pattern: string = this.datePattern();
+      return this.items().map(
+        (attachment: TaskAttachment, position: number): TaskAttachmentViewerItem => {
+          const author: Person | undefined = attachment.authorId
+            ? people.get(attachment.authorId)
+            : undefined;
+          const image: boolean = isPreviewableImage(attachment.contentType);
+          return {
+            attachment,
+            name: attachment.name,
+            mimeType: attachment.contentType,
+            type: image ? 'image' : 'file',
+            fileSize: attachment.size,
+            uploadedBy: author ? firstName(author.name) : undefined,
+            uploadedAt: relativeInstant(attachment.uploadedAt, now, this.locale, pattern),
+            src: image && position === shown && url !== null ? url : undefined,
+          };
+        },
+      );
+    },
+  );
 
   /**
    * Property locale
    *
    * @description
-   * The active locale, for sizes and dates.
+   * The active locale, for the dates.
    *
    * @type {string}
    * @readonly
@@ -210,47 +190,12 @@ export class TaskAttachmentsPreview {
 
   // #region Methods
   /**
-   * Method step
-   *
-   * @description
-   * Shows the previous or next file, staying within the list.
-   *
-   * @param {number} delta - -1 for the previous file, 1 for the next one.
-   */
-  protected step(delta: number): void {
-    const index: number | null = this.index();
-    if (index === null) return;
-    const next: number = index + delta;
-    if (next >= 0 && next < this.items().length) this.index.set(next);
-  }
-
-  /**
-   * Method key
-   *
-   * @description
-   * ArrowLeft and ArrowRight move between the files while the preview is open (the dialog
-   * renders in an overlay, so the keys are read on the document).
-   *
-   * @param {KeyboardEvent} event - A key event of the page.
-   */
-  protected key(event: KeyboardEvent): void {
-    if (this.shown() === null || event.defaultPrevented) return;
-    if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      this.step(-1);
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      this.step(1);
-    }
-  }
-
-  /**
    * Method openChanged
    *
    * @description
-   * Closing the dialog clears the shown file.
+   * Closing the viewer clears the shown file.
    *
-   * @param {boolean} open - Whether the dialog is open.
+   * @param {boolean} open - Whether the viewer is open.
    */
   protected openChanged(open: boolean): void {
     if (!open) this.index.set(null);

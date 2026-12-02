@@ -428,7 +428,8 @@ your unsaved changes are restored from this device.`) and offers `Keep my versio
     toast; when no read succeeds it shows with `Could not refresh <KEY>` and `Retry`; opening
     another task stops the reads; any other refusal, `409 task.archived` included, shows the
     item again with the failure toast; no undo, like the other checklist writes), the
-    attachments (`cw-attachment` tiles, `Add` and the drop zone, 25 MB refused with `File too
+    attachments (`cw-attachment` tiles reading `<size> · <first name> · <when>` through
+    `uploadedBy` and `uploadedAt`, `Add` and the drop zone, 25 MB refused with `File too
 large` and an empty file with `Empty file`, a name already attached skipped, files being sent
     shown with a spinner (the fetch backend reports no upload progress), `Remove “<name>”?` confirmed then toasted; a
     read that started before an addition or a removal applied is dropped and made again at once,
@@ -437,8 +438,9 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
     an attachment whose removal was confirmed since (by id) nor repeats one a read already
     shows, and such a removed file is no success: the section toasts no `File added` for it and
     the comment composer drops its chip, so the `Attachments` line never names it; the
-    preview dialog with previous and next, arrow keys and `Download`, raster images drawn from
-    their signed address) and the Development panel (`cw-task-development`, `App.dc.html` lines
+    preview, `cw-attachment-viewer`, the mockup's dark full-screen layer with previous and next,
+    arrow keys, Escape, focus back on the tile and `Download`, raster images drawn from their
+    signed address) and the Development panel (`cw-task-development`, `App.dc.html` lines
     2192-2268, with `TaskGitLinksStore`, provided by the tabs: it shows the first page of links
     the detail carries without reading it again, reads it itself when the detail names
     `development` in `partial` (inline error until `Retry` succeeds), `Show more` for older pages,
@@ -576,10 +578,12 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
   with text (the mockup also sends files alone), its toolbar is the brick's (bold, italic, link, bulleted list, code, mention, attach), and its files are uploaded
   to the task as soon as they are chosen (the brick's contract), staying attached when taken off
   the comment. A deleted comment's `Undo` posts it again as a new comment at the end (the API has
-  no restore). `cw-attachment` draws no uploader nor time on its tile (the preview does) and
-  no thumbnail without a signed address per tile; `cw-checklist` has no tick-and-add-only mode,
-  so the checklist composes `cw-checkbox`, `cw-progress` and `cw-input`; the attachment preview
-  is a full-size `cw-dialog`, not the mockup's dark viewer. The approval card and the properties
+  no restore). A `cw-attachment` tile shows no thumbnail without a signed address per tile. The
+  checklist composes `cw-checkbox`, `cw-progress` and `cw-input` rather than
+  `<cw-checklist [editable]="false">`: the brick's add field empties on Enter before the save
+  answers, where the section keeps the typed text until `addChecklistItem` succeeds (a refusal
+  leaves it to send again), and the non-editable mode drops the item menu, so its `Remove`. The
+  approval card and the properties
   panel each read the approval (`getTaskApproval` into their own models); both read it again
   once the confirmed version moves past the one they read, so they agree after any write.
 - Development gaps: `Link a PR` and `Create a branch` are left out, not shown disabled, as other
