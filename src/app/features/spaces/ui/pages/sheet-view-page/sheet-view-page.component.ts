@@ -1,5 +1,4 @@
 import {
-  afterRenderEffect,
   Component,
   computed,
   DestroyRef,
@@ -696,60 +695,6 @@ export class SheetViewPage {
   );
 
   /**
-   * Property noRows
-   *
-   * @description
-   * The table's rows while its virtual window waits for new custom field columns.
-   *
-   * @type {readonly SheetRow[]}
-   * @readonly
-   */
-  protected readonly noRows: readonly SheetRow[] = [];
-
-  /**
-   * Property fieldSet
-   *
-   * @description
-   * Identity of the list's custom fields, the ids of their columns.
-   *
-   * @type {Signal<string>}
-   * @readonly
-   */
-  private readonly fieldSet: Signal<string> = computed((): string =>
-    this.sheet
-      .customFields()
-      .map((field: SheetCustomField) => field.id)
-      .join(' '),
-  );
-
-  /**
-   * Property renderedFieldSet
-   *
-   * @description
-   * The custom fields whose columns the table rendered once.
-   *
-   * @type {WritableSignal<string | null>}
-   * @readonly
-   */
-  private readonly renderedFieldSet: WritableSignal<string | null> = signal<string | null>(null);
-
-  /**
-   * Property virtualReady
-   *
-   * @description
-   * Whether the table's columns are all bound: `cw-data-table` 0.10.0 reads a new column child's
-   * required `key` in its virtual window before that column's first binding, so the table takes
-   * its rows and its virtual window one rendering after the custom field columns change (on the
-   * first read and after a Retry), and stays empty in between.
-   *
-   * @type {Signal<boolean>}
-   * @readonly
-   */
-  protected readonly virtualReady: Signal<boolean> = computed(
-    (): boolean => this.renderedFieldSet() === this.fieldSet(),
-  );
-
-  /**
    * Property visibility
    *
    * @description
@@ -810,8 +755,7 @@ export class SheetViewPage {
    * @description
    * Reads the list's tasks with the view's query and the sheet's own data, publishes the visible
    * count and subtask flag to the tools, and makes `N` create in this list while the view lives.
-   * A failed first read is retried when the error boundary runs the route again. The table's
-   * virtual window opens once its custom field columns rendered (`virtualReady`).
+   * A failed first read is retried when the error boundary runs the route again.
    *
    * @constructor
    */
@@ -830,11 +774,6 @@ export class SheetViewPage {
           .rows.filter((row: SheetRow): boolean => taskKeys.includes(row.task.key))
           .map((row: SheetRow): string => row.id),
       );
-    });
-    afterRenderEffect({
-      write: (): void => {
-        this.renderedFieldSet.set(this.fieldSet());
-      },
     });
   }
   // #endregion
@@ -1040,6 +979,35 @@ export class SheetViewPage {
       default:
         return '';
     }
+  }
+
+  /**
+   * Method sortTitle
+   *
+   * @description
+   * The title of a sortable header (`App.dc.html`, `tblHead`): `Sort by status`. It is not the
+   * header's accessible name, which stays the column's name.
+   *
+   * @param {string} label - Name of the column.
+   * @returns {string} The title.
+   */
+  protected sortTitle(label: string): string {
+    const column: string = label.toLocaleLowerCase(this.locale);
+    return $localize`:@@spaces.sheet.sort-title:Sort by ${column}:column:`;
+  }
+
+  /**
+   * Method fieldSortTitle
+   *
+   * @description
+   * The title of a custom field's header: `Custom field · Sort by points`.
+   *
+   * @param {string} label - Name of the custom field.
+   * @returns {string} The title.
+   */
+  protected fieldSortTitle(label: string): string {
+    const column: string = label.toLocaleLowerCase(this.locale);
+    return $localize`:@@spaces.sheet.field-sort-title:Custom field · Sort by ${column}:column:`;
   }
 
   /**

@@ -15,20 +15,17 @@
   }
   <cw-input-group [size]="card ? 'sm' : 'default'">
     <cw-input-group-addon>
-      <button
-        cwInputGroupButton
-        type="button"
+      <cw-icon-picker
         size="icon-xs"
-        title="Choose the icon"
-        i18n-title="@@account.status-message.icon-tooltip"
-        aria-haspopup="dialog"
+        columns="6"
+        ariaLabel="Message icon"
+        i18n-ariaLabel="@@account.status-message.icon-list"
         data-testid="status-message-icon"
+        [options]="icons"
         [disabled]="readOnly"
-        [attr.aria-label]="iconLabel()"
-        [cwPopoverTrigger]="iconPicker"
-      >
-        <ng-icon [name]="icon().icon" aria-hidden="true" />
-      </button>
+        [value]="fields.icon().value()"
+        (valueChange)="pickIcon($event)"
+      />
     </cw-input-group-addon>
     @if (!card) {
       <label [for]="idPrefix() + '-text'" class="sr-only" i18n="@@account.status-message.text-label"
@@ -73,40 +70,6 @@
     </p>
   }
 </div>
-
-<cw-popover
-  #iconPicker
-  side="bottom"
-  align="start"
-  width="content"
-  ariaLabel="Message icon"
-  i18n-ariaLabel="@@account.status-message.icon-list"
->
-  <cw-toggle-group
-    type="single"
-    class="grid! grid-cols-6 gap-0.5"
-    [spacing]="1"
-    ariaLabel="Message icon"
-    i18n-ariaLabel="@@account.status-message.icon-list"
-    data-testid="status-message-icons"
-    [disabled]="readOnly"
-    [value]="fields.icon().value()"
-    (valueChange)="pickIcon($event)"
-  >
-    @for (option of icons; track option.value) {
-      <button
-        cwToggleGroupItem
-        type="button"
-        [value]="option.value"
-        [attr.aria-label]="option.label"
-        [title]="option.label"
-        (click)="closePicker()"
-      >
-        <ng-icon [name]="option.icon" size="1rem" aria-hidden="true" />
-      </button>
-    }
-  </cw-toggle-group>
-</cw-popover>
 
 <div class="flex flex-col gap-1">
   <p

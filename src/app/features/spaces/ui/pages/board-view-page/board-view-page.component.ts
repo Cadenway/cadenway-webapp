@@ -25,6 +25,7 @@ import { CwButton } from '@cadenway/ui/components/button';
 import {
   CwKanban,
   type CwKanbanAddRequest,
+  CwKanbanCardActionsDef,
   CwKanbanCardDef,
   type CwKanbanColumn,
   CwKanbanColumnMenuDef,
@@ -105,8 +106,9 @@ function isBoardCard(data: unknown): data is BoardCard {
  * toast offers `Undo`, a refusal puts the card back; `Cancelled` asks the reason first, the card
  * staying put until it is given); a drop in its own column, or in a column whose status the task cannot take,
  * puts it back, since the board has no manual order (G1). There is no work-in-progress limit
- * (G2) and no Git chip (G3). A right click, Shift F10 or the Menu key on a card opens
- * `cw-task-menu` for the card, or for the selection (Ctrl click) it belongs to; in a column, or
+ * (G2) and no Git chip (G3). A right click, Shift F10 or the Menu key on a card, or its `…`
+ * button (the brick's card actions slot, shown on hover and focus and always on a touch screen,
+ * `Actions on <KEY>`), opens `cw-task-menu` for the card, or for the selection (Ctrl click) it belongs to; in a column, or
  * from the `…` button of its header, the column menu: `New task in “X”`, `Fold the column` or
  * `Unfold the column`, and `Hide the column` (with `Undo`). `+` in a header, `Add a task` in a footer or an empty column
  * and N on a card open Task's create dialog with the column's status; N elsewhere creates in
@@ -125,6 +127,7 @@ function isBoardCard(data: unknown): data is BoardCard {
     CwAlertDialogTitle,
     CwButton,
     CwKanban,
+    CwKanbanCardActionsDef,
     CwKanbanCardDef,
     CwKanbanColumnMenuDef,
     CwMenu,
@@ -654,6 +657,19 @@ export class BoardViewPage {
    */
   protected columnActionsLabel(label: string): string {
     return $localize`:@@spaces.board.column-actions:Actions on the column ${label}:label:`;
+  }
+
+  /**
+   * Method cardActionsLabel
+   *
+   * @description
+   * Accessible name of a card's `…` button, the trigger of its task menu: `Actions on CAD-142`.
+   *
+   * @param {string} key - Key of the card's task.
+   * @returns {string} The name.
+   */
+  protected cardActionsLabel(key: string): string {
+    return $localize`:@@spaces.rows.actions:Actions on ${key}:key:`;
   }
 
   /**

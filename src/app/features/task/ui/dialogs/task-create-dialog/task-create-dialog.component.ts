@@ -27,6 +27,7 @@ import {
   type CwDatePickerValue,
   type CwDatePreset,
   CwDatePicker,
+  CwDatePickerTrigger,
   provideCwDatePickerLabels,
 } from '@cadenway/ui/components/date-picker';
 import {
@@ -298,6 +299,24 @@ function addDays(date: Date, days: number): Date {
 }
 
 /**
+ * Function sameDay
+ *
+ * @description
+ * Whether two dates fall on the same local day.
+ *
+ * @param {Date} first - A date.
+ * @param {Date} second - Another date.
+ * @returns {boolean} Whether their days match.
+ */
+function sameDay(first: Date, second: Date): boolean {
+  return (
+    first.getFullYear() === second.getFullYear() &&
+    first.getMonth() === second.getMonth() &&
+    first.getDate() === second.getDate()
+  );
+}
+
+/**
  * Component TaskCreateDialog
  *
  * @description
@@ -324,6 +343,7 @@ function addDays(date: Date, days: number): Date {
   imports: [
     CwButton,
     CwDatePicker,
+    CwDatePickerTrigger,
     CwDialog,
     CwDialogFooter,
     CwDialogHeader,
@@ -411,10 +431,10 @@ export class TaskCreateDialog {
    * Property dueName
    *
    * @description
-   * Name of the due date picker, put before the picked date (`Due date, Nov 18`). Without a
-   * date the trigger shows the same word as its placeholder and takes its name from that text, so
-   * it is not announced twice. Valid for the button variant only: the `input` variant would need
-   * its name at all times.
+   * Name of the due date picker, read before the picked date by a visually hidden text of the
+   * trigger template (`Due date, Tomorrow · Wed, Nov 18`): with a trigger template the brick
+   * names the trigger from its content. Without a date the trigger shows the same word as its
+   * placeholder, so it is not announced twice.
    *
    * @type {Signal<string>}
    * @readonly
@@ -750,6 +770,28 @@ export class TaskCreateDialog {
   );
 
   /**
+   * Property dueTrigger
+   *
+   * @description
+   * The due trigger's text (`App.dc.html` line 8147): the shortcut's name before the short date
+   * when the date is one of them (`Tomorrow · Mon, Nov 9`), else the short date.
+   *
+   * @type {Signal<(value: CwDatePickerValue, text: string) => string>}
+   * @readonly
+   */
+  protected readonly dueTrigger: Signal<(value: CwDatePickerValue, text: string) => string> =
+    computed((): ((value: CwDatePickerValue, text: string) => string) => {
+      const presets: readonly CwDatePreset[] = this.presets();
+      return (value: CwDatePickerValue, text: string): string => {
+        if (!(value instanceof Date)) return text;
+        const preset: CwDatePreset | undefined = presets.find(
+          (item: CwDatePreset): boolean => item.date instanceof Date && sameDay(item.date, value),
+        );
+        return preset ? `${preset.label} · ${text}` : text;
+      };
+    });
+
+  /**
    * Property unregisterSubmit
    *
    * @description
@@ -876,6 +918,19 @@ export class TaskCreateDialog {
   protected confirmCancel(cancellation: TaskCancellation): void {
     this.cancelAsk.set(null);
     this.patch({ status: 'cancelled', cancellation });
+  }
+
+  /**
+   * Method dueToday
+   *
+   * @description
+   * Whether the due date is today, which the trigger shows in violet (the mockup's tone).
+   *
+   * @param {CwDatePickerValue} value - The due date, or null.
+   * @returns {boolean} Whether it is today.
+   */
+  protected dueToday(value: CwDatePickerValue): boolean {
+    return value instanceof Date && sameDay(value, new Date());
   }
 
   /**

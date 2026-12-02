@@ -220,7 +220,7 @@
                 class="flex-wrap"
                 ariaLabel="Person"
                 i18n-ariaLabel="@@spaces.automations.person"
-                [value]="personValue()"
+                [value]="person()"
                 (valueChange)="pickPerson($event)"
               >
                 @for (member of members(); track member.userId) {

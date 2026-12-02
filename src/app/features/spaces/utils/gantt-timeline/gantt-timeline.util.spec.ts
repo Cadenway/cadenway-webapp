@@ -167,8 +167,9 @@ describe('gantt-timeline util', () => {
       ['CAD-490', new Date(2026, 11, 4), new Date(2026, 11, 4), 'todo'],
     ]);
     expect(timeline.items[0]).toEqual(
-      expect.objectContaining({ progress: 40, status: 'progress' }),
+      expect.objectContaining({ progress: 40, status: 'progress', milestone: false }),
     );
+    expect(timeline.items[4]).toEqual(expect.objectContaining({ milestone: true, depth: 0 }));
     expect(timeline.milestones).toEqual([
       { id: 'CAD-490', label: 'CAD-490', date: new Date(2026, 11, 4) },
     ]);
@@ -214,7 +215,7 @@ describe('gantt-timeline util', () => {
     ];
 
     const nested: GanttTimeline = ganttTimelineOf(items, 'all', [], String, () => true);
-    expect(nested.items.map((item) => [item.id, nested.depths.get(item.id)])).toEqual([
+    expect(nested.items.map((item) => [item.id, item.depth])).toEqual([
       ['CAD-482', 0],
       ['CAD-486', 1],
       ['CAD-488', 2],
@@ -224,7 +225,7 @@ describe('gantt-timeline util', () => {
     ]);
 
     const apart: GanttTimeline = ganttTimelineOf(items, 'all', [], String);
-    expect(apart.items.map((item) => [item.id, apart.depths.get(item.id)])).toEqual([
+    expect(apart.items.map((item) => [item.id, item.depth])).toEqual([
       ['CAD-488', 0],
       ['CAD-482', 0],
       ['CAD-486', 0],

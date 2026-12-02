@@ -35,7 +35,7 @@ import {
 import { CwBlockEditor } from '@cadenway/ui/components/block-editor';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwEmpty, CwEmptyDescription, CwEmptyHeader } from '@cadenway/ui/components/empty';
-import { CwMarkdown } from '@cadenway/ui/components/markdown';
+import { CwMarkdown, type CwMarkdownTaskToggle } from '@cadenway/ui/components/markdown';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { NgIcon } from '@ng-icons/core';
 import { filter, map } from 'rxjs';
@@ -80,8 +80,9 @@ import { DocumentDeleteDialog } from '../../dialogs/document-delete-dialog/docum
  * Read mode: `Copy the document link` (`Document link copied`), and for an editor `Delete`, which
  * asks `DocumentDeleteDialog` and goes back to the catalog once that document is deleted (gap
  * G-C1, no `Undo`), and `Edit`. The article shows the title, `<space> · Modified <when> by
- * <author>` and the body through `cw-markdown`, whose links open in a new tab and whose checkboxes
- * are not clickable (gap G-C5); an empty body shows the mockup's dashed line. The document is read
+ * <author>` and the body through `cw-markdown`, whose links open in a new tab; for a caller who
+ * may edit, its task boxes tick and save the new source (`interactiveTasks`, `toggleTask`),
+ * disabled while a save runs; an empty body shows the mockup's dashed line. The document is read
  * again when the window regains focus (gap G-C4), at most once per 30 s and never in edit mode.
  *
  * Edit mode (`Edit`, or `?mode=edit` when the caller may edit): the title field (`Untitled` as
@@ -421,6 +422,19 @@ export class DocumentPage implements UnsavedChanges {
   );
 
   /**
+   * Property body
+   *
+   * @description
+   * The read mode's rendered body, whose task boxes get the focus back after a save.
+   *
+   * @type {Signal<ElementRef<HTMLElement> | undefined>}
+   * @readonly
+   */
+  private readonly body: Signal<ElementRef<HTMLElement> | undefined> = viewChild(CwMarkdown, {
+    read: ElementRef,
+  });
+
+  /**
    * Property editedFor
    *
    * @description
@@ -612,11 +626,42 @@ export class DocumentPage implements UnsavedChanges {
   }
 
   /**
+   * Method toggleTask
+   *
+   * @description
+   * A task box ticked or unticked in read mode: saves the source with that task's marker flipped
+   * (`DocumentStore.saveTaskToggle`); the box shows its new state once saved. The boxes are locked
+   * while the save runs, which takes the focus off the box, so once it settles the same task's box
+   * gets the focus back when the focus was on it and nothing else took it meanwhile.
+   *
+   * @param {CwMarkdownTaskToggle} toggle - The new source and the task.
+   * @returns {Promise<void>} Settles once the save settled.
+   */
+  protected async toggleTask(toggle: CwMarkdownTaskToggle): Promise<void> {
+    const host: HTMLElement | undefined = this.body()?.nativeElement;
+    const focused: boolean = host?.contains(this.document.activeElement) ?? false;
+    await this.store.saveTaskToggle(toggle.source);
+    if (!focused) return;
+    afterNextRender(
+      (): void => {
+        const active: Element | null = this.document.activeElement;
+        const current: HTMLElement | undefined = this.body()?.nativeElement;
+        if (active !== null && active !== this.document.body && !current?.contains(active)) return;
+        const boxes: HTMLInputElement[] = Array.from(
+          current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [],
+        );
+        boxes.at(toggle.index)?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /**
    * Method focusBody
    *
    * @description
    * Gives focus to the block editor (`Add a block at the end`; the brick has no way to place the
-   * caret at the end, gap G-C5).
+   * caret at the end).
    */
   protected focusBody(): void {
     this.bodyEditor()?.focus();

@@ -86,9 +86,10 @@ const HOME_STATS_COPY: Readonly<Record<HomeStatsCopyKey, string>> = {
  * @description
  * The counters strip of the home screen (`App.dc.html` lines 1690-1698): `Assigned to me`, `Late`
  * (grenat above 0), `Today` and `Done`, each with its value and a hint; the hints of `Assigned to
- * me` and `Done` take the plural form of their count (`Intl.PluralRules` of the running locale). Four `cw-stat` in one `cw-stat-group`: four
- * columns from 1024 px, a 2×2 grid with inner borders below (the group's one-row layout is
- * overridden here, brick gap DS3). Presentational: one input.
+ * me` and `Done` take the plural form of their count (`Intl.PluralRules` of the running locale).
+ * Four `cw-stat` in one `cw-stat-group` (`layout="responsive"`): four columns from 1024 px, a 2×2
+ * grid with inner borders below; the `Late` value is grenat above 0 (`valueTone`).
+ * Presentational: one input.
  */
 @Component({
   selector: 'cw-home-stats',
@@ -96,28 +97,17 @@ const HOME_STATS_COPY: Readonly<Record<HomeStatsCopyKey, string>> = {
   host: { class: 'block' },
   template: `
     @let shown = stats();
-    <cw-stat-group class="grid-flow-row! grid-cols-2 lg:grid-cols-4" data-testid="home-stats">
+    <cw-stat-group layout="responsive" data-testid="home-stats">
       <cw-stat [label]="copy.assigned" [value]="shown.assigned" [comparison]="hints().assigned" />
       <cw-stat
-        class="max-lg:border-e-0"
-        [class.text-grenat-text]="shown.late > 0"
+        [valueTone]="shown.late > 0 ? 'negative' : 'default'"
         [label]="copy.late"
         [value]="shown.late"
         [comparison]="copy.lateHint"
         data-testid="home-stats-late"
       />
-      <cw-stat
-        class="max-lg:border-t max-lg:border-border"
-        [label]="copy.dueToday"
-        [value]="shown.dueToday"
-        [comparison]="copy.dueTodayHint"
-      />
-      <cw-stat
-        class="max-lg:border-t max-lg:border-border"
-        [label]="copy.done"
-        [value]="shown.done"
-        [comparison]="hints().done"
-      />
+      <cw-stat [label]="copy.dueToday" [value]="shown.dueToday" [comparison]="copy.dueTodayHint" />
+      <cw-stat [label]="copy.done" [value]="shown.done" [comparison]="hints().done" />
     </cw-stat-group>
   `,
 })

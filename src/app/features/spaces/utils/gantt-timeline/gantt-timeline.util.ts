@@ -377,8 +377,9 @@ function nestedOrderOf(
  * to two members shows twice). Within each group, in the read's order, or with each subtask right
  * after its parent when nesting and the subtasks of a folded parent left out: a subtask nests
  * under its parent only when both are in the group, else it is a top-level row of its own group,
- * which no fold of another group hides. Also the depth of each item under its parents and the
- * parents drawn; the groups that hold tasks, in the order of the options and then in the order
+ * which no fold of another group hides. Each item carries its depth under its parents (the
+ * brick's indent and `aria-level`) and its milestone mark (the duration column's `Milestone`).
+ * Also the depth of each item by id and the parents drawn; the groups that hold tasks, in the order of the options and then in the order
  * met; and the dated milestones drawn, as lines.
  *
  * @param {readonly ListTaskItem[]} items - The tasks as shown.
@@ -428,7 +429,8 @@ export function ganttTimelineOf(
         if (task.milestone) milestones.push({ id: task.key, label: task.name, date: dates.end });
       }
       tasks.set(id, item);
-      depths.set(id, order.depths.get(task.key) ?? 0);
+      const depth: number = order.depths.get(task.key) ?? 0;
+      depths.set(id, depth);
       const parent: GanttParent | undefined = order.parents.get(task.key);
       if (parent) parents.set(id, parent);
       used.add(group);
@@ -440,6 +442,8 @@ export function ganttTimelineOf(
         progress: taskProgress(task, item.status),
         status: item.status,
         group,
+        depth,
+        milestone: task.milestone,
       });
     }
   }

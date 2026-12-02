@@ -397,6 +397,47 @@ describe('GanttViewPage', () => {
     expect(TestBed.inject(ListViewStore).rows().visibleCount).toBe(4);
   });
 
+  it('says Milestone and a dash in the duration column and names the assignees beside their avatars', async () => {
+    page.mockResolvedValue({
+      items: [
+        task('CAD-482', 'Redesign the SSO sign-in screen', {
+          status: 'progress',
+          start: '2026-11-23',
+          due: '2026-11-27',
+          assigneeIds: ['u-ines'],
+        }),
+        task('CAD-490', 'Sprint 14 review', { milestone: true, due: '2026-12-04' }),
+        task('CAD-485', 'Audit log export'),
+      ],
+      nextCursor: null,
+      total: 3,
+    });
+
+    const harness: RouterTestingHarness = await open();
+    const host: HTMLElement = hostOf(harness);
+    const rowOf: (name: string) => HTMLElement = (name: string): HTMLElement => {
+      const row: HTMLElement | undefined = [
+        ...host.querySelectorAll<HTMLElement>('[role="row"]'),
+      ].find((element: HTMLElement): boolean => element.textContent.includes(name));
+      if (!row) throw new Error(`Expected the row of ${name}.`);
+      return row;
+    };
+
+    expect(rowOf('Sprint 14 review').textContent).toContain('Milestone');
+    expect(rowOf('Sprint 14 review').textContent).not.toContain('1 d');
+    expect(rowOf('Audit log export').textContent).toContain('—');
+    const cell: HTMLElement | null = host.querySelector<HTMLElement>('[data-task-row="CAD-482"]');
+    expect(cell?.textContent).toContain('Assigned to Inès Robert');
+    expect(host.querySelector('[data-task-row="CAD-485"]')?.textContent).not.toContain(
+      'Assigned to',
+    );
+    const avatar: Element | undefined = [...host.querySelectorAll('cw-avatar')].find(
+      (element: Element): boolean => element.textContent.includes('IR'),
+    );
+    expect(avatar).toBeDefined();
+    expect(avatar?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
   it('shows the empty text after a read without a task', async () => {
     page.mockResolvedValue({ items: [], nextCursor: null, total: 0 });
 

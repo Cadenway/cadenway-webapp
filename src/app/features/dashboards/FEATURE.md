@@ -80,20 +80,17 @@ dashboard is shown, whatever its query parameters.
   `+N more late tasks` line counts the others. A list the sidebar's directory does not hold leaves
   the list cell blank (gap G-T1); the dashboard only returns tasks of live lists.
 - The workload zones follow `App.dc.html` lines 6688-6698: above the threshold is `Overloaded`
-  (grenat), from one task under it `High load` (balise). The meter's `max` is the threshold.
+  (grenat), from one task under it `High load` (balise). The meter's `max` is the threshold; its
+  initials sit before the name (`cwMeterLeading`) and its note after it (`notePlacement="header"`),
+  and the brick holds `aria-valuenow` within the range (`aria-valuetext` reads `7 / 6`).
+- The counters are a `cw-stat-group` with `layout="responsive"` (two by two with inner borders
+  below 1024 px, the skeleton too); the `Late` value is grenat above 0 (`valueTone`).
+- `Tasks completed per week`: the card header's ghost button switches the chart's two-way `view`
+  between the bars and the brick's own visible table (`Show the table`, `Show the chart`), so the
+  card keeps the mockup's button place; the caption shows with the bars only.
 - Status words are the default ones (gap G-D2): a space's own names do not apply across spaces.
 - The `TaskStatusChangesStore`, write lane and `TaskRowActionsStore` of the route die with the
   page (Task's invariants).
-
-## Brick gaps (`@cadenway/ui` 0.13.0)
-
-| Gap                  | What 0.13.0 lacks                                                                           | What the page does meanwhile                                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| DS1 `cw-chart` table | A visible table toggle                                                                      | The card's own ghost button swaps the chart for `table[cwTable]`                                                                                              |
-| DS3 `cw-stat-group`  | Responsive columns (2 × 2 below `lg` with inner borders)                                    | `cw-stat-group` stays the one card, switched to two columns below `lg` with `max-lg:` utilities on it and its `cw-stat` children (page layout, no brick copy) |
-| `cw-stat` value tone | A colored value: the grenat `Late` count when above 0                                       | `sentiment="negative"` is set, which colors only a delta; the value stays foreground                                                                          |
-| `cw-meter` header    | A leading avatar and the note beside the name                                               | The initials sit before the meter; the note shows under the track                                                                                             |
-| `cw-meter` value     | `aria-valuenow` is not clamped to `max`: an overloaded person reads `7` over a `max` of `6` | Nothing: the visible fill is full and `aria-valuetext` reads `7 / 6`; the clamp belongs in the brick                                                          |
 
 ## Copy not taken word for word from the mockup
 

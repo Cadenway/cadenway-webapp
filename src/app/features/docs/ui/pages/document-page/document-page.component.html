@@ -65,6 +65,7 @@
               type="button"
               variant="outline"
               data-testid="document-edit"
+              [disabled]="store.saving()"
               (click)="startEditing()"
             >
               <ng-icon name="phosphorPencilSimpleBold" aria-hidden="true" />
@@ -169,7 +170,22 @@
             </cw-empty-header>
           </cw-empty>
         } @else {
-          <cw-markdown [source]="doc.body" data-testid="document-body" />
+          <cw-markdown
+            data-testid="document-body"
+            [source]="doc.body"
+            [interactiveTasks]="store.canEdit() && !store.saving()"
+            (taskToggle)="toggleTask($event)"
+          />
+          @if (store.taskUnconfirmed()) {
+            <p
+              class="mt-2 text-xs text-muted-foreground"
+              role="status"
+              data-testid="document-task-unconfirmed"
+              i18n="@@docs.document.task-unconfirmed"
+            >
+              Checking whether the last box change was saved…
+            </p>
+          }
         }
       </article>
     }

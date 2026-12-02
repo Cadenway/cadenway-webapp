@@ -82,6 +82,8 @@
             [name]="attachment.name"
             [mimeType]="attachment.contentType"
             [fileSize]="attachment.size"
+            [uploadedBy]="uploader(attachment)"
+            [uploadedAt]="uploaded(attachment)"
             [removable]="canEdit()"
             (open)="open($event, index)"
             (remove)="ask(attachment)"

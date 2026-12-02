@@ -50,4 +50,24 @@ describe('TaskPeoplePicker', () => {
 
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Assign');
   });
+
+  it('shows the initials and the name of one person, without `(me)`, then a count', async () => {
+    const fixture: ComponentFixture<TaskPeoplePicker> = TestBed.createComponent(TaskPeoplePicker);
+    fixture.componentRef.setInput('people', people);
+    fixture.componentRef.setInput('currentUserId', 'u1');
+    fixture.componentRef.setInput('value', ['u1']);
+    await fixture.whenStable();
+    const trigger: () => string = (): string =>
+      (
+        (fixture.nativeElement as HTMLElement).querySelector('button[role="combobox"]')
+          ?.textContent ?? ''
+      )
+        .replace(/\s+/gu, ' ')
+        .trim();
+
+    expect(trigger()).toBe('CMCamille Martin');
+    fixture.componentRef.setInput('value', ['u1', 'u2']);
+    await fixture.whenStable();
+    expect(trigger()).toBe('CMIR2 people');
+  });
 });

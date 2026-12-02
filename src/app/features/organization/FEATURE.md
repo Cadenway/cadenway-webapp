@@ -345,9 +345,12 @@ safe.`, and a request to the same member sends the kept key, so the gateway repl
 - `Delete organization` opens `DeleteOrganizationDialog` (lines 703-710, texts line 1828), a
   `cw-alert-dialog` (`destructive`): `Delete <name>?`, `<n> members and <n> guests will lose access
 to <n> spaces and <n> tasks. Restoration possible for 30 days, then permanent deletion.`
-  (without the spaces and tasks when they are partial), the name typed to confirm (`confirmText`,
-  compared trimmed: the action stays `aria-disabled` until it matches), `Cancel` and
-  `Delete organization`.
+  (without the spaces and tasks when they are partial), the name typed to confirm under
+  `Type “Atelier Nord” to confirm` (`confirmText`, compared trimmed: the action stays
+  `aria-disabled` until it matches; the label's `{text}` placeholder), `Cancel`, which holds the
+  focus at opening (`initialFocus="cancel"`), and `Delete organization`. The action never closes
+  the confirmation itself (`closeOnConfirm` off): the page closes it once scheduled, so a refusal,
+  however fast, leaves it open.
 - The confirmation sends `scheduleOrganizationDeletion` with the saved name as
   `confirmationName`, `If-Match` on the organization version shown and an `Idempotency-Key` per
   user action, through Account's `ReauthenticationService`: `403 auth.reauthentication-required`
@@ -1003,16 +1006,15 @@ General section, transfer of ownership (`organization.general.*`):
 
 General section, deletion of the organization (`organization.general.delete-*`):
 
-| Unit                                                                                                                     | Reason                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `delete-row`, `delete-dialog-text`                                                                                       | The mockup's texts with the counts of `getOrganizationDeletionImpact` in place of its fixed `6 espaces` and `1 284 tâches`.                     |
-| `delete-members-*`, `delete-guests-*`, `delete-spaces-*`, `delete-tasks-*`                                               | Counted words of the mockup's `plural()` texts, singular and plural, joined by the sentences above.                                             |
-| `delete-row-content`, `delete-row-storage`, `delete-row-people`, `delete-dialog-text-people`, `delete-dialog-text-plain` | The impact may be partial (`partial: content`, `storage`); the mockup draws only the complete one.                                              |
-| `delete-confirm-label`                                                                                                   | The `cw-alert-dialog` field reads `<label> <name>`; the mockup's `Saisissez « Atelier Nord » pour confirmer` puts the name inside the sentence. |
-| `delete-dialog-title`                                                                                                    | `<organization>` rather than the mockup's `Atelier Nord`, for any name.                                                                         |
-| `delete-failed`, `delete-retry`, `delete-unavailable`, `delete-unavailable-title`                                        | The mockup draws no failed read; the deletion is not served until organization-service enables it (`503 upstream.unavailable`).                 |
-| `delete-mismatch`                                                                                                        | The contract's `422 organization.deletion-confirmation-mismatch` title; the mockup cannot refuse a name it checked.                             |
-| `delete-uncertain`, `delete-uncertain-text`, `delete-superseded`, `delete-superseded-text`, `delete-failed-title`        | The mockup draws no refused or uncertain scheduling.                                                                                            |
+| Unit                                                                                                                     | Reason                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `delete-row`, `delete-dialog-text`                                                                                       | The mockup's texts with the counts of `getOrganizationDeletionImpact` in place of its fixed `6 espaces` and `1 284 tâches`.     |
+| `delete-members-*`, `delete-guests-*`, `delete-spaces-*`, `delete-tasks-*`                                               | Counted words of the mockup's `plural()` texts, singular and plural, joined by the sentences above.                             |
+| `delete-row-content`, `delete-row-storage`, `delete-row-people`, `delete-dialog-text-people`, `delete-dialog-text-plain` | The impact may be partial (`partial: content`, `storage`); the mockup draws only the complete one.                              |
+| `delete-dialog-title`                                                                                                    | `<organization>` rather than the mockup's `Atelier Nord`, for any name.                                                         |
+| `delete-failed`, `delete-retry`, `delete-unavailable`, `delete-unavailable-title`                                        | The mockup draws no failed read; the deletion is not served until organization-service enables it (`503 upstream.unavailable`). |
+| `delete-mismatch`                                                                                                        | The contract's `422 organization.deletion-confirmation-mismatch` title; the mockup cannot refuse a name it checked.             |
+| `delete-uncertain`, `delete-uncertain-text`, `delete-superseded`, `delete-superseded-text`, `delete-failed-title`        | The mockup draws no refused or uncertain scheduling.                                                                            |
 
 Members section, invitation link (`organization.members.link-*`):
 

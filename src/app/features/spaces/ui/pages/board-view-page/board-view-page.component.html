@@ -82,6 +82,26 @@
         </span>
       </span>
     </ng-template>
+    <ng-template
+      cwKanbanCardActions
+      [cwKanbanCardActionsOf]="board.cards()"
+      let-card
+      let-openMenu="openMenu"
+      let-tabIndex="tabIndex"
+    >
+      <button
+        cwButton
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-haspopup="menu"
+        [tabindex]="tabIndex"
+        [attr.aria-label]="cardActionsLabel(card.task.key)"
+        (click)="openMenu($any($event.currentTarget))"
+      >
+        <ng-icon name="phosphorDotsThreeBold" aria-hidden="true" />
+      </button>
+    </ng-template>
     <ng-template cwKanbanColumnMenu let-column>
       <button
         cwButton

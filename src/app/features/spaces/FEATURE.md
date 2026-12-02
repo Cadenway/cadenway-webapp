@@ -167,7 +167,9 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   written on leaving. Another status picked in the task menu replaces a waiting move at once. A drop in
   the card's own column, or in a column whose status the task cannot take (a milestone's four
   statuses, a status the space stopped using), puts the card back: no order is written.
-- Click or Enter opens the task's detail (`?task=<KEY>`). A right click, Shift F10 or the Menu key
+- Click or Enter opens the task's detail (`?task=<KEY>`). A right click, Shift F10, the Menu key or
+  the card's `…` button (`cwKanbanCardActions`, `Actions on <KEY>`, shown on hover and focus and
+  always on a touch screen, a tab stop only on the card holding the board's)
   opens `cw-task-menu` on the card (`cardMenu`), or on the selection (Ctrl click, Ctrl Space)
   holding it, with the menu's writes, cancellation reason and deletion confirmation. In a column
   they open the column menu (`columnMenu`), as does the `…` button of an open column header
@@ -179,12 +181,7 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   work-in-progress limit (G2: the mockup's `progress` limit of 2 is not kept); no Git chip on the
   cards (G3); no selection bar on the board: the Ctrl click selection
   reaches the task menu only, and the bulk bar of the `List` view is a follow-up; the
-  mockup's folded column says `Déplier la colonne X`, the brick adds the count. A card has no
-  visible trigger for its menu: `cw-kanban` 0.10.0 offers no card actions slot, and a button in
-  the card template would sit inside the brick's focusable card (a nested control, a second tab
-  stop, a click that also opens the task). On touch the card menu opens only where a long press
-  fires `contextmenu` (Android, not iOS Safari); a card actions slot in the design system is the
-  lasting fix.
+  mockup's folded column says `Déplier la colonne X`, the brick adds the count.
 
 | Unit                                                                                                                                                                                                                               | Reason                                                                              |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -223,8 +220,12 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   folds or unfolds is kept while the view lives, for the task in every group. A folded subtask, its
   bar and its milestone line are not drawn. With subtasks apart (`separate`), the rows follow the
   read's order, not indented, without chevrons. Within a group, `cw-timeline` lists the dated rows
-  before the undated ones, so a subtask follows its parent when both are dated or both undated. A
-  row shows the status, name, key and duration. Its bar runs from the start date (when it is not
+  before the undated ones, so a subtask follows its parent when both are dated or both undated.
+  Each item carries its `depth` (the brick indents the name cell by 20 px a level and raises its
+  `aria-level`) and its `milestone` mark. A row shows the status, name, key and duration
+  (`Milestone` for a milestone, `—` without a date); the name cell also reads
+  `Assigned to <names>` for assistive technologies, since the assignees' avatars after the bar
+  (`cwTimelineBarLabel`) are decorative. Its bar runs from the start date (when it is not
   after the due date) to the due date; a milestone holds its due date. A task without a due date offers `Schedule`. The bar
   fill is `taskProgress`: done 100 %, cancelled 0, then the closed share of the subtasks, then of
   the checklist, else 80 % in review and 40 % in progress. The dated milestones are also drawn as
@@ -267,20 +268,17 @@ subtasks of CAD-482` for a parent (the chevron's toggle, so the keyboard reaches
     up to 2,000 calls a read), and their facts are not relayed. The `Dependencies` toggle, the
     menu's `Hide dependencies`, the conflict labels and the toast warnings wait for a list-level
     read.
-  - The assignees' avatars beside a bar are not drawn: `cw-timeline` has no label template.
-  - The duration column shows `1 d` for a milestone (`Jalon` in the mockup). An undated task
-    shows nothing (`—` in the mockup).
   - The bars' accessible names come from the brick, not the mockup's wording.
-  - `cw-timeline` has no row level for a subtask: its indent and chevron are in the name cell
-    only. The chevron is not a tab stop (the treegrid keeps one); the row menu toggles it from
-    the keyboard. `cw-task-menu` takes no extra item, so the task actions of a parent or an undated row are one level
-    down.
+  - The chevron is not a tab stop (the treegrid keeps one); the row menu toggles it from the
+    keyboard. `cw-task-menu` takes no extra item, so the task actions of a parent or an undated
+    row are one level down.
   - The brick's T key and Page Up/Down derive the period from the day `today` last read.
 
-| Unit                                                                                                                                                                                                                                                                          | Reason                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `spaces.gantt.truncated`, `spaces.gantt.fit-title-truncated`, `spaces.gantt.nothing-to-fit-truncated`                                                                                                                                                                         | The mockup reads every task; it draws no capped read.          |
-| `spaces.gantt.undated`, `spaces.gantt.week`, `spaces.gantt.late*`, `spaces.gantt.conflict*`, `spaces.gantt.moved`, `spaces.gantt.scale-announce`, `spaces.gantt.zoom-announce`, `spaces.gantt.percent`, `spaces.gantt.move`, `spaces.gantt.fitted*`, `spaces.gantt.milestone` | The brick's own texts, which the mockup does not show as copy. |
+| Unit                                                                                                                                                                                                                                                                          | Reason                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `spaces.gantt.truncated`, `spaces.gantt.fit-title-truncated`, `spaces.gantt.nothing-to-fit-truncated`                                                                                                                                                                         | The mockup reads every task; it draws no capped read.                           |
+| `spaces.gantt.assignees`                                                                                                                                                                                                                                                      | The name cell's reading of the decorative avatars, which the mockup only draws. |
+| `spaces.gantt.undated`, `spaces.gantt.week`, `spaces.gantt.late*`, `spaces.gantt.conflict*`, `spaces.gantt.moved`, `spaces.gantt.scale-announce`, `spaces.gantt.zoom-announce`, `spaces.gantt.percent`, `spaces.gantt.move`, `spaces.gantt.fitted*`, `spaces.gantt.milestone` | The brick's own texts, which the mockup does not show as copy.                  |
 
 ## Sheet view
 
@@ -338,10 +336,8 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
   first read reaches the route's error boundary; a failed refresh shows inline with Retry; an
   empty read shows the mockup's `No task matches the search or the filters.`; a read stopped at
   2,000 tasks says so.
-- `cw-data-table` 0.10.0 reads a new column child's required `key` in its virtual window before
-  that column's first binding, which a custom field column (bound key) hits: the page opens the
-  virtual window and gives the rows one rendering after the custom field columns change
-  (`virtualReady`). The lasting fix is in `@cadenway/ui`.
+- A sortable header is titled `Sort by <column>` and a custom field's `Custom field · Sort by
+<field>` (`headerTitle`), never its accessible name; `Time spent` does not sort and has none.
 - Known gaps:
   - G6: `TaskSummary` has no `spentMinutes`. The sheet reads `getTaskTimeSummary` for each row the
     virtual table renders (`SheetSpentCell.shown`), four at a time, again when a task detail
@@ -354,8 +350,7 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
     task detail.
   - The due date edits with the browser's date field, without the mockup's `Today` and `Clear`
     popover; emptying it clears the due date.
-  - The headers have no `Sort by …` or `Custom field ·` title (the table's headers take no title),
-    and a custom field header has no type icon.
+  - A custom field header has no type icon.
   - Under 768 px the table shows its phone grid (name, due date, estimate) instead of the
     mockup's horizontal scroll.
   - No realtime notice covers custom field definitions or time entries (G13).
@@ -402,9 +397,10 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
   with: when they differ from the read ones (a write of the menu, a reassignment in flight, a
   newer read of the task), the task's minutes of each day are split evenly between them until
   the next read; a task shown cancelled, moved or deleted leaves the grid.
-- Reassignment: a chip is a CDK drag (`cdkDrag`, at once with a mouse, after 300 ms on a touch
-  screen). Dropped on another row (found under the pointer by the grid's `data-cw-row`), it
-  calls `WorkloadViewStore.reassign`, which records a targeted change of the task's assignees:
+- Reassignment: `cw-heat-grid`'s `dragItems` makes each chip a drag (at once with a mouse, after
+  300 ms on a touch screen) and tints the target cell and its row header. A chip dropped on a
+  cell of another row (`itemDrop`; another day of its own row changes nothing) calls
+  `WorkloadViewStore.reassign`, which records a targeted change of the task's assignees:
   the target to assign (unless it is `Unassigned`) and the source to unassign, merged into the
   change of the drags still running (a later drag overrides an earlier one for the same person),
   and shows it at once. One worker per task then sends one write at a time through
@@ -426,19 +422,21 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
     `CAD-482 was assigned to Y but stays assigned to X.` with an `Undo` of what was applied
     (removing the target at the version it left).
 
-  Leaving the view dismisses the `Undo` toasts. From the keyboard, the chip's menu (`Assign`)
-  reassigns.
+  Leaving the view dismisses the `Undo` toasts. From the keyboard, the chip's menu (right click,
+  Menu key, Shift F10, long press) offers `Reassign…`, which starts the grid's keyboard move of
+  the chip (`move`): the arrows choose a cell, Enter drops the chip there through the same
+  `itemDrop`, Escape cancels, each step announced (`Moving: …`, `Dropped in …`,
+  `Move cancelled.`). The menu's `Task actions` opens `cw-task-menu` as a submenu.
 
 - `N` creates a task in the list while the view lives. Without any task matching the view, the
   mockup's filter text shows under the grid.
 - Dependencies added: `ListsService.queryGetListWorkload`, `TaskTimeService.getListTimesheet`,
-  `@cadenway/ui` `heat-grid` and `status-icon`, `@angular/cdk/drag-drop`.
+  `@cadenway/ui` `heat-grid`, `menu` and `status-icon`.
 - Known gaps:
-  - `cw-heat-grid` has no drag hooks: the drop target is found with `document.elementFromPoint`
-    and the brick's `data-cw-row` attribute, and the hovered row is tinted by a page style on
-    `tbody tr:hover`. A drop target and a row highlight in the brick are the lasting fix.
-  - The drag is pointer only; the task menu's `Assign` toggles one person at a time, so the
-    keyboard reassignment takes two steps (add, then remove).
+  - `dragItems` has no per-chip switch: the chip of a task past the reader's cap drags, and its
+    drop changes nothing (its tooltip says it cannot be reassigned here; its menu stays disabled).
+  - The task actions of a chip are one level down (`Task actions`): `cw-task-menu` takes no
+    extra item.
   - The popover of a cell cannot be closed by the page: opening a task from it relies on the
     popover closing as the detail takes the focus.
   - Workload rows carry no milestone flag (G15) and no version: both come from `ListTasksStore`,
@@ -613,7 +611,8 @@ recorded time.`). The toolbar shows `Filter`, `Search`, `Create a task` and `Sav
   Another list starts over on the current week; another organization reads again.
 - Figures (`cw-stat`): `Week total` (its tasks), `Average per working day` (Monday to Friday
   divided by the working days with time), `Longest task` (across people) and
-  `Estimated on these tasks` (`p% consumed`, or `No estimate`). The estimates are a secondary read,
+  `Estimated on these tasks` (`p% consumed`, or `No estimate`), each with the mockup's icon before its label
+  (`cwStatIcon`). The estimates are a secondary read,
   `getTaskTimeSummary` per task with time, four at a time, read again only when the set of tasks
   changes or on a refresh (a refresh asked while they are read follows that read); a failure stops
   the reads and shows `Retry` under the figures.
@@ -630,8 +629,8 @@ recorded time.`). The toolbar shows `Filter`, `Search`, `Create a task` and `Sav
   720 ms for 2,000. Showing a week becomes noticeably slow from about 1,000 rows (one per person and
   task with time).
 - Charts: `Time per day` (`cw-chart` stacked bars, one series per person, largest first, the fifth
-  and later summed into `Others`) and `Breakdown by person` (a dot in the person's chart color and a
-  `cw-meter` per person); they stack under `lg`.
+  and later summed into `Others`) and `Breakdown by person` (a dot and a `cw-meter` filled in the
+  person's chart color, `tone`, per person); they stack under `lg`.
 - States: the skeleton while a week is read (the header stays); a week without time shows
   `No time recorded this week`. Until a week of the list was read once (`hasRead`), a failed read
   reaches the route's error boundary, whose `Retry` renders the page again, which reads again. Later,
@@ -653,8 +652,6 @@ Known gaps:
   `Week total` hint counts tasks (`3 tasks`) instead of the mockup's entries (`n saisies`).
 - G13: no realtime notice for time entries; another tab's or person's entries show on the next
   refresh cause above.
-- `cw-stat` takes no icon: the figures show without the mockup's label icons.
-- `cw-meter` has one fill color: the person's color is the dot beside the gauge, not the gauge.
 
 Copy not taken word for word from the mockup:
 
@@ -807,16 +804,14 @@ stays because the week view exists and has no other pointer control (the M and S
   and a `Today` marker while the caller's day is in the sprint.
 - `Velocity` (`cw-chart` grouped bars): the earlier sprints the gateway returns (four at most),
   then this one, named `S13` (the mockup's `Sprint ` to `S`, made unique), gray committed and
-  jade delivered, with the average delivered by the earlier sprints that have history.
+  jade delivered, this sprint's delivered bar in violet (`chart-1` through `barColor`), with the average delivered by the earlier sprints that have history.
 - `Delivered` and `To carry over`: the counts, the first six tasks with their points and
   `+ n others`; a task closes the report and opens its detail (`TaskDetailOpener`).
 - `cw-dialog` `xl` (the mockup's `max-w-4xl`), scrollable, filling the screen under 768 px. The
   figures take four columns from 1024 px, two below; `Velocity` sits beside the summary from
   1024 px (`1fr` and `1.3fr`) and above it below, as in the mockup.
-- Known gaps: `cw-chart`
-  colors a series, not a bar: the current sprint's bar is jade like the others (violet in the
-  mockup), and the `done / committed` line under each bar is in the tooltip and the chart's data
-  table only. The backdrop has no accessible name (`Fermer le rapport` in the mockup).
+- Known gap: the `done / committed` line under each velocity bar is in the tooltip and the
+  chart's data table only.
 
 ## Space statuses dialog
 
@@ -1119,7 +1114,9 @@ colors with the same words.
   `Edit the list` / `Edit the sprint`, the favorite toggle, `Copy the link` and
   `Archive` (with `Undo`); a space (in the sidebar and the rail) `Overview`,
   `Edit the space`, the favorite spaces toggle, `New list`, `New sprint`, fold or
-  unfold, `Delete the space` (its typed name first); a favorite saved view `Open`; the
+  unfold, `Delete the space` (its typed name first; the confirmation closes once the space is
+  deleted, and a refusal leaves it open with its toast, `closeOnConfirm` off); a favorite saved
+  view `Open`; the
   sidebar background `New space`, `Expand all spaces` and `Collapse all spaces`. Rights: list items need `canEdit`, space edits `SpaceDetails.canEdit`, the deletion
   and the confidentiality `canManage`.
 - Dialog outcomes: `Space created` opens its first list; `Space updated`, `List updated` and `Sprint updated` offer `Undo`, which writes the previous values back from the recorded version (a refusal shows the
@@ -1264,10 +1261,10 @@ gateway checks them and `ORGANIZATION_PIN_OPERATIONS` lists them.
   commits after its single delayed read of the view, show on the view's next read or realtime
   notice: the gateway has no operation-status endpoint to ask about a lost request.
 
-- `cw-sidebar-space` has no slot next to the name: the private lock of a space shows on its
-  overview, not in the sidebar, until the design system adds one.
-- `cw-sidebar-item` takes no color: the lists and favorite lists of the sidebar show their icon
-  without their color, until the design system adds one. A favorite saved view shows the funnel:
+- A private space shows its lock right after its name (`cwSidebarSpaceBadge`, `role="img"`
+  named `Private space`, part of the space's accessible name). The lists and favorite lists of
+  the sidebar tint their icon with their color (`cwSidebarItem` `color`); a favorite saved view
+  keeps the default tone. A favorite saved view shows the funnel:
   `Favorite` carries no icon. A current list shows the Fill weight of its icon; a current favorite
   saved view keeps the Bold funnel (`activeIcon` null), as the mockup does (`App.dc.html` line 8295).
 - A favorite saved view's menu holds `Open` only: renaming, duplicating and deleting a view
@@ -1396,10 +1393,6 @@ gateway checks them and `ORGANIZATION_PIN_OPERATIONS` lists them.
 - Known gaps:
   - `automation.executed.v1` is not relayed by the realtime gateway, so `Last runs` refreshes
     only when the dialog opens.
-  - `cw-toggle-group` (`@cadenway/ui` 0.8.0) reads its items' required `value` before every
-    `@for` item has received it. The fixed chips are written out statically. The person chips
-    show the first member until they have rendered once (`personValue`). The lasting fix belongs
-    in the design system.
   - The mockup shows no member's view: the opener is disabled for members (list header).
 - Copy not taken word for word from the mockup:
 

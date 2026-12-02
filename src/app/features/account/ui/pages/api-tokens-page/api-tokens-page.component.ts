@@ -416,8 +416,10 @@ export class ApiTokensPage implements UnsavedChanges {
    * Method confirmRevoke
    *
    * @description
-   * Revokes the confirmed token, then closes the confirmation, whatever the gateway answered (the
-   * store's toast says which). When the row left, focus moves on once the confirmation closed.
+   * Revokes the confirmed token (the confirmation never closes itself: `closeOnConfirm` off). Once
+   * the row left, the confirmation closes and focus moves on. A refusal that keeps the token
+   * listed (the store's failure toast) leaves the confirmation open, however fast it came, to try
+   * again or cancel; a revocation stopped because the list shows another organization closes it.
    *
    * @returns {Promise<void>} Resolves once settled.
    */
@@ -428,6 +430,10 @@ export class ApiTokensPage implements UnsavedChanges {
       (item: ApiToken): boolean => item.id === token.id,
     );
     const removed: boolean = await this.store.revoke(token);
+    const listed: boolean = (this.store.list() ?? []).some(
+      (item: ApiToken): boolean => item.id === token.id,
+    );
+    if (!removed && listed) return;
     const ref: DialogRef | null = this.revokeRef;
     if (removed && ref !== null)
       ref.closed.pipe(take(1)).subscribe((): void => {

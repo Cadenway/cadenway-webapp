@@ -27,6 +27,7 @@ import {
   CwInputOtpSeparator,
   CwInputOtpSlot,
 } from '@cadenway/ui/components/input-otp';
+import { CwQrCode, provideCwQrCodeLabels } from '@cadenway/ui/components/qr-code';
 import { NgIcon } from '@ng-icons/core';
 
 import type { BackupCodeSet } from '../../../models/two-step/two-step.interface';
@@ -98,15 +99,16 @@ interface StepLabel {
  *
  * @description
  * The `Set up the authenticator app` dialog (`Compte.dc.html` lines 637-682), `Step N of 3` with
- * the bars `Scan`, `Verify` and `Backup codes`. The design system has no QR code brick yet, so
- * step 1 shows the key only, grouped by 4, with `Copy the key` (`copyKeyRequested`); `Continue`
+ * the bars `Scan`, `Verify` and `Backup codes`. Step 1 shows the `otpauth://` address as a QR
+ * code (`cw-qr-code`, 144 px, named `QR code`), `Scan this code with your app, or enter the key:`,
+ * then the key grouped by 4 with `Copy the key` (`copyKeyRequested`); `Continue`
  * moves to step 2, the 6-digit code (`The code changes every 30 seconds.`): an invalid submit
  * shows the error and focuses the field, a valid one emits `codeSubmitted`, and
  * `codeFailure` shows `Incorrect code` until the code changes. Once the page passes the first
  * `backupCodes`, step 3 shows them (`App configured`) with `Copy` and `Download`, `Close` and
  * `I have saved my codes`; a backdrop click no longer closes it there. While `pending` the
  * primary button spins and the dialog cannot be closed. Every close request emits `dismissed`;
- * `detached` follows once the exit animation ended, so the page keeps the key and the codes on
+ * `detached` follows once the exit animation ended, so the page keeps the key, its address and the codes on
  * screen while the dialog leaves and forgets them then. The dialog never stores them; its code
  * form starts over at each opening and is cleared once it has left.
  */
@@ -123,8 +125,14 @@ interface StepLabel {
     CwInputOtpGroup,
     CwInputOtpSeparator,
     CwInputOtpSlot,
+    CwQrCode,
     FormField,
     NgIcon,
+  ],
+  providers: [
+    provideCwQrCodeLabels(() => ({
+      image: $localize`:@@account.security.setup-qr:QR code`,
+    })),
   ],
   templateUrl: './authenticator-setup-dialog.component.html',
 })
@@ -151,6 +159,17 @@ export class AuthenticatorSetupDialog {
    * @readonly
    */
   public readonly secret: InputSignal<string | null> = input<string | null>(null);
+
+  /**
+   * Property otpauthUri
+   *
+   * @description
+   * The `otpauth://` address of the pending setup, drawn as the QR code, or null once forgotten.
+   *
+   * @type {InputSignal<string | null>}
+   * @readonly
+   */
+  public readonly otpauthUri: InputSignal<string | null> = input<string | null>(null);
 
   /**
    * Property backupCodes

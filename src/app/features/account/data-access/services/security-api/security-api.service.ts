@@ -208,16 +208,16 @@ export class SecurityApi {
    *
    * @description
    * Starts setting up (or replacing) the authenticator app; nothing changes until a code
-   * confirms it. The secret is returned once.
+   * confirms it. The secret and its `otpauth://` address are returned once.
    *
    * @param {string} userId - The account the page shows.
    * @returns {Promise<AuthenticatorSetup>} The pending setup.
    */
   public async startAuthenticatorSetup(userId: string): Promise<AuthenticatorSetup> {
-    const setup: { secret: string } = await this.locked(userId, () =>
+    const setup: { secret: string; otpauthUri: string } = await this.locked(userId, () =>
       firstValueFrom(this.twoStep.startAuthenticatorAppSetup({})),
     );
-    return { secret: setup.secret };
+    return { secret: setup.secret, otpauthUri: setup.otpauthUri };
   }
 
   /**

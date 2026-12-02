@@ -322,8 +322,10 @@ export class TrashPage {
    * Method confirmPurge
    *
    * @description
-   * Erases the named entry when the confirmation still belongs to the current epoch, then closes
-   * it and moves the focus off the row if it left.
+   * Erases the named entry when the confirmation still belongs to the current epoch. Once the row
+   * left (or the epoch moved on), it closes the confirmation, which never closes itself
+   * (`closeOnConfirm` off), and moves the focus off the row; a refusal that keeps the row leaves
+   * the confirmation open with its toast, however fast it came.
    *
    * @returns {Promise<void>} Settles once the dialog is closed.
    */
@@ -336,6 +338,7 @@ export class TrashPage {
     }
     const order: readonly string[] = this.neighbours(target.id);
     await this.store.purge(target, epoch);
+    if (this.store.epoch() === epoch && this.listed(target.id)) return;
     this.purgeEpoch.set(null);
     this.focusAway(target.id, order);
   }
@@ -366,8 +369,10 @@ export class TrashPage {
    * Method confirmEmpty
    *
    * @description
-   * Empties the trash when the confirmation still belongs to the current epoch, then closes it and
-   * moves the focus to the `h1` if the rows left.
+   * Empties the trash when the confirmation still belongs to the current epoch. Once no row is left
+   * (or the epoch moved on), it closes the confirmation, which never closes itself
+   * (`closeOnConfirm` off), and moves the focus to the `h1`; a refusal that leaves rows keeps the
+   * confirmation open with its toast, however fast it came.
    *
    * @returns {Promise<void>} Settles once the dialog is closed.
    */
@@ -378,8 +383,22 @@ export class TrashPage {
       return;
     }
     await this.store.empty(epoch);
+    if (this.store.epoch() === epoch && this.store.rows().length > 0) return;
     this.emptyEpoch.set(null);
     this.focusAway(null, []);
+  }
+
+  /**
+   * Method listed
+   *
+   * @description
+   * Whether an entry still has its row.
+   *
+   * @param {string} entryId - The entry.
+   * @returns {boolean} Whether its row shows.
+   */
+  private listed(entryId: string): boolean {
+    return this.store.rows().some((row: TrashRowModel): boolean => row.entry.id === entryId);
   }
 
   /**

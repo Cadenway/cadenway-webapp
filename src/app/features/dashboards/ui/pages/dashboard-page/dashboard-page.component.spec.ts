@@ -346,11 +346,18 @@ describe('DashboardPage', () => {
     const stats: string = text(harness, 'dashboard-stats');
     for (const figure of ['24', 'all spaces', '52', 'last 8 weeks', 'Late', 'past due', 'Blocked'])
       expect(stats).toContain(figure);
+    const group: Element | null = page(harness).querySelector('[data-testid="dashboard-stats"]');
+    expect(group?.getAttribute('data-layout')).toBe('responsive');
+    expect(
+      [...(group?.querySelectorAll('cw-stat') ?? [])].map((stat: Element) =>
+        stat.getAttribute('data-value-tone'),
+      ),
+    ).toEqual(['default', 'default', 'negative', 'default']);
     expect(page(harness).querySelector('cw-chart [role="img"]')?.getAttribute('aria-label')).toBe(
       'Tasks completed per week, last 8 weeks: 6, 8, 5, 8, 6, 9, 7, 3',
     );
     expect(text(harness, 'workload-row')).toBe(
-      'CMCamille Martin7 / 6 Overloaded | HDHugo Dubois2 / 6',
+      'CMCamille MartinOverloaded7 / 6 | HDHugo Dubois2 / 6',
     );
     expect(text(harness, 'status-line')).toBe('To do9 | In progress6 | Blocked1');
     const late: string = text(harness, 'late-task');
@@ -376,7 +383,7 @@ describe('DashboardPage', () => {
     expect(page(harness).textContent).toContain('The last, lighter bar is the current week.');
   });
 
-  it('swaps the chart for a table of the same weeks', async () => {
+  it('swaps the chart for its own table of the same weeks from the card header', async () => {
     const harness: RouterTestingHarness = await RouterTestingHarness.create(
       '/atelier-nord/dashboards',
     );
@@ -385,10 +392,8 @@ describe('DashboardPage', () => {
     page(harness).querySelector<HTMLButtonElement>('[data-testid="completion-view"]')?.click();
 
     await expect.poll(() => text(harness, 'completion-view')).toBe('Show the chart');
-    const rows: string[] = [
-      ...page(harness).querySelectorAll('[data-testid="completion-table"] tr'),
-    ].map((row: Element) =>
-      [...row.children].map((cell: Element) => cell.textContent.trim()).join(' '),
+    const rows: string[] = [...page(harness).querySelectorAll('cw-chart table tr')].map(
+      (row: Element) => [...row.children].map((cell: Element) => cell.textContent.trim()).join(' '),
     );
     expect(rows[0]).toBe('Week Completed');
     expect(rows.slice(1)).toEqual([
@@ -399,9 +404,10 @@ describe('DashboardPage', () => {
       'W42 6',
       'W43 9',
       'W44 7',
-      'W45 3',
+      'W45 (current week) 3',
     ]);
-    expect(page(harness).querySelector('cw-chart')).toBeNull();
+    expect(page(harness).querySelector('cw-chart [role="img"]')).toBeNull();
+    expect(page(harness).textContent).not.toContain('The last, lighter bar is the current week.');
   });
 
   it('says when no task is late, and counts the late tasks past the ten shown', async () => {

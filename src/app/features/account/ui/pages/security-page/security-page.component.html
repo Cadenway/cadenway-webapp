@@ -139,6 +139,7 @@
 <cw-authenticator-setup-dialog
   [open]="setupOpen()"
   [secret]="setupSecret()"
+  [otpauthUri]="setupUri()"
   [backupCodes]="setupCodes()"
   [pending]="store.busy() === 'confirm'"
   [codeFailure]="setupCodeFailure()"
@@ -172,6 +173,7 @@
   variant="destructive"
   [(open)]="confirmOpen"
   [pending]="confirming()"
+  [closeOnConfirm]="false"
   data-testid="security-confirm"
   (confirm)="confirm()"
 >

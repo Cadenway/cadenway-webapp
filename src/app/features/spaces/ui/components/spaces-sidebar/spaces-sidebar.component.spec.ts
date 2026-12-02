@@ -1,12 +1,13 @@
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 import { PLAN_SEATS } from '@features/organization/ports/plan-seats';
 
-import { Component, signal } from '@angular/core';
+import { Component, type DebugElement, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
-import { CwSidebar } from '@cadenway/ui/components/sidebar';
+import { CwSidebar, CwSidebarItem } from '@cadenway/ui/components/sidebar';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { beforeEach, describe, expect, it, type Mock, type MockInstance, vi } from 'vitest';
 
@@ -19,6 +20,7 @@ import type { SpaceDetails } from '../../../models/space/space.interface';
 import type { SpaceOverview, TaskList } from '../../../models/task-list/task-list.interface';
 import { SpacesNavigationStore } from '../../../state/spaces-navigation/spaces-navigation.store';
 import { todayIso } from '../../../utils/calendar-date/calendar-date.util';
+import { sidebarColor } from '../../../utils/look/look.util';
 import { FavoriteSpacesRail } from '../favorite-spaces-rail/favorite-spaces-rail.component';
 import { SidebarFooterLinks } from '../sidebar-footer-links/sidebar-footer-links.component';
 import { SpacesRailItem } from '../spaces-rail-item/spaces-rail-item.component';
@@ -299,6 +301,29 @@ describe('SpacesSidebar', () => {
         ?.querySelector('[aria-label="Edit the space Product"]')
         ?.getAttribute('title'),
     ).toBe('Edit the space Product');
+  });
+
+  it('names a private space with its lock and tints the lists, not a saved view', async () => {
+    spaces.mockResolvedValue([{ ...product, private: true }]);
+    const harness: RouterTestingHarness = await RouterTestingHarness.create('/atelier-nord');
+    await expect.poll(() => text(harness, 'sidebar-spaces')).toContain('Backlog');
+
+    const lock: Element | null | undefined = harness.routeNativeElement?.querySelector(
+      '[data-testid="sidebar-spaces"] [role="img"][aria-label="Private space"]',
+    );
+    expect(lock).not.toBeNull();
+    expect(lock?.closest('cw-sidebar-space')).not.toBeNull();
+    const colorOf: (name: string) => string | undefined = (name: string): string | undefined => {
+      const item: DebugElement | undefined = harness.fixture.debugElement
+        .queryAll(By.directive(CwSidebarItem))
+        .find((element: DebugElement): boolean =>
+          (element.nativeElement as HTMLElement).textContent.includes(name),
+        );
+      if (!item) throw new Error(`Expected the item ${name}.`);
+      return item.injector.get(CwSidebarItem).color();
+    };
+    expect(colorOf('Critical bugs')).toBeUndefined();
+    expect(colorOf('Backlog')).toBe(sidebarColor('gris'));
   });
 
   it('reads a list row’s count once, as a number of tasks after its name', async () => {
@@ -613,6 +638,37 @@ describe('SpacesSidebar', () => {
     await expect.poll(() => deleteSpace.mock.calls.length).toBe(1);
     expect(deleteSpace).toHaveBeenCalledWith('sp-product');
     await expect.poll(() => TestBed.inject(Router).url).toBe('/atelier-nord');
+  });
+
+  it('keeps the space deletion open when it is refused at once', async () => {
+    deleteSpace.mockRejectedValueOnce(new Error('refused'));
+    const harness: RouterTestingHarness = await RouterTestingHarness.create(
+      '/atelier-nord/spaces/sp-product',
+    );
+    await expect.poll(() => text(harness, 'sidebar-spaces')).toContain('Backlog');
+
+    rightClick(
+      harness,
+      harness.routeNativeElement?.querySelector('[data-testid="sidebar-spaces"] cw-sidebar-space'),
+    );
+    menuItem(harness, 'Delete the space')?.click();
+    harness.detectChanges();
+    const confirm: HTMLInputElement | null = document.querySelector('[role="alertdialog"] input');
+    if (!confirm) throw new Error('No confirmation field');
+    confirm.value = 'Product';
+    confirm.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
+      .find((button: HTMLButtonElement) => button.textContent.includes('Delete the space'))
+      ?.click();
+
+    await expect.poll(() => deleteSpace.mock.calls.length).toBe(1);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      'Delete the space “Product”?',
+    );
+    expect(TestBed.inject(Router).url).toBe('/atelier-nord/spaces/sp-product');
   });
 
   it('expands and collapses every space from the background menu', async () => {

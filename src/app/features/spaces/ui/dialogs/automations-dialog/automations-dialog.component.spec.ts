@@ -375,6 +375,30 @@ describe('AutomationsDialog', () => {
     expect(byTestId('automation-builder')).toBeNull();
   });
 
+  it('keeps a chosen person who is not the first member when the builder shows again', async () => {
+    byTestId('automation-new')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    buttonNamed('Hugo Dubois')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(byTestId('automation-preview')?.textContent).toContain('then notify Hugo Dubois.');
+
+    fixture.componentRef.setInput('open', false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    byTestId('automation-new')?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(buttonNamed('Hugo Dubois')?.getAttribute('aria-checked')).toBe('true');
+    expect(buttonNamed('Camille Martin')?.getAttribute('aria-checked')).toBe('false');
+    expect(byTestId('automation-preview')?.textContent).toContain('then notify Hugo Dubois.');
+  });
+
   it('blocks a comment over 5,000 characters with its message', async () => {
     byTestId('automation-new')?.click();
     fixture.detectChanges();

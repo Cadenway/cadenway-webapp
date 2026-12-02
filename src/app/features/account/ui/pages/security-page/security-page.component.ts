@@ -267,6 +267,18 @@ export class SecurityPage implements UnsavedChanges {
   protected readonly setupSecret: WritableSignal<string | null> = signal(null);
 
   /**
+   * Property setupUri
+   *
+   * @description
+   * The `otpauth://` address of the pending setup, which its QR code holds, while its dialog
+   * shows; forgotten with the key.
+   *
+   * @type {WritableSignal<string | null>}
+   * @readonly
+   */
+  protected readonly setupUri: WritableSignal<string | null> = signal(null);
+
+  /**
    * Property setupCodes
    *
    * @description
@@ -551,6 +563,7 @@ export class SecurityPage implements UnsavedChanges {
     const outcome: SetupStartOutcome = await this.store.startSetup();
     if (outcome.kind === 'started') {
       this.setupSecret.set(outcome.setup.secret);
+      this.setupUri.set(outcome.setup.otpauthUri);
       this.setupCodes.set(null);
       this.setupCodeFailure.set(false);
       this.setupOpen.set(true);
@@ -671,6 +684,7 @@ export class SecurityPage implements UnsavedChanges {
    */
   protected forgetSetup(): void {
     this.setupSecret.set(null);
+    this.setupUri.set(null);
     this.setupCodes.set(null);
     this.setupCodeFailure.set(false);
   }
@@ -933,8 +947,10 @@ export class SecurityPage implements UnsavedChanges {
    * Method confirm
    *
    * @description
-   * Runs the confirmed write, then closes the confirmation whatever the gateway answered, and
-   * toasts the result. A closed reauthentication dialog closes it silently. Once a removed key or
+   * Runs the confirmed write (the confirmation never closes itself: `closeOnConfirm` off) and
+   * toasts the result. A refused or unanswered write (`failed`) leaves the confirmation open,
+   * however fast it came, to try again or cancel; any other end closes it. A closed
+   * reauthentication dialog closes it silently. Once a removed key or
    * a revoked session left and the confirmation closed, focus moves to the action now at its
    * place (or the one before it), otherwise to its card's header action (`Add a key`, or the
    * card's own button; the sessions card's title when `Sign out the others` is disabled).
@@ -946,16 +962,21 @@ export class SecurityPage implements UnsavedChanges {
     if (confirmation === null) return;
     const overview: SecurityOverview | undefined = this.store.overview();
     let focus: (() => void) | null = null;
+    let failed: boolean = false;
     switch (confirmation.kind) {
-      case 'disable':
-        this.disabled(await this.store.disable());
+      case 'disable': {
+        const outcome: DisableOutcome = await this.store.disable();
+        this.disabled(outcome);
+        failed = outcome.kind === 'failed';
         break;
+      }
       case 'remove-key': {
         const index: number = (overview?.twoStep.securityKeys ?? []).findIndex(
           (key: SecurityKey): boolean => key.id === confirmation.key.id,
         );
         const outcome: RemovalOutcome = await this.store.removeSecurityKey(confirmation.key);
         this.removed(confirmation.key, outcome);
+        failed = outcome.kind === 'failed';
         if (outcome.kind === 'done') {
           focus = (): void => {
             this.focusAfter('remove-key', index, ['add-key', 'two-step-action']);
@@ -969,6 +990,7 @@ export class SecurityPage implements UnsavedChanges {
           .findIndex((session: AccountSession): boolean => session.id === confirmation.session.id);
         const outcome: RemovalOutcome = await this.store.revokeSession(confirmation.session);
         this.revoked(confirmation.session, outcome);
+        failed = outcome.kind === 'failed';
         if (outcome.kind === 'done') {
           focus = (): void => {
             this.focusAfter('revoke-session', index, ['sessions-revoke-others', 'sessions-title']);
@@ -979,6 +1001,7 @@ export class SecurityPage implements UnsavedChanges {
       case 'revoke-others': {
         const outcome: RevokeOthersOutcome = await this.store.revokeOtherSessions();
         this.revokedOthers(outcome);
+        failed = outcome.kind === 'failed';
         if (outcome.kind === 'done') {
           focus = (): void => {
             this.focusAfter('revoke-session', 0, ['sessions-revoke-others', 'sessions-title']);
@@ -987,6 +1010,7 @@ export class SecurityPage implements UnsavedChanges {
         break;
       }
     }
+    if (failed) return;
     const ref: DialogRef | null = this.confirmRef;
     if (focus !== null && ref !== null) ref.closed.pipe(take(1)).subscribe(focus);
     this.confirmOpen.set(false);

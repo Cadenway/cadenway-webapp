@@ -155,6 +155,16 @@ const CODES: BackupCodeSet = {
 const SECRET: string = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 
 /**
+ * Constant OTPAUTH_URI
+ *
+ * @description
+ * The address the setup's QR code holds for Camille Martin's key.
+ *
+ * @type {string}
+ */
+const OTPAUTH_URI: string = `otpauth://totp/Cadenway:camille.martin@ateliernord.fr?secret=${SECRET}&issuer=Cadenway&algorithm=SHA1&digits=6&period=30`;
+
+/**
  * Function overview
  *
  * @description
@@ -221,7 +231,9 @@ describe('SecurityPage', () => {
     api = {
       overview: vi.fn(() => Promise.resolve(overview(TWO_STEP_ON))),
       changePassword: vi.fn(() => Promise.resolve(new Date().toISOString())),
-      startAuthenticatorSetup: vi.fn(() => Promise.resolve({ secret: SECRET })),
+      startAuthenticatorSetup: vi.fn(() =>
+        Promise.resolve({ secret: SECRET, otpauthUri: OTPAUTH_URI }),
+      ),
       confirmAuthenticatorSetup: vi.fn(() =>
         Promise.resolve({ twoStep: TWO_STEP_ON, backupCodes: CODES }),
       ),
@@ -477,6 +489,10 @@ describe('SecurityPage', () => {
       await harness.fixture.whenStable();
       expect(text(byTestId('setup-key'))).toBe('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP');
     });
+    expect(byTestId('setup-qr')?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      'QR code',
+    );
+    expect(document.body.textContent).toContain('Scan this code with your app, or enter the key:');
     byTestId('setup-copy-key')?.click();
     await vi.waitFor(() => {
       expect(writeText).toHaveBeenCalledWith(SECRET);
@@ -586,6 +602,24 @@ describe('SecurityPage', () => {
       expect(document.querySelector('[role="alertdialog"]')).toBeNull();
       expect(document.activeElement?.id).toBe('security-sessions-title');
     });
+  });
+
+  it('keeps the confirmation open when the revocation is refused at once', async () => {
+    api['revokeSession'].mockRejectedValueOnce(new HttpErrorResponse({ status: 403 }));
+    const harness: RouterTestingHarness = await open();
+    view(harness)
+      .querySelector<HTMLButtonElement>('[aria-label="Revoke the session of Cadenway · iPhone 15"]')
+      ?.click();
+    await harness.fixture.whenStable();
+
+    byTestId('security-confirm-action')?.click();
+    await vi.waitFor(() => {
+      expect(toasts.error).toHaveBeenCalledWith('Could not revoke the session', expect.anything());
+    });
+    await harness.fixture.whenStable();
+
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(view(harness).querySelectorAll('[data-testid="session-row"]')).toHaveLength(2);
   });
 
   it('gives focus to the Revoke now at the revoked row', async () => {

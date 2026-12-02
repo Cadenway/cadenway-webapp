@@ -182,9 +182,10 @@ describe('SecurityApi', () => {
     await expect(api.revokeSession('u-camille', 's2')).rejects.toBeInstanceOf(HttpErrorResponse);
   });
 
-  it('returns only the key of a setup, not its address', async () => {
+  it('returns the key of a setup and the address its QR code holds', async () => {
     await expect(api.startAuthenticatorSetup('u-camille')).resolves.toEqual({
       secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
+      otpauthUri: 'otpauth://totp/x',
     });
   });
 

@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { CwButton } from '@cadenway/ui/components/button';
 import {
+  type CwChartBarColor,
   type CwChartCategoryFormat,
   type CwChartDatum,
   type CwChartMarker,
@@ -244,6 +245,17 @@ interface ReportView {
    * @readonly
    */
   readonly velocityNames: ReadonlyMap<string, string>;
+
+  /**
+   * Property velocityCurrent
+   *
+   * @description
+   * The category of the report's own sprint, whose delivered bar is drawn in `chart-1`.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly velocityCurrent: string | null;
 
   /**
    * Property velocityNote
@@ -641,6 +653,7 @@ export class SprintReportDialog {
       velocityNames: new Map<string, string>(
         bars.map((bar: VelocityBar): [string, string] => [bar.key, bar.name]),
       ),
+      velocityCurrent: bars.find((bar: VelocityBar): boolean => bar.current)?.key ?? null,
       velocityNote: this.velocityNote(averageVelocity(report.velocity)),
       delivered: this.group(report.delivered),
       remaining: this.group(report.remaining),
@@ -658,6 +671,24 @@ export class SprintReportDialog {
    */
   protected readonly velocityCategory: CwChartCategoryFormat = (category: string): string =>
     this.view()?.velocityNames.get(category) ?? category;
+
+  /**
+   * Property velocityBarColor
+   *
+   * @description
+   * The delivered bar of the report's own sprint in `chart-1` (the mockup's current sprint in
+   * violet), every other bar in its series' color; the legend keeps the series' colors.
+   *
+   * @type {CwChartBarColor}
+   * @readonly
+   */
+  protected readonly velocityBarColor: CwChartBarColor = (
+    datum: CwChartDatum,
+    series: CwChartSeries,
+  ): 'chart-1' | null =>
+    series.key === 'delivered' && datum['sprint'] === this.view()?.velocityCurrent
+      ? 'chart-1'
+      : null;
   // #endregion
 
   // #region Constructor

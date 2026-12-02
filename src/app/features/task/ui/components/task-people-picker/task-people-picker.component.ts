@@ -9,8 +9,14 @@ import {
   output,
   type OutputEmitterRef,
 } from '@angular/core';
-import { CwCombobox, CwComboboxEmpty, CwComboboxOption } from '@cadenway/ui/components/combobox';
+import {
+  CwCombobox,
+  CwComboboxEmpty,
+  CwComboboxOption,
+  CwComboboxTrigger,
+} from '@cadenway/ui/components/combobox';
 import { CwButton } from '@cadenway/ui/components/button';
+import { NgIcon } from '@ng-icons/core';
 
 import { TASK_COMBOBOX_LABELS } from '../../../constants/task-brick-labels/task-brick-labels.constants';
 import type { Person } from '../../../models/person/person.interface';
@@ -20,13 +26,14 @@ import type { Person } from '../../../models/person/person.interface';
  *
  * @description
  * The assignees property (`App.dc.html` near line 2915): a multi-check `cw-combobox` of the
- * organization's people, searchable by name, the current user marked `(me)`. The trigger reads
- * `Assign` when nobody is chosen, the person's name for one and `n people` for more. The
- * chosen user ids are a two-way `value`.
+ * organization's people, searchable by name, the current user marked `(me)`. The trigger
+ * (`cwComboboxTrigger`, `App.dc.html` lines 2911-2914) shows a person icon and `Assign` (muted)
+ * when nobody is chosen, otherwise the initials of the first three and the person's name for one
+ * or `n people` for more. The chosen user ids are a two-way `value`.
  */
 @Component({
   selector: 'cw-task-people-picker',
-  imports: [CwButton, CwCombobox, CwComboboxEmpty, CwComboboxOption],
+  imports: [CwButton, CwCombobox, CwComboboxEmpty, CwComboboxOption, CwComboboxTrigger, NgIcon],
   providers: [TASK_COMBOBOX_LABELS],
   template: `
     <cw-combobox
@@ -45,6 +52,28 @@ import type { Person } from '../../../models/person/person.interface';
       ariaLabel="Assignees"
       i18n-ariaLabel="@@task.people-picker.label"
     >
+      <ng-template cwComboboxTrigger let-values>
+        @if (values.length === 0) {
+          <ng-icon
+            name="phosphorUserBold"
+            size="0.875rem"
+            class="shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
+        } @else {
+          <span class="flex -space-x-0.5" aria-hidden="true">
+            @for (person of chosen(values).slice(0, 3); track person.id) {
+              <span
+                class="flex size-4 items-center justify-center rounded-full bg-secondary text-[8px] leading-none font-semibold text-secondary-foreground ring-2 ring-popover"
+                >{{ person.initials }}</span
+              >
+            }
+          </span>
+        }
+        <span class="truncate" [class.text-muted-foreground]="values.length === 0">{{
+          triggerText(values)
+        }}</span>
+      </ng-template>
       @if (failed()) {
         <cw-combobox-empty
           ><span role="alert" i18n="@@task.create.read-failed"
@@ -177,9 +206,52 @@ export class TaskPeoplePicker {
    */
   protected readonly summary: (count: number) => string = (count: number): string =>
     $localize`:@@task.people-picker.summary:${count}:count: people`;
+
+  /**
+   * Property placeholder
+   *
+   * @description
+   * Trigger text when nobody is chosen.
+   *
+   * @type {string}
+   * @readonly
+   */
+  protected readonly placeholder: string = $localize`:@@task.people-picker.placeholder:Assign`;
   // #endregion
 
   // #region Methods
+  /**
+   * Method chosen
+   *
+   * @description
+   * The chosen people the list holds, in the trigger's order.
+   *
+   * @param {readonly unknown[]} values - The chosen user ids.
+   * @returns {readonly Person[]} The people.
+   */
+  protected chosen(values: readonly unknown[]): readonly Person[] {
+    const people: readonly Person[] = this.people();
+    return values.flatMap((id: unknown): Person[] => {
+      const person: Person | undefined = people.find((item: Person): boolean => item.id === id);
+      return person ? [person] : [];
+    });
+  }
+
+  /**
+   * Method triggerText
+   *
+   * @description
+   * The trigger's text: `Assign`, the one person's name (without `(me)`), or `n people`.
+   *
+   * @param {readonly unknown[]} values - The chosen user ids.
+   * @returns {string} The text.
+   */
+  protected triggerText(values: readonly unknown[]): string {
+    if (values.length === 0) return this.placeholder;
+    if (values.length > 1) return this.summary(values.length);
+    return this.chosen(values)[0]?.name ?? this.summary(1);
+  }
+
   /**
    * Method choose
    *

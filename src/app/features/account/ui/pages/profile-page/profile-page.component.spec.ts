@@ -604,6 +604,9 @@ describe('ProfilePage', () => {
     const dialog: Element | null = document.querySelector('[role="alertdialog"]');
     expect(dialog?.textContent).toContain('You will leave 2 organizations.');
     expect(dialog?.textContent).toContain('Atelier Nord must first have another owner.');
+    expect(dialog?.querySelector('label')?.textContent.replace(/\s+/gu, ' ').trim()).toBe(
+      'Type your name, Camille Martin, to confirm',
+    );
 
     const field: HTMLInputElement | null = dialog?.querySelector('input') ?? null;
     if (field === null) throw new Error('No confirmation field');
@@ -654,6 +657,27 @@ describe('ProfilePage', () => {
       description: 'Transfer the ownership of Atelier Nord first.',
     });
     expect(signOut.run).not.toHaveBeenCalled();
+  });
+
+  it('keeps the confirmation open when the deletion is refused at once', async () => {
+    api['scheduleDeletion'].mockRejectedValueOnce(problem(400, 'request.invalid'));
+    const harness: RouterTestingHarness = await open();
+
+    byTestId(harness, 'profile-delete')?.click();
+    await expect.poll(() => document.querySelector('[role="alertdialog"] input')).not.toBeNull();
+    const field: HTMLInputElement | null = document.querySelector('[role="alertdialog"] input');
+    if (field === null) throw new Error('No confirmation field');
+    field.value = 'Camille Martin';
+    field.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    document.querySelector<HTMLElement>('[data-testid="account-deletion-confirm"]')?.click();
+
+    await expect.poll(() => toasts.error.mock.calls.length).toBe(1);
+    expect(toasts.error).toHaveBeenCalledWith('The account could not be deleted', {
+      description: 'Try again in a moment.',
+    });
+    await harness.fixture.whenStable();
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
   });
 
   it('opens nothing when the organizations cannot be read', async () => {
@@ -803,6 +827,35 @@ describe('ProfilePage', () => {
     await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
     expect(statusMessage.save).toHaveBeenCalledWith(
       { icon: 'users', text: 'In a meeting', clearAfter: '1-hour' },
+      4,
+    );
+  });
+
+  it('picks the message icon from its picker and saves it', async () => {
+    const harness: RouterTestingHarness = await open();
+    const trigger: HTMLButtonElement | null | undefined = byTestId(
+      harness,
+      'status-message-icon',
+    )?.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]');
+
+    expect(trigger?.getAttribute('title')).toBe('Choose the icon');
+    trigger?.click();
+    await harness.fixture.whenStable();
+    const listbox: HTMLElement | null = document.querySelector('[role="listbox"]');
+    expect(listbox?.getAttribute('aria-label')).toBe('Message icon');
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((option: HTMLElement): boolean => option.getAttribute('aria-label') === 'Meeting')
+      ?.click();
+    await harness.fixture.whenStable();
+
+    expect(trigger?.getAttribute('aria-label')).toBe('Message icon: Meeting. Change');
+    type(harness, 'status-message-text', 'Sprint review');
+    buttonNamed(harness, '1 h')?.click();
+    harness.detectChanges();
+    byTestId(harness, 'profile-status-save')?.click();
+    await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
+    expect(statusMessage.save).toHaveBeenCalledWith(
+      expect.objectContaining({ icon: 'users', text: 'Sprint review' }),
       4,
     );
   });

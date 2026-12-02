@@ -126,8 +126,23 @@ the list last shown could not be read.` offers `Retry`. Only without any space o
   reads nothing more, shows no toast and does not navigate.
 - The catalog's rows keep their cells as cells: the title cell holds the row's only control, a
   button stretched over the row, which also carries the context menu.
-- Read mode renders the body through `cw-markdown`: its links open in a new tab and its checkboxes
-  are not clickable (gap G-C5: no brick toggles them in read mode). `Add a block at the end` gives
+- Read mode renders the body through `cw-markdown`: its links open in a new tab. For a caller who
+  may edit, its task boxes tick (`interactiveTasks`, off while a save runs): `taskToggle` gives
+  the source with that marker flipped, which `DocumentStore.saveTaskToggle` saves from the version
+  shown without a toast; the box shows its new state once saved, and the box that was ticked from
+  the keyboard gets the focus back (locking the boxes takes it away). `Edit` is disabled while that
+  save runs, so a draft never starts from the version it replaces. A newer version (`412`) is read:
+  saved when it holds that source, otherwise shown with `The document changed meanwhile`. A lost
+  answer proves nothing: the save stays unconfirmed (`The change may still apply`, and
+  `Checking whether the last box change was saved…` under the body, the boxes and `Edit` locked)
+  while the same write is resent from the same version after 1 s, 3 s and 9 s
+  (`TASK_TOGGLE_RESEND_DELAYS_MS`); `If-Match` applies it at most once, and the contract offers no
+  `Idempotency-Key` on `updateDocument`. Without an answer after the last resend, or when a resend
+  is refused (which proves nothing about the first write), the document is read again: saved when
+  it holds the source, otherwise unknown (`The document may not have been saved`), the read shown
+  and the next read showing a late commit. Only a refusal of the first attempt fails, with its
+  toast.
+  `Add a block at the end` gives
   focus to the editor, which cannot place the caret at the end.
 - The rail item reads the router's `isActive` signals instead of `RouterLinkActive`, which removes
   `aria-current` on each of its updates (every navigation, query-only ones included) unless
@@ -138,6 +153,7 @@ the list last shown could not be read.` offers `Retry`. Only without any space o
 | Unit                                                    | Reason                                                                       |
 | ------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | `docs.route.document`                                   | The route's fallback title until the document is read.                       |
+| `docs.document.task-unconfirmed`                        | The mockup's task boxes never lose an answer.                                |
 | `docs.toast.space-failed-text`, `docs.toast.retry`      | The mockup's current space is always known.                                  |
 | `docs.document.empty-read-only`                         | The mockup's empty line asks to choose `Edit`, which a reader does not have. |
 | `docs.document.meta-no-author`                          | The mockup always knows the author.                                          |

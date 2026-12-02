@@ -337,6 +337,26 @@ describe('SheetViewPage', () => {
     expect(page).toHaveBeenCalledTimes(1);
   });
 
+  it('titles the sortable headers with their order and the custom field, not the time spent', async () => {
+    const fixture: ComponentFixture<SheetViewPage> = await render();
+    const host: HTMLElement = fixture.nativeElement as HTMLElement;
+    const titleOf: (name: string) => string | null = (name: string): string | null => {
+      const header: Element | undefined = [...host.querySelectorAll('[role="columnheader"]')].find(
+        (element: Element): boolean => element.textContent.trim() === name,
+      );
+      if (!header) throw new Error(`Expected the ${name} header.`);
+      return (
+        (header.closest('[title]') ?? header.querySelector('[title]'))?.getAttribute('title') ??
+        null
+      );
+    };
+
+    expect(titleOf('Status')).toBe('Sort by status');
+    expect(titleOf('Estimate')).toBe('Sort by estimate');
+    expect(titleOf('Points')).toBe('Custom field · Sort by points');
+    expect(titleOf('Time spent')).toBeNull();
+  });
+
   it('shows the filter text for a completed read without tasks', async () => {
     page.mockImplementation(() => Promise.resolve({ items: [], nextCursor: null, total: 0 }));
     const fixture: ComponentFixture<SheetViewPage> = await render();

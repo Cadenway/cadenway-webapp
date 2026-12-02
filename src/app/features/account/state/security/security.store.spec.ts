@@ -132,6 +132,17 @@ function problem(
   return new HttpErrorResponse({ status, error: { type: 'about:blank', status, code, details } });
 }
 
+/**
+ * Constant OTPAUTH_URI
+ *
+ * @description
+ * The address the setup's QR code holds.
+ *
+ * @type {string}
+ */
+const OTPAUTH_URI: string =
+  'otpauth://totp/Cadenway:camille.martin@ateliernord.fr?secret=JBSWY3DPEHPK3PXP&issuer=Cadenway';
+
 describe('SecurityStore', () => {
   let api: Record<string, Mock>;
   let keys: { supported: Mock; create: Mock };
@@ -173,7 +184,9 @@ describe('SecurityStore', () => {
     api = {
       overview: vi.fn(() => Promise.resolve(OVERVIEW)),
       changePassword: vi.fn(() => Promise.resolve('2026-11-08T10:00:00Z')),
-      startAuthenticatorSetup: vi.fn(() => Promise.resolve({ secret: 'JBSWY3DPEHPK3PXP' })),
+      startAuthenticatorSetup: vi.fn(() =>
+        Promise.resolve({ secret: 'JBSWY3DPEHPK3PXP', otpauthUri: OTPAUTH_URI }),
+      ),
       confirmAuthenticatorSetup: vi.fn(() =>
         Promise.resolve({ twoStep: TWO_STEP_ON, backupCodes: CODES }),
       ),
@@ -338,7 +351,7 @@ describe('SecurityStore', () => {
     const instance: InstanceType<typeof SecurityStore> = await store();
     await expect(instance.startSetup()).resolves.toEqual({
       kind: 'started',
-      setup: { secret: 'JBSWY3DPEHPK3PXP' },
+      setup: { secret: 'JBSWY3DPEHPK3PXP', otpauthUri: OTPAUTH_URI },
     });
     await expect(instance.confirmSetup('123456')).resolves.toEqual({
       kind: 'confirmed',

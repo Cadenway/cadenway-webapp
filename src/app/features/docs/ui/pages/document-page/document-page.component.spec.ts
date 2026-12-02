@@ -208,6 +208,64 @@ describe('DocumentPage', () => {
     expect(TestBed.inject(Title).getTitle()).toBe('Release notes 3.1 — Cadenway');
   });
 
+  it('ticks a task box in read mode and saves the new source', async () => {
+    api.open.mockResolvedValue({ ...NOTES, body: '- [ ] Ship the release' });
+    const harness: RouterTestingHarness = await open();
+    const box: HTMLInputElement | null | undefined = find(harness, 'document-body')?.querySelector(
+      'input[type="checkbox"]',
+    );
+
+    expect(box?.disabled).toBe(false);
+    box?.click();
+    await vi.waitFor(() => {
+      expect(api.update).toHaveBeenCalledWith('d1', NOTES.version, {
+        title: NOTES.title,
+        body: '- [x] Ship the release',
+      });
+    });
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(
+      find(harness, 'document-body')?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+        ?.checked,
+    ).toBe(true);
+  });
+
+  it('keeps Edit disabled while a task box saves, and gives the focus back to that box', async () => {
+    api.open.mockResolvedValue({ ...NOTES, body: '- [ ] Ship the release\n- [ ] Tell the team' });
+    let answer: (saved: DocumentDetail) => void = (): void => undefined;
+    api.update.mockImplementationOnce(
+      () =>
+        new Promise<DocumentDetail>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const harness: RouterTestingHarness = await open();
+    const boxes: () => HTMLInputElement[] = (): HTMLInputElement[] => [
+      ...(find(harness, 'document-body')?.querySelectorAll<HTMLInputElement>(
+        'input[type="checkbox"]',
+      ) ?? []),
+    ];
+
+    const ticked: HTMLInputElement = boxes()[1];
+    ticked.focus();
+    ticked.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(find(harness, 'document-edit')).toHaveProperty('disabled', true);
+    expect(boxes().every((box: HTMLInputElement) => box.disabled)).toBe(true);
+
+    answer({ ...NOTES, body: '- [ ] Ship the release\n- [x] Tell the team', version: 4 });
+    await vi.waitFor(async () => {
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      expect(document.activeElement).toBe(boxes()[1]);
+    });
+    expect(boxes()[1]).not.toBe(ticked);
+    expect(boxes()[1].checked).toBe(true);
+    expect(find(harness, 'document-edit')).toHaveProperty('disabled', false);
+  });
+
   it('reads only, without Edit or Delete, when the caller may not edit the space', async () => {
     spaces.set([{ id: 's1', name: 'Product', icon: null, tone: '', callerRole: 'view' }]);
     api.open.mockResolvedValue({ ...NOTES, body: '' });

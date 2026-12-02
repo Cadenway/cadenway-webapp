@@ -71,6 +71,7 @@
           />
           <cw-task-attachments
             [items]="attachments.items()"
+            [people]="sections.peopleById()"
             [uploads]="attachments.uploads()"
             [loading]="attachments.loading()"
             [failed]="attachments.failed()"

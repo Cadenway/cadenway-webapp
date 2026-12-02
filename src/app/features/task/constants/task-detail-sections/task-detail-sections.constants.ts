@@ -177,6 +177,12 @@ export const TASK_SECTIONS_BRICK_LABELS: readonly Provider[] = [
     working: $localize`:@@task.attachments.working:Processing`,
     done: $localize`:@@task.attachments.done:attached`,
     remove: $localize`:@@task.attachments.remove:Remove`,
+    justNow: $localize`:@@task.sections.time.now:just now`,
+    preview: $localize`:@@task.attachments.preview-prefix:Preview:`,
+    closePreview: $localize`:@@task.attachments.preview-close:Close the preview`,
+    previous: $localize`:@@task.attachments.previous:Previous file`,
+    next: $localize`:@@task.attachments.next:Next file`,
+    unavailable: $localize`:@@task.attachments.unavailable:Preview unavailable for this type of file.`,
   })),
   provideCwDropzoneLabels(() => ({
     title: $localize`:@@task.attachments.drop-title:Drop files here`,

@@ -121,8 +121,8 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   `data-access/`, with the `CurrentStatusMessage`, `StatusMessage` and `StatusMessageInput` types
   `@cadenway/api-client` exports since 1.8.0; `@core/realtime`'s `ownStatusMessageChanges` and
   `reconnected`. `@cadenway/ui` `alert`,
-  `dialog`, `input-group`, `popover` and `toggle-group`; the design system has no icon picker
-  brick, so the picker composes `cw-popover` and `cw-toggle-group`.
+  `dialog`, `icon-picker` (the message's pictogram, its English texts through
+  `provideCwIconPickerLabels`), `input-group` and `toggle-group`.
 - Auth's `.` entry (`SignOut`, `withSessionLock`), Workspace's `ports/workspace-context`, Errors' `errors.routes`,
   `@core/api` (problem reader), `@core/realtime`, `@core/theme`, `@shared/unsaved-changes`.
 - `@cadenway/ui` (`app-rail`, `avatar`, `button`, `dialog`, `input`, `input-otp`, `menu`,
@@ -142,7 +142,7 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   (`listSessions`, `revokeSession`, `revokeOtherSessions`), each after `getCurrentUser` under
   Auth's `withSessionLock`, through `data-access/`; `@simplewebauthn/browser` for the key
   ceremony; `@cadenway/ui` `alert`, `alert-dialog`, `badge`, `card`, `dialog`, `input`,
-  `input-otp`, `password-strength` and `skeleton`.
+  `input-otp`, `password-strength`, `qr-code` and `skeleton`.
 
 - Profile: `AuthService` (`getCurrentUser`, `updateCurrentUser`), `AccountService`
   (`requestEmailChange`, `confirmEmailChange`, `scheduleAccountDeletion`), the avatar operations
@@ -222,7 +222,9 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   a creation in progress (`unsavedChangesGuard`); once it settles the person leaves, unless it
   brought a secret, which keeps the page until `I have copied the token`; the browser asks before
   closing the tab meanwhile.
-- API tokens, revocation: `Revoke` asks through `cw-alert-dialog`, typing the token's name. Once
+- API tokens, revocation: `Revoke` asks through `cw-alert-dialog`, typing the token's name. The
+  action never closes the confirmation itself (`closeOnConfirm` off): a refusal that keeps the
+  token listed leaves it open, however fast, with the failure toast. Once
   the row left and the confirmation closed, focus moves to the `Revoke` now at its place (or the
   one before it), or to the header's `Create a token` when no token is left.
 - API tokens, wording: the last use reads in minutes, hours, then days up to 60, then a date. The
@@ -491,7 +493,9 @@ preference`. A session held by another account stops the write silently, the sav
   typed.
 - `Delete the account` first reads the person's organizations (every page; a failed read toasts
   and opens nothing), then asks through `cw-alert-dialog`: `You will leave <n> organizations.` and
-  `<names> must first have another owner.` for those owned, typing the saved name. The deletion
+  `<names> must first have another owner.` for those owned, typing the saved name under
+  `Type your name, Camille Martin, to confirm` (the brick's `{text}` placeholder). A refusal
+  (`The account could not be deleted`) leaves the confirmation open (`closeOnConfirm` off). The deletion
   runs through the reauthentication. Only the gateway's answer decides it: a deletion whose answer
   is lost stays unconfirmed, without a reread, since it may still commit after any reread and a
   session that no longer reads the account (`401 auth.session-expired`) may have ended for another
@@ -547,20 +551,23 @@ preference`. A session held by another account stops the write silently, the sav
 - Secrets: passwords live in the password form only and are cleared at each opening and once
   the dialog has left; the authenticator key and the backup codes are returned by the store to
   the page, held in page signals while their dialog shows, and forgotten once it has left.
-  None reaches the store's state, a toast or a log; the `otpauth` address is not kept.
+  None reaches the store's state, a toast or a log; the `otpauth` address the setup's QR code
+  holds is handled as the key (a page signal while its dialog shows).
 - Password: `Change password` stays enabled while the form is invalid (no current password,
   fewer than 12 characters, `The two passwords do not match.`); the strength meter is advisory,
   since the contract sets no composition rule. `auth.password-incorrect` (with the attempts
   left), `auth.account-locked`, `auth.password-too-short` and `auth.password-compromised` show
   under their field until it changes; another failure toasts and keeps the dialog.
-- Two-step verification: the design system has no QR code brick, so the setup's step 1 shows
-  the key only, grouped by 4, with `Copy the key` (copied without spaces). Step 3 shows the
+- Two-step verification: the setup's step 1 shows the `otpauth://` address as a QR code
+  (`cw-qr-code`, 144 px, named `QR code`), the mockup's `Scan this code with your app, or enter the
+key:`, then the key grouped by 4 with `Copy the key` (copied without spaces). Step 3 shows the
   first backup codes with `Copy` and `Download`; a reconfiguration, which keeps the codes,
   closes the dialog with its own toast. A refused code stays inline until the code changes; an
   expired setup closes the dialog. While an organization requires two-step verification,
   `Turn off` is disabled and described by the requirement line; the workspace organization is
   named, other organizations are counted. `Turn off`, `Remove` and both session revocations ask
-  through one `cw-alert-dialog`. Requirements, primary methods and device types a later contract
+  through one `cw-alert-dialog`, which the action never closes itself (`closeOnConfirm` off): a
+  refused or unanswered write leaves it open with its toast, any other end closes it. Requirements, primary methods and device types a later contract
   adds are shown without a role, without `primary method` and as an unknown device.
 - Security keys need WebAuthn to be added: without it (`browserSupportsWebAuthn()`), only
   `Add a key` is left out, so registered keys stay listed and removable, and the row shows only
@@ -638,7 +645,6 @@ Profile section (`account.profile.*`):
 | `email-back`                                                                                                                                                                    | The mockup's line 626 wording, with an English source distinct from `email-change`.                                           |
 | `delete-leave-one`, `delete-owner-other`                                                                                                                                        | The mockup's sentences for one organization left and several owned.                                                           |
 | `delete-check-failed`, `delete-check-failed-text`, `delete-owner-failed`, `delete-owner-failed-text`, `delete-owner-failed-any`, `delete-failed`, `delete-failed-text`          | The mockup draws no refused deletion.                                                                                         |
-| `delete-confirm-label`                                                                                                                                                          | The brick shows the name after its label, so the end of the mockup's label (line 750) is left out.                            |
 | `loading`                                                                                                                                                                       | The mockup's skeleton label (`Compte.dc.html` line 83), with this id.                                                         |
 
 Security section (`account.security.*`):
@@ -654,7 +660,7 @@ Security section (`account.security.*`):
 | `sessions-closed-one`, `session-revoke-failed`, `sessions-close-failed`                                                                                                                                                                                                                                                | Singular form, and refusals the mockup does not draw.                                                                 |
 | `two-step-required-everyone`, `two-step-required-unknown`, `two-step-required-others`                                                                                                                                                                                                                                  | The mockup knows only the workspace organization's requirement for administrators.                                    |
 | `app-configured`                                                                                                                                                                                                                                                                                                       | The mockup's line without ` · méthode principale`, for another primary method.                                        |
-| `setup-key-hint`                                                                                                                                                                                                                                                                                                       | No QR code brick yet: the setup shows the key only, so the mockup's `Scannez ce code…` does not apply.                |
+| `setup-qr`                                                                                                                                                                                                                                                                                                             | The QR code's accessible name, which the mockup's placeholder (`QR code généré`) does not give.                       |
 | `setup-code-invalid`, `setup-code-required`, `setup-expired`, `setup-expired-text`, `setup-failed`, `setup-confirm-failed`                                                                                                                                                                                             | The mockup draws no refused or expired setup.                                                                         |
 | `app-replaced`, `app-replaced-text`                                                                                                                                                                                                                                                                                    | The mockup draws no reconfiguration, which keeps the backup codes.                                                    |
 | `backup-download`                                                                                                                                                                                                                                                                                                      | The mockup offers no download at the setup's step 3; the codes must be saved there too.                               |

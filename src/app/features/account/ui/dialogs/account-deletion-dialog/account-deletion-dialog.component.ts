@@ -24,6 +24,16 @@ import { NgIcon } from '@ng-icons/core';
 import type { MyOrganization } from '../../../models/profile/profile.interface';
 
 /**
+ * Constant CONFIRM_TEXT_SLOT
+ *
+ * @description
+ * The placeholder `cw-alert-dialog` replaces with the text to type in its confirmation label.
+ *
+ * @type {string}
+ */
+const CONFIRM_TEXT_SLOT: string = '{text}';
+
+/**
  * Function listNames
  *
  * @description
@@ -43,12 +53,14 @@ export function listNames(values: readonly string[]): string {
  * The confirmation of `Delete the account` (mockup `Compte.dc.html` lines 748-755, description
  * line 1543), a `cw-alert-dialog` (`destructive`): `Delete the account of <name>?`, then
  * `You will leave <n> organizations.` and, for the organizations the person owns,
- * `<names> must first have another owner.`; the person types their name to confirm
- * (`confirmText`), and `Delete the account` emits `confirmed`.
+ * `<names> must first have another owner.`; the person types their name to confirm under the
+ * mockup's `Type your name, Camille Martin, to confirm` (`confirmText`, the label's `{text}`
+ * placeholder placing the name), and `Delete the account` emits `confirmed`.
  *
- * It holds no state: `name` is the saved full name, `organizations` the person's organizations,
- * `pending` keeps the dialog open with the action's spinner while the deletion runs (the page
- * closes it through `open`). `Cancel` and Escape close it, unless pending.
+ * It holds no state: `name` is the saved full name, `organizations` the person's organizations.
+ * The action never closes the dialog itself (`closeOnConfirm` off), so a refusal, however fast,
+ * leaves it open; `pending` shows the action's spinner while the deletion runs, and the page
+ * closes it through `open` once it settles. `Cancel` and Escape close it, unless pending.
  */
 @Component({
   selector: 'cw-account-deletion-dialog',
@@ -64,7 +76,7 @@ export function listNames(values: readonly string[]): string {
   ],
   providers: [
     provideCwAlertDialogLabels(() => ({
-      confirm: $localize`:@@account.profile.delete-confirm-label:Type your name,`,
+      confirm: $localize`:@@account.profile.delete-confirm-label:Type your name, ${CONFIRM_TEXT_SLOT}:text:, to confirm`,
     })),
   ],
   template: `
@@ -74,6 +86,7 @@ export function listNames(values: readonly string[]): string {
       [(open)]="open"
       [confirmText]="name()"
       [pending]="pending()"
+      [closeOnConfirm]="false"
       (confirm)="confirmed.emit()"
     >
       <cw-alert-dialog-media>

@@ -1,9 +1,8 @@
 <section
-  class="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-6 sm:px-6 data-[dragging]:[&_tbody_tr:hover>*]:bg-primary/5"
+  class="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-6 sm:px-6"
   aria-label="Workload"
   i18n-aria-label="@@spaces.workload.region"
   data-testid="workload-view"
-  [attr.data-dragging]="dragging() === null ? null : ''"
 >
   <div class="flex flex-wrap items-center gap-2">
     <h2 class="text-base font-semibold whitespace-nowrap tabular-nums">{{ rangeLabel() }}</h2>
@@ -79,32 +78,25 @@
     [capacity]="capacity"
     [valueFormat]="hours"
     [loading]="loading()"
+    dragItems
+    (itemDrop)="dropped($event)"
   >
     <ng-template
       cwHeatGridChip
       [cwHeatGridChipOf]="rows()"
       let-entry
-      let-row="row"
       let-placement="placement"
+      let-move="move"
     >
       @if (placement === 'cell') {
         <button
           type="button"
           data-testid="workload-chip"
-          cdkDrag
-          [cdkDragDisabled]="!entry.task"
-          [cdkDragStartDelay]="dragDelay"
-          [cwContextMenuTriggerFor]="taskMenu.menu()"
+          [cwContextMenuTriggerFor]="chipMenu"
           [cwContextMenuDisabled]="!entry.task"
           [title]="chipTitle(entry)"
           class="flex w-full min-w-0 cursor-grab items-center gap-1 rounded-md border border-border bg-card px-1.5 py-0.5 text-left text-[11px] transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset active:cursor-grabbing"
-          [class.pointer-events-none]="dragging() === entry.taskKey"
-          [class.relative]="dragging() === entry.taskKey"
-          [class.z-40]="dragging() === entry.taskKey"
-          [class.shadow-md]="dragging() === entry.taskKey"
-          (opened)="openMenu(entry)"
-          (cdkDragStarted)="dragStarted(entry)"
-          (cdkDragEnded)="dragEnded($event, entry, row)"
+          (opened)="openMenu(entry, move)"
           (click)="open(entry)"
         >
           <cw-status-icon [status]="entry.status" [milestone]="entry.milestone" size="3" />
@@ -114,9 +106,9 @@
         <button
           type="button"
           class="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
-          [cwContextMenuTriggerFor]="taskMenu.menu()"
+          [cwContextMenuTriggerFor]="chipMenu"
           [cwContextMenuDisabled]="!entry.task"
-          (opened)="openMenu(entry)"
+          (opened)="openMenu(entry, move)"
           (click)="open(entry)"
         >
           <cw-status-icon [status]="entry.status" [milestone]="entry.milestone" size="4" />
@@ -169,6 +161,21 @@
     </div>
   }
 </section>
+
+<cw-menu #chipMenu ariaLabel="Task actions" i18n-ariaLabel="@@spaces.rows.menu">
+  @if (menuTasks().at(0); as task) {
+    <cw-menu-label>{{ task.key }} · {{ task.name }}</cw-menu-label>
+  }
+  <button cwMenuItem type="button" [disabled]="menuMove() === null" (triggered)="startMove()">
+    <ng-icon name="phosphorUserSwitchBold" aria-hidden="true" />
+    <ng-container i18n="@@spaces.workload.reassign">Reassign…</ng-container>
+  </button>
+  <cw-menu-separator />
+  <button cwMenuItem type="button" [cwMenuTriggerFor]="taskMenu.menu()">
+    <ng-icon name="phosphorDotsThreeBold" aria-hidden="true" />
+    <ng-container i18n="@@spaces.rows.menu">Task actions</ng-container>
+  </button>
+</cw-menu>
 
 <cw-task-menu
   #taskMenu

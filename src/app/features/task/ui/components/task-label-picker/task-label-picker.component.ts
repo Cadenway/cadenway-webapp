@@ -11,8 +11,14 @@ import {
   type OutputEmitterRef,
   type Signal,
 } from '@angular/core';
-import { CwCombobox, CwComboboxEmpty, CwComboboxOption } from '@cadenway/ui/components/combobox';
+import {
+  CwCombobox,
+  CwComboboxEmpty,
+  CwComboboxOption,
+  CwComboboxTrigger,
+} from '@cadenway/ui/components/combobox';
 import { CwButton } from '@cadenway/ui/components/button';
+import { NgIcon } from '@ng-icons/core';
 
 import { TASK_COMBOBOX_LABELS } from '../../../constants/task-brick-labels/task-brick-labels.constants';
 
@@ -22,12 +28,13 @@ import { TASK_COMBOBOX_LABELS } from '../../../constants/task-brick-labels/task-
  * @description
  * The labels property (`App.dc.html` near line 2950): a multi-check `cw-combobox` of the
  * organization's labels that also creates one from the typed text (`Create “…”`). The trigger
- * reads `Labels` when none is chosen. The chosen names are a two-way `value`; a created name
+ * (`cwComboboxTrigger`, `App.dc.html` line 2949) shows the tag icon and the chosen names joined
+ * by commas, or `Labels` (muted) when none is chosen. The chosen names are a two-way `value`; a created name
  * is added to it and offered with the others.
  */
 @Component({
   selector: 'cw-task-label-picker',
-  imports: [CwButton, CwCombobox, CwComboboxEmpty, CwComboboxOption],
+  imports: [CwButton, CwCombobox, CwComboboxEmpty, CwComboboxOption, CwComboboxTrigger, NgIcon],
   providers: [TASK_COMBOBOX_LABELS],
   template: `
     <cw-combobox
@@ -47,6 +54,17 @@ import { TASK_COMBOBOX_LABELS } from '../../../constants/task-brick-labels/task-
       ariaLabel="Labels"
       i18n-ariaLabel="@@task.label-picker.placeholder"
     >
+      <ng-template cwComboboxTrigger let-values let-placeholder="placeholder">
+        <ng-icon
+          name="phosphorTagBold"
+          size="0.875rem"
+          class="shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
+        <span class="truncate" [class.text-muted-foreground]="values.length === 0">{{
+          values.length === 0 ? placeholder : values.join(', ')
+        }}</span>
+      </ng-template>
       @if (failed()) {
         <cw-combobox-empty
           ><span role="alert" i18n="@@task.create.read-failed"
