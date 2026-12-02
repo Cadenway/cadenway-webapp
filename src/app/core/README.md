@@ -91,7 +91,8 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
 - `provideCadenwayUiLabels()` gives English texts, with `@@core.ui-labels.*` ids, to the
   `@cadenway/ui` bricks every area renders and no feature names (key names, the close buttons of
   alerts, banners and sheets, the sidebar defaults, the spinner, the split button menu, the
-  priority words); their built-in texts are French. The `/:org` route provides it from its own
+  number field's step buttons, the priority words); their built-in texts are French, or English
+  for the number field (`Decrease`, `Increase`), which the French catalog translates. The `/:org` route provides it from its own
   concern, `@core/ui-labels`, because its brick entry points would add about 330 kB to the shell
   bundle from the root providers. A feature's own labels
   provider below it still wins.

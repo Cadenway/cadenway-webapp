@@ -340,6 +340,36 @@ function buttonNamed(container: HTMLElement | null, name: string): HTMLButtonEle
 }
 
 /**
+ * Function labelled
+ *
+ * @description
+ * A button of the document by its accessible name (`aria-label`).
+ *
+ * @param {string} name - The button's name.
+ * @returns {HTMLButtonElement | null} The button, when rendered.
+ */
+function labelled(name: string): HTMLButtonElement | null {
+  return document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+}
+
+/**
+ * Function seatField
+ *
+ * @description
+ * The seat count's text box of the seats dialog.
+ *
+ * @returns {HTMLInputElement} The text box.
+ * @throws {Error} When the dialog shows none.
+ */
+function seatField(): HTMLInputElement {
+  const field: HTMLInputElement | null = document.querySelector<HTMLInputElement>(
+    '[role="spinbutton"][aria-labelledby="seats-dialog-label"]',
+  );
+  if (field === null) throw new Error('The seats dialog shows no seat count.');
+  return field;
+}
+
+/**
  * Function rows
  *
  * @description
@@ -702,10 +732,15 @@ describe('BillingPage', () => {
     byTestId(harness, 'plan-manage-seats')?.click();
     await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
     harness.detectChanges();
-    inDocument('seats-plus')?.click();
-    inDocument('seats-plus')?.click();
+    const seats: HTMLInputElement | null = document.querySelector<HTMLInputElement>(
+      '[role="spinbutton"][aria-labelledby="seats-dialog-label"]',
+    );
+    expect(seats?.value).toBe('25');
+    expect(seats?.getAttribute('aria-valuemin')).toBe('18');
+    labelled('Add a seat')?.click();
+    labelled('Add a seat')?.click();
     harness.detectChanges();
-    expect(inDocument('seats-draft')?.textContent.trim()).toBe('27');
+    expect(seats?.value).toBe('27');
     expect(inDocument('seats-hint')?.textContent.trim()).toBe(
       '+2 seats, billed pro rata from today.',
     );
@@ -719,6 +754,81 @@ describe('BillingPage', () => {
     expect(api['updateSeats']).toHaveBeenCalledWith(27, 7, expect.any(String));
   });
 
+  it('shows the kept seats again once an emptied seat count is committed', async () => {
+    const harness: RouterTestingHarness = await open();
+    byTestId(harness, 'plan-manage-seats')?.click();
+    await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    const seats: HTMLInputElement = seatField();
+
+    seats.value = '';
+    seats.dispatchEvent(new Event('input', { bubbles: true }));
+    seats.dispatchEvent(new Event('blur'));
+
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return seats.value;
+      })
+      .toBe('25');
+    expect((inDocument('seats-save') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('sends only the seats the field displays, never a hidden count', async () => {
+    const harness: RouterTestingHarness = await open();
+    byTestId(harness, 'plan-manage-seats')?.click();
+    await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
+    harness.detectChanges();
+    const seats: HTMLInputElement = seatField();
+
+    seats.value = '';
+    seats.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    expect((inDocument('seats-save') as HTMLButtonElement).disabled).toBe(true);
+    inDocument('seats-save')?.click();
+    expect(api['updateSeats']).not.toHaveBeenCalled();
+
+    seats.value = '30';
+    seats.dispatchEvent(new Event('input', { bubbles: true }));
+    harness.detectChanges();
+    expect(inDocument('seats-hint')?.textContent.trim()).toBe(
+      '+5 seats, billed pro rata from today.',
+    );
+    inDocument('seats-save')?.click();
+
+    await vi.waitFor(() => {
+      expect(api['updateSeats']).toHaveBeenCalledWith(30, 7, expect.any(String));
+    });
+  });
+  it.each(['0', '20000'])(
+    'names the bounds and withholds Update seats for %s seats typed outside them',
+    async (typed: string) => {
+      const harness: RouterTestingHarness = await open();
+      byTestId(harness, 'plan-manage-seats')?.click();
+      await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
+      harness.detectChanges();
+      const seats: HTMLInputElement = seatField();
+
+      seats.value = typed;
+      seats.dispatchEvent(new Event('input', { bubbles: true }));
+      harness.detectChanges();
+
+      expect(seats.value).toBe(typed);
+      expect(inDocument('seats-hint')?.textContent.trim()).toBe('Enter from 18 to 10,000 seats.');
+      expect((inDocument('seats-save') as HTMLButtonElement).disabled).toBe(true);
+      inDocument('seats-save')?.click();
+      expect(api['updateSeats']).not.toHaveBeenCalled();
+
+      seats.dispatchEvent(new Event('blur'));
+      await expect
+        .poll(() => {
+          harness.detectChanges();
+          return (inDocument('seats-save') as HTMLButtonElement).disabled;
+        })
+        .toBe(false);
+      expect(seats.value).toBe(typed === '0' ? '18' : '10000');
+    },
+  );
   it('keeps the seats dialog open with the seats in use when Billing refuses fewer', async () => {
     api['updateSeats'].mockRejectedValueOnce(
       problem(409, 'billing.seats-below-usage', { seatsInUse: 19 }),
@@ -728,7 +838,7 @@ describe('BillingPage', () => {
     byTestId(harness, 'plan-manage-seats')?.click();
     await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
     harness.detectChanges();
-    inDocument('seats-minus')?.click();
+    labelled('Remove a seat')?.click();
     harness.detectChanges();
     expect(inDocument('seats-hint')?.textContent.trim()).toBe(
       '1 seat removed at the next renewal.',

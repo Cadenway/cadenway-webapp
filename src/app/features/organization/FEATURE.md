@@ -128,10 +128,8 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   `cancelBillingSeatChange`, `scheduleBillingPlanChange`, `cancelBillingPlanChange`,
   `openBillingPortal`, `submitBillingSalesRequest`) through `data-access/services/billing-api`;
   Angular's `LocationStrategy` for the portal's return path; `@cadenway/ui` `alert`,
-  `alert-dialog`, `badge`, `button`, `button-group`, `dialog`, `empty`, `input`, `skeleton`,
-  `table`, `textarea`, `toast`, `toggle-group` and `tooltip`. The seat count is composed of
-  `cw-button-group` with two icon buttons and `cw-button-group-text`: `@cadenway/ui` 0.16.0 has no
-  number stepper brick (to build in cadenway-design-system).
+  `alert-dialog`, `badge`, `button`, `dialog`, `empty`, `input`, `number-field` (the seat count),
+  `skeleton`, `table`, `textarea`, `toast`, `toggle-group` and `tooltip`.
 - Audit log section: `AuditLogService` (`listAuditLog`, `exportAuditLog`) through
   `data-access/services/audit-log-api` (both pinned with `If-Organization-Match`); Account's
   `ports/account-preferences` (`injectAccountDatePattern`) for the dates; `@shared/initials`;
@@ -642,7 +640,11 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
   `billing.plan-change-unavailable` and `429` toast why. Changes and the portal are bound to the
   organization and page they started on (after a switch or `412 organization.context-changed`
   they say nothing); the dialogs close on a switch.
-- `Manage seats` (lines 672-687) counts from the billed seats, never below the seats in use (nor
+- `Manage seats` (lines 672-687) counts in a `cw-number-field` (`Seats`, its step buttons named
+  `Remove a seat` and `Add a seat`; it commits typing on blur or Enter, an emptied field then shows
+  the last valid seats again, and `Update seats` sends exactly the seats displayed, disabled while
+  the field is empty or holds seats typed outside the bounds, for which the hint says
+  `Enter from <n> to 10,000 seats.` until the field clamps them on commit) from the billed seats, never below the seats in use (nor
   one) nor above 10,000, with `No change.`, `+<n> seats, billed pro rata from today.` or `<n> seats
 removed at the next renewal.`; `Update seats` toasts `Seats updated` / `<n> seats on the <plan>
 plan.` or `Seat change scheduled`. `409 billing.seats-below-usage` keeps the dialog open with
@@ -901,7 +903,7 @@ Billing section (`organization.billing.*`):
 | `price-included`, `price-unavailable`, `unit-monthly`, `unit-per-seat`, `price-monthly`, `price-per-seat`, `interval-month`, `interval-label`                                      | The mockup draws the annual Team price only; the catalog serves a monthly price and may serve none.                                              |
 | `part-unavailable`, `next-invoice-none`, `payment-none`, `payment-card`, `payment-sepa`, `payment-other`, `contact-title`, `contact-edit`                                          | The mockup draws complete details with a Visa card; the contract may name missing parts (`partial`) and other methods.                           |
 | `status-*`                                                                                                                                                                         | The mockup draws an active subscription only.                                                                                                    |
-| `seat-change-*`, `seats-scheduled*`, `seats-hint-*-one`, `seats-below-usage`, `seat-remove`, `seat-add`                                                                            | The mockup applies seats at once; the contract schedules a decrease and refuses fewer seats than in use. Singular forms of the mockup's hints.   |
+| `seat-change-*`, `seats-scheduled*`, `seats-hint-*-one`, `seats-hint-bounds`, `seats-below-usage`, `seat-remove`, `seat-add`                                                       | The mockup applies seats at once; the contract schedules a decrease and refuses fewer seats than in use. Singular forms of the mockup's hints.   |
 | `downgrade-scheduled-text`, `keep-plan`, `plan-kept*`, `downgrade-limits*`, `downgrade-first-*`, `downgrade-refused`, `downgrade-at-renewal`                                       | The mockup's texts with the contract's limits and dates; it draws no scheduled return to cancel.                                                 |
 | `uncertain`, `uncertain-text`, `reload`, `try-again`, `outdated*`, `busy`, `not-adjustable*`, `change-unavailable*`, `change-failed`, `rate-limited`, `try-again-*`, `price-gone*` | The mockup draws no refused or uncertain change.                                                                                                 |
 | `unavailable`, `plans-unavailable`, `plans-failed`, `plans-loading`                                                                                                                | The mockup draws no unavailable or failed read.                                                                                                  |

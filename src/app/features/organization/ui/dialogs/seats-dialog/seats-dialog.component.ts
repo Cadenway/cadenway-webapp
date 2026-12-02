@@ -1,8 +1,12 @@
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
+  inject,
+  Injector,
   input,
+  LOCALE_ID,
   type InputSignal,
   model,
   type ModelSignal,
@@ -14,7 +18,6 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { CwButton } from '@cadenway/ui/components/button';
-import { CwButtonGroup, CwButtonGroupText } from '@cadenway/ui/components/button-group';
 import {
   CwDialog,
   CwDialogClose,
@@ -23,6 +26,7 @@ import {
   CwDialogHeader,
   CwDialogTitle,
 } from '@cadenway/ui/components/dialog';
+import { CwNumberField } from '@cadenway/ui/components/number-field';
 import { NgIcon } from '@ng-icons/core';
 
 /**
@@ -39,11 +43,16 @@ const MAX_SEATS: number = 10_000;
  * Component SeatsDialog
  *
  * @description
- * `Manage seats` of `Organisation.dc.html` lines 672-687: the seats to bill, changed one by one
- * with `Remove a seat` and `Add a seat`, never below the seats in use (nor one) nor above 10,000,
- * and the hint: `No change.`, `+<n> seats, billed pro rata from today.` or
+ * `Manage seats` of `Organisation.dc.html` lines 672-687: the seats to bill in a `cw-number-field`
+ * labelled `Seats`, typed or changed one by one with `Remove a seat` and `Add a seat`, never below
+ * the seats in use (nor one) nor above 10,000, and the hint: `No change.`, `+<n> seats, billed pro rata from today.` or
  * `<n> seats removed at the next renewal.`. Each open starts from the billed seats. `error` shows
  * a refusal under the hint (seats in use above the request, seats that cannot change).
+ *
+ * The field commits typing on blur or Enter; `Update seats` sends exactly the seats it displays,
+ * and is disabled while it is empty or outside the bounds (as typed, before the field clamps them
+ * on commit), whose hint then names the bounds. An emptied field, once committed, shows the last
+ * valid seats again.
  *
  * Presentational: `Update seats` emits the quantity; the page closes the dialog once Billing
  * answered. While `pending`, the dialog and its controls wait.
@@ -52,14 +61,13 @@ const MAX_SEATS: number = 10_000;
   selector: 'cw-seats-dialog',
   imports: [
     CwButton,
-    CwButtonGroup,
-    CwButtonGroupText,
     CwDialog,
     CwDialogClose,
     CwDialogDescription,
     CwDialogFooter,
     CwDialogHeader,
     CwDialogTitle,
+    CwNumberField,
     NgIcon,
   ],
   templateUrl: './seats-dialog.component.html',
@@ -136,12 +144,59 @@ export class SeatsDialog {
    * Property draft
    *
    * @description
-   * The seats shown.
+   * The seats the field holds, bound to it both ways; null only for the moment between an emptied
+   * field's commit and the restoring of `kept`.
    *
-   * @type {WritableSignal<number>}
+   * @type {WritableSignal<number | null>}
    * @readonly
    */
-  protected readonly draft: WritableSignal<number> = signal<number>(1);
+  protected readonly draft: WritableSignal<number | null> = signal<number | null>(1);
+
+  /**
+   * Property typed
+   *
+   * @description
+   * What the field shows while typing has not been committed yet (`cw-number-field` commits on
+   * blur or Enter): a number, null for an empty field, or undefined when the field shows `draft`.
+   *
+   * @type {WritableSignal<number | null | undefined>}
+   * @readonly
+   */
+  private readonly typed: WritableSignal<number | null | undefined> = signal<
+    number | null | undefined
+  >(undefined);
+
+  /**
+   * Property kept
+   *
+   * @description
+   * The last valid seats, which an emptied field shows again once committed.
+   *
+   * @type {number}
+   */
+  private kept: number = 1;
+
+  /**
+   * Property injector
+   *
+   * @description
+   * Injector of the dialog, to restore an emptied field after the render that emptied it.
+   *
+   * @type {Injector}
+   * @readonly
+   */
+  private readonly injector: Injector = inject(Injector);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * Locale of the bounds.
+   *
+   * @type {string}
+   * @readonly
+   */
+  private readonly locale: string = inject(LOCALE_ID);
 
   /**
    * Property minimum
@@ -166,16 +221,66 @@ export class SeatsDialog {
   protected readonly maximum: number = MAX_SEATS;
 
   /**
+   * Property displayed
+   *
+   * @description
+   * The seats the field displays, as typed, or null while it is empty: exactly what
+   * `Update seats` sends.
+   *
+   * @type {Signal<number | null>}
+   * @readonly
+   */
+  protected readonly displayed: Signal<number | null> = computed((): number | null => {
+    const typed: number | null | undefined = this.typed();
+    return typed === undefined ? this.draft() : typed;
+  });
+
+  /**
+   * Property outOfBounds
+   *
+   * @description
+   * Whether the seats displayed are below the seats in use (or one) or above 10,000, as typed
+   * before the field clamps them on blur or Enter.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly outOfBounds: Signal<boolean> = computed((): boolean => {
+    const seats: number | null = this.displayed();
+    return seats !== null && (seats < this.minimum() || seats > this.maximum);
+  });
+
+  /**
+   * Property sendable
+   *
+   * @description
+   * Whether `Update seats` may send the seats displayed: a number within the bounds.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly sendable: Signal<boolean> = computed(
+    (): boolean => this.displayed() !== null && !this.outOfBounds(),
+  );
+
+  /**
    * Property hint
    *
    * @description
-   * What the change does.
+   * What the change displayed does; seats outside the bounds tell the bounds instead, and an
+   * empty field tells no change.
    *
    * @type {Signal<string>}
    * @readonly
    */
   protected readonly hint: Signal<string> = computed((): string => {
-    const difference: number = this.draft() - this.billed();
+    if (this.outOfBounds()) {
+      const format: Intl.NumberFormat = new Intl.NumberFormat(this.locale);
+      const least: string = format.format(this.minimum());
+      const most: string = format.format(this.maximum);
+      return $localize`:@@organization.billing.seats-hint-bounds:Enter from ${least}:least: to ${most}:most: seats.`;
+    }
+    const difference: number = (this.displayed() ?? this.billed()) - this.billed();
     if (difference === 0) return $localize`:@@organization.billing.seats-hint-none:No change.`;
     if (difference > 0) {
       return difference === 1
@@ -202,7 +307,9 @@ export class SeatsDialog {
     effect((): void => {
       if (!this.open()) return;
       untracked((): void => {
-        this.draft.set(this.billed());
+        this.kept = this.billed();
+        this.typed.set(undefined);
+        this.draft.set(this.kept);
       });
     });
   }
@@ -210,27 +317,70 @@ export class SeatsDialog {
 
   // #region Methods
   /**
-   * Method step
+   * Method follow
    *
    * @description
-   * Adds or removes one seat within the bounds.
+   * Follows what the field shows while typing, before it commits: a whole number, or null when
+   * emptied. The field accepts digits only.
    *
-   * @param {number} by - `1` or `-1`.
+   * @param {Event} event - The input event of the field's text box.
    */
-  protected step(by: number): void {
-    this.draft.update((seats: number): number =>
-      Math.min(this.maximum, Math.max(this.minimum(), seats + by)),
-    );
+  protected follow(event: Event): void {
+    const target: EventTarget | null = event.target;
+    if (!(target instanceof HTMLInputElement)) return;
+    const text: string = target.value.trim();
+    this.typed.set(/^\d+$/u.test(text) ? Number(text) : null);
+  }
+
+  /**
+   * Method pick
+   *
+   * @description
+   * Takes the seats the field committed, kept within the bounds. An emptied field commits null:
+   * the field then shows the last valid seats again, after the render that emptied it, so it never
+   * displays nothing while another number would be sent.
+   *
+   * @param {number | null} seats - The field's committed value.
+   */
+  protected pick(seats: number | null): void {
+    this.typed.set(undefined);
+    if (seats === null || !Number.isFinite(seats)) {
+      this.draft.set(null);
+      afterNextRender(
+        (): void => {
+          this.draft.set(this.kept);
+        },
+        { injector: this.injector },
+      );
+      return;
+    }
+    this.kept = this.bounded(seats);
+    this.draft.set(this.kept);
   }
 
   /**
    * Method save
    *
    * @description
-   * Emits the seats to bill, unless the change waits.
+   * Emits the seats the field displays, unless it is empty, outside the bounds or the change
+   * waits.
    */
   protected save(): void {
-    if (!this.pending()) this.submitted.emit(this.draft());
+    const seats: number | null = this.displayed();
+    if (!this.pending() && seats !== null && this.sendable()) this.submitted.emit(seats);
+  }
+
+  /**
+   * Method bounded
+   *
+   * @description
+   * Seats within the bounds, as a whole number.
+   *
+   * @param {number} seats - Seats.
+   * @returns {number} The seats between the minimum and the maximum.
+   */
+  private bounded(seats: number): number {
+    return Math.min(this.maximum, Math.max(this.minimum(), Math.round(seats)));
   }
   // #endregion
 }
