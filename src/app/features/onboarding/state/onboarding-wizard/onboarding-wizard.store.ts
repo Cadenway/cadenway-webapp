@@ -1358,6 +1358,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         }
         if (progress.wizard.status !== 'in-progress') {
           store._import.abandon();
+          patchState(store, { restored: false });
           return;
         }
         store._import.release(true);
@@ -1380,6 +1381,9 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         const restored: OnboardingImportRestored | null = store._import.restore();
         if (restored === null) return;
         if (restored.kind === 'finish') {
+          // Open at once: the card shows the progress read, its failure and Retry, until the
+          // finish is reconciled.
+          patchState(store, { closed: false, restored: true });
           runs.pendingFinish = restored.finish;
           store._onboarding.load();
           const progress: OnboardingProgress | null = store._onboarding.progress();

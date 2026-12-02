@@ -301,39 +301,49 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
     on:
     - before each `finishOnboarding` of `Create the space` with a file to import (prefix fallbacks
       included), `finishing` with that finish's body (name, prefix, template, color), its
-      `Idempotency-Key` and its prefix rank;
+      `Idempotency-Key` and its prefix rank, and the creation's `Idempotency-Key` and time zone,
+      minted once there and kept for every later send of that creation;
     - before `createImport`, `creating` with the target space and first list, the creation's key
       and its exact body's time zone; once created, `analyzing` with the import id; before
       `startImport`, `starting`; once started, `running`.
-      Never the file's contents or anything else personal. A corrupt record, or one that could not
-      resume its step, reads as none. It is forgotten once the import completes, stops (failed,
-      cancelled, expired, refused, upload lost, unconfirmed), is discarded, or reads
-      `404 import.not-found`; a `finishing` record also goes after a definite refusal of the finish,
-      a change or removal of the file, a `Create the space` without a file, and `Set up later`. An
-      unknown finish outcome, an organization switch or a destroyed store keeps it. Auth's sign-out
-      exposes no hook or event a feature may subscribe to, so a sign-out does not forget it (a lost
-      session resumes after signing in again).
+
+    Never the file's contents or anything else personal. A corrupt record, or one that could not
+    resume its step, reads as none. It is forgotten once the import completes, stops (failed,
+    cancelled, expired, refused, upload lost, unconfirmed), is discarded, or reads
+    `404 import.not-found`; a `finishing` record also goes after a definite refusal of the finish,
+    a change or removal of the file, a `Create the space` without a file, and `Set up later`. An
+    unknown finish outcome, an organization switch or a destroyed store keeps it. Every clear reads
+    the record again just before and clears it only while it is still this store's operation (the
+    same upload, and the same import once known, else the same creation key), and no write steps
+    back a record that already names an import of the same upload: two tabs resuming the same
+    record send the same creation under the same key (the gateway replays one import), and the
+    tab that loses never erases the record of the import that goes on. Auth's sign-out exposes no
+    hook or event a feature may subscribe to, so a sign-out does not forget it (a lost session
+    resumes after signing in again).
+
   - Resuming: when the assistant's store starts in an organization (a reload, a new tab, a new
     session, a switch back), `OnboardingImportStore.restore` reads the person's record, and the
     assistant reopens (`restored`) on the `Import` screen, on any page of the organization, over a
     deep link too, since the person submitted it there.
-    - `finishing` (the space's provisioning was not confirmed): the uploaded file shows again,
-      held, and the assistant reconciles the finish with the progress (`getOnboarding`; it waits for
-      the read, and a failed read leaves the record for the next one), which names the one space a
-      person may provision in an organization. Provisioned: the import of the kept upload goes on
-      into it, with the creation toast and its `<tool> import started` part; still in progress: the
-      file is given back with `The space may not have been created`, whose Retry sends the same
-      body under the same key (a finish that landed meanwhile replays its answer); closed without
-      a space: the file and the record are dropped.
+    - `finishing` (the space's provisioning was not confirmed): the assistant opens at once, the
+      uploaded file shown again and held, and reconciles the finish with the progress
+      (`getOnboarding`; until the read answers the card shows its skeleton, and a failed read its
+      error and Retry, the record kept), which names the one space a person may provision in an
+      organization. Provisioned: the import of the kept upload goes on into it under the kept
+      creation key, with the creation toast and its `<tool> import started` part; still in
+      progress: the file is given back with `The space may not have been created`, whose Retry
+      sends the same body under the same key (a finish that landed meanwhile replays its answer);
+      closed without a space: the file and the record are dropped and the assistant closes.
     - Later steps (`importing`, `Back` and `Set up later` gone, no creation toast again): `recover`
       reads the import (`getImport`); without an import id (the creation's answer was lost) it
       sends `createImport` again with the record's key and exact body (upload, space, time zone),
       which replays the original answer or creates it once. An import is never looked up by its
       file name or space (`listImports` is not used): an earlier import of the same file into the
-      same space is never adopted. A replay the gateway cannot confirm stops as
-      `The import could not be confirmed` / `It may already be in the space: open it before
-choosing the file again.`: `422 idempotency.key-reused` (another body under the key), or
-      `409 import.upload-used` once the key's 24 hours passed. From there it goes on as before: an
+      same space is never adopted. A creation the gateway cannot confirm stops as
+      `The import could not be confirmed`, which asks to open the space before choosing the file
+      again: `422 idempotency.key-reused` (another body under the key), or
+      `409 import.upload-used` (an import already came from the upload, under the key once its
+      24 hours passed, or elsewhere). From there it goes on as before: an
       import `analyzing` is followed and started when `ready`, as the person is watching; `queued`
       or `running` is followed to its end; a terminal one shows its outcome (`completed` opens the
       imported list with `Import finished`, the others the stopped panel). An import found already

@@ -1,6 +1,11 @@
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal, type WritableSignal } from '@angular/core';
+import {
+  createEnvironmentInjector,
+  EnvironmentInjector,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { of, Subject, throwError } from 'rxjs';
@@ -731,8 +736,8 @@ describe('OnboardingImportStore', () => {
         finish: FINISH,
         spaceId: null,
         firstListId: null,
-        timeZone: null,
-        createKey: null,
+        timeZone: expect.any(String) as unknown,
+        createKey: '00000000-0000-4000-8000-000000000002',
         importId: null,
         step: 'finishing',
       });
@@ -781,6 +786,48 @@ describe('OnboardingImportStore', () => {
         '00000000-0000-4000-8000-000000000002',
       );
       expect(api['reserve']).toHaveBeenCalledTimes(0);
+    });
+
+    it('lets two tabs resuming the same record send one creation key, and keeps the winner’s record', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      const before: Setup = setup();
+      await uploaded(before.store);
+      before.store.hold();
+      before.store.rememberFinish(FINISH);
+      const shared: OnboardingImportRecord | null = kept();
+
+      const { api }: Setup = reload();
+      const environment: EnvironmentInjector = TestBed.inject(EnvironmentInjector);
+      const first: OnboardingImportStore = createEnvironmentInjector(
+        [OnboardingImportStore],
+        environment,
+      ).get(OnboardingImportStore);
+      const second: OnboardingImportStore = createEnvironmentInjector(
+        [OnboardingImportStore],
+        environment,
+      ).get(OnboardingImportStore);
+      TestBed.tick();
+      expect(first.restore()).toEqual({ kind: 'finish', finish: FINISH });
+      expect(second.restore()).toEqual({ kind: 'finish', finish: FINISH });
+      api['read'].mockReturnValue(new Promise<OnboardingImportRun>(() => undefined));
+      api['create']
+        .mockResolvedValueOnce(run('analyzing'))
+        .mockRejectedValueOnce(problem(409, 'import.upload-used'));
+
+      void first.prepare(TARGET);
+      await vi.waitFor(() => {
+        expect(kept()?.importId).toBe('i-1');
+      });
+      await expect(second.prepare(TARGET)).resolves.toBe('stopped');
+
+      expect(api['create'].mock.calls.map((call: unknown[]) => call[3])).toEqual([
+        shared?.createKey,
+        shared?.createKey,
+      ]);
+      expect(api['create'].mock.calls[1]).toEqual(api['create'].mock.calls[0]);
+      expect(second.problem()).toBe('unconfirmed');
+      expect(first.stage()).toBe('analyzing');
+      expect(kept()).toEqual(expect.objectContaining({ importId: 'i-1', step: 'analyzing' }));
     });
 
     it('drops the restored file, and its record, when abandoned', () => {

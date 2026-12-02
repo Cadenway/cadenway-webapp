@@ -94,10 +94,10 @@ export type OnboardingImportRecordStep =
  * `upload-lost` (the upload lapsed or was used: `404 import.upload-not-found`,
  * `409 import.upload-used`), `lost` (the import kept after a reload is gone:
  * `404 import.not-found`), `unconfirmed` (a creation of unknown outcome sent again under its key
- * could not be confirmed: `422 idempotency.key-reused`, or `409 import.upload-used` once the key
- * expired), `forbidden` (no `edit` on the space), `refused` (another definite refusal) or
- * `unknown` (an answer was lost, or the import or the members could not be read: Retry sends the
- * same request again, which is safe).
+ * could not be confirmed: `422 idempotency.key-reused`, or `409 import.upload-used`, an import
+ * already made from the upload), `forbidden` (no `edit` on the space), `refused` (another
+ * definite refusal) or `unknown` (an answer was lost, or the import or the members could not be
+ * read: Retry sends the same request again, which is safe).
  *
  * @type {'failed' | 'cancelled' | 'expired' | 'active' | 'upload-lost' | 'lost' | 'unconfirmed' | 'forbidden' | 'refused' | 'unknown'}
  */

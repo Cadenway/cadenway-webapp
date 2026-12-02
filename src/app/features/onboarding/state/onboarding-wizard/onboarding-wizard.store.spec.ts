@@ -2094,6 +2094,24 @@ describe('OnboardingWizardStore', () => {
         expect(store.restored()).toBe(true);
       });
 
+      it('opens at once while the progress is read, and stays open when that read fails', () => {
+        const { store, fakes }: Setup = setup(null, (arranged: Fakes): void => {
+          unconfirmed(arranged);
+          arranged.failed.set(true);
+        });
+
+        expect(store.restored()).toBe(true);
+        expect(store.closed()).toBe(false);
+        expect(store.seeded()).toBe(false);
+        expect(fakes.importer.prepare).not.toHaveBeenCalled();
+        expect(fakes.importer.release).not.toHaveBeenCalled();
+
+        fakes.failed.set(false);
+        fakes.progress.set(progress(3, {}, true));
+        TestBed.tick();
+
+        expect(fakes.importer.prepare).toHaveBeenCalledTimes(1);
+      });
       it('gives the file back when the space was not provisioned, and Retry sends the same key', async () => {
         const { store, fakes }: Setup = setup(
           progress(4, { step: 'import', name: 'Product', prefix: 'PRO' }),

@@ -241,6 +241,17 @@ interface OnboardingImportRuns {
   restored: OnboardingImportRecord | null;
 
   /**
+   * Property restoredImportId
+   *
+   * @description
+   * The import a restored record names, before this store read it, so settling it (a
+   * `404 import.not-found`) still recognises the record as its own.
+   *
+   * @type {string | null}
+   */
+  restoredImportId: string | null;
+
+  /**
    * Property timeZone
    *
    * @description
@@ -869,6 +880,7 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
         target: null,
         uploadId: null,
         restored: null,
+        restoredImportId: null,
         timeZone: null,
         createKey: null,
         pairs: null,
@@ -921,6 +933,9 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
         runs.file = null;
         runs.transfer = null;
         runs.uploadId = null;
+        runs.restoredImportId = null;
+        runs.createKey = null;
+        runs.timeZone = null;
         runs.reserveKey = null;
         patchState(store, {
           fileName: null,
@@ -997,6 +1012,23 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
         }
       };
 
+      // Whether a kept record is this store's operation: the same upload, and the same import once
+      // one is known, else the same creation key.
+      const owns: (record: OnboardingImportRecord) => boolean = (
+        record: OnboardingImportRecord,
+      ): boolean => {
+        const uploadId: string | null = runs.uploadId ?? runs.transfer?.uploadId ?? null;
+        if (record.uploadId !== uploadId) return false;
+        if (record.importId !== null) {
+          return record.importId === (store.run()?.id ?? runs.restoredImportId);
+        }
+        return (
+          record.createKey === null ||
+          runs.createKey === null ||
+          record.createKey === runs.createKey
+        );
+      };
+
       // Keeps the import's record for the person and organization before a write is sent (the
       // finish that provisions its space included) and once an answer moved the import on, so a
       // reload finds what was sent and resumes it safely.
@@ -1014,8 +1046,19 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
         if (organizationId === null || tool === null || fileName === null || uploadId === null) {
           return;
         }
+        const userId: string = store._workspace.user().id;
+        const kept: OnboardingImportRecord | null = store._records.read(userId, organizationId);
+        // Another tab resuming the same upload already holds its import: never step it back.
+        if (
+          kept !== null &&
+          kept.uploadId === uploadId &&
+          kept.importId !== null &&
+          store.run() === null
+        ) {
+          return;
+        }
         const target: OnboardingImportTarget | null = runs.target;
-        store._records.write(store._workspace.user().id, organizationId, {
+        store._records.write(userId, organizationId, {
           source: tool,
           fileName: fileName.trim(),
           fileSize: store.fileSize(),
@@ -1038,22 +1081,30 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
 
       // Forgets the record once nothing is left to resume: the import completed, stopped (failed,
       // cancelled, expired, refused), was discarded or is gone.
-      const forget: () => void = (): void => {
+      // Clears the record only while it still describes this store's operation, read again just
+      // before: another tab resuming the same record may have moved it on (its import created
+      // under the shared key), and settling this tab's stretch must not erase that one.
+      const clearOwn: (only: (record: OnboardingImportRecord) => boolean) => void = (
+        only: (record: OnboardingImportRecord) => boolean,
+      ): void => {
         const organizationId: string | null = store._organizationId();
-        if (organizationId !== null) {
-          store._records.clear(store._workspace.user().id, organizationId);
+        if (organizationId === null) return;
+        const userId: string = store._workspace.user().id;
+        const record: OnboardingImportRecord | null = store._records.read(userId, organizationId);
+        if (record !== null && owns(record) && only(record)) {
+          store._records.clear(userId, organizationId);
         }
+      };
+
+      const forget: () => void = (): void => {
+        clearOwn((): boolean => true);
       };
 
       // Forgets a record still waiting for its space (`finishing`) once the file it names is no
       // longer the one submitted: changed, removed, not imported, or its finish refused.
       const forgetUnprovisioned: () => void = (): void => {
-        const organizationId: string | null = store._organizationId();
-        if (organizationId === null || store.stage() !== 'idle') return;
-        const userId: string = store._workspace.user().id;
-        if (store._records.read(userId, organizationId)?.step === 'finishing') {
-          store._records.clear(userId, organizationId);
-        }
+        if (store.stage() !== 'idle') return;
+        clearOwn((record: OnboardingImportRecord): boolean => record.step === 'finishing');
       };
 
       const stop: (problem: OnboardingImportProblem) => OnboardingImportEnd = (
@@ -1270,9 +1321,10 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
         const uploadId: string | null = runs.uploadId;
         const target: OnboardingImportTarget | null = runs.target;
         if (uploadId === null || target === null) return stop('upload-lost');
-        // A kept key means this exact body went out before with an outcome unknown: the same key
-        // and body replay the original answer (the same import), or create it once.
-        const replaying: boolean = runs.createKey !== null;
+        // The key is minted once (when `Create the space` is kept, or here) and kept in the record:
+        // every send of this creation, from this tab after an unknown outcome or from another tab
+        // resuming the same record, carries the same key and body, so the gateway replays the
+        // original answer (the same import) or creates it once.
         runs.createKey ??= crypto.randomUUID();
         runs.timeZone ??= timeZone();
         patchState(store, { stage: 'creating', problem: null });
@@ -1292,28 +1344,33 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
           if (isUnknownWriteOutcome(error)) {
             return pause((): Promise<OnboardingImportEnd> => create(organizationId, generation));
           }
-          runs.createKey = null;
-          runs.timeZone = null;
           const problem: ApiProblem | null = readProblem(error);
+          let ended: OnboardingImportEnd;
           switch (problem?.code) {
             case 'import.already-active':
-              return stop('active');
-            // Another body under the key, or, after the 24 hours of the key, an upload an import
-            // already used: whether the import sent first exists cannot be told, and is never
-            // guessed from another import.
+              ended = stop('active');
+              break;
+            // Another body under the key, or an import already made from the upload (under the
+            // key once expired, or elsewhere): whether that import is this one cannot be told,
+            // and it is never guessed from another import.
             case 'idempotency.key-reused':
-              return stop('unconfirmed');
             case 'import.upload-used':
-              return stop(replaying ? 'unconfirmed' : 'upload-lost');
+              ended = stop('unconfirmed');
+              break;
             case 'import.upload-not-found':
-              return stop('upload-lost');
+              ended = stop('upload-lost');
+              break;
             default:
-              return stop(
+              ended = stop(
                 problem?.status === 403 || problem?.code === 'space.not-found'
                   ? 'forbidden'
                   : 'refused',
               );
           }
+          // Dropped after the stop, which clears the record only while it is this creation's.
+          runs.createKey = null;
+          runs.timeZone = null;
+          return ended;
         }
         if (!live(organizationId, generation)) return 'dropped';
         runs.createKey = null;
@@ -1428,8 +1485,10 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
         rememberFinish(finish: OnboardingImportFinish): void {
           if (store.stage() !== 'idle' || !store.held()) return;
           runs.target = null;
-          runs.timeZone = null;
-          runs.createKey = null;
+          // The creation's key and body's time zone are fixed now and kept with the finish, so
+          // every tab and every reload creating this import sends the same request.
+          runs.createKey ??= crypto.randomUUID();
+          runs.timeZone ??= timeZone();
           write('finishing', finish);
         },
         release(keepRecord: boolean): void {
@@ -1450,8 +1509,6 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
           }
           runs.target = target;
           runs.uploadId = runs.transfer?.uploadId ?? runs.uploadId;
-          runs.timeZone = null;
-          runs.createKey = null;
           runs.pairs = null;
           patchState(store, { held: false });
           return create(organizationId, runs.generation);
@@ -1487,12 +1544,15 @@ function createOnboardingImportStore(): Type<OnboardingImportStoreInstance> {
             // assistant reconciles the finish with the onboarding progress.
             if (record.finish === null) return null;
             runs.target = null;
+            runs.createKey = record.createKey;
+            runs.timeZone = record.timeZone;
             patchState(store, { ...shown, upload: 'uploaded', uploadPercent: 100, held: true });
             return { kind: 'finish', finish: record.finish };
           }
           runs.target = { spaceId: record.spaceId, firstListId: record.firstListId };
           runs.timeZone = record.importId === null ? record.timeZone : null;
           runs.createKey = record.importId === null ? record.createKey : null;
+          runs.restoredImportId = record.importId;
           runs.restored = record;
           patchState(store, { ...shown, stage: RECORD_STAGES[record.step] });
           return { kind: 'import', target: runs.target };
