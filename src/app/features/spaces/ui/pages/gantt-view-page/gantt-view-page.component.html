@@ -154,16 +154,14 @@
     >
       <ng-template cwTimelineName let-item>
         @let shown = itemOf(item.id);
-        @let depth = depthOf(item.id);
         @let parent = parentOf(item.id);
+        @let assignees = assigneesOf(item.id);
         @if (nesting()) {
           @if (parent) {
             <button
               type="button"
               tabindex="-1"
               class="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              [class.ml-5]="depth === 1"
-              [class.ml-10]="depth >= 2"
               [attr.aria-expanded]="parent.open"
               [attr.aria-label]="subtasksLabel(item.id)"
               [title]="subtasksLabel(item.id)"
@@ -178,12 +176,7 @@
               />
             </button>
           } @else {
-            <span
-              aria-hidden="true"
-              class="size-5 shrink-0"
-              [class.ml-5]="depth === 1"
-              [class.ml-10]="depth >= 2"
-            ></span>
+            <span aria-hidden="true" class="size-5 shrink-0"></span>
           }
         }
         <button
@@ -192,7 +185,7 @@
           data-row-menu
           class="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-1 text-left text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
           [attr.data-task-row]="shown?.task?.key ?? null"
-          [attr.data-depth]="depth"
+          [attr.data-depth]="item.depth ?? 0"
           [attr.data-undated]="item.end ? null : ''"
           [cwContextMenuTriggerFor]="parent || !item.end ? rowMenu : taskMenu.menu()"
           (opened)="menuItem.set(item.id)"
@@ -205,7 +198,20 @@
           <span class="shrink-0 font-mono text-xs text-muted-foreground">{{
             shown?.task?.key
           }}</span>
+          @if (assignees.length > 0) {
+            <span class="sr-only">{{ assigneesText(assignees) }}</span>
+          }
         </button>
+      </ng-template>
+      <ng-template cwTimelineBarLabel let-item>
+        @let people = assigneesOf(item.id);
+        @if (people.length > 0) {
+          <span class="flex -space-x-1">
+            @for (person of people; track person.id) {
+              <cw-avatar size="xs" ring="background" [name]="person.name" [src]="person.avatar" />
+            }
+          </span>
+        }
       </ng-template>
     </cw-timeline>
   </div>

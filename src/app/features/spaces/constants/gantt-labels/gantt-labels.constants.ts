@@ -275,6 +275,8 @@ export function ganttTimelineLabels(): Required<CwTimelineLabels> {
     percent: (value: number): string => $localize`:@@spaces.gantt.percent:${value}:value:%`,
     durationHeader: $localize`:@@spaces.gantt.duration-header:Duration`,
     duration: (days: number): string => $localize`:@@spaces.gantt.duration:${days}:days: d`,
+    milestoneDuration: $localize`:@@spaces.gantt.milestone-duration:Milestone`,
+    undatedDuration: $localize`:@@spaces.gantt.undated-duration:—`,
     reveal: (name: string, range: string): string =>
       $localize`:@@spaces.gantt.reveal:Show ${name}:name: (${range}:range:)`,
     fitted: (count: number): string =>

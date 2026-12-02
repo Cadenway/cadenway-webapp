@@ -23,6 +23,7 @@ import {
   CwAlertDialogDescription,
   CwAlertDialogTitle,
 } from '@cadenway/ui/components/alert-dialog';
+import { CwAvatar } from '@cadenway/ui/components/avatar';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwContextMenuTriggerFor } from '@cadenway/ui/components/context-menu';
 import {
@@ -38,6 +39,7 @@ import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 import {
   CwTimeline,
   type CwTimelineItem,
+  CwTimelineBarLabelDef,
   type CwTimelineItemChange,
   CwTimelineNameDef,
   type CwTimelineRange,
@@ -172,8 +174,9 @@ function isScale(value: unknown): value is CwTimelineScale {
  * level (`ListTasksStore`, without a due window) on `cw-timeline`, grouped by the view's
  * `groupBy` (one `All tasks` group without it; `Cancelled` folded by status), each subtask right
  * after its parent and indented unless the view shows subtasks apart, each with its status, name,
- * key and duration, its bar filled with its progress (`taskProgress`), and the dated milestones
- * as full-height lines. The toolbar shows the period, the hint, the scale radios, zoom out and in
+ * key and duration (`Milestone` for a milestone, `—` without a date), its bar filled with its
+ * progress (`taskProgress`) and followed by its assignees' avatars (decorative: the name cell
+ * also reads `Assigned to …`), and the dated milestones as full-height lines. The toolbar shows the period, the hint, the scale radios, zoom out and in
  * along `GANTT_ZOOM_LADDER` with the scale and zoom, `Fit` (`cw-timeline`'s `fit()`, or
  * `Nothing to fit` without a dated task), `Today` and the previous and next periods; the scale,
  * period and folded groups live in `GanttViewStore`. Moving or resizing a bar, the arrow keys
@@ -197,6 +200,7 @@ function isScale(value: unknown): value is CwTimelineScale {
     CwAlertDialogCancel,
     CwAlertDialogDescription,
     CwAlertDialogTitle,
+    CwAvatar,
     CwButton,
     CwContextMenuTriggerFor,
     CwMenu,
@@ -208,6 +212,7 @@ function isScale(value: unknown): value is CwTimelineScale {
     CwMenuTriggerFor,
     CwStatusIcon,
     CwTimeline,
+    CwTimelineBarLabelDef,
     CwTimelineNameDef,
     CwToggleGroup,
     CwToggleGroupItem,
@@ -381,6 +386,20 @@ export class GanttViewPage {
       (value: string): string => value,
       this.subtasksOpen(),
     ),
+  );
+
+  /**
+   * Property peopleById
+   *
+   * @description
+   * The organization's members by id, whose avatars sit beside the bars.
+   *
+   * @type {Signal<ReadonlyMap<string, Person>>}
+   * @readonly
+   */
+  protected readonly peopleById: Signal<ReadonlyMap<string, Person>> = computed(
+    (): ReadonlyMap<string, Person> =>
+      new Map(this.writes.people().map((person: Person): [string, Person] => [person.id, person])),
   );
 
   /**
@@ -740,16 +759,39 @@ export class GanttViewPage {
   }
 
   /**
-   * Method depthOf
+   * Method assigneesOf
    *
    * @description
-   * How deep an item sits under its parents, for its indent.
+   * The members an item's task is assigned to, in its order, for the avatars beside its bar and
+   * the names its row cell reads; an id no member answers is left out.
    *
    * @param {string} id - The item id.
-   * @returns {number} The depth, 0 for a top-level task.
+   * @returns {readonly Person[]} The assignees.
    */
-  protected depthOf(id: string): number {
-    return this.chart().depths.get(id) ?? 0;
+  protected assigneesOf(id: string): readonly Person[] {
+    const ids: readonly string[] = this.itemOf(id)?.task.assigneeIds ?? [];
+    const people: ReadonlyMap<string, Person> = this.peopleById();
+    return ids.flatMap((personId: string): Person[] => {
+      const person: Person | undefined = people.get(personId);
+      return person ? [person] : [];
+    });
+  }
+
+  /**
+   * Method assigneesText
+   *
+   * @description
+   * The assignees in a row's name cell, for assistive technologies, since the avatars beside the
+   * bar are decorative: `Assigned to Inès Roy and Léa Petit`.
+   *
+   * @param {readonly Person[]} people - The assignees, at least one.
+   * @returns {string} The text.
+   */
+  protected assigneesText(people: readonly Person[]): string {
+    const names: string = new Intl.ListFormat(this.locale, { type: 'conjunction' }).format(
+      people.map((person: Person): string => person.name),
+    );
+    return $localize`:@@spaces.gantt.assignees:Assigned to ${names}:names:`;
   }
 
   /**

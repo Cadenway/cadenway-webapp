@@ -220,8 +220,12 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   folds or unfolds is kept while the view lives, for the task in every group. A folded subtask, its
   bar and its milestone line are not drawn. With subtasks apart (`separate`), the rows follow the
   read's order, not indented, without chevrons. Within a group, `cw-timeline` lists the dated rows
-  before the undated ones, so a subtask follows its parent when both are dated or both undated. A
-  row shows the status, name, key and duration. Its bar runs from the start date (when it is not
+  before the undated ones, so a subtask follows its parent when both are dated or both undated.
+  Each item carries its `depth` (the brick indents the name cell by 20 px a level and raises its
+  `aria-level`) and its `milestone` mark. A row shows the status, name, key and duration
+  (`Milestone` for a milestone, `—` without a date); the name cell also reads
+  `Assigned to <names>` for assistive technologies, since the assignees' avatars after the bar
+  (`cwTimelineBarLabel`) are decorative. Its bar runs from the start date (when it is not
   after the due date) to the due date; a milestone holds its due date. A task without a due date offers `Schedule`. The bar
   fill is `taskProgress`: done 100 %, cancelled 0, then the closed share of the subtasks, then of
   the checklist, else 80 % in review and 40 % in progress. The dated milestones are also drawn as
@@ -264,20 +268,17 @@ subtasks of CAD-482` for a parent (the chevron's toggle, so the keyboard reaches
     up to 2,000 calls a read), and their facts are not relayed. The `Dependencies` toggle, the
     menu's `Hide dependencies`, the conflict labels and the toast warnings wait for a list-level
     read.
-  - The assignees' avatars beside a bar are not drawn: `cw-timeline` has no label template.
-  - The duration column shows `1 d` for a milestone (`Jalon` in the mockup). An undated task
-    shows nothing (`—` in the mockup).
   - The bars' accessible names come from the brick, not the mockup's wording.
-  - `cw-timeline` has no row level for a subtask: its indent and chevron are in the name cell
-    only. The chevron is not a tab stop (the treegrid keeps one); the row menu toggles it from
-    the keyboard. `cw-task-menu` takes no extra item, so the task actions of a parent or an undated row are one level
-    down.
+  - The chevron is not a tab stop (the treegrid keeps one); the row menu toggles it from the
+    keyboard. `cw-task-menu` takes no extra item, so the task actions of a parent or an undated
+    row are one level down.
   - The brick's T key and Page Up/Down derive the period from the day `today` last read.
 
-| Unit                                                                                                                                                                                                                                                                          | Reason                                                         |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| `spaces.gantt.truncated`, `spaces.gantt.fit-title-truncated`, `spaces.gantt.nothing-to-fit-truncated`                                                                                                                                                                         | The mockup reads every task; it draws no capped read.          |
-| `spaces.gantt.undated`, `spaces.gantt.week`, `spaces.gantt.late*`, `spaces.gantt.conflict*`, `spaces.gantt.moved`, `spaces.gantt.scale-announce`, `spaces.gantt.zoom-announce`, `spaces.gantt.percent`, `spaces.gantt.move`, `spaces.gantt.fitted*`, `spaces.gantt.milestone` | The brick's own texts, which the mockup does not show as copy. |
+| Unit                                                                                                                                                                                                                                                                          | Reason                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `spaces.gantt.truncated`, `spaces.gantt.fit-title-truncated`, `spaces.gantt.nothing-to-fit-truncated`                                                                                                                                                                         | The mockup reads every task; it draws no capped read.                           |
+| `spaces.gantt.assignees`                                                                                                                                                                                                                                                      | The name cell's reading of the decorative avatars, which the mockup only draws. |
+| `spaces.gantt.undated`, `spaces.gantt.week`, `spaces.gantt.late*`, `spaces.gantt.conflict*`, `spaces.gantt.moved`, `spaces.gantt.scale-announce`, `spaces.gantt.zoom-announce`, `spaces.gantt.percent`, `spaces.gantt.move`, `spaces.gantt.fitted*`, `spaces.gantt.milestone` | The brick's own texts, which the mockup does not show as copy.                  |
 
 ## Sheet view
 
