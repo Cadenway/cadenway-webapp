@@ -493,7 +493,7 @@
     "account.status-message.icon-airplane": "Voyage",
     "account.status-message.icon-barbell": "Sport",
     "account.status-message.icon-book": "Formation",
-    "account.status-message.icon-button": "Icône du message : {$icon}. Changer",
+    "account.status-message.icon-current": "{$name} : {$icon}. Changer",
     "account.status-message.icon-calendar": "Agenda",
     "account.status-message.icon-car": "Trajet",
     "account.status-message.icon-chat": "Message",

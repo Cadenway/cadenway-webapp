@@ -121,8 +121,8 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   `data-access/`, with the `CurrentStatusMessage`, `StatusMessage` and `StatusMessageInput` types
   `@cadenway/api-client` exports since 1.8.0; `@core/realtime`'s `ownStatusMessageChanges` and
   `reconnected`. `@cadenway/ui` `alert`,
-  `dialog`, `input-group`, `popover` and `toggle-group`; the design system has no icon picker
-  brick, so the picker composes `cw-popover` and `cw-toggle-group`.
+  `dialog`, `icon-picker` (the message's pictogram, its English texts through
+  `provideCwIconPickerLabels`), `input-group` and `toggle-group`.
 - Auth's `.` entry (`SignOut`, `withSessionLock`), Workspace's `ports/workspace-context`, Errors' `errors.routes`,
   `@core/api` (problem reader), `@core/realtime`, `@core/theme`, `@shared/unsaved-changes`.
 - `@cadenway/ui` (`app-rail`, `avatar`, `button`, `dialog`, `input`, `input-otp`, `menu`,
