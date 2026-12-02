@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   OrganizationChoice,
+  OwnedOrganizationDeletion,
   ReceivedInvitation,
 } from '../../../models/organization/organization.interface';
 import { OrganizationApi } from './organization-api.service';
@@ -133,6 +134,45 @@ describe('OrganizationApi', () => {
         nextCursor: null,
       });
     expect(await invitations).toHaveLength(1);
+  });
+
+  it('follows the pages of the pending deletions and cancels one with an empty body', async () => {
+    const api: OrganizationApi = TestBed.inject(OrganizationApi);
+    const deletion: Record<string, unknown> = {
+      id: 'deletion-nord',
+      organizationId: 'org-atelier-nord',
+      name: 'Atelier Nord',
+      slug: 'atelier-nord',
+      deleteAt: '2027-01-09T10:00:00Z',
+    };
+
+    const listed: Promise<readonly OwnedOrganizationDeletion[]> = api.listOwnedDeletions();
+    http()
+      .expectOne(
+        (request) =>
+          request.url === '/v1/me/organization-deletions' && !request.params.has('cursor'),
+      )
+      .flush({ items: [deletion], nextCursor: 'page-2' });
+    await settle();
+    http()
+      .expectOne((request) => request.params.get('cursor') === 'page-2')
+      .flush({
+        items: [{ ...deletion, id: 'deletion-pivot', name: 'Studio Pivot' }],
+        nextCursor: null,
+      });
+    expect((await listed).map((item: OwnedOrganizationDeletion) => item.organizationName)).toEqual([
+      'Atelier Nord',
+      'Studio Pivot',
+    ]);
+
+    const cancelled: Promise<void> = api.cancelDeletion('deletion-nord');
+    const request: TestRequest = http().expectOne(
+      '/v1/me/organization-deletions/deletion-nord/cancellation',
+    );
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({});
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await expect(cancelled).resolves.toBeUndefined();
   });
 
   it('retries the switch to a just joined organization while it answers 404', async () => {

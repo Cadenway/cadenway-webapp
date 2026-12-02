@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -33,11 +33,18 @@ import type { AuthProblem } from '../../../models/auth-problem/auth-problem.inte
 import type {
   OrganizationChoice,
   OrganizationRole,
+  OwnedOrganizationDeletion,
+  PendingOrganizationDeletion,
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationChoiceStore } from '../../../state/organization-choice/organization-choice.store';
+import {
+  type DeletionCancellation,
+  OwnedDeletionsStore,
+  type OwnedDeletionsStoreInstance,
+} from '../../../state/owned-deletions/owned-deletions.store';
 import {
   type ReceivedTransferAnswer,
   ReceivedTransfersStore,
@@ -89,6 +96,38 @@ interface TransferNotice {
 }
 
 /**
+ * Interface DeletionNotice
+ *
+ * @description
+ * How the last cancellation of a deletion ended.
+ */
+interface DeletionNotice {
+  // #region Properties
+  /**
+   * Property text
+   *
+   * @description
+   * What happened.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly text: string;
+
+  /**
+   * Property error
+   *
+   * @description
+   * Whether it reads as an error.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly error: boolean;
+  // #endregion
+}
+
+/**
  * Component OrganizationsPage
  *
  * @description
@@ -97,6 +136,11 @@ interface TransferNotice {
  * organization` and `Sign out`. Choosing an organization moves the session to it and
  * opens `/<slug>`. An invitation named by `?invitation=` stands out. A failed list shows
  * `This page could not be loaded` with `Retry`; a lost session returns to `/login`.
+ *
+ * An organization the person owns whose deletion is scheduled (its `deletion`, or listed by
+ * `GET /v1/me/organization-deletions`) cannot be opened: its row says `Deletion scheduled for
+ * <date>` and offers `Cancel deletion`, which cancels it and reads the organizations and the
+ * deletions again. The mockup draws no such row.
  */
 @Component({
   selector: 'cw-organizations-page',
@@ -115,9 +159,10 @@ interface TransferNotice {
     CwSkeleton,
     DatePipe,
     NgIcon,
+    NgTemplateOutlet,
     RouterLink,
   ],
-  providers: [OrganizationChoiceStore, ReceivedTransfersStore],
+  providers: [OrganizationChoiceStore, ReceivedTransfersStore, OwnedDeletionsStore],
   templateUrl: './organizations-page.component.html',
 })
 export class OrganizationsPage {
@@ -335,6 +380,52 @@ export class OrganizationsPage {
     const role: string = this.roles[choice.role];
     return `${notice.text} ${$localize`:@@auth.organizations.transfer-role:Your role in ${organization}:organization:: ${role}:role:.`}`;
   });
+
+  /**
+   * Property deletions
+   *
+   * @description
+   * The pending deletions of the organizations the person owns, cancelled here.
+   *
+   * @type {OwnedDeletionsStoreInstance}
+   * @readonly
+   */
+  protected readonly deletions: OwnedDeletionsStoreInstance = inject(OwnedDeletionsStore);
+
+  /**
+   * Property scheduledOnly
+   *
+   * @description
+   * The pending deletions of organizations the organization list does not show (a list read
+   * before the scheduling, or a release that leaves the owner's entry out), shown after it.
+   *
+   * @type {Signal<readonly OwnedOrganizationDeletion[]>}
+   * @readonly
+   */
+  protected readonly scheduledOnly: Signal<readonly OwnedOrganizationDeletion[]> = computed(
+    (): readonly OwnedOrganizationDeletion[] =>
+      !this.store.organizations.isLoading() && this.store.loadProblem() === null
+        ? this.deletions
+            .listed()
+            .filter(
+              (deletion: OwnedOrganizationDeletion) =>
+                !this.store
+                  .choices()
+                  .some((choice: OrganizationChoice) => choice.id === deletion.organizationId),
+            )
+        : [],
+  );
+
+  /**
+   * Property deletionNotice
+   *
+   * @description
+   * How the last cancellation of a deletion ended, or null.
+   *
+   * @type {WritableSignal<DeletionNotice | null>}
+   * @readonly
+   */
+  protected readonly deletionNotice: WritableSignal<DeletionNotice | null> = signal(null);
   // #endregion
 
   // #region Constructor
@@ -386,6 +477,84 @@ export class OrganizationsPage {
     const destination: string | null = await this.store.choose(organization);
     if (destination !== null && !this.destroyRef.destroyed) {
       await this.router.navigateByUrl(destination, { replaceUrl: true });
+    }
+  }
+
+  /**
+   * Method deletionOf
+   *
+   * @description
+   * The pending deletion of an organization: its own `deletion`, else the one the owner's pending
+   * deletions list for it.
+   *
+   * @param {OrganizationChoice} organization - The organization.
+   * @returns {PendingOrganizationDeletion | null} The deletion, or null when none is pending.
+   */
+  protected deletionOf(organization: OrganizationChoice): PendingOrganizationDeletion | null {
+    return (
+      organization.deletion ??
+      this.deletions
+        .listed()
+        .find(
+          (deletion: OwnedOrganizationDeletion) => deletion.organizationId === organization.id,
+        ) ??
+      null
+    );
+  }
+
+  /**
+   * Method cancelDeletion
+   *
+   * @description
+   * Cancels the pending deletion of an organization and says how it ended; once cancelled, or no
+   * longer cancellable, the organizations are read again, so the row opens it again or leaves.
+   *
+   * @param {PendingOrganizationDeletion} deletion - The deletion.
+   * @param {string} organization - Name of the organization.
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async cancelDeletion(
+    deletion: PendingOrganizationDeletion,
+    organization: string,
+  ): Promise<void> {
+    this.deletionNotice.set(null);
+    const outcome: DeletionCancellation = await this.deletions.cancel(deletion.id);
+    if (this.destroyRef.destroyed) return;
+    switch (outcome) {
+      case 'cancelled':
+        this.store.reload();
+        this.deletionNotice.set({
+          text: $localize`:@@auth.organizations.deletion-cancelled:Deletion of ${organization}:organization: cancelled.`,
+          error: false,
+        });
+        return;
+      case 'gone':
+        this.store.reload();
+        this.deletionNotice.set({
+          text: $localize`:@@auth.organizations.deletion-gone:The deletion of ${organization}:organization: can no longer be cancelled.`,
+          error: true,
+        });
+        return;
+      case 'unavailable':
+        this.deletionNotice.set({
+          text: $localize`:@@auth.organizations.deletion-unavailable:Cancelling a deletion is unavailable right now. Try again in a moment.`,
+          error: true,
+        });
+        return;
+      case 'uncertain':
+        this.deletionNotice.set({
+          text: $localize`:@@auth.organizations.deletion-uncertain:The cancellation of ${organization}:organization: may not be recorded yet: its deletion still shows as scheduled.`,
+          error: true,
+        });
+        return;
+      case 'failed':
+        this.deletionNotice.set({
+          text: $localize`:@@auth.organizations.deletion-cancel-failed:The deletion could not be cancelled. Try again.`,
+          error: true,
+        });
+        return;
+      default:
+        return;
     }
   }
 

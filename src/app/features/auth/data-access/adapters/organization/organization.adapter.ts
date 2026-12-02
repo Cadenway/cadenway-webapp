@@ -3,6 +3,7 @@ import type {
   JoinedOrganization,
   MyOrganization,
   Organization,
+  OwnedOrganizationDeletion as OwnedOrganizationDeletionDto,
   ReceivedInvitation as ReceivedInvitationDto,
   ReceivedOwnershipTransfer as ReceivedOwnershipTransferDto,
 } from '@cadenway/api-client';
@@ -10,6 +11,7 @@ import type {
 import type {
   InvitationLinkPreview,
   OrganizationChoice,
+  OwnedOrganizationDeletion,
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
@@ -34,6 +36,30 @@ export function organizationChoice(
     role: organization.role,
     memberCount: organization.memberCount,
     plan: organization.plan,
+    deletion:
+      'deletion' in organization && organization.deletion
+        ? { id: organization.deletion.id, deleteAt: organization.deletion.deleteAt }
+        : null,
+  };
+}
+
+/**
+ * Function ownedOrganizationDeletion
+ *
+ * @description
+ * Keeps what the chooser shows of a pending deletion of an organization the person owns.
+ *
+ * @param {OwnedOrganizationDeletionDto} deletion - A listed deletion.
+ * @returns {OwnedOrganizationDeletion} The chooser entry.
+ */
+export function ownedOrganizationDeletion(
+  deletion: OwnedOrganizationDeletionDto,
+): OwnedOrganizationDeletion {
+  return {
+    id: deletion.id,
+    organizationId: deletion.organizationId,
+    organizationName: deletion.name,
+    deleteAt: deletion.deleteAt,
   };
 }
 

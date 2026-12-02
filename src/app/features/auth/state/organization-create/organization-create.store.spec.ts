@@ -24,6 +24,7 @@ const studio: OrganizationChoice = {
   role: 'owner',
   memberCount: 1,
   plan: 'free',
+  deletion: null,
 };
 
 /**

@@ -7,11 +7,16 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
 import type {
   OrganizationChoice,
+  OwnedOrganizationDeletion,
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationChoiceStore } from '../../../state/organization-choice/organization-choice.store';
+import {
+  type DeletionCancellation,
+  OwnedDeletionsStore,
+} from '../../../state/owned-deletions/owned-deletions.store';
 import { ReceivedTransfersStore } from '../../../state/received-transfers/received-transfers.store';
 import { OrganizationsPage } from './organizations-page.component';
 
@@ -30,6 +35,7 @@ const atelierNord: OrganizationChoice = {
   role: 'owner',
   memberCount: 18,
   plan: 'team',
+  deletion: null,
 };
 
 /**
@@ -147,6 +153,28 @@ function receivedTransfers(pending: readonly ReceivedOwnershipTransfer[]): Recor
 }
 
 /**
+ * Function ownedDeletions
+ *
+ * @description
+ * Builds a faked store of the pending deletions of the organizations the person owns.
+ *
+ * @param {readonly OwnedOrganizationDeletion[]} listed - The pending deletions listed.
+ * @param {DeletionCancellation} outcome - How a cancellation ends.
+ * @returns {Record<string, unknown>} The fake.
+ */
+function ownedDeletions(
+  listed: readonly OwnedOrganizationDeletion[] = [],
+  outcome: DeletionCancellation = 'cancelled',
+): Record<string, unknown> {
+  return {
+    listed: signal(listed),
+    pendingId: signal(null),
+    reload: vi.fn(),
+    cancel: vi.fn(() => Promise.resolve(outcome)),
+  };
+}
+
+/**
  * Function render
  *
  * @description
@@ -155,6 +183,7 @@ function receivedTransfers(pending: readonly ReceivedOwnershipTransfer[]): Recor
  * @param {FakeChooser} fake - The faked chooser store.
  * @param {Mock} signOut - The faked sign-out.
  * @param {Record<string, unknown>} [transfers] - The faked store of the transfers proposed.
+ * @param {Record<string, unknown>} [deletions] - The faked store of the pending deletions.
  * @returns {Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationsPage>; navigate: Mock }>}
  * The page and its fakes.
  */
@@ -162,6 +191,7 @@ async function render(
   fake: FakeChooser,
   signOut: Mock = vi.fn(() => Promise.resolve({ ok: true, value: undefined })),
   transfers: Record<string, unknown> = receivedTransfers([]),
+  deletions: Record<string, unknown> = ownedDeletions(),
 ): Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationsPage>; navigate: Mock }> {
   TestBed.configureTestingModule({
     imports: [OrganizationsPage],
@@ -182,6 +212,7 @@ async function render(
       providers: [
         { provide: OrganizationChoiceStore, useValue: fake.store },
         { provide: ReceivedTransfersStore, useValue: transfers },
+        { provide: OwnedDeletionsStore, useValue: deletions },
       ],
     },
   });
@@ -417,5 +448,124 @@ describe('OrganizationsPage', () => {
       expect(error?.textContent).toContain('The transfers of ownership are unavailable right now');
       expect(error?.querySelector('button')?.textContent.trim()).toBe('Retry');
     });
+  });
+
+  describe('the deletions scheduled by the owner', () => {
+    /**
+     * Constant scheduledNord
+     *
+     * @description
+     * Atelier Nord, whose deletion its owner scheduled.
+     *
+     * @type {OrganizationChoice}
+     */
+    const scheduledNord: OrganizationChoice = {
+      ...atelierNord,
+      deletion: { id: 'deletion-nord', deleteAt: '2027-01-09T10:00:00Z' },
+    };
+
+    it('shows a pending deletion with its date and Cancel deletion, and never opens it', async () => {
+      const fake: FakeChooser = chooser();
+      (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([scheduledNord]);
+      const { host }: Awaited<ReturnType<typeof render>> = await render(fake);
+
+      const row: Element | null = host.querySelector(
+        '[data-testid="scheduled-deletion-deletion-nord"]',
+      );
+      expect(row?.textContent).toContain('Atelier Nord');
+      expect(row?.textContent).toContain('Deletion scheduled for 9 January');
+      expect(host.textContent).not.toContain('Owner · 18 members');
+      const opener: HTMLButtonElement | undefined = Array.from(
+        host.querySelectorAll('button'),
+      ).find((button: HTMLButtonElement) => button.textContent.includes('Atelier Nord'));
+      expect(opener).toBeUndefined();
+      expect(fake.store['choose']).not.toHaveBeenCalled();
+    });
+
+    it('shows a deletion the owner list holds for an organization without its own', async () => {
+      const deletions: Record<string, unknown> = ownedDeletions([
+        {
+          id: 'deletion-nord',
+          organizationId: atelierNord.id,
+          organizationName: 'Atelier Nord',
+          deleteAt: '2027-01-09T10:00:00Z',
+        },
+        {
+          id: 'deletion-lumen',
+          organizationId: 'org-lumen',
+          organizationName: 'Lumen Cooperative',
+          deleteAt: '2027-01-12T10:00:00Z',
+        },
+      ]);
+      const { host }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        undefined,
+        deletions,
+      );
+
+      expect(host.querySelector('[data-testid="scheduled-deletion-deletion-nord"]')).not.toBeNull();
+      expect(
+        host.querySelector('[data-testid="scheduled-deletion-deletion-lumen"]')?.textContent,
+      ).toContain('Lumen Cooperative');
+    });
+
+    it('cancels the deletion and reads the organizations again', async () => {
+      const fake: FakeChooser = chooser();
+      (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([scheduledNord]);
+      const deletions: Record<string, unknown> = ownedDeletions();
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        undefined,
+        deletions,
+      );
+
+      host
+        .querySelector<HTMLButtonElement>('[data-testid="cancel-deletion-deletion-nord"]')
+        ?.click();
+      await fixture.whenStable();
+
+      expect(deletions['cancel']).toHaveBeenCalledWith('deletion-nord');
+      expect(fake.store['reload']).toHaveBeenCalledOnce();
+      expect(host.querySelector('[data-testid="deletion-notice"]')?.textContent.trim()).toBe(
+        'Deletion of Atelier Nord cancelled.',
+      );
+    });
+
+    it.each([
+      ['gone', 'The deletion of Atelier Nord can no longer be cancelled.', 1],
+      ['unavailable', 'Cancelling a deletion is unavailable right now. Try again in a moment.', 0],
+      [
+        'uncertain',
+        'The cancellation of Atelier Nord may not be recorded yet: its deletion still shows as scheduled.',
+        0,
+      ],
+      ['failed', 'The deletion could not be cancelled. Try again.', 0],
+    ])(
+      'says how a cancellation that did not apply ended (%s)',
+      async (outcome: string, text: string, reloads: number) => {
+        const fake: FakeChooser = chooser();
+        (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([
+          scheduledNord,
+        ]);
+        const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+          fake,
+          undefined,
+          undefined,
+          ownedDeletions([], outcome as DeletionCancellation),
+        );
+
+        host
+          .querySelector<HTMLButtonElement>('[data-testid="cancel-deletion-deletion-nord"]')
+          ?.click();
+        await fixture.whenStable();
+
+        expect(host.querySelector('[data-testid="deletion-notice"]')?.textContent.trim()).toBe(
+          text,
+        );
+        expect(fake.store['reload']).toHaveBeenCalledTimes(reloads);
+      },
+    );
   });
 });

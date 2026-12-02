@@ -44,6 +44,7 @@ const JOINED: OrganizationChoice = {
   role: 'member',
   memberCount: 19,
   plan: 'team',
+  deletion: null,
 };
 
 /**

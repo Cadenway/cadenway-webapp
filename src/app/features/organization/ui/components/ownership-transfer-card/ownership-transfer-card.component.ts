@@ -22,9 +22,9 @@ import type { PendingOwnershipTransfer } from '../../../models/ownership-transfe
  * Component OwnershipTransferCard
  *
  * @description
- * The `Danger zone` card of the General section (`Organisation.dc.html` lines 213-218), for the
- * owner, with its `Transfer ownership` row only: the organization's deletion is not served yet.
- * The row's text follows the transfer: the mockup's `You will become an administrator. The new
+ * The `Danger zone` card of the General section (`Organisation.dc.html` lines 213-223), for the
+ * owner: its `Transfer ownership` row, then the projected content, the page's
+ * `OrganizationDeletionRow`. The transfer row's text follows the transfer: the mockup's `You will become an administrator. The new
  * owner manages billing.` with `Transfer` (`transferRequested`); for a pending request, who must
  * accept it and by when, with `Cancel the request` (`cancelled`); for an expired one, when it
  * lapsed, with `Transfer` again. While the transfers are not served (`unavailable`) the row says
@@ -43,7 +43,7 @@ import type { PendingOwnershipTransfer } from '../../../models/ownership-transfe
       <h2 id="general-danger-title" class="px-4 pt-4 text-base leading-5 font-semibold">
         <ng-container i18n="@@organization.general.danger-zone">Danger zone</ng-container>
       </h2>
-      <div class="flex flex-wrap items-center gap-4 p-4">
+      <div class="flex flex-wrap items-center gap-4 border-b border-border p-4">
         <div class="flex min-w-0 flex-1 basis-64 flex-col gap-0.5">
           <span class="leading-5 font-medium" i18n="@@organization.general.transfer-title"
             >Transfer ownership</span
@@ -97,6 +97,7 @@ import type { PendingOwnershipTransfer } from '../../../models/ownership-transfe
           </button>
         }
       </div>
+      <ng-content />
     </section>
   `,
 })

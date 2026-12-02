@@ -16,9 +16,11 @@ import { unsavedChangesGuard } from '@shared/unsaved-changes';
 
 import { MembersApi } from '../../../data-access/services/members-api/members-api.service';
 import { OrganizationApi } from '../../../data-access/services/organization-api/organization-api.service';
+import { OrganizationDeletionApi } from '../../../data-access/services/organization-deletion-api/organization-deletion-api.service';
 import { OwnershipTransferApi } from '../../../data-access/services/ownership-transfer-api/ownership-transfer-api.service';
 import type { MemberPage } from '../../../models/member/member.interface';
 import type { OrganizationProfile } from '../../../models/organization/organization-profile.interface';
+import type { OrganizationDeletionImpact } from '../../../models/organization-deletion/organization-deletion.interface';
 import type { PendingOwnershipTransfer } from '../../../models/ownership-transfer/ownership-transfer.interface';
 import { GeneralPage } from './general-page.component';
 
@@ -56,6 +58,22 @@ const PENDING: PendingOwnershipTransfer = {
   recipientMemberId: 'member-ines',
   recipientName: 'Inès Robert',
   expiresAt: '2026-11-15T09:00:00Z',
+};
+
+/**
+ * Constant IMPACT
+ *
+ * @description
+ * What deleting Atelier Nord removes, as the mockup counts it.
+ *
+ * @type {OrganizationDeletionImpact}
+ */
+const IMPACT: OrganizationDeletionImpact = {
+  members: 16,
+  guests: 2,
+  spaces: 6,
+  tasks: 1284,
+  storageBytes: 1_240_000_000,
 };
 
 /**
@@ -233,9 +251,15 @@ describe('GeneralPage', () => {
   let transfers: Record<'current' | 'request' | 'cancel', Mock>;
   let members: { all: Mock };
   let reauthenticate: Mock;
+  let deletions: Record<'impact' | 'schedule' | 'pending', Mock>;
 
   beforeEach(() => {
     role = 'admin';
+    deletions = {
+      impact: vi.fn(() => Promise.resolve(IMPACT)),
+      schedule: vi.fn(() => Promise.resolve('2027-01-01T10:00:00Z')),
+      pending: vi.fn(() => Promise.resolve([])),
+    };
     transfers = {
       current: vi.fn(() => Promise.resolve(null)),
       request: vi.fn(() => Promise.resolve(PENDING)),
@@ -273,6 +297,7 @@ describe('GeneralPage', () => {
             },
             { path: ':org/organization/members', component: OtherSection },
             { path: ':org/organization/billing', component: OtherSection },
+            { path: 'organizations', component: OtherSection },
           ],
           withErrorBoundaries({ defaultErrorComponent: RouteErrorBoundary }),
         ),
@@ -291,6 +316,7 @@ describe('GeneralPage', () => {
         },
         { provide: WORKSPACE_REFRESH, useValue: { refresh } },
         { provide: OwnershipTransferApi, useValue: transfers },
+        { provide: OrganizationDeletionApi, useValue: deletions },
         { provide: MembersApi, useValue: members },
         {
           provide: ReauthenticationService,
@@ -1021,6 +1047,286 @@ describe('GeneralPage', () => {
 
       expect(byTestId(harness, 'ownership-transfer')).toBeNull();
       expect(transfers.current).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the deletion of the organization', () => {
+    /**
+     * Function later
+     *
+     * @description
+     * A refusal that arrives as a network answer does, after the page rendered the request
+     * under way, so the confirmation sees it pending.
+     *
+     * @param {Error} error - The refusal.
+     * @returns {Promise<never>} Rejects after 50 ms.
+     */
+    function later(error: Error): Promise<never> {
+      return new Promise<never>((_resolve: unknown, reject: (reason: Error) => void) => {
+        setTimeout(() => {
+          reject(error);
+        }, 50);
+      });
+    }
+
+    /**
+     * Function confirmField
+     *
+     * @description
+     * The field of the confirmation where the name is typed.
+     *
+     * @returns {HTMLInputElement | null} The field, while the confirmation shows.
+     */
+    function confirmField(): HTMLInputElement | null {
+      return document.querySelector<HTMLInputElement>('input[id^="cw-alert-dialog-confirm-"]');
+    }
+
+    /**
+     * Function confirmButton
+     *
+     * @description
+     * The confirmation's `Delete organization`.
+     *
+     * @returns {HTMLButtonElement | null} The button, while the confirmation shows.
+     */
+    function confirmButton(): HTMLButtonElement | null {
+      return document.querySelector<HTMLButtonElement>(
+        '[data-testid="organization-deletion-confirm"]',
+      );
+    }
+
+    /**
+     * Function openConfirmation
+     *
+     * @description
+     * Opens the section as the owner, then the deletion confirmation.
+     *
+     * @returns {Promise<RouterTestingHarness>} The harness.
+     */
+    async function openConfirmation(): Promise<RouterTestingHarness> {
+      const harness: RouterTestingHarness = await open();
+      await expect
+        .poll(
+          () =>
+            (byTestId(harness, 'organization-deletion-open') as HTMLButtonElement | null)?.disabled,
+        )
+        .toBe(false);
+      byTestId(harness, 'organization-deletion-open')?.click();
+      await expect.poll(() => confirmField()).not.toBeNull();
+      harness.detectChanges();
+      return harness;
+    }
+
+    /**
+     * Function typeName
+     *
+     * @description
+     * Types a name in the confirmation, as the person does.
+     *
+     * @param {RouterTestingHarness} harness - The harness.
+     * @param {string} value - What is typed.
+     */
+    function typeName(harness: RouterTestingHarness, value: string): void {
+      const field: HTMLInputElement | null = confirmField();
+      if (field === null) throw new Error('No confirmation field');
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      harness.detectChanges();
+    }
+
+    beforeEach(() => {
+      role = 'owner';
+    });
+
+    it('shows what the deletion removes in the danger zone', async () => {
+      const harness: RouterTestingHarness = await open();
+
+      await expect
+        .poll(() => byTestId(harness, 'organization-deletion-text')?.textContent.trim())
+        .toBe('6 spaces, 1,284 tasks and 1.2 GB of files deleted after 30 days.');
+      expect(deletions.impact).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      [{ spaces: null, tasks: null }, '1.2 GB of files deleted after 30 days.'],
+      [{ storageBytes: null }, '6 spaces and 1,284 tasks deleted after 30 days.'],
+      [
+        { spaces: null, tasks: null, storageBytes: null },
+        '16 members and 2 guests lose access, everything is deleted after 30 days.',
+      ],
+    ])(
+      'leaves out the numbers the gateway could not read',
+      async (missing: Partial<OrganizationDeletionImpact>, text: string) => {
+        deletions.impact.mockResolvedValueOnce({ ...IMPACT, ...missing });
+        const harness: RouterTestingHarness = await open();
+
+        await expect
+          .poll(() => byTestId(harness, 'organization-deletion-text')?.textContent.trim())
+          .toBe(text);
+      },
+    );
+
+    it('keeps the action unavailable until organization-service serves the deletion', async () => {
+      deletions.impact.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+      const harness: RouterTestingHarness = await open();
+
+      await expect
+        .poll(() => byTestId(harness, 'organization-deletion-text')?.textContent.trim())
+        .toBe('The deletion of the organization is not available yet.');
+      expect((byTestId(harness, 'organization-deletion-open') as HTMLButtonElement).disabled).toBe(
+        true,
+      );
+    });
+
+    it('shows a failed read inline with Retry', async () => {
+      deletions.impact.mockRejectedValueOnce(problem(500, 'upstream.failed'));
+      const harness: RouterTestingHarness = await open();
+      await expect.poll(() => byTestId(harness, 'organization-deletion-retry') !== null).toBe(true);
+
+      byTestId(harness, 'organization-deletion-retry')?.click();
+
+      await expect.poll(() => byTestId(harness, 'organization-deletion-open') !== null).toBe(true);
+      expect(deletions.impact).toHaveBeenCalledTimes(2);
+    });
+
+    it('confirms only once the name is typed, then opens the organization picker', async () => {
+      const harness: RouterTestingHarness = await openConfirmation();
+
+      expect(document.body.textContent).toContain('Delete Atelier Nord?');
+      expect(
+        document.querySelector('[data-testid="organization-deletion-impact"]')?.textContent.trim(),
+      ).toBe(
+        '16 members and 2 guests will lose access to 6 spaces and 1,284 tasks. Restoration possible for 30 days, then permanent deletion.',
+      );
+      confirmButton()?.click();
+      typeName(harness, 'Atelier');
+      confirmButton()?.click();
+      expect(confirmButton()?.getAttribute('aria-disabled')).toBe('true');
+      expect(deletions.schedule).not.toHaveBeenCalled();
+
+      typeName(harness, '  Atelier Nord ');
+      confirmButton()?.click();
+
+      await expect.poll(() => TestBed.inject(Router).url).toBe('/organizations');
+      expect(deletions.schedule).toHaveBeenCalledWith('Atelier Nord', 3, expect.any(String));
+    });
+
+    it('sends the scheduling again with the same key after the reauthentication', async () => {
+      deletions.schedule.mockRejectedValueOnce(problem(403, 'auth.reauthentication-required'));
+      reauthenticate.mockImplementationOnce(async (operation: () => Promise<unknown>) => {
+        try {
+          return await operation();
+        } catch {
+          return operation();
+        }
+      });
+      const harness: RouterTestingHarness = await openConfirmation();
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await expect.poll(() => TestBed.inject(Router).url).toBe('/organizations');
+      const [first, second]: unknown[][] = deletions.schedule.mock.calls;
+      expect(second).toEqual(first);
+    });
+
+    it('leaves without asking about unsaved edits once the deletion is scheduled', async () => {
+      const harness: RouterTestingHarness = await openConfirmation();
+      type(harness, 'organization-name', 'Nord');
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await expect.poll(() => TestBed.inject(Router).url).toBe('/organizations');
+      expect(button('Discard')).toBeUndefined();
+    });
+
+    it('treats a deletion already pending as scheduled', async () => {
+      deletions.schedule.mockRejectedValueOnce(problem(409, 'organization.deletion-scheduled'));
+      const harness: RouterTestingHarness = await openConfirmation();
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await expect.poll(() => TestBed.inject(Router).url).toBe('/organizations');
+    });
+
+    it('shows the refused name in the confirmation and reads the organization again', async () => {
+      deletions.schedule.mockImplementationOnce(() =>
+        later(problem(422, 'organization.deletion-confirmation-mismatch')),
+      );
+      const harness: RouterTestingHarness = await openConfirmation();
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await expect
+        .poll(() => {
+          harness.detectChanges();
+          return document
+            .querySelector('[data-testid="organization-deletion-mismatch"]')
+            ?.textContent.trim();
+        })
+        .toBe('Type the exact name of the organization to confirm.');
+      expect(api['current']).toHaveBeenCalledTimes(2);
+      expect(TestBed.inject(Router).url).toBe('/atelier-nord/organization/general');
+    });
+
+    it('checks the pending deletions after a lost answer before calling it scheduled', async () => {
+      deletions.schedule.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+      deletions.pending.mockResolvedValueOnce([
+        { id: 'deletion-nord', organizationId: 'org-nord', deleteAt: '2027-01-01T10:00:00Z' },
+      ]);
+      const harness: RouterTestingHarness = await openConfirmation();
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await expect.poll(() => TestBed.inject(Router).url).toBe('/organizations');
+      expect(deletions.pending).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the confirmation open and the key after a lost answer the list does not show', async () => {
+      deletions.schedule.mockImplementationOnce(() =>
+        later(new HttpErrorResponse({ status: 504 })),
+      );
+      const harness: RouterTestingHarness = await openConfirmation();
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await vi.waitFor(() => {
+        expect(toasts.warning).toHaveBeenCalledWith('The deletion may not have been scheduled', {
+          description: 'Confirming it again is safe.',
+        });
+      });
+      harness.detectChanges();
+      expect(confirmField()).not.toBeNull();
+
+      confirmButton()?.click();
+      await expect.poll(() => TestBed.inject(Router).url).toBe('/organizations');
+      const [first, second]: unknown[][] = deletions.schedule.mock.calls;
+      expect(second[2]).toBe(first[2]);
+    });
+
+    it('closes the confirmation when the deletion is not served yet', async () => {
+      deletions.schedule.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+      const harness: RouterTestingHarness = await openConfirmation();
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await vi.waitFor(() => {
+        expect(toasts.error).toHaveBeenCalledWith(
+          'The deletion of the organization is not available yet',
+          { description: 'Try again later.' },
+        );
+      });
+      await expect.poll(() => confirmField()).toBeNull();
+      expect(byTestId(harness, 'organization-deletion-text')?.textContent.trim()).toBe(
+        'The deletion of the organization is not available yet.',
+      );
+    });
+
+    it('is not offered to an administrator', async () => {
+      role = 'admin';
+      const harness: RouterTestingHarness = await open();
+
+      expect(byTestId(harness, 'organization-deletion-open')).toBeNull();
+      expect(deletions.impact).not.toHaveBeenCalled();
     });
   });
 });
