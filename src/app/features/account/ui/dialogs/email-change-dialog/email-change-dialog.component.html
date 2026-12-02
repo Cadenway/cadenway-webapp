@@ -88,14 +88,25 @@
         </p>
       }
     } @else {
-      <label
-        id="email-change-code-label"
-        for="email-change-code"
-        class="text-sm leading-5 font-medium select-none"
-        data-testid="email-change-sent-to"
-        i18n="@@account.profile.code-sent-to"
-        >Code sent to {{ sentTo() }}</label
-      >
+      @if (deliveryUncertain()) {
+        <label
+          id="email-change-code-label"
+          for="email-change-code"
+          class="text-sm leading-5 font-medium select-none"
+          data-testid="email-change-sent-to"
+          i18n="@@account.profile.code-maybe-sent-to"
+          >A code may have been sent to {{ sentTo() }}</label
+        >
+      } @else {
+        <label
+          id="email-change-code-label"
+          for="email-change-code"
+          class="text-sm leading-5 font-medium select-none"
+          data-testid="email-change-sent-to"
+          i18n="@@account.profile.code-sent-to"
+          >Code sent to {{ sentTo() }}</label
+        >
+      }
       <cw-input-otp
         [id]="'email-change-code'"
         ariaLabel="Verification code"

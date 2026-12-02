@@ -6,8 +6,10 @@ import {
   SessionsService,
   TwoStepVerificationService,
 } from '@cadenway/api-client';
-import { NEVER, of, throwError, TimeoutError } from 'rxjs';
+import { NEVER, Observable, of, throwError, TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+
+import { WriteOutcomeUnknownError } from '@features/auth';
 
 import type { SecurityOverview } from '../../../models/two-step/security-overview.interface';
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
@@ -139,6 +141,35 @@ describe('SecurityApi', () => {
     expect(overview.sessions.map((session) => session.id)).toEqual(['s1', 's2']);
   });
 
+  it('cancels the session pages at the shared lock bound and asks for no page after it', async () => {
+    vi.useFakeTimers();
+    const late: Mock = vi.fn();
+    sessions.listSessions
+      .mockReturnValueOnce(
+        of({ items: [openSession('s1', true, '2026-11-08T09:00:00Z')], nextCursor: 'c1' }),
+      )
+      .mockReturnValueOnce(
+        new Observable<unknown>((subscriber) => {
+          const answer: ReturnType<typeof setTimeout> = setTimeout(() => {
+            late();
+            subscriber.next({ items: [], nextCursor: 'c2' });
+            subscriber.complete();
+          }, 9_000);
+          return (): void => {
+            clearTimeout(answer);
+          };
+        }),
+      );
+
+    const reading: Promise<unknown> = api.overview('u-camille').catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    expect(await reading).toBeInstanceOf(TimeoutError);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(late).not.toHaveBeenCalled();
+    expect(sessions.listSessions).toHaveBeenCalledTimes(2);
+  });
+
   it('refuses to read another account', async () => {
     await expect(api.overview('u-someone-else')).rejects.toBeInstanceOf(AccountChangedError);
     expect(twoStep['getTwoStepVerification']).not.toHaveBeenCalled();
@@ -206,5 +237,20 @@ describe('SecurityApi', () => {
     expect(request.mock.calls[0]?.[1]).toMatchObject({ mode: 'exclusive' });
     await expect(request.mock.results[0]?.value).rejects.toBeInstanceOf(TimeoutError);
     expect(sessions.revokeSession).not.toHaveBeenCalled();
+  });
+
+  it('cancels a write the gateway never answers and releases the lock, as an unknown outcome', async () => {
+    vi.useFakeTimers();
+    const cancelled: Mock = vi.fn();
+    sessions.revokeSession.mockReturnValue(new Observable<never>(() => cancelled));
+
+    const writing: Promise<void> = expect(
+      api.revokeSession('u-camille', 's2'),
+    ).rejects.toBeInstanceOf(WriteOutcomeUnknownError);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await writing;
+    expect(cancelled).toHaveBeenCalledTimes(1);
+    await expect(request.mock.results[0]?.value).rejects.toBeInstanceOf(WriteOutcomeUnknownError);
   });
 });

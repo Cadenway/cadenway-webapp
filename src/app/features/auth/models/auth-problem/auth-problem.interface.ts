@@ -39,5 +39,18 @@ export interface AuthProblem {
    * @readonly
    */
   readonly remainingAttempts: number | null;
+
+  /**
+   * Property outcomeUnknown
+   *
+   * @description
+   * True when the request was sent but not answered within the session lock's bound
+   * (`WriteOutcomeUnknownError`, status zero): the gateway may have applied it, so it is never
+   * shown as a refusal. Absent otherwise.
+   *
+   * @type {true | undefined}
+   * @readonly
+   */
+  readonly outcomeUnknown?: true;
   // #endregion
 }

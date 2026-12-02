@@ -15,9 +15,9 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/browser';
-import { defer, firstValueFrom } from 'rxjs';
+import type { Observable } from 'rxjs';
 
-import { withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import type { AccountSession } from '../../../models/session/session.interface';
 import type { SecurityOverview } from '../../../models/two-step/security-overview.interface';
@@ -33,8 +33,6 @@ import {
   toSecurityKey,
   toTwoStepOverview,
 } from '../../adapters/two-step/two-step.adapter';
-import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
-import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
 
 /**
@@ -149,8 +147,10 @@ export class SecurityApi {
    *
    * @description
    * Reads the section at once: the account (address and password date), its two-step
-   * verification and every open session, following the cursor. It rejects rather than return
-   * part of the sessions, and stops when the signal aborts.
+   * verification and every open session, following the cursor, under the shared session lock
+   * (`SessionAccount.read`). It rejects rather than return part of the sessions. Every request goes
+   * through the lock's signal, so the lock's 8 s bound or the caller's abort cancels the request
+   * under way and sends no further page.
    *
    * @param {string} userId - The account the page shows.
    * @param {AbortSignal} [signal] - Aborts the read when the page no longer needs it.
@@ -159,25 +159,21 @@ export class SecurityApi {
    * @throws {IncompleteSessionListError} When the session cursor does not end.
    */
   public async overview(userId: string, signal?: AbortSignal): Promise<SecurityOverview> {
-    signal?.throwIfAborted();
-    return firstValueFrom(
-      withSessionLock(
-        () =>
-          defer(async (): Promise<SecurityOverview> => {
-            const user: CurrentUser = await this.sessionAccount.check(userId);
-            const [twoStep, sessions]: [TwoStepVerification, AccountSession[]] = await Promise.all([
-              firstValueFrom(this.twoStep.getTwoStepVerification()),
-              this.allSessions(signal),
-            ]);
-            return {
-              email: user.email,
-              passwordChangedAt: user.passwordChangedAt ?? null,
-              twoStep: toTwoStepOverview(twoStep),
-              sessions: orderSessions(sessions),
-            };
-          }),
-        'shared',
-      ),
+    return this.sessionAccount.read(
+      userId,
+      async (user: CurrentUser, lockSignal: AbortSignal): Promise<SecurityOverview> => {
+        const [twoStep, sessions]: [TwoStepVerification, AccountSession[]] = await Promise.all([
+          underLock(this.twoStep.getTwoStepVerification(), lockSignal),
+          this.allSessions(lockSignal),
+        ]);
+        return {
+          email: user.email,
+          passwordChangedAt: user.passwordChangedAt ?? null,
+          twoStep: toTwoStepOverview(twoStep),
+          sessions: orderSessions(sessions),
+        };
+      },
+      signal,
     );
   }
 
@@ -198,7 +194,7 @@ export class SecurityApi {
     newPassword: string,
   ): Promise<string | null> {
     const user: CurrentUser = await this.locked(userId, () =>
-      firstValueFrom(this.account.changePassword({ currentPassword, newPassword })),
+      this.account.changePassword({ currentPassword, newPassword }),
     );
     return user.passwordChangedAt ?? null;
   }
@@ -215,7 +211,7 @@ export class SecurityApi {
    */
   public async startAuthenticatorSetup(userId: string): Promise<AuthenticatorSetup> {
     const setup: { secret: string; otpauthUri: string } = await this.locked(userId, () =>
-      firstValueFrom(this.twoStep.startAuthenticatorAppSetup({})),
+      this.twoStep.startAuthenticatorAppSetup({}),
     );
     return { secret: setup.secret, otpauthUri: setup.otpauthUri };
   }
@@ -235,7 +231,7 @@ export class SecurityApi {
     code: string,
   ): Promise<AuthenticatorConfirmation> {
     const answer: AuthenticatorAppConfigured = await this.locked(userId, () =>
-      firstValueFrom(this.twoStep.confirmAuthenticatorAppSetup({ code })),
+      this.twoStep.confirmAuthenticatorAppSetup({ code }),
     );
     return {
       twoStep: toTwoStepOverview(answer.twoStepVerification),
@@ -253,7 +249,7 @@ export class SecurityApi {
    * @returns {Promise<void>} Resolves once it is off.
    */
   public async disableTwoStep(userId: string): Promise<void> {
-    await this.locked(userId, () => firstValueFrom(this.twoStep.disableTwoStepVerification()));
+    await this.locked(userId, () => this.twoStep.disableTwoStepVerification());
   }
 
   /**
@@ -266,9 +262,7 @@ export class SecurityApi {
    * @returns {Promise<BackupCodeSet>} The new codes.
    */
   public async regenerateBackupCodes(userId: string): Promise<BackupCodeSet> {
-    return toBackupCodeSet(
-      await this.locked(userId, () => firstValueFrom(this.twoStep.regenerateBackupCodes({}))),
-    );
+    return toBackupCodeSet(await this.locked(userId, () => this.twoStep.regenerateBackupCodes({})));
   }
 
   /**
@@ -284,7 +278,7 @@ export class SecurityApi {
     userId: string,
   ): Promise<PublicKeyCredentialCreationOptionsJSON> {
     const registration: SecurityKeyRegistrationDto = await this.locked(userId, () =>
-      firstValueFrom(this.twoStep.startSecurityKeyRegistration({})),
+      this.twoStep.startSecurityKeyRegistration({}),
     );
     return registration.options as unknown as PublicKeyCredentialCreationOptionsJSON;
   }
@@ -307,12 +301,10 @@ export class SecurityApi {
   ): Promise<SecurityKey> {
     return toSecurityKey(
       await this.locked(userId, () =>
-        firstValueFrom(
-          this.twoStep.addSecurityKey({
-            name,
-            credential: credential as unknown as SecurityKeyAttestation,
-          }),
-        ),
+        this.twoStep.addSecurityKey({
+          name,
+          credential: credential as unknown as SecurityKeyAttestation,
+        }),
       ),
     );
   }
@@ -328,7 +320,7 @@ export class SecurityApi {
    * @returns {Promise<void>} Resolves once it is removed.
    */
   public async removeSecurityKey(userId: string, keyId: string): Promise<void> {
-    await this.locked(userId, () => firstValueFrom(this.twoStep.removeSecurityKey(keyId)));
+    await this.locked(userId, () => this.twoStep.removeSecurityKey(keyId));
   }
 
   /**
@@ -342,7 +334,7 @@ export class SecurityApi {
    * @returns {Promise<void>} Resolves once it is closed.
    */
   public async revokeSession(userId: string, sessionId: string): Promise<void> {
-    await this.locked(userId, () => firstValueFrom(this.sessions.revokeSession(sessionId)));
+    await this.locked(userId, () => this.sessions.revokeSession(sessionId));
   }
 
   /**
@@ -356,7 +348,7 @@ export class SecurityApi {
    */
   public async revokeOtherSessions(userId: string): Promise<number> {
     const answer: { revokedCount: number } = await this.locked(userId, () =>
-      firstValueFrom(this.sessions.revokeOtherSessions({})),
+      this.sessions.revokeOtherSessions({}),
     );
     return answer.revokedCount;
   }
@@ -365,54 +357,47 @@ export class SecurityApi {
    * Method locked
    *
    * @description
-   * Runs a write under the exclusive session lock, once the session's account is checked. A
-   * failure before the write itself was sent (the lock, the account check) rejects with
-   * `WriteNotSentError`, so a caller never takes it for a lost answer of the write.
+   * Runs a write under the exclusive session lock, once the session's account is checked
+   * (`SessionAccount.write`). A failure before the write itself was sent (the lock, the account
+   * check) rejects with `WriteNotSentError`, so a caller never takes it for a lost answer of the
+   * write; a write not answered within the lock's bound is cancelled and rejects with
+   * `WriteOutcomeUnknownError`.
    *
+   * @template T
    * @param {string} userId - The account the page shows.
-   * @param {() => Promise<T>} send - The write.
+   * @param {() => Observable<T>} send - The write, sent once the account is checked.
    * @returns {Promise<T>} The write's answer.
    * @throws {AccountChangedError} When another account, or none, holds the session.
    * @throws {WriteNotSentError} When the write could not be sent.
+   * @throws {WriteOutcomeUnknownError} When the write was not answered within the lock's bound.
    */
-  private async locked<T>(userId: string, send: () => Promise<T>): Promise<T> {
-    const progress: { sent: boolean } = { sent: false };
-    try {
-      return await firstValueFrom(
-        withSessionLock(() =>
-          defer(async (): Promise<T> => {
-            await this.sessionAccount.check(userId);
-            progress.sent = true;
-            return send();
-          }),
-        ),
-      );
-    } catch (error: unknown) {
-      if (progress.sent || error instanceof AccountChangedError) throw error;
-      throw new WriteNotSentError(error);
-    }
+  private locked<T>(userId: string, send: () => Observable<T>): Promise<T> {
+    return this.sessionAccount.write(userId, (signal: AbortSignal): Promise<T> =>
+      underLock(send(), signal),
+    );
   }
 
   /**
    * Method allSessions
    *
    * @description
-   * Reads every page of the open sessions.
+   * Reads every page of the open sessions, each through the session lock's signal.
    *
-   * @param {AbortSignal} [signal] - Stops between pages when aborted.
+   * @param {AbortSignal} signal - The lock's signal: once it aborts, the page under way is
+   * cancelled and no further page is asked for.
    * @returns {Promise<AccountSession[]>} The sessions in the gateway's order.
    * @throws {IncompleteSessionListError} When the cursor does not end within 20 pages or repeats.
    */
-  private async allSessions(signal?: AbortSignal): Promise<AccountSession[]> {
+  private async allSessions(signal: AbortSignal): Promise<AccountSession[]> {
     const sessions: AccountSession[] = [];
     const seen: Set<string> = new Set<string>();
     let cursor: string | undefined;
     for (let page: number = 0; page < MAX_PAGES; page++) {
-      signal?.throwIfAborted();
-      const answer: OpenSessionPage = await firstValueFrom(
+      const answer: OpenSessionPage = await underLock(
         this.sessions.listSessions(
           cursor === undefined ? { limit: PAGE_SIZE } : { cursor, limit: PAGE_SIZE },
         ),
+        signal,
       );
       sessions.push(
         ...answer.items.map((item: OpenSession): AccountSession => toAccountSession(item)),

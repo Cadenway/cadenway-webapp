@@ -201,6 +201,41 @@ describe('TwoStepPage', () => {
     expect(navigate).toHaveBeenCalledWith('/atelier-nord', { replaceUrl: true });
   });
 
+  it('never calls a key answer of unknown outcome unrecognized', async () => {
+    const answerChallenge: Mock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: 'failed',
+        problem: { status: 0, code: null, remainingAttempts: null, outcomeUnknown: true },
+      })
+      .mockResolvedValueOnce({
+        kind: 'failed',
+        problem: { status: 0, code: null, remainingAttempts: null },
+      });
+    const { host, fixture }: Awaited<ReturnType<typeof render>> = await render({
+      challenge: signal(challenge),
+      loadChallenge: vi.fn(() => Promise.resolve(true)),
+      answerChallenge,
+    });
+    Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      .find((tab: HTMLButtonElement) => tab.textContent.includes('Security key'))
+      ?.click();
+    await fixture.whenStable();
+    const useKey: () => Promise<void> = async (): Promise<void> => {
+      Array.from(host.querySelectorAll('button'))
+        .find((button: HTMLButtonElement) => button.textContent.includes('Use my security key'))
+        ?.click();
+      await fixture.whenStable();
+    };
+
+    await useKey();
+    expect(host.querySelector('cw-alert')?.textContent).toContain(
+      'Sign-in is unavailable. Try again in a moment.',
+    );
+    await useKey();
+    expect(host.querySelector('cw-alert')?.textContent).toContain('This key was not recognized.');
+  });
+
   it('links the administrator contact to the help page beside another account', async () => {
     const { host }: Awaited<ReturnType<typeof render>> = await render({
       challenge: signal(challenge),

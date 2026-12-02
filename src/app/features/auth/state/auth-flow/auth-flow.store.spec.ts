@@ -10,6 +10,7 @@ import type {
   TwoStepChallenge,
 } from '../../models/session/session.interface';
 import { RememberedAccountsService } from '../../services/remembered-accounts/remembered-accounts.service';
+import { WriteOutcomeUnknownError } from '../../services/session-lock/write-outcome-unknown.error';
 import { AuthFlowStore, type SessionResult } from './auth-flow.store';
 
 /**
@@ -157,6 +158,36 @@ describe('AuthFlowStore', () => {
     });
   });
 
+  it('keeps a sign-in step of unknown outcome as such, never as a refusal', async () => {
+    const answerWithAuthenticatorApp: Mock = vi
+      .fn()
+      .mockRejectedValue(new WriteOutcomeUnknownError(20_000));
+    const store: AuthFlowStore = setup({
+      signInWithPassword: vi
+        .fn()
+        .mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000))
+        .mockResolvedValueOnce({ kind: 'challenge', token: 'challenge-token', challenge }),
+      answerWithAuthenticatorApp,
+    });
+    const unknown: SessionResult = {
+      kind: 'failed',
+      problem: { status: 0, code: null, remainingAttempts: null, outcomeUnknown: true },
+    };
+
+    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
+    expect(store.account()).toBeNull();
+    await store.signInWithPassword(camille.email, 'secret');
+    await expect(
+      store.answerChallenge({ method: 'authenticator-app', code: '123456' }, false),
+    ).resolves.toEqual(unknown);
+    expect(answerWithAuthenticatorApp).toHaveBeenCalledWith(
+      'challenge-token',
+      '123456',
+      false,
+      camille.email,
+    );
+    expect(store.challenge()).toEqual(challenge);
+  });
   it('keeps a challenge for the tab until the flow ends, and reads it again after a reload', async () => {
     const answerWithAuthenticatorApp: Mock = vi.fn(() => Promise.resolve(camille));
     const inspectChallenge: Mock = vi.fn(() => Promise.resolve(challenge));
@@ -185,7 +216,12 @@ describe('AuthFlowStore', () => {
     await expect(
       reloaded.answerChallenge({ method: 'authenticator-app', code: '123456' }, true),
     ).resolves.toEqual({ kind: 'signed-in', destination: '/atelier-nord' });
-    expect(answerWithAuthenticatorApp).toHaveBeenCalledWith('challenge-token', '123456', true);
+    expect(answerWithAuthenticatorApp).toHaveBeenCalledWith(
+      'challenge-token',
+      '123456',
+      true,
+      camille.email,
+    );
     expect(sessionStorage.getItem('cadenway-sign-in-challenge')).toBeNull();
     expect(reloaded.challenge()).toBeNull();
   });

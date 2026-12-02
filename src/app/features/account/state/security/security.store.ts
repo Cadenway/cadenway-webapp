@@ -20,6 +20,7 @@ import type {
 } from '@simplewebauthn/browser';
 
 import { type ApiProblem, readProblem } from '@core/api';
+import { WriteOutcomeUnknownError } from '@features/auth';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -360,12 +361,14 @@ const UNCONFIRMED: { readonly kind: 'unconfirmed' } = { kind: 'unconfirmed' };
  *
  * @description
  * Whether a failed write may still have been applied: its answer was lost (no status), timed out
- * (`408`) or the gateway failed (`5xx`).
+ * (`408`), the gateway failed (`5xx`), or the session lock's bound cut it short
+ * (`WriteOutcomeUnknownError`).
  *
  * @param {unknown} error - What the write rejected with.
  * @returns {boolean} Whether its outcome is unknown.
  */
 function isUncertain(error: unknown): boolean {
+  if (error instanceof WriteOutcomeUnknownError) return true;
   const status: number | undefined = readProblem(error)?.status;
   return status !== undefined && (status === 0 || status === 408 || status >= 500);
 }

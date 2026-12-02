@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 
 import { RealtimeConnection } from '@core/realtime';
 
+import { WriteOutcomeUnknownError } from '@features/auth';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -306,6 +307,24 @@ describe('StatusMessageStore', () => {
     expect(outcome).toBe('saved');
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(toasts.success).toHaveBeenCalledWith('Status message set', expect.anything());
+  });
+
+  it('reads rather than resends a save the session lock bound cut short', async () => {
+    api.save.mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000));
+    await start();
+    api.read.mockResolvedValueOnce({ message: FOCUS, version: 5 });
+
+    const outcome: StatusMessageWriteOutcome = await store.save(
+      {
+        icon: 'headphones',
+        text: 'Focusing',
+        clearAfter: 'never',
+      },
+      4,
+    );
+
+    expect(outcome).toBe('saved');
+    expect(api.save).toHaveBeenCalledTimes(1);
   });
 
   it('never takes a read showing another message for a failed save', async () => {

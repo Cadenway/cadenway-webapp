@@ -129,7 +129,7 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   `reconnected`. `@cadenway/ui` `alert`,
   `dialog`, `icon-picker` (the message's pictogram, its English texts through
   `provideCwIconPickerLabels`), `input-group` and `toggle-group`.
-- Auth's `.` entry (`SignOut`, `withSessionLock`), Workspace's `ports/workspace-context`, Errors' `errors.routes`,
+- Auth's `.` entry (`SignOut`, `withSessionLock`, `underLock`, `WriteOutcomeUnknownError`), Workspace's `ports/workspace-context`, Errors' `errors.routes`,
   `@core/api` (problem reader), `@core/realtime`, `@core/theme`, `@shared/unsaved-changes`.
 - `@cadenway/ui` (`app-rail`, `avatar`, `button`, `dialog`, `input`, `input-otp`, `menu`,
   `password-strength`, `toast`) and `@cadenway/icons`.
@@ -175,6 +175,26 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   status message), which their stores report as a plain failure, never read again: a profile save,
   photo change, address change or deletion whose account check timed out fails instead of being
   left unconfirmed.
+- Every account write runs through `SessionAccount.write`: the account check and the write under
+  one exclusive session lock, which Auth bounds to 20 s (`withSessionLock`). A write the gateway
+  has not answered by then is cancelled (its requests go through `underLock`, so nothing is sent
+  once the lock is released) and rejects with `WriteOutcomeUnknownError`: the gateway may still
+  apply it, so no store reports it as a refusal. The status message, the preferences, the
+  language and the notification preferences read again or fence as for any lost answer; the
+  profile save, photo change, address confirmation and the security and sign-in provider writes
+  read the account or the section again (at once, then 2, 4 and 8 s later); a deletion stays
+  unconfirmed; a code request warns `The code may not have been sent`
+  (`account.profile.code-send-unconfirmed`) and still opens the code step for that address,
+  headed `A code may have been sent to <address>` (`account.profile.code-maybe-sent-to`), which
+  takes a code that arrives and resends under the gateway's throttling (`429 auth.code-throttled`
+  sets the countdown); a link finish is `unconfirmed` and the card's read tells. The starts that
+  apply nothing a person sees (a provider link, an authenticator setup, a key registration, a
+  photo reservation) end as their other failures, to be tried again.
+- Every account read runs through `SessionAccount.read`: the account check and the read under
+  one shared session lock, bounded to 8 s. The check and each request of the read (every page of
+  the sessions or of the organizations included) go through the lock's signal (`underLock`), so
+  the bound, or the page's abort, cancels the request under way and nothing more is read once the
+  lock is released; an aborted read rejects with the signal's reason.
 - `providePresence()` binds `PRESENCE` to the workspace's `RealtimeConnection` (provided by
   Workspace's runtime on `/:org`). `ownStatus` is null until the presence snapshot returns the
   saved preference or the person chooses a presence in this tab. Until then the rail button names the person only, the presence dots are hidden and `Status` checks nothing.
@@ -696,21 +716,21 @@ Status message (`account.status-message.*`, the mockup's French elsewhere):
 
 Profile section (`account.profile.*`):
 
-| Unit                                                                                                                                                                            | Reason                                                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `name-required`, `name-too-long`, `display-name-too-long`, `job-title-too-long`, `time-zone-invalid`                                                                            | The mockup checks no field.                                                                                                   |
-| `time-zone-placeholder`, `time-zone-search`, `time-zone-empty`, `time-zone-results`                                                                                             | Texts of the combobox brick; the mockup's select has 4 options and no search.                                                 |
-| `save-failed`, `save-failed-text`, `conflict`, `conflict-text`, `photo-conflict-text`                                                                                           | The mockup draws no refused or overtaken save.                                                                                |
-| `photo-too-large`, `photo-too-large-text`, `photo-invalid`, `photo-invalid-text`, `photo-failed`, `photo-failed-text`                                                           | Limits of the contract (`profile-media.yaml`); the mockup draws no refused upload.                                            |
-| `refresh-failed`, `refresh-retry`                                                                                                                                               | The mockup draws no failed reread after a write.                                                                              |
-| `status-failed`, `status-failed-text`, `status-unavailable`                                                                                                                     | The mockup draws no refused presence and no state without realtime.                                                           |
-| `save-unconfirmed`, `photo-unconfirmed`, `photo-unconfirmed-text`, `email-change-unconfirmed`, `email-change-unconfirmed-text`, `delete-unconfirmed`, `delete-unconfirmed-text` | The mockup draws no write whose answer was lost.                                                                              |
-| `photo-load-failed`, `photo-retry`                                                                                                                                              | The mockup draws no failed read of the photo; `Retry` is the mockup's word.                                                   |
-| `email-taken`, `email-throttled`, `code-required`, `code-wrong`, `code-send-failed`, `code-send-failed-text`, `email-change-failed`, `email-change-failed-text`                 | Refusals of the contract (`auth.yaml`); `code-wrong` is Auth's wording of the same refusal, `email-throttled` the contract's. |
-| `email-back`                                                                                                                                                                    | The mockup's line 626 wording, with an English source distinct from `email-change`.                                           |
-| `delete-leave-one`, `delete-owner-other`                                                                                                                                        | The mockup's sentences for one organization left and several owned.                                                           |
-| `delete-check-failed`, `delete-check-failed-text`, `delete-owner-failed`, `delete-owner-failed-text`, `delete-owner-failed-any`, `delete-failed`, `delete-failed-text`          | The mockup draws no refused deletion.                                                                                         |
-| `loading`                                                                                                                                                                       | The mockup's skeleton label (`Compte.dc.html` line 83), with this id.                                                         |
+| Unit                                                                                                                                                                                                                                                         | Reason                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `name-required`, `name-too-long`, `display-name-too-long`, `job-title-too-long`, `time-zone-invalid`                                                                                                                                                         | The mockup checks no field.                                                                                                   |
+| `time-zone-placeholder`, `time-zone-search`, `time-zone-empty`, `time-zone-results`                                                                                                                                                                          | Texts of the combobox brick; the mockup's select has 4 options and no search.                                                 |
+| `save-failed`, `save-failed-text`, `conflict`, `conflict-text`, `photo-conflict-text`                                                                                                                                                                        | The mockup draws no refused or overtaken save.                                                                                |
+| `photo-too-large`, `photo-too-large-text`, `photo-invalid`, `photo-invalid-text`, `photo-failed`, `photo-failed-text`                                                                                                                                        | Limits of the contract (`profile-media.yaml`); the mockup draws no refused upload.                                            |
+| `refresh-failed`, `refresh-retry`                                                                                                                                                                                                                            | The mockup draws no failed reread after a write.                                                                              |
+| `status-failed`, `status-failed-text`, `status-unavailable`                                                                                                                                                                                                  | The mockup draws no refused presence and no state without realtime.                                                           |
+| `save-unconfirmed`, `photo-unconfirmed`, `photo-unconfirmed-text`, `email-change-unconfirmed`, `email-change-unconfirmed-text`, `code-send-unconfirmed`, `code-send-unconfirmed-text`, `code-maybe-sent-to`, `delete-unconfirmed`, `delete-unconfirmed-text` | The mockup draws no write whose answer was lost.                                                                              |
+| `photo-load-failed`, `photo-retry`                                                                                                                                                                                                                           | The mockup draws no failed read of the photo; `Retry` is the mockup's word.                                                   |
+| `email-taken`, `email-throttled`, `code-required`, `code-wrong`, `code-send-failed`, `code-send-failed-text`, `email-change-failed`, `email-change-failed-text`                                                                                              | Refusals of the contract (`auth.yaml`); `code-wrong` is Auth's wording of the same refusal, `email-throttled` the contract's. |
+| `email-back`                                                                                                                                                                                                                                                 | The mockup's line 626 wording, with an English source distinct from `email-change`.                                           |
+| `delete-leave-one`, `delete-owner-other`                                                                                                                                                                                                                     | The mockup's sentences for one organization left and several owned.                                                           |
+| `delete-check-failed`, `delete-check-failed-text`, `delete-owner-failed`, `delete-owner-failed-text`, `delete-owner-failed-any`, `delete-failed`, `delete-failed-text`                                                                                       | The mockup draws no refused deletion.                                                                                         |
+| `loading`                                                                                                                                                                                                                                                    | The mockup's skeleton label (`Compte.dc.html` line 83), with this id.                                                         |
 
 Security section (`account.security.*`):
 

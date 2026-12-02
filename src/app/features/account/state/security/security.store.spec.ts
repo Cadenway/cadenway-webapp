@@ -3,6 +3,7 @@ import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { WriteOutcomeUnknownError } from '@features/auth';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
@@ -455,6 +456,25 @@ describe('SecurityStore', () => {
       });
       expect(api['changePassword']).toHaveBeenCalledOnce();
       expect(instance.overview()?.passwordChangedAt).toBe('2026-11-08T10:00:00Z');
+    });
+
+    it('reads again after a write the session lock bound cut short, never calling it failed', async () => {
+      const instance: InstanceType<typeof SecurityStore> = await store();
+      api['revokeSession'].mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000));
+      await expect(instance.revokeSession(session('s2', false))).resolves.toEqual({
+        kind: 'unconfirmed',
+      });
+      expect(api['revokeSession']).toHaveBeenCalledOnce();
+      expect(api['overview']).toHaveBeenCalledTimes(5);
+
+      api['removeSecurityKey'].mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000));
+      api['overview'].mockResolvedValueOnce({
+        ...OVERVIEW,
+        twoStep: { ...TWO_STEP_ON, securityKeys: [] },
+      });
+      await expect(instance.removeSecurityKey(TWO_STEP_ON.securityKeys[0])).resolves.toEqual({
+        kind: 'done',
+      });
     });
 
     it('leaves a password change unconfirmed, never failed, when no read shows it', async () => {

@@ -44,7 +44,10 @@ its children matches falls through to the next application route.
 | `.`           | workspace, account, search |
 
 `.` exports `withSessionLock`, the cross-tab session lock that serializes organization switches with
-the session cookie, and `SignOut`, which closes the session under that lock and opens
+the session cookie; `underLock`, which sends a request inside a locked operation so the lock's end
+cancels it; `WriteOutcomeUnknownError`, the failure of an exclusive operation the lock's bound cut
+short; `SessionMutation`, which runs a session mutation under that lock behind the uncertainty
+fence, and `SessionUnconfirmedError`, the fence's refusal; and `SignOut`, which closes the session under that lock and opens
 `/logged-out?reason=signed-out` with a replacing navigation (the account menu and the command
 palette use it; a refusal resolves `false` and leaves the page as it was). `SignOut.leaveLocally()`
 does the same on the device without the request: it forgets the person's device data and opens the
@@ -96,6 +99,50 @@ was scheduled, whose session the gateway already ended.
   the session's organization switch run under the exclusive `withSessionLock`. After a creation,
   the switch to the new organization, the check that it is current and the logo upload run under
   one exclusive lock, so another tab cannot redirect the logo.
+- `withSessionLock` bounds every operation once the lock is granted, so a gateway connection that
+  stays open without answering cannot block sign-in, sign-out and the other tabs: a shared read
+  8 s (rxjs `TimeoutError`), an exclusive operation `SESSION_WRITE_BOUND_MS` (20 s: an account
+  write is an 8 s account check plus the write, and a normal write answers in well under a
+  second), the entry into a created organization with a logo 60 s (`LOGO_ENTRY_BOUND_MS`, a 5 MiB
+  upload on a slow connection). Past its bound the operation's requests are cancelled, its signal
+  aborts, the lock is released and an exclusive operation fails with `WriteOutcomeUnknownError`:
+  the gateway may still apply it, so it is never shown as a refusal.
+- A sign-in step (password, code, second step, address verification, federated continuation)
+  reads under the same lock, right before it is sent, which account the session holds. Cut short,
+  it counts as answered only when the session read again afterwards (`checkSession`, 8 s,
+  cancelled past it) proves it: an account of the step's address (the challenge's for a second
+  step; any for the continuation) that is not the account the session held before, since a
+  session already there proves nothing. Otherwise, a read before or after that tells nothing
+  included, the problem carries `outcomeUnknown`, which the screens show as
+  `Sign-in is unavailable` or, on the continuation, as `auth.federated.unconfirmed` (the sign-in
+  could not be confirmed), never as a refused key or method. A sign-out cut short counts as done
+  once the session reads `401`; a switch cut short (`OrganizationApi.choose`) once the current
+  organization reads as the chosen one; each of these reads is bounded to 8 s, and one that
+  tells nothing leaves the failure as when the gateway is unavailable. An entry into a created
+  organization cut short opens `/organizations`, which reads the organizations again.
+- Uncertainty fence (`SessionMutation`): every exclusive session mutation (the sign-in steps,
+  sign-out, `OrganizationApi.choose` and `enterCreated`, Workspace's organization guard) runs
+  through it. When one's bound expires, `withSessionLock` records, still under the lock and
+  whether or not the page still waits for it, a marker every tab reads (`localStorage`
+  `cadenway-session-uncertain`). It lasts `SESSION_UNCERTAINTY_MS`, 60 s from the expiry (so from
+  later than the dispatch): six times the 10 s budget the gateway and the services give a public
+  request (`DEFAULT_REQUEST_BUDGET_MS` of `@cadenway/nest-common`), past which they abandon it.
+  Nothing clears it before: no read proves an unanswered mutation will not commit. While it
+  runs, every mutation of a page shown to a signed-in person (all but the sign-in steps, which
+  replace the session whatever it holds) first reads the session under the same lock, within
+  8 s: still signed in, the mutation goes and the marker stays; signed out (`401`), the mutation
+  is refused with `SessionUnconfirmedError` (`signed-out`) without being sent, which a sign-out
+  takes as done and the other callers show as unavailable, to be tried again; no answer, it is
+  refused (`unread`). Organization-scoped writes are also fenced by the gateway: the organization
+  pin makes it refuse a write for another session organization (`412 organization.context-changed`).
+- Residual risk: the fence only sees what a read shows when the next mutation starts. A mutation
+  the gateway commits after its 20 s bound can still win over a later one that read the session
+  first or was applied before it (a late organization switch moves the session back, until the
+  next workspace navigation's guard reads and switches again; a late sign-out closes a session a
+  later step relied on). Closing the gap fully needs ordering on the gateway: a session version
+  that every session mutation sends in `If-Match` and the gateway refuses when stale. The
+  contract offers none; this is proposed as a contracts follow-up (`auth.yaml`, the session
+  mutations).
 - A session that opens remembers its account (name and address only) in `localStorage` only when
   `Stay signed in for 30 days` (`auth.login.remember`) is ticked, then opens `?next=`, else `/<slug>` of the
   session's organization, else `/organizations`. A reserved slug (`RESERVED_SLUGS` of
@@ -201,7 +248,7 @@ These units have no mockup wording, or adapt it to the contract.
 | Unit                                                                                                                                                                                                                                                     | Reason                                                                                                                                                          |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `auth.login.unverified`, `auth.login.unavailable`, `auth.login.password-required`                                                                                                                                                                        | States the mockup does not draw: unverified address, unavailable gateway, empty password.                                                                       |
-| `auth.federated.refused`, `auth.federated.title`, `auth.federated.heading`, `auth.federated.pending`                                                                                                                                                     | The provider return screen is not in the mockup.                                                                                                                |
+| `auth.federated.refused`, `auth.federated.unconfirmed`, `auth.federated.title`, `auth.federated.heading`, `auth.federated.pending`                                                                                                                       | The provider return screen is not in the mockup.                                                                                                                |
 | `auth.two-step.code-invalid`, `auth.two-step.key-refused`, `auth.two-step.locked`, `auth.two-step.expired`                                                                                                                                               | `Mfa.dc.html` draws no refused answer.                                                                                                                          |
 | `auth.two-step.key-one`, `auth.two-step.backup-left-one`, `auth.reset.device-one`, `auth.reset.done-closed-one`, `auth.login.invalid-attempt-one`                                                                                                        | Singular forms of mockup sentences written for several.                                                                                                         |
 | `auth.signup.name-required`, `auth.signup.password-short`, `auth.signup.password-compromised`, `auth.signup.replaced`                                                                                                                                    | Sign-up refusals of the contract the mockup does not draw.                                                                                                      |

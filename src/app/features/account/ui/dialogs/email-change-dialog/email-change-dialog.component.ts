@@ -287,6 +287,19 @@ export class EmailChangeDialog {
   protected readonly sentTo: WritableSignal<string> = signal('');
 
   /**
+   * Property deliveryUncertain
+   *
+   * @description
+   * Whether the last request for a code got no answer telling whether a code left: the code step
+   * then says a code may have been sent, still takes a code that arrives, and lets the person ask
+   * again, which the gateway throttles as usual.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  protected readonly deliveryUncertain: WritableSignal<boolean> = signal(false);
+
+  /**
    * Property resendAt
    *
    * @description
@@ -469,6 +482,7 @@ export class EmailChangeDialog {
   public show(): void {
     this.step.set('address');
     this.sentTo.set('');
+    this.deliveryUncertain.set(false);
     this.takenEmail.set(null);
     this.addressForm().reset({ email: '' });
     this.codeForm().reset({ code: '' });
@@ -532,6 +546,7 @@ export class EmailChangeDialog {
     const result: EmailRequestResult = await this.store.requestEmailChange(email);
     switch (result.outcome) {
       case 'sent':
+        this.deliveryUncertain.set(false);
         this.resendAt.set(result.code.resendAvailableAt);
         this.codeForm().reset({ code: '' });
         this.toasts.success($localize`:@@account.profile.code-resent:Code resent`, {
@@ -541,6 +556,9 @@ export class EmailChangeDialog {
       case 'refused':
         if (result.resendAvailableAt !== null) this.resendAt.set(result.resendAvailableAt);
         this.toasts.error(this.refusalMessage(result.reason));
+        break;
+      case 'unconfirmed':
+        this.toastRequestUnconfirmed();
         break;
       case 'failed':
         this.toastRequestFailure();
@@ -570,7 +588,8 @@ export class EmailChangeDialog {
    * Method sendAddress
    *
    * @description
-   * Submits the first step: asks for a code, then shows the second step.
+   * Submits the first step: asks for a code, then shows the second step, also when the request
+   * got no answer telling whether a code left (`deliveryUncertain`).
    *
    * @returns {Promise<void>} Resolves once the request ended.
    */
@@ -584,6 +603,7 @@ export class EmailChangeDialog {
         switch (result.outcome) {
           case 'sent':
             this.sentTo.set(normalized(result.code.email));
+            this.deliveryUncertain.set(false);
             this.resendAt.set(result.code.resendAvailableAt);
             this.showCodeStep();
             return undefined;
@@ -606,6 +626,14 @@ export class EmailChangeDialog {
                 fieldTree: fields.email,
               },
             ];
+          case 'unconfirmed':
+            // A code may have reached the address: its step takes it, and asking again stays
+            // under the gateway's throttling (`resendAt` keeps what the gateway last said).
+            this.sentTo.set(email);
+            this.deliveryUncertain.set(true);
+            this.toastRequestUnconfirmed();
+            this.showCodeStep();
+            return undefined;
           case 'failed':
             this.toastRequestFailure();
             return undefined;
@@ -735,6 +763,22 @@ export class EmailChangeDialog {
     this.toasts.error($localize`:@@account.profile.code-send-failed:The code could not be sent`, {
       description: $localize`:@@account.profile.code-send-failed-text:Try again in a moment.`,
     });
+  }
+
+  /**
+   * Method toastRequestUnconfirmed
+   *
+   * @description
+   * Warns that the request got no answer telling whether a code was sent: one may still arrive,
+   * and asking again resends it to the same address.
+   */
+  private toastRequestUnconfirmed(): void {
+    this.toasts.warning(
+      $localize`:@@account.profile.code-send-unconfirmed:The code may not have been sent`,
+      {
+        description: $localize`:@@account.profile.code-send-unconfirmed-text:Check your inbox in a moment. If no code arrives, ask for a new one.`,
+      },
+    );
   }
 
   /**

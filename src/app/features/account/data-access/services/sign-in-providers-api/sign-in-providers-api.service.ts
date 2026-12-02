@@ -1,13 +1,14 @@
 import { inject, Service } from '@angular/core';
 import {
+  type CurrentUser,
   type EnabledSignInProviders,
   type LinkedSignInProvider,
   type LinkedSignInProviders,
   SignInProvidersService,
 } from '@cadenway/api-client';
-import { defer, firstValueFrom, fromEvent, map, type Observable, takeUntil } from 'rxjs';
+import type { Observable } from 'rxjs';
 
-import { withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import { isSignInProvider } from '../../../constants/sign-in-providers/sign-in-providers.constants';
 import type {
@@ -18,39 +19,7 @@ import {
   providerDestination,
   toSignInProvidersOverview,
 } from '../../adapters/sign-in-provider/sign-in-provider.adapter';
-import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
-import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
-
-/**
- * Function underLock
- *
- * @description
- * Runs a single-answer observable until a signal aborts: it is then unsubscribed and the promise
- * rejects with the signal's reason. Used for the reads held by the session lock (the signal
- * `withSessionLock` aborts when it releases the lock) and for the lock request itself (the
- * caller's signal, whose abort withdraws it).
- *
- * @template T
- * @param {Observable<T>} request - The observable.
- * @param {AbortSignal} lockSignal - The signal that cancels it.
- * @returns {Promise<T>} The answer.
- * @throws {unknown} The signal's reason once it aborted.
- */
-function underLock<T>(request: Observable<T>, lockSignal: AbortSignal): Promise<T> {
-  lockSignal.throwIfAborted();
-  return firstValueFrom(
-    request.pipe(
-      takeUntil(
-        fromEvent(lockSignal, 'abort').pipe(
-          map((): never => {
-            throw lockSignal.reason;
-          }),
-        ),
-      ),
-    ),
-  );
-}
 
 /**
  * Service SignInProvidersApi
@@ -61,7 +30,8 @@ function underLock<T>(request: Observable<T>, lockSignal: AbortSignal): Promise<
  * to the account the page shows: it first checks the session's account (`getCurrentUser`) under
  * Auth's session lock (shared for the read, exclusive for a write) and rejects with
  * `AccountChangedError` when another account, or none, holds the session. A failure before a
- * write left rejects with `WriteNotSentError`. The start and the removal of a link reject with
+ * write left rejects with `WriteNotSentError`; a write not answered within the session lock's
+ * bound is cancelled and rejects with `WriteOutcomeUnknownError`. The start and the removal of a link reject with
  * `403 auth.reauthentication-required` when the session needs a recent authentication, which the
  * caller handles.
  */
@@ -108,28 +78,19 @@ export class SignInProvidersApi {
    * @throws {AccountChangedError} When another account holds the session.
    */
   public async overview(userId: string, signal?: AbortSignal): Promise<SignInProvidersOverview> {
-    signal?.throwIfAborted();
-    const read: Observable<SignInProvidersOverview> = withSessionLock(
-      (lockSignal: AbortSignal) =>
-        defer(async (): Promise<SignInProvidersOverview> => {
-          await this.sessionAccount.check(userId);
-          // The shared lock is released after 8 s: an account check that answers later runs
-          // outside it, where another tab may have changed the session, so nothing more is
-          // read then, and the reads under way are cancelled when the lock ends.
-          lockSignal.throwIfAborted();
-          const [enabled, linked]: [EnabledSignInProviders, LinkedSignInProviders] =
-            await Promise.all([
-              underLock(this.providers.listEnabledSignInProviders(), lockSignal),
-              underLock(this.providers.listLinkedSignInProviders(), lockSignal),
-            ]);
-          lockSignal.throwIfAborted();
-          return toSignInProvidersOverview(enabled, linked);
-        }),
-      'shared',
+    return this.sessionAccount.read(
+      userId,
+      async (_user: CurrentUser, lockSignal: AbortSignal): Promise<SignInProvidersOverview> => {
+        const [enabled, linked]: [EnabledSignInProviders, LinkedSignInProviders] =
+          await Promise.all([
+            underLock(this.providers.listEnabledSignInProviders(), lockSignal),
+            underLock(this.providers.listLinkedSignInProviders(), lockSignal),
+          ]);
+        lockSignal.throwIfAborted();
+        return toSignInProvidersOverview(enabled, linked);
+      },
+      signal,
     );
-    // The caller's abort unsubscribes the lock request, which withdraws it while it waits and
-    // ends the lock (cancelling the reads) once held.
-    return signal === undefined ? firstValueFrom(read) : underLock(read, signal);
   }
 
   /**
@@ -145,9 +106,7 @@ export class SignInProvidersApi {
    */
   public async startLink(userId: string, provider: SignInProvider): Promise<string> {
     return providerDestination(
-      await this.locked(userId, () =>
-        firstValueFrom(this.providers.startSignInProviderLink({ provider })),
-      ),
+      await this.locked(userId, () => this.providers.startSignInProviderLink({ provider })),
     );
   }
 
@@ -165,7 +124,7 @@ export class SignInProvidersApi {
    */
   public async finishLink(userId: string): Promise<SignInProvider | null> {
     const link: LinkedSignInProvider = await this.locked(userId, () =>
-      firstValueFrom(this.providers.finishSignInProviderLink({})),
+      this.providers.finishSignInProviderLink({}),
     );
     return isSignInProvider(link.provider) ? link.provider : null;
   }
@@ -181,39 +140,31 @@ export class SignInProvidersApi {
    * @returns {Promise<void>} Resolves once it is removed.
    */
   public async unlink(userId: string, provider: SignInProvider): Promise<void> {
-    await this.locked(userId, () => firstValueFrom(this.providers.unlinkSignInProvider(provider)));
+    await this.locked(userId, () => this.providers.unlinkSignInProvider(provider));
   }
 
   /**
    * Method locked
    *
    * @description
-   * Runs a write under the exclusive session lock, once the session's account is checked. A
-   * failure before the write itself was sent (the lock, the account check) rejects with
-   * `WriteNotSentError`, so a caller never takes it for a lost answer of the write.
+   * Runs a write under the exclusive session lock, once the session's account is checked
+   * (`SessionAccount.write`). A failure before the write itself was sent (the lock, the account
+   * check) rejects with `WriteNotSentError`, so a caller never takes it for a lost answer of the
+   * write; a write not answered within the lock's bound is cancelled and rejects with
+   * `WriteOutcomeUnknownError`.
    *
+   * @template T
    * @param {string} userId - The account the page shows.
-   * @param {() => Promise<T>} send - The write.
+   * @param {() => Observable<T>} send - The write, sent once the account is checked.
    * @returns {Promise<T>} The write's answer.
    * @throws {AccountChangedError} When another account, or none, holds the session.
    * @throws {WriteNotSentError} When the write could not be sent.
+   * @throws {WriteOutcomeUnknownError} When the write was not answered within the lock's bound.
    */
-  private async locked<T>(userId: string, send: () => Promise<T>): Promise<T> {
-    const progress: { sent: boolean } = { sent: false };
-    try {
-      return await firstValueFrom(
-        withSessionLock(() =>
-          defer(async (): Promise<T> => {
-            await this.sessionAccount.check(userId);
-            progress.sent = true;
-            return send();
-          }),
-        ),
-      );
-    } catch (error: unknown) {
-      if (progress.sent || error instanceof AccountChangedError) throw error;
-      throw new WriteNotSentError(error);
-    }
+  private locked<T>(userId: string, send: () => Observable<T>): Promise<T> {
+    return this.sessionAccount.write(userId, (signal: AbortSignal): Promise<T> =>
+      underLock(send(), signal),
+    );
   }
   // #endregion
 }

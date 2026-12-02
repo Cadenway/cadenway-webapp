@@ -1,9 +1,9 @@
 import type { HttpResponse } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
-import { AuthService } from '@cadenway/api-client';
-import { defer, firstValueFrom, timeout } from 'rxjs';
+import { AuthService, type CurrentUser } from '@cadenway/api-client';
+import { timeout } from 'rxjs';
 
-import { withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import type {
   StatusMessageInput,
@@ -15,8 +15,6 @@ import {
   toStatusMessageSnapshot,
   versionOfEtag,
 } from '../../adapters/status-message/status-message.adapter';
-import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
-import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
 
 /**
@@ -41,7 +39,8 @@ const WRITE_TIMEOUT: number = 10_000;
  * account signed in from another tab. The account check is bounded by `SessionAccount` (8 s), so
  * a stalled check releases the lock. A write that fails before it was sent (the lock, a stalled or
  * failed account check) throws `WriteNotSentError`; a write sent but not answered within
- * `WRITE_TIMEOUT` throws rxjs's `TimeoutError`, an unknown outcome.
+ * `WRITE_TIMEOUT` throws rxjs's `TimeoutError`, and one cut short by the session lock's own bound
+ * throws `WriteOutcomeUnknownError`: both are unknown outcomes.
  */
 @Service()
 export class StatusMessageApi {
@@ -80,15 +79,10 @@ export class StatusMessageApi {
    * @returns {Promise<StatusMessageSnapshot>} The message, null when there is none or it expired.
    */
   public async read(userId: string): Promise<StatusMessageSnapshot> {
-    return firstValueFrom(
-      withSessionLock(
-        () =>
-          defer(async (): Promise<StatusMessageSnapshot> => {
-            await this.sessionAccount.check(userId);
-            return toStatusMessageSnapshot(await firstValueFrom(this.auth.getStatusMessage()));
-          }),
-        'shared',
-      ),
+    return this.sessionAccount.read(
+      userId,
+      async (_user: CurrentUser, signal: AbortSignal): Promise<StatusMessageSnapshot> =>
+        toStatusMessageSnapshot(await underLock(this.auth.getStatusMessage(), signal)),
     );
   }
 
@@ -108,16 +102,19 @@ export class StatusMessageApi {
     version: number | null,
     userId: string,
   ): Promise<StatusMessageSnapshot> {
-    return this.write(userId, async (): Promise<StatusMessageSnapshot> =>
-      toStatusMessageSnapshot(
-        await firstValueFrom(
-          this.auth
-            .setStatusMessage(toStatusMessageInputDto(input), {
-              headers: ifMatch(version),
-            })
-            .pipe(timeout({ first: WRITE_TIMEOUT })),
+    return this.sessionAccount.write(
+      userId,
+      async (signal: AbortSignal): Promise<StatusMessageSnapshot> =>
+        toStatusMessageSnapshot(
+          await underLock(
+            this.auth
+              .setStatusMessage(toStatusMessageInputDto(input), {
+                headers: ifMatch(version),
+              })
+              .pipe(timeout({ first: WRITE_TIMEOUT })),
+            signal,
+          ),
         ),
-      ),
     );
   }
 
@@ -133,46 +130,18 @@ export class StatusMessageApi {
    * null when the header is absent or not exposed to the browser.
    */
   public async clear(version: number | null, userId: string): Promise<StatusMessageSnapshot> {
-    return this.write(userId, async (): Promise<StatusMessageSnapshot> => {
-      const response: HttpResponse<void> = await firstValueFrom(
-        this.auth
-          .clearStatusMessage({ headers: ifMatch(version), observe: 'response' })
-          .pipe(timeout({ first: WRITE_TIMEOUT })),
-      );
-      return { message: null, version: versionOfEtag(response.headers.get('ETag')) };
-    });
-  }
-
-  /**
-   * Method write
-   *
-   * @description
-   * Runs a write under the exclusive session lock once the session's account is checked.
-   *
-   * @param {string} userId - The account the caller shows.
-   * @param {() => Promise<StatusMessageSnapshot>} send - Sends the write.
-   * @returns {Promise<StatusMessageSnapshot>} Its answer.
-   * @throws {WriteNotSentError} When it failed before it was sent.
-   */
-  private async write(
-    userId: string,
-    send: () => Promise<StatusMessageSnapshot>,
-  ): Promise<StatusMessageSnapshot> {
-    const progress: { sent: boolean } = { sent: false };
-    try {
-      return await firstValueFrom(
-        withSessionLock(() =>
-          defer(async (): Promise<StatusMessageSnapshot> => {
-            await this.sessionAccount.check(userId);
-            progress.sent = true;
-            return send();
-          }),
-        ),
-      );
-    } catch (error: unknown) {
-      if (progress.sent || error instanceof AccountChangedError) throw error;
-      throw new WriteNotSentError(error);
-    }
+    return this.sessionAccount.write(
+      userId,
+      async (signal: AbortSignal): Promise<StatusMessageSnapshot> => {
+        const response: HttpResponse<void> = await underLock(
+          this.auth
+            .clearStatusMessage({ headers: ifMatch(version), observe: 'response' })
+            .pipe(timeout({ first: WRITE_TIMEOUT })),
+          signal,
+        );
+        return { message: null, version: versionOfEtag(response.headers.get('ETag')) };
+      },
+    );
   }
   // #endregion
 }

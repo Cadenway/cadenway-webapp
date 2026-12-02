@@ -3,6 +3,7 @@ import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { WriteOutcomeUnknownError } from '@features/auth';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { SignInProvidersApi } from '../../data-access/services/sign-in-providers-api/sign-in-providers-api.service';
@@ -200,6 +201,20 @@ describe('SignInProvidersStore', () => {
     await expect(instance.unlink('microsoft')).resolves.toEqual({ kind: 'unconfirmed' });
     expect(api['overview']).toHaveBeenCalledTimes(6);
     expect(instance.sending()).toBe(false);
+  });
+
+  it('reads the card again after a removal the session lock bound cut short, never a refusal', async () => {
+    const instance: InstanceType<typeof SignInProvidersStore> = await store();
+    api['unlink'].mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000));
+    api['overview'].mockResolvedValueOnce({
+      ...CARD,
+      rows: [row('google', null), row('github', null), row('microsoft', 'camille@nord.fr', false)],
+    });
+    await expect(instance.unlink('github')).resolves.toEqual({ kind: 'unlinked' });
+    expect(api['unlink']).toHaveBeenCalledOnce();
+
+    api['unlink'].mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000));
+    await expect(instance.unlink('microsoft')).resolves.toEqual({ kind: 'unconfirmed' });
   });
 
   it('takes 503 upstream.unavailable as a refusal, with no read again', async () => {

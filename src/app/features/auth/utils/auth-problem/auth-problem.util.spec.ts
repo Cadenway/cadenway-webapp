@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
 
+import { WriteOutcomeUnknownError } from '../../services/session-lock/write-outcome-unknown.error';
 import { authProblem } from './auth-problem.util';
 
 describe('authProblem', () => {
@@ -36,6 +37,15 @@ describe('authProblem', () => {
       status: 0,
       code: null,
       remainingAttempts: null,
+    });
+  });
+
+  it('marks a request the session lock bound cut short as an unknown outcome', () => {
+    expect(authProblem(new WriteOutcomeUnknownError(20_000))).toEqual({
+      status: 0,
+      code: null,
+      remainingAttempts: null,
+      outcomeUnknown: true,
     });
   });
 });

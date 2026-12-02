@@ -1,14 +1,13 @@
 import { inject, Service } from '@angular/core';
 import {
+  type CurrentUser,
   type NotificationChannelSettings,
   type NotificationPreferences as NotificationPreferencesDto,
   type NotificationPreferencesPatch,
   NotificationPreferencesService,
 } from '@cadenway/api-client';
-import { defer, firstValueFrom } from 'rxjs';
-
 import { type ApiProblem, hasProblemCode, readProblem } from '@core/api';
-import { withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import type {
   NotificationChannels,
@@ -139,7 +138,8 @@ function ifMatch(version: number): Record<string, string> {
  * other account can sign in between the check and the request. A request for an account that is
  * no longer signed in rejects with `AccountChangedError` and sends nothing. Other failures reject
  * with the gateway's `HttpErrorResponse`; a write stopped before its patch left rejects with
- * `WriteNotSentError`.
+ * `WriteNotSentError`, and one not answered within the session lock's bound is cancelled and
+ * rejects with `WriteOutcomeUnknownError` (`isUncertainWrite`).
  */
 @Service()
 export class NotificationPreferencesApi {
@@ -174,40 +174,24 @@ export class NotificationPreferencesApi {
    * Method read
    *
    * @description
-   * Reads the preferences of an account, under the shared session lock. Before the first change
-   * the gateway answers its defaults at version 1.
+   * Reads the preferences of an account, under the shared session lock (`SessionAccount.read`),
+   * whose end cancels the request. Before the first change the gateway answers its defaults at
+   * version 1.
    *
    * @param {string} userId - The account they are read for.
-   * @param {AbortSignal | undefined} signal - Cancels a superseded read.
+   * @param {AbortSignal | undefined} signal - Cancels a superseded read; the promise then rejects
+   * with its reason.
    * @returns {Promise<NotificationPreferences>} The preferences.
    */
   public async read(userId: string, signal?: AbortSignal): Promise<NotificationPreferences> {
-    signal?.throwIfAborted();
-    const read: Promise<NotificationPreferences> = firstValueFrom(
-      withSessionLock(
-        () =>
-          defer(async (): Promise<NotificationPreferences> => {
-            await this.sessionAccount.check(userId);
-            return toNotificationPreferences(
-              await firstValueFrom(this.preferences.getNotificationPreferences()),
-            );
-          }),
-        'shared',
-      ),
+    return this.sessionAccount.read(
+      userId,
+      async (_user: CurrentUser, lockSignal: AbortSignal): Promise<NotificationPreferences> =>
+        toNotificationPreferences(
+          await underLock(this.preferences.getNotificationPreferences(), lockSignal),
+        ),
+      signal,
     );
-    if (!signal) return read;
-    return Promise.race([
-      read,
-      new Promise<never>((_resolve: (value: never) => void, reject: (reason: unknown) => void) => {
-        signal.addEventListener(
-          'abort',
-          (): void => {
-            reject(new DOMException('The read was cancelled.', 'AbortError'));
-          },
-          { once: true },
-        );
-      }),
-    ]);
   }
 
   /**
@@ -229,27 +213,16 @@ export class NotificationPreferencesApi {
     userId: string,
   ): Promise<NotificationPreferences> {
     const patch: NotificationPreferencesPatch = toNotificationPreferencesPatch(change);
-    const progress: { sent: boolean } = { sent: false };
-    try {
-      return await firstValueFrom(
-        withSessionLock(() =>
-          defer(async (): Promise<NotificationPreferences> => {
-            await this.sessionAccount.check(userId);
-            progress.sent = true;
-            return toNotificationPreferences(
-              await firstValueFrom(
-                this.preferences.updateNotificationPreferences(patch, {
-                  headers: ifMatch(version),
-                }),
-              ),
-            );
-          }),
+    return this.sessionAccount.write(
+      userId,
+      async (signal: AbortSignal): Promise<NotificationPreferences> =>
+        toNotificationPreferences(
+          await underLock(
+            this.preferences.updateNotificationPreferences(patch, { headers: ifMatch(version) }),
+            signal,
+          ),
         ),
-      );
-    } catch (error: unknown) {
-      if (progress.sent || error instanceof AccountChangedError) throw error;
-      throw new WriteNotSentError(error);
-    }
+    );
   }
   // #endregion
 }

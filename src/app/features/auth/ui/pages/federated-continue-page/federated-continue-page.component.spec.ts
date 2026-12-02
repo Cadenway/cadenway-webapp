@@ -66,4 +66,17 @@ describe('FederatedContinuePage', () => {
     expect(host.textContent).toContain('This sign-in method cannot be used.');
     expect(host.querySelector('a')?.getAttribute('href')).toBe('/login');
   });
+
+  it('never calls a continuation of unknown outcome refused', async () => {
+    const { host, navigate }: Awaited<ReturnType<typeof render>> = await render({
+      kind: 'failed',
+      problem: { status: 0, code: null, remainingAttempts: null, outcomeUnknown: true },
+    });
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'Your sign-in could not be confirmed. Try again in a moment.',
+    );
+    expect(host.textContent).not.toContain('This sign-in method cannot be used.');
+  });
 });

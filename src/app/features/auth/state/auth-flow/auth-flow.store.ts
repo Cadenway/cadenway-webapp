@@ -559,7 +559,10 @@ const initialState: AuthFlowState = {
  * opens remembers its account on this device when `Stay signed in for 30 days` is ticked, clears the tab's
  * challenge token, and resolves the
  * destination: the `?next=` path, else `/<slug>` of the session's organization, else
- * `/organizations` when the person must still choose.
+ * `/organizations` when the person must still choose. A sign-in, a second step, an address
+ * verification or a federated continuation not answered within the session lock's bound opens
+ * only the session `AuthApi` proves it opened; otherwise it fails with `outcomeUnknown`, which no
+ * screen shows as a refusal.
  *
  * @returns {Type<AuthFlowStoreInstance>} The store provider.
  */
@@ -723,14 +726,15 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
                 problem: { status: 422, code: 'auth.challenge-expired', remainingAttempts: null },
               };
             }
+            const email: string = store.challenge()?.email ?? store.email();
             const account: StepResult<SignedInAccount> = await step(() => {
               switch (answer.method) {
                 case 'authenticator-app':
-                  return api.answerWithAuthenticatorApp(token, answer.code, trustDevice);
+                  return api.answerWithAuthenticatorApp(token, answer.code, trustDevice, email);
                 case 'backup-code':
-                  return api.answerWithBackupCode(token, answer.code, trustDevice);
+                  return api.answerWithBackupCode(token, answer.code, trustDevice, email);
                 case 'security-key':
-                  return api.answerWithSecurityKey(token, trustDevice);
+                  return api.answerWithSecurityKey(token, trustDevice, email);
               }
             });
             if (account.ok) return opened(account.value);

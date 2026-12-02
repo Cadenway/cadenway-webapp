@@ -1,10 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { AuthService, type CurrentUser } from '@cadenway/api-client';
-import { NEVER, of, throwError, TimeoutError } from 'rxjs';
+import { NEVER, Observable, of, throwError, TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { underLock, WriteOutcomeUnknownError } from '@features/auth';
+
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from './session-account.service';
 
 describe('SessionAccount', () => {
@@ -52,5 +55,55 @@ describe('SessionAccount', () => {
     await vi.advanceTimersByTimeAsync(8_000);
 
     await checking;
+  });
+
+  describe('write', () => {
+    let request: Mock;
+
+    beforeEach(() => {
+      request = vi.fn(
+        (_name: string, _options: LockOptions, run: () => Promise<void>): Promise<void> => run(),
+      );
+      vi.stubGlobal('navigator', { locks: { request } });
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('sends the write under the exclusive lock once the account is checked', async () => {
+      const send: Mock = vi.fn((signal: AbortSignal) => underLock(of('saved'), signal));
+
+      await expect(account.write('u-camille', send)).resolves.toBe('saved');
+      expect(request.mock.calls[0]?.[1]).toMatchObject({ mode: 'exclusive' });
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing for another account', async () => {
+      const send: Mock = vi.fn();
+
+      await expect(account.write('u-nora', send)).rejects.toBeInstanceOf(AccountChangedError);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('cancels a write the gateway never answers at the lock bound, as an unknown outcome', async () => {
+      vi.useFakeTimers();
+      const cancelled: Mock = vi.fn();
+      const writing: Promise<unknown> = account
+        .write('u-camille', (signal: AbortSignal) =>
+          underLock(new Observable<string>(() => cancelled), signal),
+        )
+        .catch((error: unknown) => error);
+
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(cancelled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      const error: unknown = await writing;
+      expect(error).toBeInstanceOf(WriteOutcomeUnknownError);
+      expect(error).not.toBeInstanceOf(WriteNotSentError);
+      expect(cancelled).toHaveBeenCalledTimes(1);
+      await expect(request.mock.results[0]?.value).rejects.toBe(error);
+    });
   });
 });

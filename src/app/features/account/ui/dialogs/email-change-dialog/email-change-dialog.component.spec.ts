@@ -277,6 +277,45 @@ describe('EmailChangeDialog', () => {
     expect(byTestId(fixture, 'email-change-address-error')).toBeNull();
   });
 
+  it('warns that a code may not have been sent, never that it could not be', async () => {
+    store.requestEmailChange.mockResolvedValueOnce({ outcome: 'unconfirmed' });
+    typeAddress(fixture, 'camille@ateliernord.fr');
+    submit(fixture);
+
+    await expect.poll(() => toasts.warning.mock.calls.length).toBe(1);
+    expect(toasts.warning).toHaveBeenCalledWith('The code may not have been sent', {
+      description: 'Check your inbox in a moment. If no code arrives, ask for a new one.',
+    });
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('takes a code that may have arrived after an unconfirmed request, and asks again under throttling', async () => {
+    store.requestEmailChange.mockResolvedValueOnce({ outcome: 'unconfirmed' });
+    typeAddress(fixture, 'Camille@AtelierNord.fr');
+    submit(fixture);
+
+    await expect
+      .poll(() => byTestId(fixture, 'email-change-sent-to')?.textContent)
+      .toContain('A code may have been sent to camille@ateliernord.fr');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Step 2 of 2');
+
+    store.requestEmailChange.mockResolvedValueOnce({
+      outcome: 'refused',
+      reason: 'throttled',
+      resendAvailableAt: Date.now() + 45_000,
+    });
+    byTestId(fixture, 'email-change-resend')?.click();
+    await expect
+      .poll(() => byTestId(fixture, 'email-change-resend')?.textContent)
+      .toMatch(/Resend the code in 0:4\d/u);
+    expect(store.requestEmailChange).toHaveBeenLastCalledWith('camille@ateliernord.fr');
+
+    typeCode(fixture, '731406');
+    submit(fixture);
+    await expect.poll(() => toasts.success.mock.calls.length).toBe(1);
+    expect(store.confirmEmailChange).toHaveBeenCalledWith('731406', 'camille@ateliernord.fr');
+  });
+
   it('warns when a lost confirmation cannot be confirmed and keeps the code step', async () => {
     store.confirmEmailChange.mockResolvedValueOnce('unconfirmed');
     typeAddress(fixture, 'camille@ateliernord.fr');

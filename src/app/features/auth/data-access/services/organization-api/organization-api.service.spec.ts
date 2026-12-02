@@ -12,6 +12,8 @@ import type {
   OwnedOrganizationDeletion,
   ReceivedInvitation,
 } from '../../../models/organization/organization.interface';
+import { SessionUnconfirmedError } from '../../../services/session-lock/session-unconfirmed.error';
+import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 import { OrganizationApi } from './organization-api.service';
 
 /**
@@ -91,6 +93,7 @@ describe('OrganizationApi', () => {
     http().verify();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+    localStorage.clear();
   });
 
   it('follows the pages of the organizations and the invitations', async () => {
@@ -315,6 +318,79 @@ describe('OrganizationApi', () => {
     http().expectOne('/v1/organization').flush(currentOrganization);
 
     await expect(entered).resolves.toEqual({ logoFailed: true });
+    http().expectNone('/v1/organization/logo/uploads');
+  });
+
+  it('settles a switch the gateway never answers by reading the current organization', async () => {
+    const api: OrganizationApi = TestBed.inject(OrganizationApi);
+
+    const moved: Promise<void> = api.choose('org-atelier-nord');
+    await settle();
+    const lost: TestRequest = http().expectOne('/v1/session/organization');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(lost.cancelled).toBe(true);
+    http().expectOne('/v1/organization').flush(currentOrganization);
+    await expect(moved).resolves.toBeUndefined();
+
+    expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
+    const stayed: Promise<unknown> = api.choose('org-lumen').catch((error: unknown) => error);
+    await settle();
+    http()
+      .expectOne('/v1/me')
+      .flush({ id: 'u-camille', name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' });
+    await settle();
+    http().expectOne('/v1/session/organization');
+    await vi.advanceTimersByTimeAsync(20_000);
+    http().expectOne('/v1/organization').flush(currentOrganization);
+    expect(await stayed).toBeInstanceOf(WriteOutcomeUnknownError);
+  });
+
+  it('bounds the read that settles a switch without an answer, and keeps it unknown when it stalls', async () => {
+    const moved: Promise<unknown> = TestBed.inject(OrganizationApi)
+      .choose('org-atelier-nord')
+      .catch((error: unknown) => error);
+    await settle();
+    http().expectOne('/v1/session/organization');
+    await vi.advanceTimersByTimeAsync(20_000);
+    const read: TestRequest = http().expectOne('/v1/organization');
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    expect(read.cancelled).toBe(true);
+    expect(await moved).toBeInstanceOf(WriteOutcomeUnknownError);
+    expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
+  });
+
+  it('refuses a switch, sending nothing, when the fence finds the session signed out', async () => {
+    localStorage.setItem('cadenway-session-uncertain', String(Date.now() + 30_000));
+    const moved: Promise<unknown> = TestBed.inject(OrganizationApi)
+      .choose('org-atelier-nord')
+      .catch((error: unknown) => error);
+    await settle();
+    http()
+      .expectOne('/v1/me')
+      .flush({ code: 'auth.session-expired' }, { status: 401, statusText: 'Unauthorized' });
+
+    const refused: unknown = await moved;
+    expect(refused).toBeInstanceOf(SessionUnconfirmedError);
+    expect((refused as SessionUnconfirmedError).state).toBe('signed-out');
+    http().expectNone('/v1/session/organization');
+  });
+
+  it('stops entering a created organization at the lock bound and uploads nothing after it', async () => {
+    const entered: Promise<unknown> = TestBed.inject(OrganizationApi)
+      .enterCreated('org-atelier-nord', new File(['png'], 'logo.png', { type: 'image/png' }))
+      .catch((error: unknown) => error);
+    await settle();
+    http()
+      .expectOne('/v1/session/organization')
+      .flush({ organizationId: 'org-atelier-nord', role: 'owner' });
+    await settle();
+    const read: TestRequest = http().expectOne('/v1/organization');
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(read.cancelled).toBe(true);
+    expect(await entered).toBeInstanceOf(WriteOutcomeUnknownError);
     http().expectNone('/v1/organization/logo/uploads');
   });
 
