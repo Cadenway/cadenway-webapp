@@ -340,6 +340,19 @@ function buttonNamed(container: HTMLElement | null, name: string): HTMLButtonEle
 }
 
 /**
+ * Function labelled
+ *
+ * @description
+ * A button of the document by its accessible name (`aria-label`).
+ *
+ * @param {string} name - The button's name.
+ * @returns {HTMLButtonElement | null} The button, when rendered.
+ */
+function labelled(name: string): HTMLButtonElement | null {
+  return document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+}
+
+/**
  * Function rows
  *
  * @description
@@ -702,10 +715,15 @@ describe('BillingPage', () => {
     byTestId(harness, 'plan-manage-seats')?.click();
     await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
     harness.detectChanges();
-    inDocument('seats-plus')?.click();
-    inDocument('seats-plus')?.click();
+    const seats: HTMLInputElement | null = document.querySelector<HTMLInputElement>(
+      '[role="spinbutton"][aria-labelledby="seats-dialog-label"]',
+    );
+    expect(seats?.value).toBe('25');
+    expect(seats?.getAttribute('aria-valuemin')).toBe('18');
+    labelled('Add a seat')?.click();
+    labelled('Add a seat')?.click();
     harness.detectChanges();
-    expect(inDocument('seats-draft')?.textContent.trim()).toBe('27');
+    expect(seats?.value).toBe('27');
     expect(inDocument('seats-hint')?.textContent.trim()).toBe(
       '+2 seats, billed pro rata from today.',
     );
@@ -728,7 +746,7 @@ describe('BillingPage', () => {
     byTestId(harness, 'plan-manage-seats')?.click();
     await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
     harness.detectChanges();
-    inDocument('seats-minus')?.click();
+    labelled('Remove a seat')?.click();
     harness.detectChanges();
     expect(inDocument('seats-hint')?.textContent.trim()).toBe(
       '1 seat removed at the next renewal.',

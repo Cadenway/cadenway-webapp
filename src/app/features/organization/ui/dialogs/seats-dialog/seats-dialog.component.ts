@@ -14,7 +14,6 @@ import {
   type WritableSignal,
 } from '@angular/core';
 import { CwButton } from '@cadenway/ui/components/button';
-import { CwButtonGroup, CwButtonGroupText } from '@cadenway/ui/components/button-group';
 import {
   CwDialog,
   CwDialogClose,
@@ -23,6 +22,7 @@ import {
   CwDialogHeader,
   CwDialogTitle,
 } from '@cadenway/ui/components/dialog';
+import { CwNumberField } from '@cadenway/ui/components/number-field';
 import { NgIcon } from '@ng-icons/core';
 
 /**
@@ -39,8 +39,9 @@ const MAX_SEATS: number = 10_000;
  * Component SeatsDialog
  *
  * @description
- * `Manage seats` of `Organisation.dc.html` lines 672-687: the seats to bill, changed one by one
- * with `Remove a seat` and `Add a seat`, never below the seats in use (nor one) nor above 10,000,
+ * `Manage seats` of `Organisation.dc.html` lines 672-687: the seats to bill in a `cw-number-field`
+ * labelled `Seats`, typed or changed one by one with `Remove a seat` and `Add a seat`, never below
+ * the seats in use (nor one) nor above 10,000,
  * and the hint: `No change.`, `+<n> seats, billed pro rata from today.` or
  * `<n> seats removed at the next renewal.`. Each open starts from the billed seats. `error` shows
  * a refusal under the hint (seats in use above the request, seats that cannot change).
@@ -52,14 +53,13 @@ const MAX_SEATS: number = 10_000;
   selector: 'cw-seats-dialog',
   imports: [
     CwButton,
-    CwButtonGroup,
-    CwButtonGroupText,
     CwDialog,
     CwDialogClose,
     CwDialogDescription,
     CwDialogFooter,
     CwDialogHeader,
     CwDialogTitle,
+    CwNumberField,
     NgIcon,
   ],
   templateUrl: './seats-dialog.component.html',
@@ -210,17 +210,17 @@ export class SeatsDialog {
 
   // #region Methods
   /**
-   * Method step
+   * Method pick
    *
    * @description
-   * Adds or removes one seat within the bounds.
+   * Takes the seats the field committed, kept within the bounds; an emptied field keeps the seats
+   * shown.
    *
-   * @param {number} by - `1` or `-1`.
+   * @param {number | null} seats - The field's value.
    */
-  protected step(by: number): void {
-    this.draft.update((seats: number): number =>
-      Math.min(this.maximum, Math.max(this.minimum(), seats + by)),
-    );
+  protected pick(seats: number | null): void {
+    if (seats === null || !Number.isFinite(seats)) return;
+    this.draft.set(Math.min(this.maximum, Math.max(this.minimum(), Math.round(seats))));
   }
 
   /**

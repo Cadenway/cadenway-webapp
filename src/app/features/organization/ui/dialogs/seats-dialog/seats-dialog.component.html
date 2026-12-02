@@ -10,40 +10,21 @@
     <span id="seats-dialog-label" class="text-sm font-medium" i18n="@@organization.billing.seats"
       >Seats</span
     >
-    <cw-button-group ariaLabel="Seats" i18n-ariaLabel="@@organization.billing.seats">
-      <button
-        cwButton
-        type="button"
-        variant="outline"
-        size="icon-sm"
-        aria-label="Remove a seat"
-        i18n-aria-label="@@organization.billing.seat-remove"
-        [disabled]="draft() <= minimum() || pending()"
-        (click)="step(-1)"
-        data-testid="seats-minus"
-      >
-        <ng-icon name="phosphorMinusBold" aria-hidden="true" />
-      </button>
-      <cw-button-group-text
-        class="w-14 justify-center tabular-nums"
-        aria-live="polite"
-        data-testid="seats-draft"
-        >{{ draft() }}</cw-button-group-text
-      >
-      <button
-        cwButton
-        type="button"
-        variant="outline"
-        size="icon-sm"
-        aria-label="Add a seat"
-        i18n-aria-label="@@organization.billing.seat-add"
-        [disabled]="draft() >= maximum || pending()"
-        (click)="step(1)"
-        data-testid="seats-plus"
-      >
-        <ng-icon name="phosphorPlusBold" aria-hidden="true" />
-      </button>
-    </cw-button-group>
+    <cw-number-field
+      id="seats-dialog-count"
+      size="sm"
+      ariaLabelledBy="seats-dialog-label"
+      decrementLabel="Remove a seat"
+      i18n-decrementLabel="@@organization.billing.seat-remove"
+      incrementLabel="Add a seat"
+      i18n-incrementLabel="@@organization.billing.seat-add"
+      [value]="draft()"
+      [min]="minimum()"
+      [max]="maximum"
+      [disabled]="pending()"
+      (valueChange)="pick($event)"
+      data-testid="seats-count"
+    />
   </div>
   <p class="text-xs text-muted-foreground tabular-nums" data-testid="seats-hint">{{ hint() }}</p>
   @if (error(); as message) {

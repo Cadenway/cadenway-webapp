@@ -3,6 +3,7 @@ import { provideCwAlertLabels } from '@cadenway/ui/components/alert';
 import { provideCwBadgeLabels } from '@cadenway/ui/components/badge';
 import { provideCwBannerLabels } from '@cadenway/ui/components/banner';
 import { provideCwKbdLabels } from '@cadenway/ui/components/kbd';
+import { provideCwNumberFieldLabels } from '@cadenway/ui/components/number-field';
 import { provideCwPriorityLabels } from '@cadenway/ui/components/priority-icon';
 import { provideCwSheetLabels } from '@cadenway/ui/components/sheet';
 import { provideCwSidebarLabels } from '@cadenway/ui/components/sidebar';
@@ -16,7 +17,8 @@ import { provideCwSplitButtonLabels } from '@cadenway/ui/components/split-button
  * The application's texts for the `@cadenway/ui` bricks that every area renders and that no
  * feature names itself: key names (`cw-shortcut`, `cwKbd` in the command palette footer), the
  * close buttons of alerts, banners and sheets, the sidebar's default names, the spinner's loading
- * name, the split button's menu, and the priority words of icons and badges. The bricks' built-in
+ * name, the split button's menu, the step buttons of number fields, and the priority words of
+ * icons and badges. The bricks' built-in
  * texts are French; these English sources, with their `@@core.ui-labels.*` ids, replace them, and
  * the French catalog gives them back the mockup's words. A feature or a layout that renders a
  * brick with other words still provides its own labels below, merged over these.
@@ -62,6 +64,10 @@ export function provideCadenwayUiLabels(): Provider[] {
     })),
     provideCwSpinnerLabels(() => ({
       loading: $localize`:@@core.ui-labels.spinner.loading:Loading`,
+    })),
+    provideCwNumberFieldLabels(() => ({
+      decrement: $localize`:@@core.ui-labels.number-field.decrement:Decrease`,
+      increment: $localize`:@@core.ui-labels.number-field.increment:Increase`,
     })),
     provideCwSplitButtonLabels(() => ({
       menu: $localize`:@@core.ui-labels.split-button.menu:More options`,
