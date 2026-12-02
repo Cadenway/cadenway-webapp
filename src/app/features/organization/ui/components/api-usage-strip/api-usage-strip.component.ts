@@ -11,7 +11,11 @@ import {
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
 
-import type { MonthlyCounter } from '../../../models/billing-usage/billing-usage.interface';
+import type {
+  MonthlyCounter,
+  MonthlyUsage,
+} from '../../../models/billing-usage/billing-usage.interface';
+import { utcDayMonth } from '../../../models/billing-usage/monthly-usage.util';
 import { BillingUsageStore } from '../../../state/billing-usage/billing-usage.store';
 import { waitText } from '../../../utils/retry-wait/retry-wait.util';
 import { quotaZone, type QuotaZone } from '../quota-meters/quota-meters.component';
@@ -39,7 +43,8 @@ interface ApiUsageView {
    * Property note
    *
    * @description
-   * `Set by your contract.` or `Unlimited.` without a limit, empty otherwise.
+   * `Set by your contract.` or `Unlimited.` without a limit, then `Counted since <date>.` when
+   * counting started after the period's start; empty without either.
    *
    * @type {string}
    * @readonly
@@ -100,7 +105,8 @@ interface ApiUsageView {
  * <organization> this month: 412,000 / 500,000`, a small gauge in the quotas section's zones
  * (balise from 80 %, grenat from 90 %) and `See quotas`, which opens
  * `/<slug>/organization/quotas`. A count without a limit (unlimited, or set by the Enterprise
- * contract) shows without a gauge. It provides its own `BillingUsageStore`, which reads for an
+ * contract) shows without a gauge; a count measured since after the period's start adds
+ * `Counted since <date>.`, as the quotas section does. It provides its own `BillingUsageStore`, which reads for an
  * owner only: for anyone else, and after a `403`, `404` or `412`, the strip shows nothing. While
  * the read runs a skeleton strip holds its place; a failure shows an inline alert with when to try
  * again (Billing's `Retry-After` for a `503`) and `Retry`.
@@ -205,16 +211,25 @@ export class ApiUsageStrip {
    * @readonly
    */
   protected readonly view: Signal<ApiUsageView | null> = computed((): ApiUsageView | null => {
-    const counter: MonthlyCounter | undefined = this.usage.current()?.apiCalls;
-    if (counter === undefined) return null;
+    const usage: MonthlyUsage | null = this.usage.current();
+    if (usage === null) return null;
+    const counter: MonthlyCounter = usage.apiCalls;
     const used: string = formatNumber(counter.used, this.locale, '1.0-0');
+    const sinceDate: string = utcDayMonth(counter.measuredSince, this.locale);
+    const since: string =
+      counter.measuredSince > usage.periodStart
+        ? $localize`:@@organization.quotas.usage-since:Counted since ${sinceDate}:date:.`
+        : '';
+    const note: (main: string) => string = (main: string): string =>
+      [main, since].filter((part: string): boolean => part !== '').join(' ');
     if (counter.allowance.kind !== 'limited') {
       return {
         value: used,
-        note:
+        note: note(
           counter.allowance.kind === 'unlimited'
             ? $localize`:@@organization.quotas.usage-unlimited:Unlimited.`
             : $localize`:@@organization.quotas.usage-contract:Set by your contract.`,
+        ),
         used: counter.used,
         limit: null,
         zone: 'normal',
@@ -226,7 +241,7 @@ export class ApiUsageStrip {
     const share: string = formatPercent(counter.used / limit, this.locale, '1.0-0');
     return {
       value: `${used} / ${max}`,
-      note: '',
+      note: note(''),
       used: counter.used,
       limit,
       zone: quotaZone(counter.used, limit),

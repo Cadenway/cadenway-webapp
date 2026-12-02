@@ -58,36 +58,137 @@ export function daysUntilReset(periodEnd: number, now: number): number {
 }
 
 /**
+ * Constant FIRST_DAY
+ *
+ * @description
+ * How a language writes the first day of a month where `Intl` writes `1`: French says `1er`
+ * (`le 1er décembre`, the mockup's `Cycle du 1er au 30 novembre 2026`).
+ *
+ * @type {Readonly<Record<string, string>>}
+ */
+const FIRST_DAY: Readonly<Record<string, string>> = { fr: '1er' };
+
+/**
+ * Interface CycleBounds
+ *
+ * @description
+ * The two ends of a cycle as a sentence joins them (`from <start> to <end>`), the month and year
+ * written once when both ends share them.
+ */
+export interface CycleBounds {
+  // #region Properties
+  /**
+   * Property start
+   *
+   * @description
+   * First day (`November 1` in English, `1er` in French).
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly start: string;
+
+  /**
+   * Property end
+   *
+   * @description
+   * Last day (`30, 2026` in English, `30 novembre 2026` in French).
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly end: string;
+  // #endregion
+}
+
+/**
+ * Function utcFormat
+ *
+ * @description
+ * A long date format in UTC, the time zone of Billing's monthly period.
+ *
+ * @param {string} locale - Locale of the page.
+ * @param {boolean} withYear - Whether the year is written.
+ * @returns {Intl.DateTimeFormat} The format.
+ */
+function utcFormat(locale: string, withYear: boolean): Intl.DateTimeFormat {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  });
+}
+
+/**
+ * Function partText
+ *
+ * @description
+ * The text of a date part, the first day of the month written as the language does.
+ *
+ * @param {Intl.DateTimeFormatPart} part - The part.
+ * @param {string} locale - Locale of the page.
+ * @returns {string} The text.
+ */
+function partText(part: Intl.DateTimeFormatPart, locale: string): string {
+  if (part.type !== 'day' || Number(part.value) !== 1) return part.value;
+  return FIRST_DAY[new Intl.Locale(locale).language] ?? part.value;
+}
+
+/**
  * Function utcDayMonth
  *
  * @description
- * A day and month in UTC, the time zone of Billing's monthly period (`November 26`).
+ * A day and month in UTC (`November 26`, `1er décembre`).
  *
  * @param {number} instant - The instant, in epoch milliseconds.
  * @param {string} locale - Locale of the page.
  * @returns {string} The date.
  */
 export function utcDayMonth(instant: number, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(
-    instant,
-  );
+  return utcFormat(locale, false)
+    .formatToParts(instant)
+    .map((part: Intl.DateTimeFormatPart): string => partText(part, locale))
+    .join('');
 }
 
 /**
- * Function utcDayMonthYear
+ * Function cycleBounds
  *
  * @description
- * A day, month and year in UTC (`November 30, 2026`).
+ * The first and last day of a period in UTC, as `from <start> to <end>` joins them: the locale's
+ * own range (`formatRangeToParts`) gives the order and writes the shared month and year once
+ * (`November 1` to `30, 2026`; `1er` au `30 novembre 2026`); the range's separator is left to the
+ * sentence. Two dates written in full when the locale has no range parts.
  *
- * @param {number} instant - The instant, in epoch milliseconds.
+ * @param {number} first - First instant of the period, in epoch milliseconds.
+ * @param {number} last - Any instant of its last day, in epoch milliseconds.
  * @param {string} locale - Locale of the page.
- * @returns {string} The date.
+ * @returns {CycleBounds} The two ends.
  */
-export function utcDayMonthYear(instant: number, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(instant);
+export function cycleBounds(first: number, last: number, locale: string): CycleBounds {
+  const format: Intl.DateTimeFormat = utcFormat(locale, true);
+  const text: (parts: readonly Intl.DateTimeFormatPart[]) => string = (
+    parts: readonly Intl.DateTimeFormatPart[],
+  ): string =>
+    parts
+      .map((part: Intl.DateTimeFormatPart): string => partText(part, locale))
+      .join('')
+      .trim();
+  if (typeof format.formatRangeToParts !== 'function') {
+    return { start: text(format.formatToParts(first)), end: text(format.formatToParts(last)) };
+  }
+  const parts: Intl.DateTimeRangeFormatPart[] = format.formatRangeToParts(first, last);
+  const lastStart: number = parts.reduce(
+    (found: number, part: Intl.DateTimeRangeFormatPart, index: number): number =>
+      part.source === 'startRange' ? index : found,
+    -1,
+  );
+  const firstEnd: number = parts.findIndex(
+    (part: Intl.DateTimeRangeFormatPart): boolean => part.source === 'endRange',
+  );
+  if (lastStart < 0 || firstEnd <= lastStart) {
+    return { start: text(format.formatToParts(first)), end: text(format.formatToParts(last)) };
+  }
+  return { start: text(parts.slice(0, lastStart + 1)), end: text(parts.slice(firstEnd)) };
 }

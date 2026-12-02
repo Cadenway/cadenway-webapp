@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { ApplicationRef, type DebugElement, signal } from '@angular/core';
+import { ApplicationRef, type DebugElement, signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideCadenwayIcons } from '@cadenway/icons';
@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
+  type WorkspaceOrganization,
 } from '@features/workspace/ports/workspace-context';
 
 import { BillingApi } from '../../../data-access/services/billing-api/billing-api.service';
@@ -516,7 +517,11 @@ describe('QuotasPage', () => {
       .fn<() => Promise<OrganizationSubscription>>()
       .mockResolvedValueOnce(usage(17, 90_000_000_000))
       .mockResolvedValue(usage(18, 92_400_000_000));
-    const { fixture, toasts }: Rendered = render(subscription);
+    const monthly: Mock<() => Promise<MonthlyUsage>> = vi
+      .fn<() => Promise<MonthlyUsage>>()
+      .mockResolvedValueOnce(november(counter(400_000, 500_000), counter(8000, 10_000)))
+      .mockResolvedValue(november());
+    const { fixture, toasts }: Rendered = render(subscription, monthly);
     const host: HTMLElement = await settle(fixture);
 
     host.querySelector<HTMLButtonElement>('[data-testid="quotas-export"]')?.click();
@@ -527,11 +532,14 @@ describe('QuotasPage', () => {
     });
 
     expect(subscription).toHaveBeenCalledTimes(2);
+    expect(monthly).toHaveBeenCalledTimes(2);
     expect(await saved?.text()).toBe(
       [
         'Section,Metric,Value,Limit,Usage or change',
         'Team plan limits,Seats,18,25,72.0%',
         'Team plan limits,Storage (GB),92.4,100,92.4%',
+        'Team plan limits,API calls (month),412000,500000,82.4%',
+        'Team plan limits,Automation runs (month),8214,10000,82.1%',
         'Team plan limits,Guests,4,,',
         '',
       ].join('\r\n'),
@@ -548,6 +556,7 @@ describe('QuotasPage', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
     const { fixture, toasts }: Rendered = render(
       vi.fn(() => Promise.resolve(usage(27, 105_000_000_000))),
+      vi.fn(() => Promise.resolve(november(counter(520_000, 500_000)))),
     );
     const host: HTMLElement = await settle(fixture);
 
@@ -560,6 +569,7 @@ describe('QuotasPage', () => {
     const text: string = (await saved?.text()) ?? '';
     expect(text).toContain('Team plan limits,Seats,27,25,108.0%');
     expect(text).toContain('Team plan limits,Storage (GB),105,100,105.0%');
+    expect(text).toContain('Team plan limits,API calls (month),520000,500000,104.0%');
   });
 
   it('writes nothing when the figures cannot be read again before the export', async () => {
@@ -568,7 +578,10 @@ describe('QuotasPage', () => {
       .fn<() => Promise<OrganizationSubscription>>()
       .mockResolvedValueOnce(usage(18, 92_400_000_000))
       .mockRejectedValue(httpError(503));
-    const { fixture, toasts }: Rendered = render(subscription);
+    const { fixture, toasts }: Rendered = render(
+      subscription,
+      vi.fn(() => Promise.resolve(november())),
+    );
     const host: HTMLElement = await settle(fixture);
 
     host.querySelector<HTMLButtonElement>('[data-testid="quotas-export"]')?.click();
@@ -588,6 +601,7 @@ describe('QuotasPage', () => {
     });
     const { fixture, toasts }: Rendered = render(
       vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+      vi.fn(() => Promise.resolve(november())),
     );
     const host: HTMLElement = await settle(fixture);
 
@@ -612,7 +626,7 @@ describe('QuotasPage', () => {
       const host: HTMLElement = await settle(fixture);
 
       expect(host.querySelector('[data-testid="quotas-cycle"]')?.textContent.trim()).toBe(
-        'Cycle from November 1 to November 30, 2026 · monthly counters reset in 10 days.',
+        'Cycle from November 1 to 30, 2026 · monthly counters reset in 10 days.',
       );
       expect(rowIds(host)).toEqual([
         'quota-seats',
@@ -679,7 +693,7 @@ describe('QuotasPage', () => {
       const host: HTMLElement = await settle(fixture);
 
       expect(host.querySelector('[data-testid="quotas-cycle"]')?.textContent.trim()).toBe(
-        'Cycle from December 1 to December 31, 2026 · monthly counters reset in 12 days.',
+        'Cycle from December 1 to 31, 2026 · monthly counters reset in 12 days.',
       );
       expect(row(host, 'api-calls')?.querySelector('[role="meter"]')).toBeNull();
       expect(row(host, 'api-calls')?.textContent).toContain('912,400');
@@ -792,6 +806,122 @@ describe('QuotasPage', () => {
           '',
         ].join('\r\n'),
       );
+    });
+
+    it.each([
+      ['still being read', (): Promise<MonthlyUsage> => new Promise<MonthlyUsage>(() => undefined)],
+      ['failed', (): Promise<MonthlyUsage> => Promise.reject(httpError(500))],
+    ])(
+      'writes nothing and shows the refresh note when the counters, %s, cannot be read again',
+      async (_case: string, first: () => Promise<MonthlyUsage>) => {
+        const createObjectURL: ReturnType<typeof vi.spyOn> = vi.spyOn(URL, 'createObjectURL');
+        const monthly: Mock<() => Promise<MonthlyUsage>> = vi
+          .fn<() => Promise<MonthlyUsage>>()
+          .mockImplementationOnce(first)
+          .mockRejectedValueOnce(httpError(500))
+          .mockResolvedValue(november());
+        const { fixture, toasts }: Rendered = render(
+          vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+          monthly,
+        );
+        const host: HTMLElement = fixture.nativeElement as HTMLElement;
+        await vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(row(host, 'seats')).not.toBeNull();
+        });
+
+        host.querySelector<HTMLButtonElement>('[data-testid="quotas-export"]')?.click();
+        await vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(
+            host.querySelector('[data-testid="quotas-refresh-failed"]')?.getAttribute('role'),
+          ).toBe('alert');
+        });
+        expect(createObjectURL).not.toHaveBeenCalled();
+        expect(toasts.success).not.toHaveBeenCalled();
+
+        host.querySelector<HTMLButtonElement>('[data-testid="quotas-refresh-retry"]')?.click();
+        await vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(row(host, 'api-calls')?.textContent).toContain('412,000 / 500,000');
+        });
+        expect(monthly).toHaveBeenCalledTimes(3);
+        expect(host.querySelector('[data-testid="quotas-refresh-failed"]')).toBeNull();
+      },
+    );
+
+    it('writes nothing when the organization changes during the export', async () => {
+      const organization: WritableSignal<WorkspaceOrganization> = signal(workspace.organization());
+      TestBed.overrideProvider(WORKSPACE_CONTEXT, { useValue: { ...workspace, organization } });
+      const createObjectURL: ReturnType<typeof vi.spyOn> = vi.spyOn(URL, 'createObjectURL');
+      let answer: (value: MonthlyUsage) => void = () => undefined;
+      const monthly: Mock<() => Promise<MonthlyUsage>> = vi
+        .fn<() => Promise<MonthlyUsage>>()
+        .mockResolvedValueOnce(november())
+        .mockImplementationOnce(
+          () =>
+            new Promise<MonthlyUsage>((resolve) => {
+              answer = resolve;
+            }),
+        )
+        .mockResolvedValue(november());
+      const { fixture, toasts }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        monthly,
+      );
+      const host: HTMLElement = await settle(fixture);
+
+      host.querySelector<HTMLButtonElement>('[data-testid="quotas-export"]')?.click();
+      await vi.waitFor(() => {
+        expect(monthly).toHaveBeenCalledTimes(2);
+      });
+      organization.set({ ...organization(), id: 'o2', slug: 'studio-sud', name: 'Studio Sud' });
+      answer(november());
+
+      await vi.waitFor(() => {
+        expect(toasts.error).toHaveBeenCalledWith('Export not possible', {
+          description: 'The organization changed during the export. Try again.',
+        });
+      });
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(toasts.success).not.toHaveBeenCalled();
+    });
+
+    it('reads the counters again when the month ends while the page is open', async () => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      });
+      vi.setSystemTime(new Date('2026-11-30T23:58:00Z'));
+      const monthly: Mock<() => Promise<MonthlyUsage>> = vi
+        .fn<() => Promise<MonthlyUsage>>()
+        .mockResolvedValueOnce(november())
+        .mockResolvedValue({
+          periodStart: Date.parse('2026-12-01T00:00:00Z'),
+          periodEnd: Date.parse('2027-01-01T00:00:00Z'),
+          apiCalls: counter(120, 500_000),
+          automationRuns: counter(3, 10_000),
+        });
+      const { fixture }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        monthly,
+      );
+      const host: HTMLElement = fixture.nativeElement as HTMLElement;
+      const cycle: () => string | undefined = (): string | undefined => {
+        fixture.detectChanges();
+        return host.querySelector('[data-testid="quotas-cycle"]')?.textContent.trim();
+      };
+      await vi.advanceTimersByTimeAsync(0);
+      expect(cycle()).toBe('Cycle from November 1 to 30, 2026 · monthly counters reset in 1 day.');
+
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(monthly).toHaveBeenCalledTimes(2);
+      expect(cycle()).toBe(
+        'Cycle from December 1 to 31, 2026 · monthly counters reset in 31 days.',
+      );
+      expect(row(host, 'api-calls')?.textContent).toContain('120 / 500,000');
     });
   });
 });

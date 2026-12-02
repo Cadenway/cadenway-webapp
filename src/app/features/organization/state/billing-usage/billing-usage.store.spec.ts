@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import {
   WORKSPACE_CONTEXT,
@@ -211,6 +211,112 @@ describe('BillingUsageStore', () => {
     await settle();
 
     expect(store.state()).toBe('none');
+  });
+
+  it('refreshes and waits, and flags a failed refresh until newer counters arrive', async () => {
+    const { store, usage }: Arranged = arrange(
+      vi
+        .fn()
+        .mockResolvedValueOnce(NOVEMBER)
+        .mockRejectedValueOnce(refusal(500))
+        .mockResolvedValue({ ...NOVEMBER, apiCalls: { ...NOVEMBER.apiCalls, used: 413_000 } }),
+    );
+    await settle();
+
+    await expect(store.refresh()).resolves.toBe(false);
+    expect(store.refreshFailed()).toBe(true);
+    expect(store.current()).toEqual(NOVEMBER);
+
+    await expect(store.refresh()).resolves.toBe(true);
+    expect(store.refreshFailed()).toBe(false);
+    expect(store.current()?.apiCalls.used).toBe(413_000);
+    expect(usage).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops a refresh answered after a switch, and refreshes silently on a 403', async () => {
+    const { store, organization }: Arranged = arrange(
+      vi
+        .fn()
+        .mockResolvedValueOnce(NOVEMBER)
+        .mockRejectedValueOnce(refusal(403))
+        .mockResolvedValue(NOVEMBER),
+    );
+    await settle();
+
+    await expect(store.refresh()).resolves.toBe(false);
+    expect(store.refreshFailed()).toBe(false);
+
+    const run: Promise<boolean> = store.refresh();
+    organization.set({ id: 'o2', slug: 'studio-sud', name: 'Studio Sud' });
+    await expect(run).resolves.toBe(false);
+  });
+
+  describe('clock', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /**
+     * Function flush
+     *
+     * @description
+     * Runs the store's effects and the reads they start, under fake timers.
+     *
+     * @returns {Promise<void>} Resolves once flushed.
+     */
+    async function flush(): Promise<void> {
+      for (let round: number = 0; round < 3; round += 1) {
+        TestBed.tick();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+    }
+
+    it('moves every minute and reads the counters again when the period ends', async () => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      });
+      vi.setSystemTime(new Date('2026-11-30T23:00:00Z'));
+      const december: MonthlyUsage = {
+        ...NOVEMBER,
+        periodStart: Date.parse('2026-12-01T00:00:00Z'),
+        periodEnd: Date.parse('2027-01-01T00:00:00Z'),
+      };
+      const { store, usage }: Arranged = arrange(
+        vi.fn().mockResolvedValueOnce(NOVEMBER).mockResolvedValue(december),
+      );
+      await flush();
+      expect(store.current()).toEqual(NOVEMBER);
+      const before: number = store.now();
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(store.now()).toBe(before + 60_000);
+      expect(usage).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(59 * 60_000);
+      await flush();
+
+      expect(usage).toHaveBeenCalledTimes(2);
+      expect(store.current()).toEqual(december);
+    });
+
+    it('reads counters older than 5 minutes again when the tab is shown', async () => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      });
+      vi.setSystemTime(new Date('2026-11-21T18:00:00Z'));
+      const { usage }: Arranged = arrange(vi.fn(() => Promise.resolve(NOVEMBER)));
+      await flush();
+
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flush();
+      expect(usage).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flush();
+      expect(usage).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('reads the counters of the next organization after a switch', async () => {

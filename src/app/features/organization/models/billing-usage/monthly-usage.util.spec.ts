@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { MonthlyCounter } from './billing-usage.interface';
-import { daysUntilReset, limitReachedAt, utcDayMonth, utcDayMonthYear } from './monthly-usage.util';
+import {
+  type CycleBounds,
+  cycleBounds,
+  daysUntilReset,
+  limitReachedAt,
+  utcDayMonth,
+} from './monthly-usage.util';
 
 /**
  * Constant NOVEMBER
@@ -89,6 +95,35 @@ describe('daysUntilReset', () => {
 describe('UTC dates', () => {
   it('writes the day in UTC whatever the local time zone', () => {
     expect(utcDayMonth(Date.parse('2026-11-26T23:30:00Z'), 'en')).toBe('November 26');
-    expect(utcDayMonthYear(NOVEMBER.end - 1, 'en')).toBe('November 30, 2026');
+    expect(utcDayMonth(Date.parse('2026-12-01T09:30:00Z'), 'en')).toBe('December 1');
+  });
+
+  it('writes the first day of a month as French does', () => {
+    expect(utcDayMonth(Date.parse('2026-12-01T09:30:00Z'), 'fr')).toBe('1er décembre');
+    expect(utcDayMonth(Date.parse('2026-12-14T09:30:00Z'), 'fr')).toBe('14 décembre');
+  });
+});
+
+describe('cycleBounds', () => {
+  it('writes the shared month and year once, as the mockup cycle line does', () => {
+    expect(cycleBounds(NOVEMBER.start, NOVEMBER.end - 1, 'fr')).toEqual({
+      start: '1er',
+      end: '30 novembre 2026',
+    });
+    expect(cycleBounds(NOVEMBER.start, NOVEMBER.end - 1, 'en')).toEqual({
+      start: 'November 1',
+      end: '30, 2026',
+    });
+  });
+
+  it('writes each month when the ends do not share it', () => {
+    const { start, end }: CycleBounds = cycleBounds(
+      Date.parse('2026-12-15T00:00:00Z'),
+      Date.parse('2027-01-14T00:00:00Z'),
+      'fr',
+    );
+
+    expect(start).toContain('15 décembre');
+    expect(end).toContain('14 janvier 2027');
   });
 });

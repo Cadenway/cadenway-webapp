@@ -578,6 +578,13 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
   export stay. A `403`, `404` or `412` shows nothing (the workspace recovery takes over). An
   answer off the contract (an unknown allowance kind, a negative count, an empty period) fails
   like any other read.
+- The counters are read again, by whoever provides the store, when the period shown ends (a
+  timer set from `period.end`, the counters starting over at midnight UTC on the first of the
+  month; cleared when the store goes or the organization changes; a period already over waits a
+  minute before reading again) and when the tab is shown again (`visibilitychange`) over counters
+  read 5 minutes ago or more. The store's minute clock (`BillingUsageStore.now`, an interval
+  cleared with the store, also moved at each read and when the tab is shown) dates the cycle line
+  and the forecasts, so a page left open follows the days and the month boundary.
 - A `limited` counter shows `<used> / <limit>` in the same zones as seats and storage and, by
   zone (`High: ` / `Critical: ` before it), the day the limit will be reached at the current pace
   (`High: at the current pace, the limit will be reached on November 26.`), `the monthly limit is
@@ -589,10 +596,15 @@ reached`, or `<n> left this month.`. The pace is computed client side (`limitRea
   `Unlimited.`, a `contract` one (Enterprise) its count with `Set by your contract.`, both without
   a gauge. A counter measured since after the period's start adds `Counted since <date>.`: its
   count leaves out the month before it.
-- The cycle line reads `Cycle from <first day> to <last day, year> · monthly counters reset in <n>
-days.` (`in 1 day`, `today` once the period has ended): the UTC calendar month the counters
-  measure (`[period.start, period.end)`, the last day being the one before `period.end`), not the
-  billing period of a paid subscription. Every usage date is written in UTC with
+- The cycle line reads `Cycle from November 1 to 30, 2026 · monthly counters reset in <n> days.`
+  (`in 1 day`, `today` once the period has ended), in French the mockup's `Cycle du 1er au
+30 novembre 2026 · remise à zéro des compteurs mensuels dans <n> jours.`: the UTC calendar month
+  the counters measure (`[period.start, period.end)`, the last day being the one before
+  `period.end`), not the billing period of a paid subscription. `cycleBounds`
+  (`models/billing-usage`) takes the order of the ends and the month and year written once from
+  the locale's own range (`Intl.DateTimeFormat.formatRangeToParts`), leaving its separator to the
+  sentence, and writes the first day of a month `1er` in French (also in `Counted since`); without
+  range parts it writes both dates in full. Every usage date is written in UTC with
   `Intl.DateTimeFormat`, as the period is.
 - The monthly counters do not feed the navigation's `Critical quota` alert:
   `SubscriptionStore.quotaCritical`, shared on `/:org`, reads the seats and storage only, while
@@ -627,14 +639,18 @@ days.` (`in 1 day`, `today` once the period has ended): the UTC calendar month t
   `SubscriptionStore.retry()`; a reread keeps the meters shown; a failed refresh keeps them with the
   note `The latest usage could not be loaded. The figures shown may be out of date.` and its own
   `Retry`, which refreshes again. A `403` or `404`, on the first read or on a refresh, shows
-  nothing (the figures go), and the workspace recovery leaves the section.
+  nothing (the figures go), and the workspace recovery leaves the section. A failed refresh of
+  the monthly counters (`BillingUsageStore.refresh()`, not a `403`, `404` or `412`) shows the same
+  note; its `Retry` refreshes the subscription and the counters.
 - The export is built in the browser from the rows shown (`utils/usage-csv`): `Section`, `Metric`,
   `Value`, `Limit`, `Usage or change`, one row per meter (storage in gigabytes, guests and an
   unlimited or contract counter without a limit or share, a share above 100 % written as it is
-  while the gauge stops at its end; the monthly counters as last read, and no row for them while
-  they are read or failed), with a
-  UTF-8 byte order mark and CRLF rows, as the mockup's file. The figures are refreshed first; when
-  that fails nothing is written and the refresh note shows. Numbers use
+  while the gauge stops at its end), with a UTF-8 byte order mark and CRLF rows, as the mockup's
+  file. The subscription and the monthly counters of the organization shown are both refreshed
+  first and awaited (a first read of the counters still under way is replaced by the refresh):
+  when either fails nothing is written and the refresh note shows with `Retry`; when the
+  organization changed meanwhile nothing is written and `Export not possible` toasts
+  `The organization changed during the export. Try again.`. Numbers use
   the locale's decimal separator without grouping; the cells are separated by `;` where that
   separator is a comma (French) and by `,` otherwise. The file is `<slug>-usage-<yyyy>-<mm>.csv`
   for the current month; `Export ready` with `<file> downloaded.`, or `Export not possible`, toasts
@@ -649,7 +665,10 @@ days.` (`in 1 day`, `today` once the period has ended): the UTC calendar month t
   the quotas zones (high from 80 %, critical from 90 %) named `API calls for <organization> this
 month` with the value `<used> of <limit>, <share>`, and `See quotas`, a link to
   `/<slug>/organization/quotas`. A count without a limit (`unlimited`, `contract`) shows with
-  `Unlimited.` or `Set by your contract.` and no gauge. While the read runs a skeleton strip holds
+  `Unlimited.` or `Set by your contract.` and no gauge; a count measured since after the period's
+  start adds `Counted since <date>.`, as the quotas section does. The strip's store reads again at
+  the period's end and when the tab is shown over counters 5 minutes old (see Quotas). While the
+  read runs a skeleton strip holds
   its place (`Loading the API usage`); a `503` shows `The API usage is unavailable right now.`
   with Billing's `Retry-After`, another failure `The API usage could not be loaded.`, both with
   `Retry`, as an inline alert that leaves the tokens alone.
@@ -928,7 +947,8 @@ Quotas section (`organization.quotas.*`):
 | `files-kind`, `files-detail`                                                  | The task key where the mockup writes the list; attachments only, so one kind.                       |
 | `files-kb`, `files-mb`, `files-gb`                                            | Attachments are at most 25 MB; the mockup's sizes are in gigabytes.                                 |
 | `files-empty`, `files-empty-text`, `files-none-yet`                           | The mockup's empty state follows deletions this dialog does not offer.                              |
-| `cycle`, `cycle-one`, `cycle-today`                                           | The mockup's cycle line with the period's dates (`du 1 novembre`, Intl writes no `1er`) and counts. |
+| `cycle`, `cycle-one`, `cycle-today`                                           | The mockup's cycle line with the period's dates and day count; singular and ended forms.            |
+| `export-switched-text`                                                        | The mockup draws no organization switch during an export.                                           |
 | `usage-forecast`, `usage-forecast-critical`                                   | The mockup's `Élevé` forecast note for the normal and critical zones.                               |
 | `usage-left`, `usage-left-high`, `usage-left-critical`, `usage-reached`       | The mockup's API note splits calls by token, which the contract does not serve.                     |
 | `usage-unlimited`, `usage-contract`, `usage-since`                            | The mockup draws only limited counters measured over the whole month.                               |

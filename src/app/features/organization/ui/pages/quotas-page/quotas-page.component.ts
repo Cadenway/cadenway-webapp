@@ -34,10 +34,11 @@ import type {
   MonthlyUsage,
 } from '../../../models/billing-usage/billing-usage.interface';
 import {
+  type CycleBounds,
+  cycleBounds,
   daysUntilReset,
   limitReachedAt,
   utcDayMonth,
-  utcDayMonthYear,
 } from '../../../models/billing-usage/monthly-usage.util';
 import { takesSingular } from '../../../models/member/plural-form.util';
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
@@ -105,10 +106,13 @@ const GIGABYTE: number = 1_000_000_000;
  * skeleton shows until the first answer, a failed read shows the section's error panel in place
  * with `Retry` (`SubscriptionStore.retry()`), and a failed refresh keeps the figures with the note
  * `The latest usage could not be loaded.` and its own `Retry`. A `403` or `404`, after which the
- * workspace recovery leaves the section, shows nothing. The export first refreshes the figures,
- * then writes the rows shown (the monthly counters as last read, when they are), client side, as
- * `<slug>-usage-<yyyy>-<mm>.csv`, and toasts its outcome; when the refresh fails it writes nothing
- * and the note shows.
+ * workspace recovery leaves the section, shows nothing. A failed refresh of the monthly counters
+ * shows the same note, whose `Retry` reads both again. The export first refreshes the
+ * subscription and the monthly counters of the organization shown and waits for both, then
+ * writes the rows shown, client side, as `<slug>-usage-<yyyy>-<mm>.csv`, and toasts its outcome;
+ * when either refresh fails it writes nothing and the note shows, and when the organization
+ * changed meanwhile it writes nothing and toasts why. The cycle line and the forecasts follow the
+ * usage store's minute clock, and the counters are read again when their period ends.
  */
 @Component({
   selector: 'cw-quotas-page',
@@ -257,8 +261,10 @@ export class QuotasPage {
    * Property cycle
    *
    * @description
-   * The line under the title once the monthly counters are read: the UTC month they measure and
-   * the days until they reset (`Organisation.dc.html` line 382); null otherwise.
+   * The line under the title once the monthly counters are read: the UTC month they measure, its
+   * month and year written once (`Cycle from November 1 to 30, 2026`, in French `Cycle du 1er au
+   * 30 novembre 2026`), and the days until they reset at the store's minute clock
+   * (`Organisation.dc.html` line 382); null otherwise.
    *
    * @type {Signal<string | null>}
    * @readonly
@@ -266,9 +272,12 @@ export class QuotasPage {
   protected readonly cycle: Signal<string | null> = computed((): string | null => {
     const usage: MonthlyUsage | null = this.usage.current();
     if (usage === null) return null;
-    const start: string = utcDayMonth(usage.periodStart, this.locale);
-    const end: string = utcDayMonthYear(usage.periodEnd - 1, this.locale);
-    const days: number = daysUntilReset(usage.periodEnd, Date.now());
+    const { start, end }: CycleBounds = cycleBounds(
+      usage.periodStart,
+      usage.periodEnd - 1,
+      this.locale,
+    );
+    const days: number = daysUntilReset(usage.periodEnd, this.usage.now());
     if (days === 0) {
       return $localize`:@@organization.quotas.cycle-today:Cycle from ${start}:start: to ${end}:end: · monthly counters reset today.`;
     }
@@ -324,6 +333,18 @@ export class QuotasPage {
 
   // #region Methods
   /**
+   * Method refreshFigures
+   *
+   * @description
+   * `Retry` of the refresh note: reads the subscription and the monthly counters again, while the
+   * figures shown stay.
+   */
+  protected refreshFigures(): void {
+    void this.store.refresh();
+    void this.usage.refresh();
+  }
+
+  /**
    * Method exportUsage
    *
    * @description
@@ -332,19 +353,35 @@ export class QuotasPage {
    * gigabytes, the guests and an unlimited or contract monthly counter without a limit or a share
    * (monthly counters not read leave no row), and the share of the limit as it is, above
    * 100 % too (only the gauge stops at its end). Numbers use the locale's decimal separator without
-   * grouping, and the cells its separator (`;` in French). The figures are read again first; when
-   * that read fails nothing is written and the refresh note shows. Toasts `Export ready` with the
-   * file name, or `Export not possible` when the browser refuses the download.
+   * grouping, and the cells its separator (`;` in French). The subscription and the monthly
+   * counters are both read again first, for the organization shown when the export started, and
+   * the file is written only once both answered: when either read fails nothing is written and the
+   * refresh note shows with its `Retry` (a `403` or `404` clears the section instead), and when the
+   * organization changed meanwhile nothing is written and `Export not possible` says to try again.
+   * Toasts `Export ready` with the file name, or `Export not possible` when the browser refuses
+   * the download.
    *
    * @returns {Promise<void>} Resolves once the file was handed to the browser or given up.
    */
   protected async exportUsage(): Promise<void> {
     if (this.exporting()) return;
     this.exporting.set(true);
-    const fresh: boolean = await this.store.refresh().finally((): void => {
+    const organizationId: string = this.workspace.organization().id;
+    const [fresh, freshUsage]: readonly [boolean, boolean] = await Promise.all([
+      this.store.refresh(),
+      this.usage.refresh(),
+    ]).finally((): void => {
       this.exporting.set(false);
     });
-    if (!fresh || this.store.current() === null) return;
+    if (this.workspace.organization().id !== organizationId) {
+      this.toasts.error($localize`:@@organization.quotas.export-failed:Export not possible`, {
+        description: $localize`:@@organization.quotas.export-switched-text:The organization changed during the export. Try again.`,
+      });
+      return;
+    }
+    if (!fresh || !freshUsage || this.store.current() === null || this.usage.current() === null) {
+      return;
+    }
     const section: string = this.limitsTitle();
     const rows: string[][] = [
       [
@@ -412,7 +449,7 @@ export class QuotasPage {
       case 'ready': {
         const usage: MonthlyUsage | null = this.usage.current();
         if (usage === null) return [];
-        const now: number = Date.now();
+        const now: number = this.usage.now();
         return [
           this.monthly('api-calls', labels['api-calls'], usage.apiCalls, usage, now),
           this.monthly(

@@ -119,6 +119,23 @@ describe('ApiUsageStrip', () => {
     expect(strip?.querySelector('[role="meter"]')).toBeNull();
   });
 
+  it('says when counting started after the start of the month', async () => {
+    const usage: MonthlyUsage = monthly();
+    const host: HTMLElement = await render(
+      vi.fn(() =>
+        Promise.resolve({
+          ...usage,
+          apiCalls: { ...usage.apiCalls, measuredSince: Date.parse('2026-11-14T09:30:00Z') },
+        }),
+      ),
+    );
+
+    const strip: HTMLElement | null = host.querySelector('[data-testid="api-usage-strip"]');
+    expect(strip?.querySelector('p')?.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'API calls for Atelier Nord this month: 412,000 / 500,000 Counted since November 14.',
+    );
+  });
+
   it('shows and sends nothing for anyone but an owner', async () => {
     const usage: Mock = vi.fn(() => Promise.resolve(monthly()));
     const host: HTMLElement = await render(usage, 'administrator');
