@@ -14,7 +14,7 @@ import { NotFoundRouteError } from '@shared/route-errors';
 
 import { DocumentsApi } from '../../data-access/services/documents-api/documents-api.service';
 import type { DocumentDetail, DocumentSaveOutcome } from '../../models/document/document.interface';
-import { DocumentStore } from './document.store';
+import { DocumentStore, TASK_TOGGLE_RESEND_DELAYS_MS } from './document.store';
 
 /**
  * Constant ATELIER_NORD
@@ -348,6 +348,95 @@ describe('DocumentStore', () => {
     expect(toasts.error).toHaveBeenCalledWith('The document could not be saved', {
       description: 'You can no longer edit the documents of this space.',
     });
+  });
+
+  it('resends a task box whose answer was lost from the same version, unconfirmed until it settles', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    api.update.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+
+    const saving: Promise<DocumentSaveOutcome> = store.saveTaskToggle('- [x] Ship');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.taskUnconfirmed()).toBe(true);
+    expect(store.saving()).toBe(true);
+    expect(toasts.warning).toHaveBeenCalledWith('The change may still apply', {
+      description: 'Its answer was lost. The boxes stay locked while it is checked again.',
+    });
+    expect(api.get).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(TASK_TOGGLE_RESEND_DELAYS_MS[0]);
+
+    expect(await saving).toEqual({ kind: 'saved' });
+    expect(api.update.mock.calls.map((call: unknown[]) => call[1])).toEqual([3, 3]);
+    expect(store.current()?.body).toBe('- [x] Ship');
+    expect(store.taskUnconfirmed()).toBe(false);
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
+  it('counts a resent task box as saved when the first write had committed', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    api.update
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+      .mockRejectedValueOnce(problem(412, 'request.version-mismatch'));
+    api.get.mockResolvedValueOnce({ ...NOTES, body: '- [x] Ship', version: 4 });
+
+    const saving: Promise<DocumentSaveOutcome> = store.saveTaskToggle('- [x] Ship');
+    await vi.advanceTimersByTimeAsync(TASK_TOGGLE_RESEND_DELAYS_MS[0]);
+
+    expect(await saving).toEqual({ kind: 'saved' });
+    expect(store.current()?.version).toBe(4);
+    expect(toasts.info).not.toHaveBeenCalled();
+  });
+
+  it('stays unknown, not failed, when no resend of a task box answers', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    api.update.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
+
+    const saving: Promise<DocumentSaveOutcome> = store.saveTaskToggle('- [x] Ship');
+    for (const delay of TASK_TOGGLE_RESEND_DELAYS_MS) await vi.advanceTimersByTimeAsync(delay);
+
+    expect(await saving).toEqual({ kind: 'unknown' });
+    expect(api.update).toHaveBeenCalledTimes(TASK_TOGGLE_RESEND_DELAYS_MS.length + 1);
+    expect(toasts.error).not.toHaveBeenCalled();
+    expect(toasts.warning).toHaveBeenLastCalledWith(
+      'The document may not have been saved',
+      expect.anything(),
+    );
+    expect(store.taskUnconfirmed()).toBe(false);
+  });
+
+  it('fails a resent task box only on a definitive refusal', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    api.update
+      .mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }))
+      .mockRejectedValueOnce(problem(403, 'access.role-insufficient'));
+
+    const saving: Promise<DocumentSaveOutcome> = store.saveTaskToggle('- [x] Ship');
+    await vi.advanceTimersByTimeAsync(TASK_TOGGLE_RESEND_DELAYS_MS[0]);
+
+    expect(await saving).toEqual({ kind: 'failed' });
+    expect(store.current()?.version).toBe(3);
+  });
+
+  it('opens no edit mode while a task box is saved', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    let answer: (saved: DocumentDetail) => void = (): void => undefined;
+    api.update.mockImplementationOnce(
+      () =>
+        new Promise<DocumentDetail>((resolve) => {
+          answer = resolve;
+        }),
+    );
+
+    const saving: Promise<DocumentSaveOutcome> = store.saveTaskToggle('- [x] Ship');
+    expect(store.beginEditing()).toBeNull();
+    expect(store.editing()).toBe(false);
+    answer({ ...NOTES, body: '- [x] Ship', version: 4 });
+    await saving;
+
+    expect(store.beginEditing()?.version).toBe(4);
   });
 
   it('says a deleted document is gone, and words a refused or invalid save', async () => {

@@ -422,6 +422,19 @@ export class DocumentPage implements UnsavedChanges {
   );
 
   /**
+   * Property body
+   *
+   * @description
+   * The read mode's rendered body, whose task boxes get the focus back after a save.
+   *
+   * @type {Signal<ElementRef<HTMLElement> | undefined>}
+   * @readonly
+   */
+  private readonly body: Signal<ElementRef<HTMLElement> | undefined> = viewChild(CwMarkdown, {
+    read: ElementRef,
+  });
+
+  /**
    * Property editedFor
    *
    * @description
@@ -617,12 +630,30 @@ export class DocumentPage implements UnsavedChanges {
    *
    * @description
    * A task box ticked or unticked in read mode: saves the source with that task's marker flipped
-   * (`DocumentStore.saveTaskToggle`); the box shows its new state once saved.
+   * (`DocumentStore.saveTaskToggle`); the box shows its new state once saved. The boxes are locked
+   * while the save runs, which takes the focus off the box, so once it settles the same task's box
+   * gets the focus back when the focus was on it and nothing else took it meanwhile.
    *
    * @param {CwMarkdownTaskToggle} toggle - The new source and the task.
+   * @returns {Promise<void>} Settles once the save settled.
    */
-  protected toggleTask(toggle: CwMarkdownTaskToggle): void {
-    void this.store.saveTaskToggle(toggle.source);
+  protected async toggleTask(toggle: CwMarkdownTaskToggle): Promise<void> {
+    const host: HTMLElement | undefined = this.body()?.nativeElement;
+    const focused: boolean = host?.contains(this.document.activeElement) ?? false;
+    await this.store.saveTaskToggle(toggle.source);
+    if (!focused) return;
+    afterNextRender(
+      (): void => {
+        const active: Element | null = this.document.activeElement;
+        const current: HTMLElement | undefined = this.body()?.nativeElement;
+        if (active !== null && active !== this.document.body && !current?.contains(active)) return;
+        current
+          ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+          .item(toggle.index)
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /**

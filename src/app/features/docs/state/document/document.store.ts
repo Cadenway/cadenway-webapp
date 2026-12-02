@@ -49,6 +49,16 @@ import {
 import { withDocumentDeletion } from '../document-deletion/document-deletion.feature';
 
 /**
+ * Constant TASK_TOGGLE_RESEND_DELAYS_MS
+ *
+ * @description
+ * The waits before each resend of a task box's save whose answer was lost, in milliseconds.
+ *
+ * @type {readonly number[]}
+ */
+export const TASK_TOGGLE_RESEND_DELAYS_MS: readonly number[] = [1_000, 3_000, 9_000];
+
+/**
  * Interface DocumentState
  *
  * @description
@@ -117,6 +127,17 @@ interface DocumentState {
    * @type {number}
    */
   _readAt: number;
+
+  /**
+   * Property taskUnconfirmed
+   *
+   * @description
+   * Whether a task box's save lost its answer and is being checked again (the same write resent
+   * from the same version); the boxes stay locked meanwhile.
+   *
+   * @type {boolean}
+   */
+  taskUnconfirmed: boolean;
   // #endregion
 }
 
@@ -211,6 +232,18 @@ interface DocumentStoreInstance {
   readonly conflict: Signal<DocumentConflict | null>;
 
   /**
+   * Property taskUnconfirmed
+   *
+   * @description
+   * Whether a task box's save lost its answer and is being checked again; the boxes and `Edit`
+   * wait meanwhile.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly taskUnconfirmed: Signal<boolean>;
+
+  /**
    * Property conflictAuthorName
    *
    * @description
@@ -261,9 +294,12 @@ interface DocumentStoreInstance {
    * Method beginEditing
    *
    * @description
-   * Enters edit mode from the stored document, which becomes the draft's base.
+   * Enters edit mode from the stored document, which becomes the draft's base. Refused while a
+   * save (a task box's included) is under way, so the draft never starts from a version that save
+   * is about to replace.
    *
-   * @returns {DocumentDetail | null} The draft's base, or null when the caller may not edit it.
+   * @returns {DocumentDetail | null} The draft's base, or null when the caller may not edit it or a
+   * save runs.
    */
   beginEditing(): DocumentDetail | null;
 
@@ -303,9 +339,12 @@ interface DocumentStoreInstance {
    * @description
    * Read mode's task box: saves the shown document with `body` (its source with one task marker
    * flipped) from the version shown, its title unchanged, without a toast on success. The box
-   * shows the new state once saved. A stale version reads the document again and says it changed
-   * meanwhile (tick again on its latest version); a lost answer reads it again and counts as
-   * saved when it holds that body; a gone document and a refusal toast. Ignored in edit mode,
+   * shows the new state once saved. A stale version reads the document again: saved when it holds
+   * that body, otherwise its latest version shows (tick again). A lost answer proves nothing, so the
+   * save is unconfirmed (`taskUnconfirmed`, with a warning that it may still apply): the same write
+   * is resent from the same version after `TASK_TOGGLE_RESEND_DELAYS_MS`, If-Match applying it at
+   * most once, until an answer settles it; still no answer after the last resend is `unknown`.
+   * Only a definitive refusal fails, with a toast, as does a gone document. Ignored in edit mode,
    * without `edit` on its space and while a save or a deletion is under way.
    *
    * @param {string} body - The new source.
@@ -356,6 +395,7 @@ function createDocumentStore(): Type<DocumentStoreInstance> {
       _draftBase: null,
       _savingFor: null,
       _readAt: 0,
+      taskUnconfirmed: false,
     }),
     withDocumentDeletion(),
     withProps(() => ({
@@ -582,7 +622,7 @@ function createDocumentStore(): Type<DocumentStoreInstance> {
         }),
 
         beginEditing(): DocumentDetail | null {
-          if (!store.document.hasValue() || !store.canEdit()) return null;
+          if (!store.document.hasValue() || !store.canEdit() || store.saving()) return null;
           const base: DocumentDetail = store.document.value();
           patchState(store, { editing: true, conflict: null, _draftBase: base });
           return base;
@@ -625,6 +665,92 @@ function createDocumentStore(): Type<DocumentStoreInstance> {
           const base: DocumentDetail = store.document.value();
           const organization: string = organizationId();
           const draft: DocumentDraft = { title: base.title, body };
+          const failed: (error: unknown) => DocumentSaveOutcome = (
+            error: unknown,
+          ): DocumentSaveOutcome => {
+            store._toasts.error(
+              $localize`:@@docs.toast.save-failed:The document could not be saved`,
+              {
+                description: refusalText(
+                  error,
+                  $localize`:@@docs.toast.task-failed-text:Try again in a moment.`,
+                ),
+              },
+            );
+            return { kind: 'failed' };
+          };
+          const unknown: () => DocumentSaveOutcome = (): DocumentSaveOutcome => {
+            store._toasts.warning(
+              $localize`:@@docs.toast.save-unknown:The document may not have been saved`,
+              {
+                description: $localize`:@@docs.toast.task-unknown-text:The answer was lost. Reload the page to see the box as saved.`,
+              },
+            );
+            return { kind: 'unknown' };
+          };
+          // A stale version: the stored document tells whether it holds this body (saved here or
+          // by someone else) or another version, which then shows.
+          const settleStale: () => Promise<DocumentSaveOutcome> =
+            async (): Promise<DocumentSaveOutcome> => {
+              let fresh: DocumentDetail;
+              try {
+                fresh = await store._api.get(base.id);
+              } catch (reread: unknown) {
+                if (isContextChange(reread) || !stillWanted(organization, base.id)) {
+                  return { kind: 'cancelled' };
+                }
+                return isGone(reread) ? toastGone() : unknown();
+              }
+              if (!stillWanted(organization, base.id)) return { kind: 'cancelled' };
+              stored(fresh);
+              if (fresh.body === body) return { kind: 'saved' };
+              store._toasts.info($localize`:@@docs.toast.changed:The document changed meanwhile`, {
+                description: $localize`:@@docs.toast.task-changed-text:Its latest version shows. Tick the box again if needed.`,
+              });
+              return { kind: 'adopted' };
+            };
+          // A lost answer proves nothing: the write may still commit. The same write is sent again
+          // with the same If-Match version, after growing waits: whichever request commits first,
+          // the other meets a stale version (412), so the body is applied at most once and a
+          // read then tells what holds. Only a definitive refusal is a failure.
+          const reconcile: () => Promise<DocumentSaveOutcome> =
+            async (): Promise<DocumentSaveOutcome> => {
+              patchState(store, { taskUnconfirmed: true });
+              store._toasts.warning(
+                $localize`:@@docs.toast.task-unconfirmed:The change may still apply`,
+                {
+                  description: $localize`:@@docs.toast.task-unconfirmed-text:Its answer was lost. The boxes stay locked while it is checked again.`,
+                },
+              );
+              try {
+                for (const delay of TASK_TOGGLE_RESEND_DELAYS_MS) {
+                  await new Promise<void>((resolve: () => void): void => {
+                    setTimeout(resolve, delay);
+                  });
+                  if (!stillWanted(organization, base.id)) return { kind: 'cancelled' };
+                  try {
+                    const saved: DocumentDetail = await store._api.update(
+                      base.id,
+                      base.version,
+                      draft,
+                    );
+                    if (!stillWanted(organization, base.id)) return { kind: 'cancelled' };
+                    stored(saved);
+                    return { kind: 'saved' };
+                  } catch (error: unknown) {
+                    if (isContextChange(error) || !stillWanted(organization, base.id)) {
+                      return { kind: 'cancelled' };
+                    }
+                    if (isGone(error)) return toastGone();
+                    if (isVersionMismatch(error)) return await settleStale();
+                    if (!isUncertain(error)) return failed(error);
+                  }
+                }
+                return unknown();
+              } finally {
+                patchState(store, { taskUnconfirmed: false });
+              }
+            };
           patchState(store, { _savingFor: base.id });
           const run: Promise<DocumentSaveOutcome> = (async (): Promise<DocumentSaveOutcome> => {
             try {
@@ -638,53 +764,9 @@ function createDocumentStore(): Type<DocumentStoreInstance> {
                 return { kind: 'cancelled' };
               }
               if (isGone(error)) return toastGone();
-              if (isVersionMismatch(error) || isUncertain(error)) {
-                let fresh: DocumentDetail;
-                try {
-                  fresh = await store._api.get(base.id);
-                } catch (reread: unknown) {
-                  if (isContextChange(reread) || !stillWanted(organization, base.id)) {
-                    return { kind: 'cancelled' };
-                  }
-                  if (isGone(reread)) return toastGone();
-                  store._toasts.warning(
-                    $localize`:@@docs.toast.save-unknown:The document may not have been saved`,
-                    {
-                      description: $localize`:@@docs.toast.task-unknown-text:The answer was lost. Reload the page to see the box as saved.`,
-                    },
-                  );
-                  return { kind: 'unknown' };
-                }
-                if (!stillWanted(organization, base.id)) return { kind: 'cancelled' };
-                stored(fresh);
-                if (fresh.body === body) return { kind: 'saved' };
-                if (isUncertain(error) && fresh.version === base.version) {
-                  store._toasts.error(
-                    $localize`:@@docs.toast.save-failed:The document could not be saved`,
-                    {
-                      description: $localize`:@@docs.toast.task-failed-text:Try again in a moment.`,
-                    },
-                  );
-                  return { kind: 'failed' };
-                }
-                store._toasts.info(
-                  $localize`:@@docs.toast.changed:The document changed meanwhile`,
-                  {
-                    description: $localize`:@@docs.toast.task-changed-text:Its latest version shows. Tick the box again if needed.`,
-                  },
-                );
-                return { kind: 'adopted' };
-              }
-              store._toasts.error(
-                $localize`:@@docs.toast.save-failed:The document could not be saved`,
-                {
-                  description: refusalText(
-                    error,
-                    $localize`:@@docs.toast.task-failed-text:Try again in a moment.`,
-                  ),
-                },
-              );
-              return { kind: 'failed' };
+              if (isVersionMismatch(error)) return settleStale();
+              if (isUncertain(error)) return reconcile();
+              return failed(error);
             }
           })();
           pending = run;
