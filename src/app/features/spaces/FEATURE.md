@@ -398,7 +398,9 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
   newer read of the task), the task's minutes of each day are split evenly between them until
   the next read; a task shown cancelled, moved or deleted leaves the grid.
 - Reassignment: `cw-heat-grid`'s `dragItems` makes each chip a drag (at once with a mouse, after
-  300 ms on a touch screen) and tints the target cell and its row header. A chip dropped on a
+  300 ms on a touch screen) and tints the target cell and its row header; `itemDraggable`
+  (`@cadenway/ui` 0.20.0) leaves out the chip of a task past the reader's cap, which neither drags
+  nor offers the keyboard move. A chip dropped on a
   cell of another row (`itemDrop`; another day of its own row changes nothing) calls
   `WorkloadViewStore.reassign`, which records a targeted change of the task's assignees:
   the target to assign (unless it is `Unassigned`) and the source to unassign, merged into the
@@ -433,8 +435,6 @@ context menu is `cw-task-menu`. The total column shows the hours, the note, the 
 - Dependencies added: `ListsService.queryGetListWorkload`, `TaskTimeService.getListTimesheet`,
   `@cadenway/ui` `heat-grid`, `menu` and `status-icon`.
 - Known gaps:
-  - `dragItems` has no per-chip switch: the chip of a task past the reader's cap drags, and its
-    drop changes nothing (its tooltip says it cannot be reassigned here; its menu stays disabled).
   - The task actions of a chip are one level down (`Task actions`): `cw-task-menu` takes no
     extra item.
   - The popover of a cell cannot be closed by the page: opening a task from it relies on the
