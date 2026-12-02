@@ -409,6 +409,25 @@ describe('TRASH_ROUTES', () => {
       .toBe('Restore CAD-447');
   });
 
+  it('keeps the confirmation open when the erasure is refused at once', async () => {
+    purgeTrashEntry.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 403, error: {} })),
+    );
+    const { harness, element }: { harness: RouterTestingHarness; element: HTMLElement } =
+      await open();
+
+    button(element, 'Delete CAD-452 forever')?.click();
+    harness.detectChanges();
+    button(document.body, 'Delete forever')?.click();
+    await settle(harness);
+
+    expect(purgeTrashEntry).toHaveBeenCalledWith('entry-452');
+    expect(text(document.body.querySelector('[role="alertdialog"]'))).toContain(
+      'Delete CAD-452 forever?',
+    );
+    expect(element.querySelectorAll('[data-testid="trash-row"]')).toHaveLength(2);
+  });
+
   it('moves the focus to the next row once a restored row leaves', async () => {
     const { harness, element }: { harness: RouterTestingHarness; element: HTMLElement } =
       await open();

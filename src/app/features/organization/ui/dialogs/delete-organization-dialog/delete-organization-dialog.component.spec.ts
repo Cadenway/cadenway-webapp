@@ -73,7 +73,10 @@ describe('DeleteOrganizationDialog', () => {
     expect(text('organization-deletion-impact')).toBe(
       '16 members and 2 guests will lose access to 6 spaces and 1,284 tasks. Restoration possible for 30 days, then permanent deletion.',
     );
-    expect(document.querySelector('label')?.textContent).toContain('To confirm, type');
+    expect(document.querySelector('label')?.textContent.replace(/\s+/gu, ' ').trim()).toBe(
+      'Type “Atelier Nord” to confirm',
+    );
+    expect(document.activeElement?.textContent.trim()).toBe('Cancel');
   });
 
   it('counts one member and one guest in the singular', async () => {
@@ -130,7 +133,10 @@ describe('DeleteOrganizationDialog', () => {
     }
     fixture.detectChanges();
     action?.click();
+    await fixture.whenStable();
 
     expect(confirmed).toHaveBeenCalledOnce();
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
   });
 });

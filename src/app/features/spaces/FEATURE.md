@@ -810,10 +810,8 @@ stays because the week view exists and has no other pointer control (the M and S
 - `cw-dialog` `xl` (the mockup's `max-w-4xl`), scrollable, filling the screen under 768 px. The
   figures take four columns from 1024 px, two below; `Velocity` sits beside the summary from
   1024 px (`1fr` and `1.3fr`) and above it below, as in the mockup.
-- Known gaps: `cw-chart`
-  colors a series, not a bar: the current sprint's bar is jade like the others (violet in the
-  mockup), and the `done / committed` line under each bar is in the tooltip and the chart's data
-  table only. The backdrop has no accessible name (`Fermer le rapport` in the mockup).
+- Known gap: the `done / committed` line under each velocity bar is in the tooltip and the
+  chart's data table only.
 
 ## Space statuses dialog
 
@@ -1116,7 +1114,9 @@ colors with the same words.
   `Edit the list` / `Edit the sprint`, the favorite toggle, `Copy the link` and
   `Archive` (with `Undo`); a space (in the sidebar and the rail) `Overview`,
   `Edit the space`, the favorite spaces toggle, `New list`, `New sprint`, fold or
-  unfold, `Delete the space` (its typed name first); a favorite saved view `Open`; the
+  unfold, `Delete the space` (its typed name first; the confirmation closes once the space is
+  deleted, and a refusal leaves it open with its toast, `closeOnConfirm` off); a favorite saved
+  view `Open`; the
   sidebar background `New space`, `Expand all spaces` and `Collapse all spaces`. Rights: list items need `canEdit`, space edits `SpaceDetails.canEdit`, the deletion
   and the confidentiality `canManage`.
 - Dialog outcomes: `Space created` opens its first list; `Space updated`, `List updated` and `Sprint updated` offer `Undo`, which writes the previous values back from the recorded version (a refusal shows the

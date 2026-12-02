@@ -222,7 +222,9 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   a creation in progress (`unsavedChangesGuard`); once it settles the person leaves, unless it
   brought a secret, which keeps the page until `I have copied the token`; the browser asks before
   closing the tab meanwhile.
-- API tokens, revocation: `Revoke` asks through `cw-alert-dialog`, typing the token's name. Once
+- API tokens, revocation: `Revoke` asks through `cw-alert-dialog`, typing the token's name. The
+  action never closes the confirmation itself (`closeOnConfirm` off): a refusal that keeps the
+  token listed leaves it open, however fast, with the failure toast. Once
   the row left and the confirmation closed, focus moves to the `Revoke` now at its place (or the
   one before it), or to the header's `Create a token` when no token is left.
 - API tokens, wording: the last use reads in minutes, hours, then days up to 60, then a date. The
@@ -491,7 +493,9 @@ preference`. A session held by another account stops the write silently, the sav
   typed.
 - `Delete the account` first reads the person's organizations (every page; a failed read toasts
   and opens nothing), then asks through `cw-alert-dialog`: `You will leave <n> organizations.` and
-  `<names> must first have another owner.` for those owned, typing the saved name. The deletion
+  `<names> must first have another owner.` for those owned, typing the saved name under
+  `Type your name, Camille Martin, to confirm` (the brick's `{text}` placeholder). A refusal
+  (`The account could not be deleted`) leaves the confirmation open (`closeOnConfirm` off). The deletion
   runs through the reauthentication. Only the gateway's answer decides it: a deletion whose answer
   is lost stays unconfirmed, without a reread, since it may still commit after any reread and a
   session that no longer reads the account (`401 auth.session-expired`) may have ended for another
@@ -560,7 +564,8 @@ preference`. A session held by another account stops the write silently, the sav
   expired setup closes the dialog. While an organization requires two-step verification,
   `Turn off` is disabled and described by the requirement line; the workspace organization is
   named, other organizations are counted. `Turn off`, `Remove` and both session revocations ask
-  through one `cw-alert-dialog`. Requirements, primary methods and device types a later contract
+  through one `cw-alert-dialog`, which the action never closes itself (`closeOnConfirm` off): a
+  refused or unanswered write leaves it open with its toast, any other end closes it. Requirements, primary methods and device types a later contract
   adds are shown without a role, without `primary method` and as an unknown device.
 - Security keys need WebAuthn to be added: without it (`browserSupportsWebAuthn()`), only
   `Add a key` is left out, so registered keys stay listed and removable, and the row shows only
@@ -638,7 +643,6 @@ Profile section (`account.profile.*`):
 | `email-back`                                                                                                                                                                    | The mockup's line 626 wording, with an English source distinct from `email-change`.                                           |
 | `delete-leave-one`, `delete-owner-other`                                                                                                                                        | The mockup's sentences for one organization left and several owned.                                                           |
 | `delete-check-failed`, `delete-check-failed-text`, `delete-owner-failed`, `delete-owner-failed-text`, `delete-owner-failed-any`, `delete-failed`, `delete-failed-text`          | The mockup draws no refused deletion.                                                                                         |
-| `delete-confirm-label`                                                                                                                                                          | The brick shows the name after its label, so the end of the mockup's label (line 750) is left out.                            |
 | `loading`                                                                                                                                                                       | The mockup's skeleton label (`Compte.dc.html` line 83), with this id.                                                         |
 
 Security section (`account.security.*`):

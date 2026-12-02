@@ -172,6 +172,7 @@
   variant="destructive"
   [(open)]="confirmOpen"
   [pending]="confirming()"
+  [closeOnConfirm]="false"
   data-testid="security-confirm"
   (confirm)="confirm()"
 >

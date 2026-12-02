@@ -29,21 +29,34 @@ import {
 } from '../../../utils/deletion-impact/deletion-impact.util';
 
 /**
+ * Constant CONFIRM_TEXT_SLOT
+ *
+ * @description
+ * The placeholder `cw-alert-dialog` replaces with the text to type in its confirmation label.
+ *
+ * @type {string}
+ */
+const CONFIRM_TEXT_SLOT: string = '{text}';
+
+/**
  * Component DeleteOrganizationDialog
  *
  * @description
  * The owner's confirmation of `Delete organization` (`Organisation.dc.html` lines 703-710, texts
- * line 1828), a `cw-alert-dialog` (`destructive`): `Delete <organization>?`, then the mockup's
- * `16 members and 2 guests will lose access to 6 spaces and 1,284 tasks. Restoration possible for
- * 30 days, then permanent deletion.` (without the spaces and tasks when the gateway could not
- * count them); the person types the organization's name to confirm (`confirmText`, compared
- * trimmed by the brick, which keeps `Delete organization` disabled until it matches), and
- * `Delete organization` emits `confirmed`. `mismatch` shows, under the description, why the
- * gateway refused the name (`422 organization.deletion-confirmation-mismatch`).
+ * line 1828), a `cw-alert-dialog` (`destructive`, the focus starting on `Cancel`):
+ * `Delete <organization>?`, then the mockup's `16 members and 2 guests will lose access to 6
+ * spaces and 1,284 tasks. Restoration possible for 30 days, then permanent deletion.` (without the
+ * spaces and tasks when the gateway could not count them); the person types the organization's
+ * name to confirm under the mockup's `Type “Atelier Nord” to confirm` (`confirmText`, compared
+ * trimmed by the brick, which keeps `Delete organization` disabled until it matches; the label's
+ * `{text}` placeholder places the name), and `Delete organization` emits `confirmed`. `mismatch`
+ * shows, under the description, why the gateway refused the name
+ * (`422 organization.deletion-confirmation-mismatch`).
  *
- * It holds no state: `pending` keeps the dialog open with the action's spinner while the
- * scheduling runs (the page closes it through `open`). `Cancel` and Escape close it, unless
- * pending.
+ * It holds no state: the action never closes the dialog itself (`closeOnConfirm` off), so a
+ * refusal, however fast, leaves it open; `pending` shows the action's spinner while the
+ * scheduling runs, and the page closes it through `open` once scheduled. `Cancel` and Escape
+ * close it, unless pending.
  */
 @Component({
   selector: 'cw-delete-organization-dialog',
@@ -58,7 +71,7 @@ import {
   ],
   providers: [
     provideCwAlertDialogLabels(() => ({
-      confirm: $localize`:@@organization.general.delete-confirm-label:To confirm, type`,
+      confirm: $localize`:@@organization.general.delete-confirm-label:Type “${CONFIRM_TEXT_SLOT}:text:” to confirm`,
     })),
   ],
   template: `
@@ -68,6 +81,8 @@ import {
       [(open)]="open"
       [confirmText]="organizationName()"
       [pending]="pending()"
+      [closeOnConfirm]="false"
+      initialFocus="cancel"
       (confirm)="confirmed.emit()"
     >
       <h2 cwAlertDialogTitle>{{ title() }}</h2>

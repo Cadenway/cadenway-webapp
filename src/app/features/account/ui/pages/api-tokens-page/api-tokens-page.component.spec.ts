@@ -526,6 +526,30 @@ describe('ApiTokensPage', () => {
     });
   });
 
+  it('keeps the confirmation open when the revocation is refused at once', async () => {
+    api.revoke.mockRejectedValueOnce(new HttpErrorResponse({ status: 403 }));
+    const harness: RouterTestingHarness = await open();
+
+    view(harness)
+      .querySelector<HTMLButtonElement>('[aria-label="Revoke the token “Trello import script”"]')
+      ?.click();
+    await harness.fixture.whenStable();
+    const dialog: HTMLElement | null = document.querySelector<HTMLElement>('[role="alertdialog"]');
+    const typed: HTMLInputElement | null = dialog?.querySelector<HTMLInputElement>('input') ?? null;
+    if (typed === null) throw new Error('Expected the confirmation field.');
+    typed.value = 'Trello import script';
+    typed.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+    overlay('token-revoke-confirm')?.click();
+
+    await vi.waitFor(() => {
+      expect(toasts.error).toHaveBeenCalled();
+    });
+    await harness.fixture.whenStable();
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(rowTexts(harness)).toHaveLength(3);
+  });
+
   it('gives focus to Create a token once the last token is revoked', async () => {
     api.list.mockResolvedValue([rows[1]]);
     const harness: RouterTestingHarness = await open();

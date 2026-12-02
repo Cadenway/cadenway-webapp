@@ -615,6 +615,37 @@ describe('SpacesSidebar', () => {
     await expect.poll(() => TestBed.inject(Router).url).toBe('/atelier-nord');
   });
 
+  it('keeps the space deletion open when it is refused at once', async () => {
+    deleteSpace.mockRejectedValueOnce(new Error('refused'));
+    const harness: RouterTestingHarness = await RouterTestingHarness.create(
+      '/atelier-nord/spaces/sp-product',
+    );
+    await expect.poll(() => text(harness, 'sidebar-spaces')).toContain('Backlog');
+
+    rightClick(
+      harness,
+      harness.routeNativeElement?.querySelector('[data-testid="sidebar-spaces"] cw-sidebar-space'),
+    );
+    menuItem(harness, 'Delete the space')?.click();
+    harness.detectChanges();
+    const confirm: HTMLInputElement | null = document.querySelector('[role="alertdialog"] input');
+    if (!confirm) throw new Error('No confirmation field');
+    confirm.value = 'Product';
+    confirm.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
+      .find((button: HTMLButtonElement) => button.textContent.includes('Delete the space'))
+      ?.click();
+
+    await expect.poll(() => deleteSpace.mock.calls.length).toBe(1);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      'Delete the space “Product”?',
+    );
+    expect(TestBed.inject(Router).url).toBe('/atelier-nord/spaces/sp-product');
+  });
+
   it('expands and collapses every space from the background menu', async () => {
     const harness: RouterTestingHarness = await RouterTestingHarness.create('/atelier-nord');
     await expect.poll(() => text(harness, 'sidebar-spaces')).toContain('Backlog');

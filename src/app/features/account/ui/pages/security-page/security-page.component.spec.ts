@@ -588,6 +588,24 @@ describe('SecurityPage', () => {
     });
   });
 
+  it('keeps the confirmation open when the revocation is refused at once', async () => {
+    api['revokeSession'].mockRejectedValueOnce(new HttpErrorResponse({ status: 403 }));
+    const harness: RouterTestingHarness = await open();
+    view(harness)
+      .querySelector<HTMLButtonElement>('[aria-label="Revoke the session of Cadenway · iPhone 15"]')
+      ?.click();
+    await harness.fixture.whenStable();
+
+    byTestId('security-confirm-action')?.click();
+    await vi.waitFor(() => {
+      expect(toasts.error).toHaveBeenCalledWith('Could not revoke the session', expect.anything());
+    });
+    await harness.fixture.whenStable();
+
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+    expect(view(harness).querySelectorAll('[data-testid="session-row"]')).toHaveLength(2);
+  });
+
   it('gives focus to the Revoke now at the revoked row', async () => {
     api['overview'].mockResolvedValue({
       ...overview(TWO_STEP_ON),

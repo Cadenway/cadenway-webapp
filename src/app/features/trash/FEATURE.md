@@ -61,7 +61,9 @@ footer and Errors' `Open the trash` link to it.
 - `Restore` runs at once; `Delete forever` confirms in an alert dialog; `Empty the trash` (shown only
   with entries) asks to type `trash`, the translated word. Each dialog belongs to the epoch it
   opened in: an organization change closes it and a confirmation from another epoch does nothing.
-  A dialog stays open with its action pending until the write settles. One write per entry at a
+  A dialog stays open with its action pending until the write settles, and never closes itself
+  (`closeOnConfirm` off): it closes once the row left (every row, to empty), and a refusal leaves
+  it open with its toast, however fast it came. One write per entry at a
   time; `Empty the trash` waits for no write in flight, and rows wait for the emptying.
 - A pending button is `aria-busy` and `aria-disabled`, never natively disabled, so it keeps the
   focus; its clicks are ignored. When a row leaves after a write, or after its dialog closes, the

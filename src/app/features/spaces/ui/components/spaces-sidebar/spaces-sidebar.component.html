@@ -321,6 +321,7 @@
   [open]="deleting !== null"
   [confirmText]="deleting?.name ?? ''"
   [pending]="pending()"
+  [closeOnConfirm]="false"
   data-testid="space-delete-dialog"
   (openChange)="dialogOpenChanged($event)"
   (confirm)="deleting && confirmDeleteSpace(deleting)"

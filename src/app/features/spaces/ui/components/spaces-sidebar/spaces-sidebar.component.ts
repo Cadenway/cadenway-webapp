@@ -1392,7 +1392,8 @@ export class SpacesSidebar {
    *
    * @description
    * Deletes the space once its name is typed, and leaves it for the home screen when it was
-   * shown.
+   * shown. The confirmation never closes itself (`closeOnConfirm` off): it closes once the space
+   * is deleted, and a refusal, however fast, leaves it open with its toast.
    *
    * @param {SpaceDetails} space - The space.
    */
@@ -1410,11 +1411,11 @@ export class SpacesSidebar {
     this.pending.set(true);
     const deleted: boolean = await this.navigation.deleteSpace(space);
     this.pending.set(false);
-    this.dialogOpenChanged(false);
     if (!deleted) {
       this.toasts.error($localize`:@@spaces.space.delete-failed:The space could not be deleted`);
       return;
     }
+    this.dialogOpenChanged(false);
     const name: string = space.name;
     this.toasts.show($localize`:@@spaces.space.deleted:Space “${name}:name:” deleted`, {
       description:
