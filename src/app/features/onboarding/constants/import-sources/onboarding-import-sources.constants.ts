@@ -1,13 +1,15 @@
+import type { OnboardingImportTool } from '../../models/onboarding-import/onboarding-import.type';
+
 /**
  * Type OnboardingImportSource
  *
  * @description
- * A source tool of the assistant's `Import` step (`App.dc.html` lines 4274-4279): `trello`, `jira`,
- * `csv` (a CSV file) or `later`.
+ * A source card of the assistant's `Import` step (`App.dc.html` lines 4274-4279): a tool, `trello`,
+ * `jira` or `csv` (a CSV file), or `later` (nothing imported).
  *
- * @type {'trello' | 'jira' | 'csv' | 'later'}
+ * @type {OnboardingImportTool | 'later'}
  */
-export type OnboardingImportSource = 'trello' | 'jira' | 'csv' | 'later';
+export type OnboardingImportSource = OnboardingImportTool | 'later';
 
 /**
  * Interface OnboardingImportChoice
@@ -49,18 +51,6 @@ export interface OnboardingImportChoice {
    * @readonly
    */
   readonly label: string;
-
-  /**
-   * Property available
-   *
-   * @description
-   * Whether the card can be chosen. Only `later` is: no public operation imports anything yet
-   * (gap B18, the contract defers import), so the three tools show disabled.
-   *
-   * @type {boolean}
-   * @readonly
-   */
-  readonly available: boolean;
   // #endregion
 }
 
@@ -68,7 +58,7 @@ export interface OnboardingImportChoice {
  * Constant ONBOARDING_IMPORT_DEFAULT
  *
  * @description
- * The source chosen by default and, until an import operation exists (gap B18), the only one.
+ * The source checked by default: `later`, as in the mockup (`imp` defaults to `none`).
  *
  * @type {OnboardingImportSource}
  */
@@ -89,25 +79,21 @@ export function onboardingImportSources(): readonly OnboardingImportChoice[] {
       value: 'trello',
       icon: 'phosphorKanbanBold',
       label: $localize`:@@onboarding.wizard.import.trello:Trello`,
-      available: false,
     },
     {
       value: 'jira',
       icon: 'phosphorBugBold',
       label: $localize`:@@onboarding.wizard.import.jira:Jira`,
-      available: false,
     },
     {
       value: 'csv',
       icon: 'phosphorFileCsvBold',
       label: $localize`:@@onboarding.wizard.import.csv:CSV file`,
-      available: false,
     },
     {
       value: 'later',
       icon: 'phosphorClockBold',
       label: $localize`:@@onboarding.wizard.import.later:Later`,
-      available: true,
     },
   ];
 }

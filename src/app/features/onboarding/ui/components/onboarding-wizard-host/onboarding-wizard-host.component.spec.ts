@@ -12,6 +12,7 @@ import {
   WORKSPACE_CONTEXT,
   type WorkspaceOrganization,
   type WorkspaceRole,
+  type WorkspaceUser,
 } from '@features/workspace/ports/workspace-context';
 import { ShellOverlay } from '@shared/layout-slot';
 
@@ -40,6 +41,23 @@ class BlankPage {}
  * @type {{ answer: Promise<boolean> }}
  */
 const held: { answer: Promise<boolean> } = { answer: Promise.resolve(true) };
+
+/**
+ * Constant CAMILLE
+ *
+ * @description
+ * The signed-in person, Camille Martin of the mockup.
+ *
+ * @type {WorkspaceUser}
+ */
+const CAMILLE: WorkspaceUser = {
+  id: 'u-camille',
+  name: 'Camille Martin',
+  firstName: 'Camille',
+  displayName: null,
+  email: 'camille.martin@ateliernord.fr',
+  initials: 'CM',
+};
 
 /**
  * Constant ATELIER_NORD
@@ -251,6 +269,7 @@ async function render(
       {
         provide: WORKSPACE_CONTEXT,
         useValue: {
+          user: signal(CAMILLE),
           organization: signal(ATELIER_NORD),
           role: signal(role),
           can: (needed: WorkspaceRole): boolean => RANKS[role] >= RANKS[needed],

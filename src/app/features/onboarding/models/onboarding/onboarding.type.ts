@@ -3,7 +3,8 @@
  *
  * @description
  * Screen of the assistant: `space` (`Space`), `preset` (`Template`), `team` (`Team`) and `import`
- * (`Import`), in the mockup's order. The import screen starts nothing (import is deferred).
+ * (`Import`), in the mockup's order. Saving the import screen starts nothing:
+ * the import is started apart, into the provisioned space.
  *
  * @type {'space' | 'preset' | 'team' | 'import'}
  */

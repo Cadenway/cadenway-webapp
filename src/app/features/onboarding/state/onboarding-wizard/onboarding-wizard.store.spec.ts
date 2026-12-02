@@ -21,9 +21,236 @@ import type {
   OnboardingSpace,
 } from '../../models/onboarding/onboarding.interface';
 import type { OnboardingStep } from '../../models/onboarding/onboarding.type';
+import type {
+  OnboardingImportFinish,
+  OnboardingImportRestored,
+  OnboardingImportRun,
+} from '../../models/onboarding-import/onboarding-import.interface';
+import type {
+  OnboardingImportEnd,
+  OnboardingImportStage,
+  OnboardingImportTool,
+} from '../../models/onboarding-import/onboarding-import.type';
+import { OnboardingImportStore } from '../onboarding-import/onboarding-import.store';
 import { OnboardingWriteDroppedError } from '../onboarding/onboarding-write-dropped.error';
 import { OnboardingStore } from '../onboarding/onboarding.store';
 import { OnboardingWizardStore } from './onboarding-wizard.store';
+
+/**
+ * Interface ImporterFake
+ *
+ * @description
+ * The `Import` step's store as the assistant sees it.
+ */
+interface ImporterFake {
+  // #region Properties
+  /**
+   * Property tool
+   *
+   * @description
+   * The tool chosen, null for `Later`.
+   *
+   * @type {WritableSignal<OnboardingImportTool | null>}
+   * @readonly
+   */
+  readonly tool: WritableSignal<OnboardingImportTool | null>;
+
+  /**
+   * Property pending
+   *
+   * @description
+   * Whether a tool is chosen and its file uploaded.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  readonly pending: WritableSignal<boolean>;
+
+  /**
+   * Property stage
+   *
+   * @description
+   * Where the import stands.
+   *
+   * @type {WritableSignal<OnboardingImportStage>}
+   * @readonly
+   */
+  readonly stage: WritableSignal<OnboardingImportStage>;
+
+  /**
+   * Property run
+   *
+   * @description
+   * The import as last read.
+   *
+   * @type {WritableSignal<OnboardingImportRun | null>}
+   * @readonly
+   */
+  readonly run: WritableSignal<OnboardingImportRun | null>;
+
+  /**
+   * Property prepare
+   *
+   * @description
+   * Creates, analyzes and starts the import.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly prepare: Mock;
+
+  /**
+   * Property follow
+   *
+   * @description
+   * Follows the started import.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly follow: Mock;
+
+  /**
+   * Property retry
+   *
+   * @description
+   * Resumes a paused import.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly retry: Mock;
+
+  /**
+   * Property downloadReport
+   *
+   * @description
+   * Saves a report.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly downloadReport: Mock;
+
+  /**
+   * Property hold
+   *
+   * @description
+   * Takes the uploaded file at `Create the space`; answers whether one is pending.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly hold: Mock;
+
+  /**
+   * Property release
+   *
+   * @description
+   * Gives the held file back.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly release: Mock;
+
+  /**
+   * Property rememberFinish
+   *
+   * @description
+   * Keeps the record of the held file before the finish goes out.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly rememberFinish: Mock;
+
+  /**
+   * Property abandon
+   *
+   * @description
+   * Drops a file restored with an unconfirmed finish.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly abandon: Mock;
+
+  /**
+   * Property restore
+   *
+   * @description
+   * Takes the kept import record; null without one.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly restore: Mock;
+
+  /**
+   * Property recover
+   *
+   * @description
+   * Resumes the restored import.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly recover: Mock;
+
+  /**
+   * Property startReady
+   *
+   * @description
+   * Starts a restored import found ready.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly startReady: Mock;
+
+  /**
+   * Property discard
+   *
+   * @description
+   * Cancels a restored import found ready.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly discard: Mock;
+  // #endregion
+}
+
+/**
+ * Function importer
+ *
+ * @description
+ * A faked `Import` step with `Later` checked.
+ *
+ * @returns {ImporterFake} The fake.
+ */
+function importer(): ImporterFake {
+  const pending: WritableSignal<boolean> = signal<boolean>(false);
+  return {
+    tool: signal<OnboardingImportTool | null>(null),
+    pending,
+    stage: signal<OnboardingImportStage>('idle'),
+    run: signal<OnboardingImportRun | null>(null),
+    prepare: vi.fn((): Promise<OnboardingImportEnd> => Promise.resolve('started')),
+    follow: vi.fn((): Promise<OnboardingImportEnd> => Promise.resolve('completed')),
+    retry: vi.fn((): Promise<OnboardingImportEnd> => Promise.resolve('started')),
+    downloadReport: vi.fn(() => Promise.resolve()),
+    hold: vi.fn((): boolean => pending()),
+    release: vi.fn(),
+    rememberFinish: vi.fn(),
+    abandon: vi.fn(),
+    restore: vi.fn((): OnboardingImportRestored | null => null),
+    recover: vi.fn((): Promise<OnboardingImportEnd> => Promise.resolve('started')),
+    startReady: vi.fn((): Promise<OnboardingImportEnd> => Promise.resolve('started')),
+    discard: vi.fn((): Promise<boolean> => Promise.resolve(true)),
+  };
+}
 
 /**
  * Constant ATELIER_NORD
@@ -389,6 +616,17 @@ interface Fakes {
    * @readonly
    */
   readonly error: Mock;
+
+  /**
+   * Property importer
+   *
+   * @description
+   * The `Import` step's store.
+   *
+   * @type {ImporterFake}
+   * @readonly
+   */
+  readonly importer: ImporterFake;
   // #endregion
 }
 
@@ -431,9 +669,14 @@ interface Setup {
  * Provides the assistant's store over faked collaborators, with a read progress.
  *
  * @param {OnboardingProgress | null} [initial] - The progress shown.
+ * @param {(fakes: Fakes) => void} [arrange] - Arranges the fakes before the store is created, as
+ *   an import record a previous page kept.
  * @returns {Setup} The store and its fakes.
  */
-function setup(initial: OnboardingProgress | null = progress(1)): Setup {
+function setup(
+  initial: OnboardingProgress | null = progress(1),
+  arrange?: (fakes: Fakes) => void,
+): Setup {
   const role: WritableSignal<WorkspaceRole> = signal<WorkspaceRole>('owner');
   const fakes: Fakes = {
     progress: signal<OnboardingProgress | null>(initial),
@@ -453,15 +696,19 @@ function setup(initial: OnboardingProgress | null = progress(1)): Setup {
     refresh: vi.fn(),
     show: vi.fn(),
     error: vi.fn(),
+    importer: importer(),
   };
+  arrange?.(fakes);
   TestBed.configureTestingModule({
     providers: [
       OnboardingWizardStore,
+      { provide: OnboardingImportStore, useValue: fakes.importer },
       {
         provide: OnboardingStore,
         useValue: {
           progress: fakes.progress,
           failed: fakes.failed,
+          load: vi.fn(),
           saveDraft: fakes.saveDraft,
           dismiss: fakes.dismiss,
           finish: fakes.finish,
@@ -487,6 +734,63 @@ function setup(initial: OnboardingProgress | null = progress(1)): Setup {
   const store: OnboardingWizardStore = TestBed.inject(OnboardingWizardStore);
   TestBed.tick();
   return { store, fakes };
+}
+
+/**
+ * Function reloaded
+ *
+ * @description
+ * Arranges an import record a previous page kept for the provisioned space, which the `Import`
+ * step restores with its tool, and how its resumption ends.
+ *
+ * @param {Promise<OnboardingImportEnd>} ended - How `recover` ends.
+ * @param {() => void} [meanwhile] - Run when `recover` is called, as the import's read.
+ * @returns {(fakes: Fakes) => void} The arrangement.
+ */
+function reloaded(
+  ended: Promise<OnboardingImportEnd>,
+  meanwhile?: () => void,
+): (fakes: Fakes) => void {
+  return (fakes: Fakes): void => {
+    fakes.importer.tool.set('trello');
+    fakes.importer.restore.mockReturnValue({
+      kind: 'import',
+      target: { spaceId: 'sp-product', firstListId: 'l-backlog' },
+    });
+    fakes.importer.recover.mockImplementation(() => {
+      meanwhile?.();
+      return ended;
+    });
+  };
+}
+
+/**
+ * Constant FINISH
+ *
+ * @description
+ * A `Create the space` of the `Product` space a previous page sent with a Trello import, its
+ * answer lost.
+ *
+ * @type {OnboardingImportFinish}
+ */
+const FINISH: OnboardingImportFinish = {
+  space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+  key: 'k-finish',
+  rank: 0,
+};
+
+/**
+ * Function unconfirmed
+ *
+ * @description
+ * Arranges an import record a previous page kept while its `Create the space` was pending.
+ *
+ * @param {Fakes} fakes - The fakes.
+ */
+function unconfirmed(fakes: Fakes): void {
+  fakes.importer.tool.set('trello');
+  fakes.importer.pending.set(true);
+  fakes.importer.restore.mockReturnValue({ kind: 'finish', finish: FINISH });
 }
 
 /**
@@ -1521,5 +1825,320 @@ describe('OnboardingWizardStore', () => {
     expect(fakes.refresh).toHaveBeenCalledTimes(1);
     expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-backlog']);
     expect(store.closed()).toBe(true);
+  });
+
+  describe('the import of the provisioned space', () => {
+    it('blocks Create the space while the chosen tool has no uploaded file', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'import' }));
+      fakes.importer.tool.set('trello');
+
+      expect(store.nextBlocked()).toBe(true);
+      await store.next();
+      expect(fakes.finish).not.toHaveBeenCalled();
+
+      fakes.importer.pending.set(true);
+      expect(store.nextBlocked()).toBe(false);
+    });
+
+    it('stays open through a paused import, then shows the toasts and opens the imported list', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'import' }));
+      fakes.importer.tool.set('jira');
+      fakes.importer.pending.set(true);
+      fakes.importer.prepare.mockResolvedValueOnce('paused');
+
+      await store.next();
+
+      expect(fakes.importer.prepare).toHaveBeenCalledWith({
+        spaceId: 'sp-product',
+        firstListId: 'l-backlog',
+      });
+      expect(store.importing()).toBe(true);
+      expect(store.provisioned()).toBe(true);
+      expect(store.closed()).toBe(false);
+      expect(fakes.navigate).not.toHaveBeenCalled();
+      await store.skip();
+      expect(fakes.dismiss).not.toHaveBeenCalled();
+
+      fakes.importer.run.set({
+        id: 'i-1',
+        source: 'jira',
+        status: 'completed',
+        people: [],
+        progress: null,
+        result: { firstListId: 'l-imported', tasksCreated: 1, skippedCount: 0, adjustedCount: 0 },
+        failure: null,
+      });
+      await store.retryImport();
+
+      expect(fakes.importer.follow).toHaveBeenCalledTimes(1);
+      expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-imported']);
+      expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+        description: '3 lists · Jira import started',
+      });
+      expect(fakes.show).toHaveBeenCalledWith('Import finished', {
+        description: '1 task imported',
+      });
+      expect(store.importing()).toBe(false);
+      expect(store.closed()).toBe(true);
+    });
+
+    it('opens the space without the import part once a stopped import is left', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'import' }));
+      fakes.importer.tool.set('csv');
+      fakes.importer.pending.set(true);
+      fakes.importer.prepare.mockImplementationOnce(() => {
+        fakes.importer.stage.set('stopped');
+        return Promise.resolve('stopped');
+      });
+
+      await store.next();
+      expect(store.nextAction()).toBe('import');
+      await store.leaveWithoutImport();
+
+      expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-backlog']);
+      expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+        description: '3 lists',
+      });
+      expect(store.closed()).toBe(true);
+      expect(fakes.finish).toHaveBeenCalledTimes(1);
+    });
+
+    it('imports the file taken at Create the space even if the screen drops it meanwhile', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'import' }));
+      fakes.importer.tool.set('trello');
+      fakes.importer.pending.set(true);
+      const finished: Deferred<OnboardingProgress> = deferred<OnboardingProgress>();
+      fakes.finish.mockReturnValueOnce(finished.promise);
+
+      const settled: Promise<void> = store.next();
+      expect(fakes.importer.hold).toHaveBeenCalledTimes(1);
+      fakes.importer.pending.set(false);
+      finished.resolve(progress(3, {}, true));
+      await settled;
+
+      expect(fakes.importer.prepare).toHaveBeenCalledWith({
+        spaceId: 'sp-product',
+        firstListId: 'l-backlog',
+      });
+      expect(fakes.importer.release).not.toHaveBeenCalled();
+    });
+
+    it('gives the held file back when Create the space fails', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'import' }));
+      fakes.importer.tool.set('trello');
+      fakes.importer.pending.set(true);
+      fakes.finish.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+
+      await store.next();
+
+      expect(store.failure()).toBe('unknown');
+      expect(fakes.importer.release).toHaveBeenCalledExactlyOnceWith(true);
+      expect(fakes.importer.prepare).not.toHaveBeenCalled();
+    });
+
+    it('keeps the record with the finish body and key before Create the space goes out', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'import', name: 'Product' }));
+      fakes.importer.tool.set('trello');
+      fakes.importer.pending.set(true);
+      fakes.finish.mockRejectedValueOnce(problem(409, 'space.prefix-taken'));
+
+      await store.next();
+
+      expect(fakes.importer.rememberFinish.mock.calls).toEqual([
+        [
+          {
+            space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+            key: '00000000-0000-4000-8000-000000000001',
+            rank: 0,
+          },
+        ],
+        [
+          {
+            space: { name: 'Product', prefix: 'PRA', preset: 'dev', color: 'violet' },
+            key: '00000000-0000-4000-8000-000000000002',
+            rank: 1,
+          },
+        ],
+      ]);
+      expect(order(fakes.importer.rememberFinish, fakes.finish)).toBe(true);
+    });
+
+    it('records no finish when no file is imported', async () => {
+      const { store, fakes }: Setup = setup(progress(2, { step: 'import' }));
+
+      await store.next();
+
+      expect(fakes.finish).toHaveBeenCalledTimes(1);
+      expect(fakes.importer.rememberFinish).not.toHaveBeenCalled();
+    });
+
+    it('reopens on the import a reload left, and closes on the imported list once done', async () => {
+      const { store, fakes }: Setup = setup(progress(3, {}, true), (arranged: Fakes): void => {
+        reloaded(Promise.resolve('completed'), () => {
+          arranged.importer.run.set({
+            id: 'i-1',
+            source: 'trello',
+            status: 'completed',
+            people: [],
+            progress: null,
+            result: {
+              firstListId: 'l-imported',
+              tasksCreated: 9,
+              skippedCount: 0,
+              adjustedCount: 0,
+            },
+            failure: null,
+          });
+        })(arranged);
+      });
+
+      await vi.waitFor(() => {
+        expect(store.closed()).toBe(true);
+      });
+      expect(fakes.importer.recover).toHaveBeenCalledTimes(1);
+      expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-imported']);
+      expect(fakes.show).toHaveBeenCalledTimes(1);
+      expect(fakes.show).toHaveBeenCalledWith('Import finished', {
+        description: '9 tasks imported',
+      });
+    });
+
+    it('reopens on the import screen at once while a reloaded import goes on', () => {
+      const { store, fakes }: Setup = setup(
+        progress(3, {}, true),
+        reloaded(new Promise<OnboardingImportEnd>(() => undefined)),
+      );
+
+      expect(fakes.importer.recover).toHaveBeenCalledTimes(1);
+      expect(store.importing()).toBe(true);
+      expect(store.step()).toBe('import');
+      expect(store.seeded()).toBe(true);
+      expect(store.provisioned()).toBe(true);
+      expect(store.closed()).toBe(false);
+    });
+
+    it('opens nothing without a kept import', () => {
+      const { store, fakes }: Setup = setup(progress(3, {}, true));
+
+      expect(fakes.importer.restore).toHaveBeenCalledTimes(1);
+      expect(fakes.importer.recover).not.toHaveBeenCalled();
+      expect(store.importing()).toBe(false);
+    });
+
+    it('starts or discards an import a reload found ready', async () => {
+      const { store, fakes }: Setup = setup(
+        progress(3, {}, true),
+        reloaded(Promise.resolve('ready')),
+      );
+      fakes.importer.stage.set('ready');
+      fakes.importer.startReady.mockResolvedValueOnce('paused');
+
+      await store.startImport();
+      expect(fakes.importer.startReady).toHaveBeenCalledTimes(1);
+      expect(store.closed()).toBe(false);
+
+      fakes.importer.discard.mockImplementationOnce(() => {
+        fakes.importer.stage.set('stopped');
+        return Promise.resolve(true);
+      });
+      await store.discardImport();
+
+      expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-backlog']);
+      expect(fakes.show).not.toHaveBeenCalled();
+      expect(store.closed()).toBe(true);
+    });
+
+    it('stays on a ready import whose discard failed', async () => {
+      const { store, fakes }: Setup = setup(
+        progress(3, {}, true),
+        reloaded(Promise.resolve('ready')),
+      );
+      fakes.importer.stage.set('ready');
+      fakes.importer.discard.mockResolvedValueOnce(false);
+
+      await store.discardImport();
+
+      expect(fakes.navigate).not.toHaveBeenCalled();
+      expect(store.closed()).toBe(false);
+      expect(store.importing()).toBe(true);
+    });
+    describe('a reload while Create the space was pending', () => {
+      it('imports the kept file into the space the progress shows provisioned', async () => {
+        const { store, fakes }: Setup = setup(progress(3, {}, true), unconfirmed);
+
+        await vi.waitFor(() => {
+          expect(store.closed()).toBe(true);
+        });
+        expect(fakes.finish).not.toHaveBeenCalled();
+        expect(fakes.importer.prepare).toHaveBeenCalledExactlyOnceWith({
+          spaceId: 'sp-product',
+          firstListId: 'l-backlog',
+        });
+        expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+          description: '3 lists · Trello import started',
+        });
+      });
+
+      it('waits for the progress before deciding', () => {
+        const { store, fakes }: Setup = setup(null, unconfirmed);
+        fakes.importer.prepare.mockReturnValue(new Promise<OnboardingImportEnd>(() => undefined));
+
+        expect(fakes.importer.prepare).not.toHaveBeenCalled();
+        expect(fakes.importer.release).not.toHaveBeenCalled();
+
+        fakes.progress.set(progress(3, {}, true));
+        TestBed.tick();
+
+        expect(fakes.importer.prepare).toHaveBeenCalledTimes(1);
+        expect(store.importing()).toBe(true);
+        expect(store.restored()).toBe(true);
+      });
+
+      it('opens at once while the progress is read, and stays open when that read fails', () => {
+        const { store, fakes }: Setup = setup(null, (arranged: Fakes): void => {
+          unconfirmed(arranged);
+          arranged.failed.set(true);
+        });
+
+        expect(store.restored()).toBe(true);
+        expect(store.closed()).toBe(false);
+        expect(store.seeded()).toBe(false);
+        expect(fakes.importer.prepare).not.toHaveBeenCalled();
+        expect(fakes.importer.release).not.toHaveBeenCalled();
+
+        fakes.failed.set(false);
+        fakes.progress.set(progress(3, {}, true));
+        TestBed.tick();
+
+        expect(fakes.importer.prepare).toHaveBeenCalledTimes(1);
+      });
+      it('gives the file back when the space was not provisioned, and Retry sends the same key', async () => {
+        const { store, fakes }: Setup = setup(
+          progress(4, { step: 'import', name: 'Product', prefix: 'PRO' }),
+          unconfirmed,
+        );
+
+        expect(fakes.importer.release).toHaveBeenCalledExactlyOnceWith(true);
+        expect(store.restored()).toBe(true);
+        expect(store.closed()).toBe(false);
+        expect(store.step()).toBe('import');
+        expect(store.failure()).toBe('unknown');
+        expect(store.importing()).toBe(false);
+
+        await store.finish();
+
+        expect(sentSpaces(fakes.finish)).toEqual([FINISH.space]);
+        expect(sentKeys(fakes.finish)).toEqual(['k-finish']);
+        expect(fakes.importer.prepare).toHaveBeenCalledTimes(1);
+      });
+
+      it('drops the kept file when the assistant was closed without a space', () => {
+        const { store, fakes }: Setup = setup(progress(4, { status: 'dismissed' }), unconfirmed);
+
+        expect(fakes.importer.abandon).toHaveBeenCalledTimes(1);
+        expect(fakes.importer.prepare).not.toHaveBeenCalled();
+        expect(store.restored()).toBe(false);
+      });
+    });
   });
 });

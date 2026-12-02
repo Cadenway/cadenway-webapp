@@ -31,6 +31,10 @@ import {
 } from '@features/workspace/ports/workspace-context';
 
 import {
+  type OnboardingImportChoice,
+  onboardingImportSources,
+} from '../../constants/import-sources/onboarding-import-sources.constants';
+import {
   type OnboardingPresetChoice,
   onboardingPresets,
 } from '../../constants/presets/onboarding-presets.constants';
@@ -47,6 +51,17 @@ import type {
   OnboardingSpace,
 } from '../../models/onboarding/onboarding.interface';
 import type { OnboardingPreset, OnboardingStep } from '../../models/onboarding/onboarding.type';
+import type {
+  OnboardingImportFinish,
+  OnboardingImportRestored,
+  OnboardingImportRun,
+  OnboardingImportTarget,
+} from '../../models/onboarding-import/onboarding-import.interface';
+import type {
+  OnboardingImportEnd,
+  OnboardingImportTool,
+} from '../../models/onboarding-import/onboarding-import.type';
+import { OnboardingImportStore } from '../onboarding-import/onboarding-import.store';
 import { OnboardingWriteDroppedError } from '../onboarding/onboarding-write-dropped.error';
 import { OnboardingStore } from '../onboarding/onboarding.store';
 
@@ -100,11 +115,56 @@ const INVITE_BATCH_SIZE: number = 50;
  *
  * @description
  * What the primary button does: `continue` to the next screen, `skip` the `Team` screen without
- * invitations, or `create` the space on the last screen.
+ * invitations, `create` the space on the last screen, or, once the space exists and an import
+ * stopped, `import` another file into it or `open` the space without importing.
  *
- * @type {'continue' | 'skip' | 'create'}
+ * @type {'continue' | 'skip' | 'create' | 'import' | 'open'}
  */
-export type OnboardingNextAction = 'continue' | 'skip' | 'create';
+export type OnboardingNextAction = 'continue' | 'skip' | 'create' | 'import' | 'open';
+
+/**
+ * Interface ProvisionedSpace
+ *
+ * @description
+ * The space this session's finish provisioned, kept while its import runs.
+ */
+interface ProvisionedSpace {
+  // #region Properties
+  /**
+   * Property space
+   *
+   * @description
+   * The finish body, whose name the toasts say; null for an import resumed after a reload, whose
+   * creation toast is not shown.
+   *
+   * @type {OnboardingSpace | null}
+   * @readonly
+   */
+  readonly space: OnboardingSpace | null;
+
+  /**
+   * Property spaceId
+   *
+   * @description
+   * The space, which receives the import.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly spaceId: string;
+
+  /**
+   * Property firstListId
+   *
+   * @description
+   * Its first list, opened when no import list is.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly firstListId: string;
+  // #endregion
+}
 
 /**
  * Type OnboardingFinishFailure
@@ -231,6 +291,16 @@ interface OnboardingWizardRuns {
    * @type {boolean}
    */
   destroyed: boolean;
+
+  /**
+   * Property pendingFinish
+   *
+   * @description
+   * A `Create the space` a reload left unconfirmed, waiting for the progress to reconcile it.
+   *
+   * @type {OnboardingImportFinish | null}
+   */
+  pendingFinish: OnboardingImportFinish | null;
   // #endregion
 }
 
@@ -378,6 +448,53 @@ interface OnboardingWizardState {
   readonly closed: boolean;
 
   /**
+   * Property importing
+   *
+   * @description
+   * Whether the space is provisioned and the assistant stays open for its import: running,
+   * waiting for a Retry, or stopped with the offer of another file or of the space without import.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly importing: boolean;
+
+  /**
+   * Property restored
+   *
+   * @description
+   * Whether the assistant reopened from the import record this browser kept (a reload, a closed
+   * tab, a lost session): it shows on any page of the organization until closed.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly restored: boolean;
+
+  /**
+   * Property _provisioned
+   *
+   * @description
+   * The space this session's finish provisioned while its import goes on, else null.
+   *
+   * @type {ProvisionedSpace | null}
+   * @readonly
+   */
+  readonly _provisioned: ProvisionedSpace | null;
+
+  /**
+   * Property _announced
+   *
+   * @description
+   * Whether the creation toast was shown (when the import started), so leaving afterwards shows it
+   * no more.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly _announced: boolean;
+
+  /**
    * Property _attempt
    *
    * @description
@@ -422,6 +539,10 @@ const initialState: OnboardingWizardState = {
   failure: null,
   inviting: false,
   closed: false,
+  importing: false,
+  restored: false,
+  _provisioned: null,
+  _announced: false,
   _attempt: null,
   _organizationId: null,
 };
@@ -533,6 +654,52 @@ interface OnboardingWizardStoreInstance {
    * @readonly
    */
   readonly nextAction: Signal<OnboardingNextAction>;
+
+  /**
+   * Property nextBlocked
+   *
+   * @description
+   * Whether the primary button is disabled: a blank name on the `Space` screen, or, on the
+   * `Import` screen, a tool chosen whose file is not uploaded yet.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly nextBlocked: Signal<boolean>;
+
+  /**
+   * Property provisioned
+   *
+   * @description
+   * Whether this session's finish provisioned the space: `Back` and `Set up later` no longer show.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly provisioned: Signal<boolean>;
+
+  /**
+   * Property importing
+   *
+   * @description
+   * Whether the assistant stays open for the provisioned space's import.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly importing: Signal<boolean>;
+
+  /**
+   * Property restored
+   *
+   * @description
+   * Whether the assistant reopened from the import record this browser kept: the host shows it on
+   * any page of the organization until it closes.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly restored: Signal<boolean>;
 
   /**
    * Property finishing
@@ -669,6 +836,9 @@ interface OnboardingWizardStoreInstance {
    * count, and the screen still changes. Once a batch invited an address or found one
    * `already-invited`, the checklist's invitation marker is recorded at once, which the contract
    * allows during the assistant; a failed marker write stays owed in `OnboardingStore`.
+   * Once this session provisioned the space and its import stopped, the `Import` screen imports
+   * the newly uploaded file into that space (no second finish), or, with `Later` checked, opens
+   * the space without importing.
    *
    * @returns {Promise<void>} Resolves once the screen changed, or the finish settled.
    */
@@ -713,11 +883,61 @@ interface OnboardingWizardStoreInstance {
    * closes. After `409 onboarding.wizard-closed` (another tab finished or
    * dismissed), it opens the first list when a space exists and closes. Nothing more is applied once the organization
    * changed, the store was destroyed or the write was dropped. A second call while one runs does
-   * nothing.
+   * nothing. When a tool is chosen and its file uploaded, the provisioned space's import follows
+   * (`OnboardingImportStore.prepare`) and the assistant stays open (`importing`): the creation
+   * toast, with `<tool> import started`, shows once the import starts; once it completes, the first
+   * imported list opens with a `Import finished` toast (`Download the report` when items were
+   * skipped or adjusted) and the assistant closes; a stopped import keeps it open on the `Import`
+   * screen.
    *
    * @returns {Promise<void>} Resolves once settled; never rejects.
    */
   finish(): Promise<void>;
+
+  /**
+   * Method retryImport
+   *
+   * @description
+   * Resumes the import paused on an unknown outcome (`OnboardingImportStore.retry`) and carries
+   * on as `Create the space` does: the creation toast once it starts, the first imported list
+   * once it completes.
+   *
+   * @returns {Promise<void>} Resolves once that stretch settled; never rejects.
+   */
+  retryImport(): Promise<void>;
+
+  /**
+   * Method leaveWithoutImport
+   *
+   * @description
+   * Once the space is provisioned and its import stopped: opens the space's first list, shows the
+   * creation toast if it was not shown yet (without the import part) and closes.
+   *
+   * @returns {Promise<void>} Resolves once settled; never rejects.
+   */
+  leaveWithoutImport(): Promise<void>;
+
+  /**
+   * Method startImport
+   *
+   * @description
+   * `Start the import` on an import resumed after a reload and found `ready`
+   * (`OnboardingImportStore.startReady`), then carries on as `Create the space` does.
+   *
+   * @returns {Promise<void>} Resolves once that stretch settled; never rejects.
+   */
+  startImport(): Promise<void>;
+
+  /**
+   * Method discardImport
+   *
+   * @description
+   * `Discard` on an import resumed after a reload and found `ready`: once
+   * `OnboardingImportStore.discard` cancelled it, opens the space's first list and closes.
+   *
+   * @returns {Promise<void>} Resolves once settled; never rejects.
+   */
+  discardImport(): Promise<void>;
   // #endregion
 }
 
@@ -733,9 +953,10 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
   return signalStore(
     withState<OnboardingWizardState>(initialState),
     withProps(() => {
-      const runs: OnboardingWizardRuns = { destroyed: false };
+      const runs: OnboardingWizardRuns = { destroyed: false, pendingFinish: null };
       return {
         _onboarding: inject(OnboardingStore),
+        _import: inject(OnboardingImportStore),
         _api: inject(OnboardingApi),
         _workspace: inject<WorkspaceContextPort>(WORKSPACE_CONTEXT),
         _pin: inject(OrganizationPin),
@@ -750,8 +971,27 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
       stepIndex: (): number => ONBOARDING_STEPS.indexOf(store.step()),
       nameBlank: (): boolean => store.name().trim() === '',
       canInvite: (): boolean => store._workspace.can('admin'),
+    })),
+    withComputed((store) => ({
+      provisioned: (): boolean => store._provisioned() !== null,
+      nextBlocked: (): boolean => {
+        switch (store.step()) {
+          case 'space':
+            return store.nameBlank();
+          case 'import':
+            return (
+              store._import.stage() !== 'idle' ||
+              (store._import.tool() !== null && !store._import.pending())
+            );
+          default:
+            return false;
+        }
+      },
       nextAction: (): OnboardingNextAction => {
         const step: OnboardingStep = store.step();
+        if (step === 'import' && store._provisioned() !== null) {
+          return store._import.tool() === null ? 'open' : 'import';
+        }
         if (step === 'import') return 'create';
         if (step === 'team' && (store.emails().length === 0 || !store._workspace.can('admin'))) {
           return 'skip';
@@ -939,7 +1179,10 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         return true;
       };
 
-      const announce: (space: OnboardingSpace) => void = (space: OnboardingSpace): void => {
+      const announce: (space: OnboardingSpace, tool?: OnboardingImportTool) => void = (
+        space: OnboardingSpace,
+        tool?: OnboardingImportTool,
+      ): void => {
         const choice: OnboardingPresetChoice | undefined = onboardingPresets().find(
           (preset: OnboardingPresetChoice): boolean => preset.value === space.preset,
         );
@@ -957,24 +1200,239 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
               : $localize`:@@onboarding.wizard.toast.invitations-other:${invited}:count: invitations sent`,
           );
         }
+        if (tool !== undefined) {
+          const label: string =
+            onboardingImportSources().find(
+              (source: OnboardingImportChoice): boolean => source.value === tool,
+            )?.label ?? tool;
+          parts.push(
+            $localize`:@@onboarding.wizard.toast.import-started:${label}:tool: import started`,
+          );
+        }
+        patchState(store, { _announced: true });
         store._toasts.show(
           $localize`:@@onboarding.wizard.toast.created:Space “${space.name}:name:” created`,
           { description: parts.join(' · ') },
         );
       };
 
+      const announceImported: (run: OnboardingImportRun) => void = (
+        run: OnboardingImportRun,
+      ): void => {
+        const tasks: number = run.result?.tasksCreated ?? 0;
+        const skipped: number = run.result?.skippedCount ?? 0;
+        const adjusted: number = run.result?.adjustedCount ?? 0;
+        const parts: string[] = [
+          tasks === 1
+            ? $localize`:@@onboarding.import.toast.tasks-one:${tasks}:count: task imported`
+            : $localize`:@@onboarding.import.toast.tasks-other:${tasks}:count: tasks imported`,
+        ];
+        if (skipped > 0) {
+          parts.push($localize`:@@onboarding.import.toast.skipped:${skipped}:count: skipped`);
+        }
+        if (adjusted > 0) {
+          parts.push($localize`:@@onboarding.import.toast.adjusted:${adjusted}:count: adjusted`);
+        }
+        store._toasts.show($localize`:@@onboarding.import.toast.done:Import finished`, {
+          description: parts.join(' · '),
+          ...(skipped + adjusted > 0
+            ? {
+                action: {
+                  label: $localize`:@@onboarding.import.toast.report:Download the report`,
+                  run: (): void => {
+                    void store._import.downloadReport(run.id);
+                  },
+                },
+              }
+            : {}),
+        });
+      };
+
+      // Opens a list of the provisioned space and closes the assistant.
+      const close: (organization: WorkspaceOrganization, listId: string) => Promise<void> = async (
+        organization: WorkspaceOrganization,
+        listId: string,
+      ): Promise<void> => {
+        await store._router
+          .navigate(['/', organization.slug, 'l', listId])
+          .catch((): boolean => false);
+        if (!live(organization.id)) return;
+        patchState(store, { importing: false, closed: true });
+      };
+
+      // Carries an import stretch on: the creation toast once it starts, then the first imported
+      // list once it completes. A stopped or paused import keeps the assistant open on its screen.
+      const drive: (
+        organization: WorkspaceOrganization,
+        pending: Promise<OnboardingImportEnd>,
+      ) => Promise<void> = async (
+        organization: WorkspaceOrganization,
+        pending: Promise<OnboardingImportEnd>,
+      ): Promise<void> => {
+        let end: OnboardingImportEnd = await pending;
+        const provisioned: ProvisionedSpace | null = store._provisioned();
+        if (!live(organization.id) || provisioned === null) return;
+        const tool: OnboardingImportTool | null = store._import.tool();
+        if (
+          (end === 'started' || end === 'completed') &&
+          !store._announced() &&
+          tool !== null &&
+          provisioned.space !== null
+        ) {
+          announce(provisioned.space, tool);
+        }
+        if (end === 'started') {
+          end = await store._import.follow();
+          if (!live(organization.id)) return;
+        }
+        if (end !== 'completed') return;
+        const run: OnboardingImportRun | null = store._import.run();
+        // The import created lists: the sidebar shows them.
+        store._navigation.refresh();
+        await close(organization, run?.result?.firstListId ?? provisioned.firstListId);
+        if (run !== null && live(organization.id)) announceImported(run);
+      };
+
+      // Opens the provisioned space without importing, once no import runs; the creation toast
+      // shows unless the import's start already showed it.
+      const leave: (
+        organization: WorkspaceOrganization,
+        provisioned: ProvisionedSpace,
+      ) => Promise<void> = async (
+        organization: WorkspaceOrganization,
+        provisioned: ProvisionedSpace,
+      ): Promise<void> => {
+        const stage: string = store._import.stage();
+        if (stage !== 'idle' && stage !== 'stopped') return;
+        const announced: boolean = store._announced();
+        await close(organization, provisioned.firstListId);
+        if (!announced && live(organization.id) && provisioned.space !== null) {
+          announce(provisioned.space);
+        }
+      };
+
+      // Takes the draft from the progress once; later reads never overwrite the edits.
+      const seed: (progress: OnboardingProgress) => void = (progress: OnboardingProgress): void => {
+        if (store.seeded()) return;
+        const wizard: OnboardingProgress['wizard'] = progress.wizard;
+        patchState(store, {
+          seeded: true,
+          step: wizard.step,
+          name: wizard.name ?? defaultName(),
+          color: wizard.color === 'gris' ? DEFAULT_COLOR : wizard.color,
+          preset: wizard.preset,
+        });
+      };
+
+      // Settles a `Create the space` whose outcome a reload lost, from the progress, which names
+      // the one space a person may provision in an organization: provisioned, the import of the
+      // kept file goes on into it; still in progress, the file is given back on the `Import`
+      // screen with the finish's body and key, so `Retry` sends it again safely (the same key
+      // replays an answer the gateway gave meanwhile); closed without a space, the file is dropped.
+      const reconcile: (progress: OnboardingProgress) => void = (
+        progress: OnboardingProgress,
+      ): void => {
+        const finish: OnboardingImportFinish | null = runs.pendingFinish;
+        const organization: WorkspaceOrganization = store._workspace.organization();
+        if (finish === null || !live(organization.id)) return;
+        runs.pendingFinish = null;
+        seed(progress);
+        if (progress.provisioning) {
+          const target: OnboardingImportTarget = {
+            spaceId: progress.provisioning.spaceId,
+            firstListId: progress.provisioning.firstListId,
+          };
+          patchState(store, {
+            step: 'import',
+            closed: false,
+            restored: true,
+            importing: true,
+            failure: null,
+            _attempt: null,
+            _announced: false,
+            _provisioned: { space: finish.space, ...target },
+          });
+          store._navigation.refresh();
+          void drive(organization, store._import.prepare(target));
+          return;
+        }
+        if (progress.wizard.status !== 'in-progress') {
+          store._import.abandon();
+          patchState(store, { restored: false });
+          return;
+        }
+        store._import.release(true);
+        patchState(store, {
+          step: 'import',
+          closed: false,
+          restored: true,
+          failure: 'unknown',
+          _attempt: finish,
+        });
+      };
+
+      // After a reload, a closed tab or another session: reopens the assistant on the import its
+      // record keeps for the person in this organization. A provisioned space's import resumes,
+      // without the space's creation toast again; an unconfirmed `Create the space` waits for the
+      // progress to be reconciled.
+      const resume: (organization: WorkspaceOrganization) => void = (
+        organization: WorkspaceOrganization,
+      ): void => {
+        const restored: OnboardingImportRestored | null = store._import.restore();
+        if (restored === null) return;
+        if (restored.kind === 'finish') {
+          // Open at once: the card shows the progress read, its failure and Retry, until the
+          // finish is reconciled.
+          patchState(store, { closed: false, restored: true });
+          runs.pendingFinish = restored.finish;
+          store._onboarding.load();
+          const progress: OnboardingProgress | null = store._onboarding.progress();
+          if (progress !== null) reconcile(progress);
+          return;
+        }
+        patchState(store, {
+          seeded: true,
+          step: 'import',
+          closed: false,
+          restored: true,
+          importing: true,
+          _announced: true,
+          _provisioned: { space: null, ...restored.target },
+        });
+        void drive(organization, store._import.recover());
+      };
+
+      // `importing` holds the file taken when `Create the space` was pressed (`hold`), so a change
+      // of the screen during the finish neither drops nor adds an import.
       const complete: (
         organization: WorkspaceOrganization,
         space: OnboardingSpace,
         progress: OnboardingProgress,
+        importing: boolean,
       ) => Promise<void> = async (
         organization: WorkspaceOrganization,
         space: OnboardingSpace,
         progress: OnboardingProgress,
+        importing: boolean,
       ): Promise<void> => {
         await store._onboarding.retryOwedInvitation();
         if (!live(organization.id)) return;
         store._navigation.refresh();
+        if (progress.provisioning && importing) {
+          const target: OnboardingImportTarget = {
+            spaceId: progress.provisioning.spaceId,
+            firstListId: progress.provisioning.firstListId,
+          };
+          patchState(store, {
+            finishing: false,
+            importing: true,
+            _attempt: null,
+            _provisioned: { space, ...target },
+          });
+          await drive(organization, store._import.prepare(target));
+          return;
+        }
+        if (importing) store._import.release(false);
         if (progress.provisioning) {
           await store._router
             .navigate(['/', organization.slug, 'l', progress.provisioning.firstListId])
@@ -1006,21 +1464,29 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         let space: OnboardingSpace = resumed?.space ?? body(rank);
         let key: string = resumed?.key ?? crypto.randomUUID();
         let staleRetried: boolean = false;
+        // The import is taken now, as submitted: removing or changing the file while the space is
+        // created cannot drop it, and the screen gets it back only if no space was provisioned.
+        const importing: boolean = store._import.hold();
         patchState(store, { finishing: true, failure: null });
         for (;;) {
+          // Kept before the finish goes out, so a reload while the space is provisioned finds the
+          // submitted import and reconciles the finish with the progress.
+          if (importing) store._import.rememberFinish({ space, key, rank });
           try {
             const progress: OnboardingProgress = await store._onboarding.finish(space, key);
             if (!live(organization.id)) return;
             patchState(store, { _attempt: null });
-            await complete(organization, space, progress);
+            await complete(organization, space, progress, importing);
             return;
           } catch (error: unknown) {
             if (!live(organization.id)) return;
             if (error instanceof OnboardingWriteDroppedError) {
+              store._import.release(false);
               patchState(store, { finishing: false, _attempt: null });
               return;
             }
             if (isUnknownWriteOutcome(error)) {
+              store._import.release(true);
               patchState(store, {
                 finishing: false,
                 failure: 'unknown',
@@ -1031,6 +1497,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
             const problem: ApiProblem | null = readProblem(error);
             const code: string | null = problem?.code ?? null;
             if (code === 'onboarding.wizard-closed') {
+              store._import.release(false);
               openProvisioned(organization.id);
               return;
             }
@@ -1045,6 +1512,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
               key = crypto.randomUUID();
               continue;
             }
+            store._import.release(false);
             patchState(store, {
               finishing: false,
               _attempt: null,
@@ -1094,20 +1562,16 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
       return {
         _seed: signalMethod<OnboardingProgress | null>(
           (progress: OnboardingProgress | null): void => {
-            if (progress === null || store.seeded()) return;
-            const wizard: OnboardingProgress['wizard'] = progress.wizard;
-            patchState(store, {
-              seeded: true,
-              step: wizard.step,
-              name: wizard.name ?? defaultName(),
-              color: wizard.color === 'gris' ? DEFAULT_COLOR : wizard.color,
-              preset: wizard.preset,
-            });
+            if (progress === null) return;
+            seed(progress);
+            reconcile(progress);
           },
         ),
         _followOrganization: signalMethod<string>((organizationId: string): void => {
           if (organizationId === store._organizationId()) return;
+          runs.pendingFinish = null;
           patchState(store, { ...initialState, _organizationId: organizationId });
+          resume(store._workspace.organization());
         }),
         rename(name: string): void {
           patchState(store, { name });
@@ -1137,10 +1601,25 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
             .catch((): undefined => undefined);
         },
         async next(): Promise<void> {
-          if (store.finishing() || store.inviting()) return;
+          if (store.finishing() || store.inviting() || store.nextBlocked()) return;
           const index: number = store.stepIndex();
-          if (store.step() === 'space' && store.nameBlank()) return;
           const following: OnboardingStep | undefined = ONBOARDING_STEPS.at(index + 1);
+          const provisioned: ProvisionedSpace | null = store._provisioned();
+          if (following === undefined && provisioned !== null) {
+            const organization: WorkspaceOrganization = store._workspace.organization();
+            if (!live(organization.id)) return;
+            if (store._import.tool() === null) await leave(organization, provisioned);
+            else {
+              await drive(
+                organization,
+                store._import.prepare({
+                  spaceId: provisioned.spaceId,
+                  firstListId: provisioned.firstListId,
+                }),
+              );
+            }
+            return;
+          }
           if (following === undefined) {
             await finish();
             return;
@@ -1157,7 +1636,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           saveDraft();
         },
         back(): void {
-          if (store.finishing() || store.inviting()) return;
+          if (store.finishing() || store.inviting() || store.importing()) return;
           const index: number = store.stepIndex();
           const previous: OnboardingStep | undefined =
             index > 0 ? ONBOARDING_STEPS.at(index - 1) : undefined;
@@ -1166,10 +1645,14 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           saveDraft();
         },
         async skip(): Promise<void> {
-          if (store.finishing() || store.inviting() || store.closed()) return;
+          if (store.finishing() || store.inviting() || store.importing() || store.closed()) return;
           const organizationId: string | null = store._organizationId();
           const readFailed: boolean =
             store._onboarding.progress() === null && store._onboarding.failed();
+          // Dismissed, the assistant provisions no space: a file kept for an unconfirmed finish is
+          // not imported later.
+          runs.pendingFinish = null;
+          store._import.abandon();
           patchState(store, { closed: true });
           if (organizationId === null) return;
           if (readFailed) {
@@ -1181,6 +1664,29 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           await dismiss(organizationId);
         },
         finish,
+        async retryImport(): Promise<void> {
+          const organization: WorkspaceOrganization = store._workspace.organization();
+          if (!store.importing() || !live(organization.id)) return;
+          await drive(organization, store._import.retry());
+        },
+        async leaveWithoutImport(): Promise<void> {
+          const organization: WorkspaceOrganization = store._workspace.organization();
+          const provisioned: ProvisionedSpace | null = store._provisioned();
+          if (provisioned === null || !live(organization.id)) return;
+          await leave(organization, provisioned);
+        },
+        async startImport(): Promise<void> {
+          const organization: WorkspaceOrganization = store._workspace.organization();
+          if (!store.importing() || !live(organization.id)) return;
+          await drive(organization, store._import.startReady());
+        },
+        async discardImport(): Promise<void> {
+          const organization: WorkspaceOrganization = store._workspace.organization();
+          const provisioned: ProvisionedSpace | null = store._provisioned();
+          if (provisioned === null || !live(organization.id)) return;
+          if (!(await store._import.discard()) || !live(organization.id)) return;
+          await leave(organization, provisioned);
+        },
       };
     }),
     withHooks({
@@ -1210,7 +1716,11 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
  * body and its idempotency key for the retry, and any definite refusal takes a new key. Every
  * step is fenced like `OnboardingStore`'s writes: once the workspace or `OrganizationPin` shows
  * another organization, or the store is destroyed, nothing more is applied, refreshed, navigated
- * or toasted. An organization switch starts over.
+ * or toasted. An organization switch starts over. `Create the space` takes the uploaded import
+ * file at once (`OnboardingImportStore.hold`), so the import submitted is the one that follows the
+ * provisioning. On creation and on each organization change it restores the import the browser
+ * kept a record of for the person (`OnboardingImportStore.restore`) and reopens on the `Import`
+ * screen to resume it.
  *
  * @type {Type<OnboardingWizardStoreInstance>}
  */

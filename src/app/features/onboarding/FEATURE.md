@@ -8,13 +8,24 @@ the `Getting started` checklist that ticks itself off as the person creates a ta
 member and tries the `Board` view. Both are overlays of the application shell, over the page
 shown. Creating the organization belongs to Auth, which opens `/<slug>?onboarding=start`
 afterwards; the space, lists and tasks the assistant creates belong to Spaces and Task once they
-exist; the invitations are organization invitations, which Organization manages. Importing from
-another tool is not built (gap B18): the `Import` screen only offers `Later`.
+exist; the invitations are organization invitations, which Organization manages. The `Import`
+screen imports a Trello board JSON export, a Jira CSV export or a CSV file into the space the
+assistant provisions (gap B18, `openapi/public/imports.yaml` of @cadenway/contracts 0.59.0): the
+upload, the import's creation, analysis, member pairs, start, progress, cancellation and report,
+and its resumption after a reload, a closed tab or a lost session from a record this browser
+keeps; Task owns the imported lists and tasks once written. A visible mapping screen
+(`remapImportColumns`, status and member choices) is not built: the contract lets the assistant
+start with its own proposals.
 
 The assistant: `OnboardingWizardHost` (`ui/components/onboarding-wizard-host/`), the window
 `OnboardingWizard` (`ui/components/onboarding-wizard/`), its four screens
-(`ui/components/onboarding-{space,preset,team,import}-step/`), `OnboardingWizardStore`
-(`state/onboarding-wizard/`) and the templates and import sources (`constants/`).
+(`ui/components/onboarding-{space,preset,team,import}-step/`), the import's progress
+(`ui/components/onboarding-import-run-panel/`), `OnboardingWizardStore`
+(`state/onboarding-wizard/`), `OnboardingImportStore` (`state/onboarding-import/`), the import
+API (`data-access/services/onboarding-import-api/`), the import record kept for a reload
+(`OnboardingImportRecords`, `services/import-records/`), the file and member rules
+(`utils/import-file/`, `utils/import-members/`) and the templates and import sources
+(`constants/`).
 
 `OnboardingInviteField` (`cw-onboarding-invite-field`, `ui/components/onboarding-invite-field/`) is
 internal, not a public entry: the presentational invitation field (`App.dc.html` lines 2694-2695)
@@ -63,6 +74,14 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   `InvitationsService.inviteMembers` (role `member`, 50 addresses per call, each with the
   `Idempotency-Key` of its body; called by the assistant and the getting-started invite dialog). Core's `OrganizationPin` adds
   `If-Organization-Match` to the four onboarding operations and to `POST /v1/invitations`.
+- `@cadenway/api-client` through `data-access/` (`OnboardingImportApi`): `ImportsService`
+  (`startImportUpload` and `createImport` with an `Idempotency-Key`, `getImport`, `startImport`,
+  `cancelImport`, `getImportReport`; not `listImports`, since an import is never looked up) and
+  `MembersService.listMembers` (every page, guests left out) for the member pairs. Core's
+  `OrganizationPin` adds `If-Organization-Match` to the eight import operations. The file goes to Storage's signed transfer through an `HttpClient` over
+  Angular's `HttpXhrBackend`, outside the application's interceptors (no credentials, no pin):
+  the application's fetch backend cannot report upload progress (NG02824).
+- Spaces' `utils/file-download` (`saveTextFile`), which saves an import's report.
 - `@core/api` (`readProblem`, `OrganizationSwitchPendingError`, `OrganizationPin`, which also
   fences the assistant's finish and dismissal).
 - `@shared/batch-outcomes` (`matchBatchOutcomes`), with which the adapter matches each address
@@ -85,7 +104,8 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
 - `@cadenway/ui` (`button`, `dialog` with `size="screen"` and `closeOnNavigation` false,
   `input`, `logo`, `progress` with `variant="primary"`, `radio-group` cards without indicator,
   repeated with `@for`, `skeleton`, `stepper` with `variant="segments"` and `tone="primary"`,
-  `toast`, `toggle-group`, including its `swatch` variant) and `@cadenway/icons`.
+  `toast`, `toggle-group`, including its `swatch` variant; for the import `dropzone`,
+  `attachment`, `alert` and `progress`) and `@cadenway/icons`.
 
 ## Invariants
 
@@ -104,6 +124,8 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   only on the workspace root (`/<slug>`, without `?task=`) once the progress shows `in-progress`
   past version 1, so it never covers a deep link; it reads the progress only there. Never for a
   guest (`can('member')`; `finishOnboarding` refuses one), whose parameter is removed at once.
+  The one exception: an import the assistant submitted and this browser kept a record of reopens
+  it on any page of the organization (see the import invariants below).
 - The window (`OnboardingWizard`) is an edge-to-edge `cw-dialog` (`size="screen"`) without a close
   button that Escape and a click outside do not close: only `Set up later` dismisses, since
   dismissal is final. A history move (Back, Forward) or a router navigation within the
@@ -146,9 +168,8 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
 - The `Team` screen shows no invitation form to a person who may not invite, and offers `Skip`.
   Its primary button reads `Continue` once an address is added or typed; moving on first commits
   the typed address (`commitPending()`), and an invalid one keeps the screen with the field's
-  error, so a typed address is never lost. The `Import` screen shows `Trello`, `Jira` and
-  `CSV file` disabled and `Later` checked (gap B18): the screen keeps its place, so the counter
-  stays `of 4` as in the mockup and the contract's `import` step.
+  error, so a typed address is never lost. The `Import` screen offers `Trello`, `Jira`,
+  `CSV file` and `Later` (checked by default, as in the mockup); see the import invariants below.
 - Invitations go out on the `Team` screen, then the finish provisions the space. `Continue` on
   `Team` commits the typed address, then invites the addresses not sent yet as members, in
   batches of 50 (the `inviteMembers` limit), when the person is an owner or an administrator
@@ -222,7 +243,117 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   2. once provisioned, sends an owed invitation marker again (`retryOwedInvitation`), refreshes
      the navigation, opens `/<slug>/l/<firstListId>`, then shows the toast
      `Space “<name>” created` with `<n> lists` and `<n> invitations sent` (this session's invited
-     outcomes only; never the mockup's import part, gap B18), and closes.
+     outcomes only), and closes; with a file to import, the import follows instead (below).
+- The import (`OnboardingImportStore`, provided by the host with the assistant's store, so it
+  outlives the window and its report stays downloadable from the toast):
+  - Checking a tool shows how to export the file from it and a drop zone for one file: `.json`
+    for Trello, `.csv` for Jira and a CSV file, 1 byte to 20 MiB, a name of 5 to 255 characters
+    (`utils/import-file`). A file breaking a rule, or refused by the gateway
+    (`422 import.file-too-large`, `422 import.file-type-unsupported`,
+    `409 import.upload-limit-reached`), shows the drop zone again with the reason. Checking
+    another source drops the file (an unused reservation lapses by itself after an hour).
+  - The chosen file is uploaded at once: `startImportUpload` under an `Idempotency-Key` (kept
+    while its outcome is unknown, so Retry replays the same reservation), then a multipart POST
+    of the signed fields and the file, typed as declared, as the last part `file`. The attachment
+    shows the percentage sent and a cancel button; a failed transfer offers Retry, which sends
+    to the same transfer while it lasts (30 seconds of margin), else reserves again.
+  - `Create the space` is disabled while a checked tool has no uploaded file. Pressing it takes
+    the uploaded file for the import at once (`OnboardingImportStore.hold`): until the space is
+    provisioned, the source cards, the drop zone and the file's remove and retry are disabled and
+    the store refuses any change, so the import submitted is the one that follows; a finish that
+    provisions nothing (a refusal, an unknown outcome, a dropped write, a closed assistant) gives
+    the file back (`release`), keeping its record only while the finish's outcome is unknown. Once
+    `finishOnboarding` provisioned the space, the assistant stays open (`importing`; the host keeps
+    it), `Back` and `Set up later` go, and the import begins: `createImport` with the person's time
+    zone under an `Idempotency-Key` (the same key after an unknown outcome), then `getImport`
+    every 2 seconds until `ready`, then `startImport` with the member pairs only. Each source
+    person is paired with the member of the same e-mail address (its `email`, else a `value` that
+    is an address, without regard to case), else with the only member whose name equals its
+    `displayName` (else its `value`) exactly once trimmed (`utils/import-members`); guests are
+    left out. The statuses are not sent: an omitted status takes the analysis's
+    `suggestedStatus`, the assistant's proposal, and a suggestion hidden since the analysis falls
+    back to `todo` instead of refusing the start (`422 import.status-hidden`). After
+    `422 import.member-invalid` the refused accounts are left out and the start is sent once more.
+  - When the start is accepted, the creation toast shows with `<tool> import started` (the
+    mockup's `import <tool> lancé`), then `getImport` every 2 seconds follows `queued` and
+    `running` with `<done> of <total> tasks prepared` and `Cancel the import`. Once `completed`
+    it opens the first imported list (else the space's first list), closes, and toasts
+    `Import finished` with `<n> tasks imported`, `<n> skipped`, `<n> adjusted`, and
+    `Download the report` (`getImportReport`, saved as `import-<id>.csv`) when items were skipped
+    or adjusted.
+  - An unknown outcome (of the creation, the start, the member read, or three failed reads in a
+    row) shows a warning whose Retry resumes the same request, which the contract makes safe.
+    A stopped import (`failed` with its failure code, `cancelled`, `expired`,
+    `409 import.already-active`, a lost upload, `403`) says nothing was imported and offers
+    `Choose another file` (back to the cards with the tool kept; `Start the import` then imports
+    into the same space, with no second finish; `Later` makes it `Open the space`) and
+    `Open the space without importing`, which shows the creation toast if the import never
+    started. `409 import.not-cancellable` and a failed cancellation toast; the import goes on.
+  - Every stretch is fenced like the other writes (organization, pin, store life); an
+    organization switch starts over and the import goes on on the gateway, followed again from its
+    record when the person comes back to that organization. The focus moves to the title when the
+    screen swaps the cards for the progress, when the import stops, when the cards come back and
+    when a resumed import's `ready` question comes or goes.
+  - The record (`OnboardingImportRecords`): the store keeps in `localStorage`, under
+    `cadenway-onboarding-import:<userId>:<organizationId>` (try/catch: inaccessible storage keeps
+    nothing and the import simply cannot be resumed), the tool, the file name as declared and its
+    size, the upload, and the step, written before each write and once an answer moves the import
+    on:
+    - before each `finishOnboarding` of `Create the space` with a file to import (prefix fallbacks
+      included), `finishing` with that finish's body (name, prefix, template, color), its
+      `Idempotency-Key` and its prefix rank, and the creation's `Idempotency-Key` and time zone,
+      minted once there and kept for every later send of that creation;
+    - before `createImport`, `creating` with the target space and first list, the creation's key
+      and its exact body's time zone; once created, `analyzing` with the import id; before
+      `startImport`, `starting`; once started, `running`.
+
+    Never the file's contents or anything else personal. A corrupt record, or one that could not
+    resume its step, reads as none. It is forgotten once the import completes, stops (failed,
+    cancelled, expired, refused, upload lost, unconfirmed), is discarded, or reads
+    `404 import.not-found`; a `finishing` record also goes after a definite refusal of the finish,
+    a change or removal of the file, a `Create the space` without a file, and `Set up later`. An
+    unknown finish outcome, an organization switch or a destroyed store keeps it. Every clear reads
+    the record again just before and clears it only while it is still this store's operation (the
+    same upload, and the same import once known, else the same creation key), and no write steps
+    back a record that already names an import of the same upload: two tabs resuming the same
+    record send the same creation under the same key (the gateway replays one import), and the
+    tab that loses never erases the record of the import that goes on. Auth's sign-out exposes no
+    hook or event a feature may subscribe to, so a sign-out does not forget it (a lost session
+    resumes after signing in again).
+
+  - Resuming: when the assistant's store starts in an organization (a reload, a new tab, a new
+    session, a switch back), `OnboardingImportStore.restore` reads the person's record, and the
+    assistant reopens (`restored`) on the `Import` screen, on any page of the organization, over a
+    deep link too, since the person submitted it there.
+    - `finishing` (the space's provisioning was not confirmed): the assistant opens at once, the
+      uploaded file shown again and held, and reconciles the finish with the progress
+      (`getOnboarding`; until the read answers the card shows its skeleton, and a failed read its
+      error and Retry, the record kept), which names the one space a person may provision in an
+      organization. Provisioned: the import of the kept upload goes on into it under the kept
+      creation key, with the creation toast and its `<tool> import started` part; still in
+      progress: the file is given back with `The space may not have been created`, whose Retry
+      sends the same body under the same key (a finish that landed meanwhile replays its answer);
+      closed without a space: the file and the record are dropped and the assistant closes.
+    - Later steps (`importing`, `Back` and `Set up later` gone, no creation toast again): `recover`
+      reads the import (`getImport`); without an import id (the creation's answer was lost) it
+      sends `createImport` again with the record's key and exact body (upload, space, time zone),
+      which replays the original answer or creates it once. An import is never looked up by its
+      file name or space (`listImports` is not used): an earlier import of the same file into the
+      same space is never adopted. A creation the gateway cannot confirm stops as
+      `The import could not be confirmed`, which asks to open the space before choosing the file
+      again: `422 idempotency.key-reused` (another body under the key), or
+      `409 import.upload-used` (an import already came from the upload, under the key once its
+      24 hours passed, or elsewhere). From there it goes on as before: an
+      import `analyzing` is followed and started when `ready`, as the person is watching; `queued`
+      or `running` is followed to its end; a terminal one shows its outcome (`completed` opens the
+      imported list with `Import finished`, the others the stopped panel). An import found already
+      `ready` asks instead (the chosen behaviour: it sat analysed while nobody watched, so it is not
+      started behind the person's back): `Your import is ready to start` with `Start the import`
+      (the member pairs are proposed then) and `Discard`, which cancels it (`cancelImport`, allowed
+      before the write begins, so it neither waits 24 hours nor blocks another import with
+      `409 import.already-active`), then opens the space's first list; a failed discard toasts and
+      keeps the question. A read that fails pauses with the usual Retry; `404 import.not-found`
+      stops as `The import can no longer be found`.
 - The contract reports no seat outcome for an invitation (`InvitationResult.outcome` is
   `invited`, `already-member` or `already-invited`; "sending an invitation does not consume a
   seat", `members.yaml`), so the assistant has no seat-limit message; any other outcome counts
@@ -411,19 +542,21 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
 
 These assistant and checklist units have no mockup wording, pending product approval.
 
-| Unit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Reason                                                                                                                                                                                  |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onboarding.wizard.load-failed`, `onboarding.wizard.retry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | The progress read failed; the mockup has no read.                                                                                                                                       |
-| `onboarding.wizard.finish-unknown`, `onboarding.wizard.finish-failed`, `onboarding.wizard.finish-forbidden`, `onboarding.wizard.finish-prefix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `finishOnboarding` failures the mockup does not draw.                                                                                                                                   |
-| `onboarding.wizard.toast.invitations-failed`, `onboarding.wizard.toast.invitations-failed-text`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | A refused `inviteMembers` on leaving the `Team` screen.                                                                                                                                 |
-| `onboarding.wizard.toast.invitations-unknown`, `onboarding.wizard.toast.invitations-unknown-text`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | An `inviteMembers` whose outcome is unknown on leaving the `Team` screen.                                                                                                               |
-| `onboarding.wizard.toast.not-invited-one`, `onboarding.wizard.toast.not-invited-other`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Addresses a batch answered with an outcome other than invited, already invited or already a member, on the `Team` screen.                                                               |
-| `onboarding.wizard.toast.skip-failed`, `onboarding.wizard.toast.skip-failed-text`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | A refused or unconfirmed `Set up later`, or one after a failed progress read.                                                                                                           |
-| `onboarding.wizard.announcement`, `onboarding.wizard.stepper.*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Screen reader text of the step change and of the step bar.                                                                                                                              |
-| `onboarding.wizard.preset.*.lists` (English)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The gateway creates the contract's French list names for every template (gap G7); the English source previews them in English.                                                          |
-| `onboarding.getting-started.item-done`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Screen reader name of a done item.                                                                                                                                                      |
-| `onboarding.getting-started.toggle-failed`, `onboarding.getting-started.dismiss-failed`, `onboarding.getting-started.presentation-uncertain`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A refused or unconfirmed collapse, expansion or dismissal of the checklist.                                                                                                             |
-| `onboarding.getting-started.invite-title`, `onboarding.getting-started.invite-cancel`, `onboarding.getting-started.invite-close`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The invite dialog, which replaces the mockup's list share dialog (`Invite` is the share dialog's word).                                                                                 |
-| `onboarding.getting-started.invite-sent-one`, `onboarding.getting-started.invite-sent`, `onboarding.getting-started.invite-none`, `onboarding.getting-started.invite-skipped-one`, `onboarding.getting-started.invite-skipped`                                                                                                                                                                                                                                                                                                                                                                                                            | The outcome of the invite dialog's batches.                                                                                                                                             |
-| `onboarding.getting-started.invite-failed`, `onboarding.getting-started.invite-failed-limit`, `onboarding.getting-started.invite-uncertain`, `onboarding.getting-started.invite-uncertain-text`, `onboarding.getting-started.invite-uncertain-part`, `onboarding.getting-started.invite-uncertain-count-one`, `onboarding.getting-started.invite-uncertain-count-other`, `onboarding.getting-started.invite-uncertain-later`, `onboarding.getting-started.invite-not-sent-one`, `onboarding.getting-started.invite-not-sent-other`, `onboarding.getting-started.invite-not-sent-text`, `onboarding.getting-started.invite-not-sent-later` | A refused, unknown or partial send of the invite dialog, whose unsent addresses stay in the list.                                                                                       |
-| `onboarding.invite-limit.keyed`, `onboarding.invite-limit.keyed-today`, `onboarding.invite-limit.keyed-tomorrow`, `onboarding.invite-limit.hour`, `onboarding.invite-limit.time`                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The mockup has no wording for the replay record budget (`429 invitation.keyed-batch-limit-reached`), said by the assistant and the invite dialog; the French follows the daily limit's. |
+| Unit                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Reason                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `onboarding.wizard.load-failed`, `onboarding.wizard.retry`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | The progress read failed; the mockup has no read.                                                                                                                                                |
+| `onboarding.wizard.finish-unknown`, `onboarding.wizard.finish-failed`, `onboarding.wizard.finish-forbidden`, `onboarding.wizard.finish-prefix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `finishOnboarding` failures the mockup does not draw.                                                                                                                                            |
+| `onboarding.wizard.toast.invitations-failed`, `onboarding.wizard.toast.invitations-failed-text`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | A refused `inviteMembers` on leaving the `Team` screen.                                                                                                                                          |
+| `onboarding.wizard.toast.invitations-unknown`, `onboarding.wizard.toast.invitations-unknown-text`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | An `inviteMembers` whose outcome is unknown on leaving the `Team` screen.                                                                                                                        |
+| `onboarding.wizard.toast.not-invited-one`, `onboarding.wizard.toast.not-invited-other`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Addresses a batch answered with an outcome other than invited, already invited or already a member, on the `Team` screen.                                                                        |
+| `onboarding.wizard.toast.skip-failed`, `onboarding.wizard.toast.skip-failed-text`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | A refused or unconfirmed `Set up later`, or one after a failed progress read.                                                                                                                    |
+| `onboarding.wizard.announcement`, `onboarding.wizard.stepper.*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Screen reader text of the step change and of the step bar.                                                                                                                                       |
+| `onboarding.wizard.preset.*.lists` (English)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The gateway creates the contract's French list names for every template (gap G7); the English source previews them in English.                                                                   |
+| `onboarding.getting-started.item-done`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Screen reader name of a done item.                                                                                                                                                               |
+| `onboarding.getting-started.toggle-failed`, `onboarding.getting-started.dismiss-failed`, `onboarding.getting-started.presentation-uncertain`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A refused or unconfirmed collapse, expansion or dismissal of the checklist.                                                                                                                      |
+| `onboarding.getting-started.invite-title`, `onboarding.getting-started.invite-cancel`, `onboarding.getting-started.invite-close`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The invite dialog, which replaces the mockup's list share dialog (`Invite` is the share dialog's word).                                                                                          |
+| `onboarding.getting-started.invite-sent-one`, `onboarding.getting-started.invite-sent`, `onboarding.getting-started.invite-none`, `onboarding.getting-started.invite-skipped-one`, `onboarding.getting-started.invite-skipped`                                                                                                                                                                                                                                                                                                                                                                                                            | The outcome of the invite dialog's batches.                                                                                                                                                      |
+| `onboarding.getting-started.invite-failed`, `onboarding.getting-started.invite-failed-limit`, `onboarding.getting-started.invite-uncertain`, `onboarding.getting-started.invite-uncertain-text`, `onboarding.getting-started.invite-uncertain-part`, `onboarding.getting-started.invite-uncertain-count-one`, `onboarding.getting-started.invite-uncertain-count-other`, `onboarding.getting-started.invite-uncertain-later`, `onboarding.getting-started.invite-not-sent-one`, `onboarding.getting-started.invite-not-sent-other`, `onboarding.getting-started.invite-not-sent-text`, `onboarding.getting-started.invite-not-sent-later` | A refused, unknown or partial send of the invite dialog, whose unsent addresses stay in the list.                                                                                                |
+| `onboarding.import.*` (all but the units below), `onboarding.import.toast.*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The mockup draws only the four source cards and the `import <tool> lancé` part of the creation toast; the file pick, upload, progress, failures, cancellation and report have no mockup wording. |
+| `onboarding.wizard.toast.import-started`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Taken from the mockup (`import <tool> lancé`); the English follows it.                                                                                                                           |
+| `onboarding.invite-limit.keyed`, `onboarding.invite-limit.keyed-today`, `onboarding.invite-limit.keyed-tomorrow`, `onboarding.invite-limit.hour`, `onboarding.invite-limit.time`                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The mockup has no wording for the replay record budget (`429 invitation.keyed-batch-limit-reached`), said by the assistant and the invite dialog; the French follows the daily limit's.          |

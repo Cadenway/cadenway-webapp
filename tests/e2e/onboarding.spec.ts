@@ -69,6 +69,71 @@ const lists = ['Backlog', 'Sprint 1', 'Bugs'].map((name: string, index: number) 
   callerRole: 'edit',
 }));
 const backlog = lists[0];
+/** The list a Trello board import creates, at the end of the space. */
+const imported = {
+  ...backlog,
+  id: '019a7001-2b3c-7d4e-8f5a-6b7c8d9e0f29',
+  name: 'Product roadmap',
+};
+/** The signed transfer Storage answers for an import file. */
+const transferUrl = 'https://files.example.com/fixtures/import-upload';
+/** An import of a Trello board export into the provisioned space, at a status. */
+function importOf(status: string) {
+  return {
+    id: '019a7010-5c6d-7e8f-9a0b-1c2d3e4f5a60',
+    source: 'trello',
+    fileName: 'product-roadmap.json',
+    sizeBytes: 26,
+    spaceId: product.id,
+    status,
+    analysis:
+      status === 'analyzing'
+        ? null
+        : {
+            taskCount: 12,
+            subtaskCount: 0,
+            commentCount: 3,
+            checklistItemCount: 0,
+            skippedCount: 1,
+            attachmentCount: 0,
+            lists: [{ sourceRef: 'board-1', name: imported.name, taskCount: 12 }],
+            statuses: [{ value: 'Doing', taskCount: 4, suggestedStatus: 'progress' }],
+            statusesOmitted: 0,
+            members: [
+              {
+                value: 'camillemartin',
+                displayName: user.name,
+                email: null,
+                taskCount: 5,
+                commentCount: 3,
+              },
+            ],
+            membersOmitted: 0,
+            columns: [],
+          },
+    mapping: null,
+    progress: status === 'queued' ? { done: 0, total: 12 } : null,
+    result:
+      status === 'completed'
+        ? {
+            lists: [{ listId: imported.id, name: imported.name }],
+            tasksCreated: 12,
+            subtasksCreated: 0,
+            commentsCreated: 3,
+            checklistItemsCreated: 0,
+            skippedCount: 1,
+            adjustedCount: 0,
+            issues: [],
+            issuesOmitted: 0,
+          }
+        : null,
+    failure: null,
+    createdAt: '2026-11-08T09:06:00Z',
+    updatedAt: '2026-11-08T09:06:00Z',
+    expiresAt: '2026-11-09T09:06:00Z',
+    version: 1,
+  };
+}
 
 /** The person's onboarding as `GET /v1/me/onboarding` answers it. */
 interface Onboarding {
@@ -130,6 +195,10 @@ interface GatewayOptions {
   readonly onboarding?: Onboarding;
   /** The first draft save waits until the returned `releaseFirstDraft` is called. */
   readonly holdFirstDraft?: boolean;
+  /** The first import creation answers `503`: its outcome is unknown to the application. */
+  readonly loseFirstImport?: boolean;
+  /** The finish is applied, but its answer waits until `releaseFinish` (a reload loses it). */
+  readonly holdFinishAnswer?: boolean;
 }
 
 interface Gateway {
@@ -139,10 +208,14 @@ interface Gateway {
   readonly bodies: Map<string, unknown[]>;
   /** The `Idempotency-Key` of each invitation batch received, null when absent. */
   readonly invitationKeys: (string | null)[];
+  /** The `Idempotency-Key` of each import creation received, null when absent. */
+  readonly importKeys: (string | null)[];
   /** The onboarding state the gateway holds now. */
   readonly onboarding: () => Onboarding;
   /** Answers the first draft save held by `holdFirstDraft`. */
   readonly releaseFirstDraft: () => void;
+  /** Lets the finish answer held by `holdFinishAnswer` go (to a page that may be gone). */
+  readonly releaseFinish: () => void;
 }
 
 function problem(status: number, code: string) {
@@ -158,6 +231,7 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
   const calls: string[] = [];
   const bodies = new Map<string, unknown[]>();
   const invitationKeys: (string | null)[] = [];
+  const importKeys: (string | null)[] = [];
   let onboarding: Onboarding = options.onboarding ?? initialOnboarding();
   let created: boolean = options.creating !== true;
   let release: () => void = (): void => undefined;
@@ -165,6 +239,10 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
     release = resolve;
   });
   let draftsSaved = 0;
+  let releaseFinish: () => void = (): void => undefined;
+  const finishAnswer: Promise<void> = new Promise<void>((resolve: () => void) => {
+    releaseFinish = resolve;
+  });
   const provisioned = (): boolean => onboarding.provisioning !== null;
   const write = (change: (state: Onboarding) => Onboarding) => {
     onboarding = { ...change(onboarding), version: onboarding.version + 1 };
@@ -176,6 +254,13 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
     await route.fulfill({ json: { apiUrl: origin } });
   });
 
+  // Storage's signed transfer, on its own origin, without the application's credentials.
+  await page.route(transferUrl, async (route: Route) => {
+    calls.push(`${route.request().method()} ${transferUrl}`);
+    await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+  });
+
+  let importReads = 0;
   await page.route('**/v1/**', async (route: Route) => {
     const request: Request = route.request();
     const url = new URL(request.url());
@@ -310,6 +395,11 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
           wizard: { ...state.wizard, ...space, status: 'finished' },
           provisioning: { spaceId: product.id, firstListId: backlog.id },
         }));
+        if (options.holdFinishAnswer === true) {
+          await finishAnswer;
+          // The page that sent it may be gone: its answer is lost.
+          return route.fulfill({ status: 201, ...answer }).catch((): undefined => undefined);
+        }
         return route.fulfill({ status: 201, ...answer });
       }
       case 'POST /v1/invitations': {
@@ -382,6 +472,45 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
           },
         });
       }
+      case 'POST /v1/import-uploads':
+        return route.fulfill({
+          status: 201,
+          json: {
+            uploadId: '019a7010-4b5c-7d6e-8f7a-9b0c1d2e3f50',
+            method: 'POST',
+            url: transferUrl,
+            fields: { ticket: 'fixture-ticket' },
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          },
+        });
+      case 'POST /v1/imports':
+        importKeys.push(request.headers()['idempotency-key'] ?? null);
+        if (options.loseFirstImport === true && importKeys.length === 1) {
+          return route.fulfill(problem(503, 'upstream.unavailable'));
+        }
+        return route.fulfill({ status: 201, json: importOf('analyzing') });
+      case 'GET /v1/imports':
+        // An earlier, failed import of the same file into the same space: never to be adopted.
+        return route.fulfill({
+          json: { items: [{ ...importOf('failed'), id: 'earlier-import' }], nextCursor: null },
+        });
+      case `GET /v1/imports/${importOf('ready').id}`:
+        importReads += 1;
+        return route.fulfill({ json: importOf(importReads === 1 ? 'ready' : 'completed') });
+      case `POST /v1/imports/${importOf('ready').id}/start`:
+        return route.fulfill({ status: 202, json: importOf('queued') });
+      case `GET /v1/lists/${imported.id}`:
+        return route.fulfill({ json: imported });
+      case `GET /v1/lists/${imported.id}/counts`:
+        return route.fulfill({
+          json: { list: imported, counts: { total: 12, open: 12, done: 0, cancelled: 0, late: 0 } },
+        });
+      case `GET /v1/lists/${imported.id}/grants`:
+        return route.fulfill({ json: { items: [], nextCursor: null, total: 0 } });
+      case `GET /v1/lists/${imported.id}/saved-views`:
+        return route.fulfill({ json: { items: [], nextCursor: null } });
+      case `QUERY /v1/lists/${imported.id}/tasks`:
+        return route.fulfill({ json: { items: [], nextCursor: null, total: 0 } });
       default:
         return route.fulfill(problem(404, 'route.not-found'));
     }
@@ -391,9 +520,13 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
     calls,
     bodies,
     invitationKeys,
+    importKeys,
     onboarding: (): Onboarding => onboarding,
     releaseFirstDraft: (): void => {
       release();
+    },
+    releaseFinish: (): void => {
+      releaseFinish();
     },
   };
 }
@@ -562,4 +695,167 @@ test('a saved draft reopens the assistant on the workspace root, never over a de
   const wizard = page.getByTestId('onboarding-wizard');
   await expect(wizard.getByRole('heading', { name: 'Invite your team' })).toBeVisible();
   await expect(wizard.getByTestId('onboarding-position')).toHaveText('Step 3 of 4');
+});
+
+test('the Import step uploads a Trello export, imports it and opens the imported list', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page, {
+    onboarding: {
+      ...initialOnboarding(),
+      version: 4,
+      wizard: { ...initialOnboarding().wizard, step: 'import', name: 'Product', prefix: 'PRO' },
+    },
+  });
+
+  await page.goto('atelier-nord');
+  const wizard = page.getByTestId('onboarding-wizard');
+  await expect(
+    wizard.getByRole('heading', { name: 'Import your existing projects' }),
+  ).toBeVisible();
+  await wizard.getByTestId('onboarding-imports').getByText('Trello', { exact: true }).click();
+  await expect(wizard.getByRole('radio', { name: 'Trello' })).toBeChecked();
+  await expect(wizard.getByTestId('onboarding-import-hint')).toContainText('Export as JSON');
+  const create = wizard.getByRole('button', { name: 'Create the space' });
+  await expect(create).toBeDisabled();
+
+  await wizard.locator('input[type="file"]').setInputFiles({
+    name: 'product-roadmap.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"name":"Product roadmap"}'),
+  });
+  await expect(create).toBeEnabled();
+  expect(gateway.bodies.get('POST /v1/import-uploads')).toEqual([
+    {
+      source: 'trello',
+      fileName: 'product-roadmap.json',
+      contentType: 'application/json',
+      sizeBytes: 26,
+    },
+  ]);
+  expect(gateway.calls).toContain(`POST ${transferUrl}`);
+
+  await create.click();
+
+  // The creation toast shows once the import starts, while the assistant follows it.
+  await expect(page.getByText('3 lists · Trello import started')).toBeVisible();
+  await expect(wizard.getByTestId('onboarding-import-label')).toHaveText('Importing your tasks…');
+
+  await expect(page).toHaveURL(new RegExp(`/atelier-nord/l/${imported.id}(/list)?$`), {
+    timeout: 15_000,
+  });
+  await expect(wizard).toBeHidden();
+  await expect(page.getByText('12 tasks imported · 1 skipped')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download the report' })).toBeVisible();
+  expect(gateway.bodies.get('POST /v1/imports')).toEqual([
+    {
+      uploadId: '019a7010-4b5c-7d6e-8f7a-9b0c1d2e3f50',
+      spaceId: product.id,
+      timeZone: expect.any(String),
+    },
+  ]);
+  expect(gateway.bodies.get(`POST /v1/imports/${importOf('ready').id}/start`)).toEqual([
+    { memberMapping: [{ value: 'camillemartin', userId: user.id }] },
+  ]);
+});
+
+test('an import whose creation was lost resumes after a reload with the same key', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page, {
+    onboarding: {
+      ...initialOnboarding(),
+      version: 4,
+      wizard: { ...initialOnboarding().wizard, step: 'import', name: 'Product', prefix: 'PRO' },
+    },
+    loseFirstImport: true,
+  });
+
+  await page.goto('atelier-nord');
+  const wizard = page.getByTestId('onboarding-wizard');
+  await wizard.getByTestId('onboarding-imports').getByText('Trello', { exact: true }).click();
+  await wizard.locator('input[type="file"]').setInputFiles({
+    name: 'product-roadmap.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"name":"Product roadmap"}'),
+  });
+  const create = wizard.getByRole('button', { name: 'Create the space' });
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect(wizard.getByTestId('onboarding-import-unknown')).toBeVisible();
+
+  // The tab is reloaded instead of Retry: the space exists, the import's outcome is unknown.
+  await page.reload();
+
+  await expect(
+    wizard.getByRole('heading', { name: 'Import your existing projects' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/atelier-nord/l/${imported.id}(/list)?$`), {
+    timeout: 15_000,
+  });
+  await expect(wizard).toBeHidden();
+  await expect(page.getByText('12 tasks imported · 1 skipped')).toBeVisible();
+  // The import is identified by its creation key only, never looked up by its file name.
+  expect(gateway.calls).not.toContain('GET /v1/imports');
+  expect(gateway.importKeys).toHaveLength(2);
+  expect(gateway.importKeys[1]).toBe(gateway.importKeys[0]);
+  expect(gateway.bodies.get('POST /v1/imports')?.[1]).toEqual(
+    gateway.bodies.get('POST /v1/imports')?.[0],
+  );
+  expect(
+    gateway.calls.filter((call: string) => call === 'POST /v1/me/onboarding/finish'),
+  ).toHaveLength(1);
+  expect(await page.evaluate(() => Object.keys(window.localStorage))).not.toContainEqual(
+    expect.stringMatching(/^cadenway-onboarding-import:/u),
+  );
+});
+
+test('a reload while Create the space is pending imports the submitted file into the new space', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page, {
+    onboarding: {
+      ...initialOnboarding(),
+      version: 4,
+      wizard: { ...initialOnboarding().wizard, step: 'import', name: 'Product', prefix: 'PRO' },
+    },
+    holdFinishAnswer: true,
+  });
+
+  await page.goto('atelier-nord');
+  const wizard = page.getByTestId('onboarding-wizard');
+  await wizard.getByTestId('onboarding-imports').getByText('Trello', { exact: true }).click();
+  await wizard.locator('input[type="file"]').setInputFiles({
+    name: 'product-roadmap.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"name":"Product roadmap"}'),
+  });
+  const create = wizard.getByRole('button', { name: 'Create the space' });
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect.poll(() => gateway.calls.includes('POST /v1/me/onboarding/finish')).toBe(true);
+
+  // The space is provisioned on the gateway, but the page is reloaded before its answer.
+  await page.reload();
+  gateway.releaseFinish();
+
+  await expect(page).toHaveURL(new RegExp(`/atelier-nord/l/${imported.id}(/list)?$`), {
+    timeout: 15_000,
+  });
+  await expect(wizard).toBeHidden();
+  await expect(page.getByText('12 tasks imported · 1 skipped')).toBeVisible();
+  expect(
+    gateway.calls.filter((call: string) => call === 'POST /v1/me/onboarding/finish'),
+  ).toHaveLength(1);
+  expect(gateway.calls.filter((call: string) => call === 'POST /v1/import-uploads')).toHaveLength(
+    1,
+  );
+  expect(gateway.bodies.get('POST /v1/imports')).toEqual([
+    {
+      uploadId: '019a7010-4b5c-7d6e-8f7a-9b0c1d2e3f50',
+      spaceId: product.id,
+      timeZone: expect.any(String),
+    },
+  ]);
+  expect(gateway.calls).not.toContain('GET /v1/imports');
 });

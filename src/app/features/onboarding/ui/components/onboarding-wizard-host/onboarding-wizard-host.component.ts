@@ -31,6 +31,7 @@ import { ShellOverlay } from '@shared/layout-slot';
 import { ONBOARDING_WIZARD_OVERLAY } from '../../../constants/overlays/onboarding-overlays.constants';
 import type { OnboardingProgress } from '../../../models/onboarding/onboarding.interface';
 import { OnboardingStore } from '../../../state/onboarding/onboarding.store';
+import { OnboardingImportStore } from '../../../state/onboarding-import/onboarding-import.store';
 import { OnboardingWizardStore } from '../../../state/onboarding-wizard/onboarding-wizard.store';
 import { OnboardingWizard } from '../onboarding-wizard/onboarding-wizard.component';
 
@@ -86,19 +87,24 @@ function hasStart(tree: UrlTree): boolean {
  * - otherwise it opens by itself only on the workspace root (`/<slug>`, Home, without `?task=`),
  *   once the progress shows `in-progress` past version 1 (a step was saved), so it never covers a
  *   deep link;
+ * - on any page of the organization while an import the assistant submitted is resumed from the
+ *   record this browser kept of it (`OnboardingWizardStore` restores it on creation and on each
+ *   organization change), so a reload, a closed tab or a lost session finds it again;
  * - never for a guest (`can('member')`), whom `finishOnboarding` would refuse.
  * It closes once the assistant is closed in this organization (`Set up later`, a finish), or the
- * progress shows it finished or dismissed elsewhere, but stays open while a finish runs. While it
+ * progress shows it finished or dismissed elsewhere, but stays open while a finish runs and while
+ * the provisioned space's import goes on (`importing`). While it
  * should show it holds `onboarding.wizard` in `ShellOverlay`, taken as soon as no other shell
  * overlay is open, and renders only while it holds it; the hold is released when the assistant
  * closes or the host is destroyed. The getting-started checklist relies on that hold to stay
- * hidden under the assistant. It provides `OnboardingWizardStore`, so a finish outlives the
- * window, and renders the assistant in its own chunk.
+ * hidden under the assistant. It provides `OnboardingWizardStore` and `OnboardingImportStore`, so
+ * a finish and an import outlive the window (the import's report stays downloadable from its
+ * toast), and renders the assistant in its own chunk.
  */
 @Component({
   selector: 'cw-onboarding-wizard-host',
   imports: [OnboardingWizard],
-  providers: [OnboardingWizardStore],
+  providers: [OnboardingWizardStore, OnboardingImportStore],
   host: { class: 'contents', 'data-testid': 'onboarding-wizard-host' },
   template: `
     @if (open() && held()) {
@@ -276,6 +282,10 @@ export class OnboardingWizardHost {
   protected readonly open: Signal<boolean> = computed((): boolean => {
     const organizationId: string = this.workspace.organization().id;
     if (!this.workspace.can('member') || this.wizard.closed()) return false;
+    // The import of the provisioned space, this session's or one resumed from its record after a
+    // reload (an unconfirmed `Create the space` included), keeps the assistant open wherever the
+    // person is.
+    if (this.wizard.importing() || this.wizard.restored()) return true;
     const started: boolean = this.startedFor() === organizationId;
     if (!started && this.resumedFor() !== organizationId) return false;
     if (this.wizard.finishing()) return true;
