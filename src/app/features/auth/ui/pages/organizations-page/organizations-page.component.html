@@ -299,7 +299,7 @@
           </cw-empty-content>
         </cw-empty>
       } @else {
-        @if (deletions.failed()) {
+        @if (deletions.failed() && !deletions.unavailable()) {
           <cw-alert
             variant="destructive"
             class="[&>ng-icon]:text-inherit"
@@ -307,15 +307,9 @@
             data-testid="deletions-error"
           >
             <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
-              @if (deletions.unavailable()) {
-                <span i18n="@@auth.organizations.deletions-unavailable"
-                  >The scheduled deletions are unavailable right now</span
-                >
-              } @else {
-                <span i18n="@@auth.organizations.deletions-failed"
-                  >The scheduled deletions could not be loaded</span
-                >
-              }
+              <span i18n="@@auth.organizations.deletions-failed"
+                >The scheduled deletions could not be loaded</span
+              >
               <button
                 cwButton
                 type="button"

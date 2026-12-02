@@ -107,13 +107,20 @@ describe('OwnedDeletionsStore', () => {
     expect(store.listed()).toEqual([DELETION]);
   });
 
-  it('tells another failed read from unavailable', async () => {
-    api.listOwnedDeletions.mockRejectedValueOnce(new HttpErrorResponse({ status: 500 }));
-    const store: OwnedDeletionsStoreInstance = await create();
+  it.each([
+    new HttpErrorResponse({ status: 500 }),
+    new HttpErrorResponse({ status: 0 }),
+    problem(503, 'upstream.timeout'),
+  ])(
+    'tells another failed read from the deletion not enabled yet',
+    async (error: HttpErrorResponse) => {
+      api.listOwnedDeletions.mockRejectedValueOnce(error);
+      const store: OwnedDeletionsStoreInstance = await create();
 
-    expect(store.failed()).toBe(true);
-    expect(store.unavailable()).toBe(false);
-  });
+      expect(store.failed()).toBe(true);
+      expect(store.unavailable()).toBe(false);
+    },
+  );
 
   it('cancels a deletion and reads the list again', async () => {
     const store: OwnedDeletionsStoreInstance = await create();

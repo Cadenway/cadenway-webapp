@@ -868,7 +868,6 @@
     "auth.organizations.loading": "Loading your organizations",
     "auth.organizations.load-failed-title": "This page could not be loaded",
     "auth.organizations.load-failed-text": "The server did not answer in time. Your data is not lost: try again in a moment.",
-    "auth.organizations.deletions-unavailable": "The scheduled deletions are unavailable right now",
     "auth.organizations.deletions-failed": "The scheduled deletions could not be loaded",
     "auth.organizations.new": "New",
     "auth.organizations.meta": "{$INTERPOLATION} · {$INTERPOLATION_1} members · {$INTERPOLATION_2} plan",

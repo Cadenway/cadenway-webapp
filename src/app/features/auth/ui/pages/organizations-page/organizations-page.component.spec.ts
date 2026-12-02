@@ -512,36 +512,43 @@ describe('OrganizationsPage', () => {
       ).toContain('Lumen Cooperative');
     });
 
-    it.each([
-      [false, 'The scheduled deletions could not be loaded'],
-      [true, 'The scheduled deletions are unavailable right now'],
-    ])(
-      'shows a failed read of the deletions with Retry, and still the deletions the organizations know',
-      async (unavailable: boolean, text: string) => {
-        const fake: FakeChooser = chooser();
-        (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([
-          scheduledNord,
-        ]);
-        const deletions: Record<string, unknown> = ownedDeletions();
-        deletions['failed'] = signal(true);
-        deletions['unavailable'] = signal(unavailable);
-        const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-          fake,
-          undefined,
-          undefined,
-          deletions,
-        );
+    it('shows a failed read of the deletions with Retry, and still the deletions the organizations know', async () => {
+      const fake: FakeChooser = chooser();
+      (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([scheduledNord]);
+      const deletions: Record<string, unknown> = ownedDeletions();
+      deletions['failed'] = signal(true);
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        undefined,
+        deletions,
+      );
 
-        const error: Element | null = host.querySelector('[data-testid="deletions-error"]');
-        expect(error?.textContent).toContain(text);
-        expect(
-          host.querySelector('[data-testid="scheduled-deletion-deletion-nord"]'),
-        ).not.toBeNull();
-        error?.querySelector('button')?.click();
-        await fixture.whenStable();
-        expect(deletions['reload']).toHaveBeenCalledOnce();
-      },
-    );
+      const error: Element | null = host.querySelector('[data-testid="deletions-error"]');
+      expect(error?.textContent).toContain('The scheduled deletions could not be loaded');
+      expect(host.querySelector('[data-testid="scheduled-deletion-deletion-nord"]')).not.toBeNull();
+      error?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(deletions['reload']).toHaveBeenCalledOnce();
+    });
+
+    it('shows no alert while the deletion is not enabled yet (503), only the deletions the organizations know', async () => {
+      const fake: FakeChooser = chooser();
+      (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([scheduledNord]);
+      const deletions: Record<string, unknown> = ownedDeletions();
+      deletions['failed'] = signal(true);
+      deletions['unavailable'] = signal(true);
+      const { host }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        undefined,
+        deletions,
+      );
+
+      expect(host.querySelector('[data-testid="deletions-error"]')).toBeNull();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.querySelector('[data-testid="scheduled-deletion-deletion-nord"]')).not.toBeNull();
+    });
 
     it('shows no error while the deletions read is fine', async () => {
       const { host }: Awaited<ReturnType<typeof render>> = await render(chooser());

@@ -154,10 +154,11 @@ shows as pending.`; no longer listed, it leaves as above, an acceptance adding t
   `listOwnedOrganizationDeletions`, read by `OwnedDeletionsStore`, provided by the page) cannot
   be opened: its row, not a button, with a muted mark and no role line, says
   `Deletion scheduled for <date>` and offers `Cancel deletion`. A pending deletion of an
-  organization the list does not show is added after it. A failed read of the deletions shows
-  its own inline error with `Retry` (`The scheduled deletions are unavailable right now` for a
-  `503`, which the gateway answers alike for a route organization-service does not serve yet and
-  an outage), while the deletions the organizations' own `deletion` knows still show. Nobody else
+  organization the list does not show is added after it. A read of the deletions answered
+  `503 upstream.unavailable` means organization-service has not enabled the deletion yet: it
+  shows no alert; any other failed read (another status, no answer) shows its own inline error
+  with `Retry` (`The scheduled deletions could not be loaded`). Either way the deletions the
+  organizations' own `deletion` knows still show. Nobody else
   sees the organization: the gateway no longer lists it to them. One cancellation runs at a time;
   once cancelled (`Deletion of <organization> cancelled.`), or no longer cancellable
   (`404 organization-deletion.not-found`, `The deletion of <organization> can no longer be

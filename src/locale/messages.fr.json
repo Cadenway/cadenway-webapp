@@ -798,7 +798,6 @@
     "auth.organizations.deletion-unavailable": "L’annulation d’une suppression est indisponible pour le moment. Réessayez dans un instant.",
     "auth.organizations.deletion-uncertain": "L’annulation de {$organization} n’est peut-être pas encore enregistrée. Consultez de nouveau la liste dans un instant.",
     "auth.organizations.deletion-done": "{$organization} a été supprimée définitivement : sa suppression ne pouvait plus être annulée.",
-    "auth.organizations.deletions-unavailable": "Les suppressions programmées sont indisponibles pour le moment",
     "auth.organizations.deletions-failed": "Impossible de charger les suppressions programmées",
     "auth.organizations.deletion-cancel-failed": "La suppression n’a pas pu être annulée. Réessayez.",
     "auth.plan.free": "Gratuit",

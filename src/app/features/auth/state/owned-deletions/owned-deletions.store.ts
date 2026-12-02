@@ -97,7 +97,7 @@ export interface OwnedDeletionsStoreInstance {
    * Property failed
    *
    * @description
-   * Whether the pending deletions could not be read (inline notice with `Retry`).
+   * Whether the pending deletions could not be read, `unavailable` included.
    *
    * @type {Signal<boolean>}
    * @readonly
@@ -108,8 +108,9 @@ export interface OwnedDeletionsStoreInstance {
    * Property unavailable
    *
    * @description
-   * Whether the failed read answered `503`: organization-service not serving the deletion yet,
-   * or down, which the gateway answers alike.
+   * Whether the failed read answered `503 upstream.unavailable`: organization-service has not
+   * enabled the deletion yet, which the chooser does not report (the organizations' own
+   * `deletion` still shows); any other failure is reported with `Retry`.
    *
    * @type {Signal<boolean>}
    * @readonly
@@ -159,8 +160,9 @@ export interface OwnedDeletionsStoreInstance {
  * Creates the store of the pending deletions of the organizations the person owns, provided by
  * the chooser (`/organizations`), where the owner finds a scheduled deletion and cancels it
  * (`POST /v1/me/organization-deletions/{deletionId}/cancellation`). The list completes the
- * organizations' own `deletion`; it reads every page, and a failed read is a failure with
- * `Retry`. One cancellation runs at a time; an ambiguous answer is never reported as done or as
+ * organizations' own `deletion`; it reads every page. A read answered
+ * `503 upstream.unavailable` is the deletion not enabled yet (`unavailable`); any other failed
+ * read is a failure with `Retry`. One cancellation runs at a time; an ambiguous answer is never reported as done or as
  * not done on its own: both lists are read again, and only they settle it, a deletion no longer
  * pending being either cancelled or carried out.
  *
@@ -182,9 +184,13 @@ function createOwnedDeletionsStore(): Type<OwnedDeletionsStoreInstance> {
       listed: (): readonly OwnedOrganizationDeletion[] =>
         store.deletions.hasValue() ? store.deletions.value() : [],
       failed: (): boolean => store.deletions.status() === 'error',
-      unavailable: (): boolean =>
-        store.deletions.status() === 'error' &&
-        readProblem(store.deletions.error()?.cause ?? store.deletions.error())?.status === 503,
+      unavailable: (): boolean => {
+        if (store.deletions.status() !== 'error') return false;
+        const problem: ApiProblem | null = readProblem(
+          store.deletions.error()?.cause ?? store.deletions.error(),
+        );
+        return problem?.status === 503 && problem.code === 'upstream.unavailable';
+      },
     })),
     withMethods((store, destroyRef: DestroyRef = inject(DestroyRef)) => {
       // After an ambiguous answer: still listed, the deletion is pending (`pending` tells how to
