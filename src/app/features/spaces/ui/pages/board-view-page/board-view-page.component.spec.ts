@@ -676,6 +676,18 @@ describe('BoardViewPage', () => {
     expect(menuItem('Open')).toBeDefined();
   });
 
+  it('opens the task menu of a card from its visible actions button', async () => {
+    const fixture: ComponentFixture<BoardViewPage> = await render();
+    const trigger: HTMLElement = required(named('Actions on CAD-482'));
+
+    expect(trigger.tagName).toBe('BUTTON');
+    trigger.click();
+    await settle(fixture);
+
+    expect(document.body.textContent).toContain('CAD-482 · Redesign the SSO sign-in screen');
+    expect(menuItem('Open')).toBeDefined();
+  });
+
   it('hides a column from its menu with a toast whose Undo shows it again', async () => {
     const fixture: ComponentFixture<BoardViewPage> = await render();
 

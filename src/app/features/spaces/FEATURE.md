@@ -167,7 +167,9 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   written on leaving. Another status picked in the task menu replaces a waiting move at once. A drop in
   the card's own column, or in a column whose status the task cannot take (a milestone's four
   statuses, a status the space stopped using), puts the card back: no order is written.
-- Click or Enter opens the task's detail (`?task=<KEY>`). A right click, Shift F10 or the Menu key
+- Click or Enter opens the task's detail (`?task=<KEY>`). A right click, Shift F10, the Menu key or
+  the card's `…` button (`cwKanbanCardActions`, `Actions on <KEY>`, shown on hover and focus and
+  always on a touch screen, a tab stop only on the card holding the board's)
   opens `cw-task-menu` on the card (`cardMenu`), or on the selection (Ctrl click, Ctrl Space)
   holding it, with the menu's writes, cancellation reason and deletion confirmation. In a column
   they open the column menu (`columnMenu`), as does the `…` button of an open column header
@@ -179,12 +181,7 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   work-in-progress limit (G2: the mockup's `progress` limit of 2 is not kept); no Git chip on the
   cards (G3); no selection bar on the board: the Ctrl click selection
   reaches the task menu only, and the bulk bar of the `List` view is a follow-up; the
-  mockup's folded column says `Déplier la colonne X`, the brick adds the count. A card has no
-  visible trigger for its menu: `cw-kanban` 0.10.0 offers no card actions slot, and a button in
-  the card template would sit inside the brick's focusable card (a nested control, a second tab
-  stop, a click that also opens the task). On touch the card menu opens only where a long press
-  fires `contextmenu` (Android, not iOS Safari); a card actions slot in the design system is the
-  lasting fix.
+  mockup's folded column says `Déplier la colonne X`, the brick adds the count.
 
 | Unit                                                                                                                                                                                                                               | Reason                                                                              |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
