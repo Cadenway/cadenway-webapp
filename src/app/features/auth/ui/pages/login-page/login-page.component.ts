@@ -15,7 +15,12 @@ import {
 } from '@angular/core';
 import { email, type FieldTree, form, FormField, required, submit } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
-import { CwAlert, CwAlertDescription, CwAlertTitle } from '@cadenway/ui/components/alert';
+import {
+  CwAlert,
+  CwAlertActions,
+  CwAlertDescription,
+  CwAlertTitle,
+} from '@cadenway/ui/components/alert';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard } from '@cadenway/ui/components/card';
 import { CwCheckbox } from '@cadenway/ui/components/checkbox';
@@ -33,6 +38,7 @@ import {
 } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
 import { ProviderButtons } from '../../components/provider-buttons/provider-buttons.component';
+import { PROVIDERS_RETRY_DELAY } from './providers-retry-delay.token';
 
 /**
  * Interface LoginModel
@@ -79,7 +85,9 @@ interface LoginModel {
  *
  * @description
  * The sign-in screen of `Main.dc.html` (`/login`): the social providers the deployment
- * configures (`listEnabledSignInProviders`, none while it is read or when it fails), the company SSO entry
+ * configures (`listEnabledSignInProviders`: none while it is read; a failed read is tried again
+ * once after 2 s, then says `The other sign-in methods could not be loaded.` with `Retry`), the
+ * company SSO entry
  * (`/login/sso`), the password form with `Stay signed in for 30 days`, the e-mail code entry
  * (`/login/code`) and the links to `/forgot` and `/signup`. A wrong password shows the attempts
  * left before the lockout; a lockout shows `Account locked for 15 minutes.` An address
@@ -89,6 +97,7 @@ interface LoginModel {
   selector: 'cw-login-page',
   imports: [
     CwAlert,
+    CwAlertActions,
     CwAlertDescription,
     CwAlertTitle,
     CwButton,
@@ -241,24 +250,52 @@ export class LoginPage implements OnInit {
   protected readonly problem: WritableSignal<AuthProblem | null> = signal(null);
 
   /**
+   * Property retryDelay
+   *
+   * @description
+   * How long the automatic second read of the providers waits after a failed one, in
+   * milliseconds.
+   *
+   * @type {number}
+   * @readonly
+   */
+  private readonly retryDelay: number = inject(PROVIDERS_RETRY_DELAY);
+
+  /**
    * Property providersRead
    *
    * @description
    * The read of the providers the deployment configures, once per page, as the contract allows.
+   * A failed read is tried once more after `PROVIDERS_RETRY_DELAY` before it counts as failed,
+   * so a passing failure does not hide the buttons; `Retry` runs it again.
    *
    * @type {ResourceRef<readonly FederatedProvider[] | undefined>}
    * @readonly
    */
   private readonly providersRead: ResourceRef<readonly FederatedProvider[] | undefined> = resource({
-    loader: (): Promise<readonly FederatedProvider[]> => this.flow.enabledProviders(),
+    loader: async ({
+      abortSignal,
+    }: {
+      abortSignal: AbortSignal;
+    }): Promise<readonly FederatedProvider[]> => {
+      try {
+        return await this.flow.enabledProviders();
+      } catch {
+        await new Promise<void>((resolve: () => void): void => {
+          setTimeout(resolve, this.retryDelay);
+        });
+        abortSignal.throwIfAborted();
+        return this.flow.enabledProviders();
+      }
+    },
   });
 
   /**
    * Property providers
    *
    * @description
-   * The provider buttons to show: none while the read runs or after it failed, since a provider
-   * the deployment does not configure refuses the sign-in.
+   * The provider buttons to show: none while the read runs, after it failed, or when the
+   * deployment configures none, since a provider it does not configure refuses the sign-in.
    *
    * @type {Signal<readonly FederatedProvider[]>}
    * @readonly
@@ -266,6 +303,20 @@ export class LoginPage implements OnInit {
   protected readonly providers: Signal<readonly FederatedProvider[]> = computed(
     (): readonly FederatedProvider[] =>
       this.providersRead.hasValue() ? this.providersRead.value() : [],
+  );
+
+  /**
+   * Property providersFailed
+   *
+   * @description
+   * Whether the providers could not be read, twice: the screen then says so where the buttons
+   * go, with `Retry`, and the other sign-in methods stay usable. An empty list is not a failure.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly providersFailed: Signal<boolean> = computed(
+    (): boolean => this.providersRead.status() === 'error',
   );
 
   /**
@@ -390,6 +441,16 @@ export class LoginPage implements OnInit {
     }
     this.locale.remember();
     window.location.assign(result.value);
+  }
+
+  /**
+   * Method retryProviders
+   *
+   * @description
+   * `Retry` after a failed read of the providers: reads them again.
+   */
+  protected retryProviders(): void {
+    this.providersRead.reload();
   }
 
   /**

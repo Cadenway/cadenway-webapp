@@ -828,6 +828,7 @@
     "auth.login.locked-title": "Account locked for 15 minutes.",
     "auth.login.locked-text": "Too many failed attempts. {$START_LINK}Reset your password{$CLOSE_LINK} to unlock it right away.",
     "auth.login.unverified": "Confirm your email address before signing in.",
+    "auth.login.providers-failed": "The other sign-in methods could not be loaded.",
     "auth.login.sso": "Continue with company SSO",
     "auth.login.or": "or",
     "auth.login.with-email": "or with your email address",

@@ -70,6 +70,26 @@
         [busy]="flow.federatedStarting()"
         (selected)="startProvider($event)"
       />
+      @if (providersFailed()) {
+        <cw-alert variant="warning" size="compact" role="alert" data-testid="providers-failed">
+          <cw-alert-description i18n="@@auth.login.providers-failed"
+            >The other sign-in methods could not be loaded.</cw-alert-description
+          >
+          <cw-alert-actions>
+            <button
+              cwButton
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="providers-retry"
+              (click)="retryProviders()"
+              i18n="@@auth.retry"
+            >
+              Retry
+            </button>
+          </cw-alert-actions>
+        </cw-alert>
+      }
       <a
         cwButton
         variant="outline"

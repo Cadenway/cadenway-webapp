@@ -7,6 +7,7 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 import type { SessionResult } from '../../../state/auth-flow/auth-flow.store';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { LoginPage } from './login-page.component';
+import { PROVIDERS_RETRY_DELAY } from './providers-retry-delay.token';
 
 /**
  * Interface Rendered
@@ -99,6 +100,7 @@ async function render(
       provideRouter([]),
       provideCadenwayIcons(),
       { provide: AuthFlowStore, useValue: flow },
+      { provide: PROVIDERS_RETRY_DELAY, useValue: 0 },
     ],
   });
   const navigate: Mock = vi
@@ -252,15 +254,63 @@ describe('LoginPage', () => {
     expect(page.host.textContent).toContain('Continue with company SSO');
   });
 
-  it('offers no provider when none is configured or the list cannot be read', async () => {
-    const none: Rendered = await render({ kind: 'challenge' }, false, () => Promise.resolve([]));
-    expect(none.host.querySelector('[data-testid="provider-buttons"]')).toBeNull();
-    TestBed.resetTestingModule();
+  it('offers no provider and no error when none is configured', async () => {
+    const page: Rendered = await render({ kind: 'challenge' }, false, () => Promise.resolve([]));
 
-    const failed: Rendered = await render({ kind: 'challenge' }, false, () =>
-      Promise.reject(new Error('offline')),
+    expect(page.host.querySelector('[data-testid="provider-buttons"]')).toBeNull();
+    expect(page.host.querySelector('[data-testid="providers-failed"]')).toBeNull();
+    expect(page.host.textContent).toContain('Continue with company SSO');
+  });
+
+  it('reads the providers once more after a passing failure, without an error', async () => {
+    let reads: number = 0;
+    const page: Rendered = await render({ kind: 'challenge' }, false, () => {
+      reads += 1;
+      return reads === 1 ? Promise.reject(new Error('offline')) : Promise.resolve(['github']);
+    });
+    await expect
+      .poll(async () => {
+        await page.fixture.whenStable();
+        return page.host.querySelector('[data-testid="provider-buttons"]')?.textContent.trim();
+      })
+      .toBe('GitHub');
+
+    expect(page.flow['enabledProviders']).toHaveBeenCalledTimes(2);
+    expect(page.host.querySelector('[data-testid="providers-failed"]')).toBeNull();
+  });
+
+  it('says the providers could not be loaded, keeps the password form usable and retries', async () => {
+    let reads: number = 0;
+    const page: Rendered = await render(
+      { kind: 'signed-in', destination: '/atelier-nord' },
+      false,
+      () => {
+        reads += 1;
+        return reads <= 2 ? Promise.reject(new Error('offline')) : Promise.resolve(['github']);
+      },
     );
-    expect(failed.host.querySelector('[data-testid="provider-buttons"]')).toBeNull();
-    expect(failed.host.textContent).toContain('Continue with company SSO');
+    await expect
+      .poll(async () => {
+        await page.fixture.whenStable();
+        return page.host.querySelector('[data-testid="providers-failed"]')?.textContent ?? '';
+      })
+      .toContain('The other sign-in methods could not be loaded.');
+    expect(page.host.querySelector('[data-testid="provider-buttons"]')).toBeNull();
+
+    await signIn(page);
+    expect(page.flow['signInWithPassword']).toHaveBeenCalledWith(
+      'camille.martin@ateliernord.fr',
+      'atelier-nord',
+    );
+
+    page.host.querySelector<HTMLButtonElement>('[data-testid="providers-retry"]')?.click();
+    await expect
+      .poll(async () => {
+        await page.fixture.whenStable();
+        return page.host.querySelector('[data-testid="provider-buttons"]')?.textContent.trim();
+      })
+      .toBe('GitHub');
+    expect(page.host.querySelector('[data-testid="providers-failed"]')).toBeNull();
+    expect(page.flow['enabledProviders']).toHaveBeenCalledTimes(3);
   });
 });

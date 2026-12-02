@@ -723,6 +723,7 @@
     "auth.login.password-required": "Saisissez votre mot de passe.",
     "auth.login.password-wrong": "Mot de passe incorrect : vérifiez les majuscules.",
     "auth.login.prefilled": "Compte mémorisé sur cet appareil : saisissez son mot de passe.",
+    "auth.login.providers-failed": "Les autres méthodes de connexion n’ont pas pu être chargées.",
     "auth.login.remember": "Rester connecté pendant 30 jours",
     "auth.login.sso": "Continuer avec le SSO de l'entreprise",
     "auth.login.submit": "Se connecter",
