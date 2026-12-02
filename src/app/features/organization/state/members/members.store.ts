@@ -885,6 +885,31 @@ function shift(counts: MemberRoleCounts, role: MemberRole, delta: number): Membe
 }
 
 /**
+ * Function overlay
+ *
+ * @description
+ * A member read with a confirmed write's answer laid over it. The last activity is not the
+ * write's to decide: organization-service only ever keeps the greatest window, and a read that
+ * overlapped the write may hold a newer one than the write's answer, so the latest known value
+ * wins (`null` only when both say `null`; an answer without the field tells nothing).
+ *
+ * @param {OrganizationMember} read - The member as the read answered it.
+ * @param {OrganizationMember} confirmed - The member as the write answered it.
+ * @returns {OrganizationMember} The member shown.
+ */
+function overlay(read: OrganizationMember, confirmed: OrganizationMember): OrganizationMember {
+  const merged: OrganizationMember = { ...read, ...confirmed };
+  const known: readonly (number | null)[] = [read.lastActiveAt, confirmed.lastActiveAt].filter(
+    (value: number | null | undefined): value is number | null => value !== undefined,
+  );
+  if (known.length === 0) return merged;
+  const windows: readonly number[] = known.filter(
+    (value: number | null): value is number => value !== null,
+  );
+  return { ...merged, lastActiveAt: windows.length === 0 ? null : Math.max(...windows) };
+}
+
+/**
  * Function createMembersStore
  *
  * @description
@@ -999,7 +1024,7 @@ function createMembersStore(): Type<MembersStoreInstance> {
         for (const item of snapshot.page.items) {
           const write: ConfirmedWrite | undefined = confirmed.get(item.id);
           const member: OrganizationMember | null =
-            write === undefined ? item : write.member && { ...item, ...write.member };
+            write === undefined ? item : write.member && overlay(item, write.member);
           if (member === null || removing.has(item.id)) {
             counts = shift(counts, item.role, -1);
             hidden += 1;

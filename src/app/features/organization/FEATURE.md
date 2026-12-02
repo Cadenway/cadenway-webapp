@@ -490,8 +490,10 @@ cancelled` / `...resent`) and
   the same local day, `Yesterday`, `<n> days ago` within the week, `<n> week(s) ago` within 30
   days and `<n> month(s) ago` beyond (`memberActivityLabel`, `models/member/`). The page's clock
   words them again every 30 s without a read; a newer value shows at the next read, since
-  recording an activity sends no realtime notice and moves no member version. A role change
-  answered without the field keeps the value read. Below 768 px the activity follows the role
+  recording an activity sends no realtime notice and moves no member version. A confirmed role
+  change laid over a read keeps the latest known activity of the two (a read that overlapped the
+  change may hold a newer window than its answer), `Never` only when both say so, and the read's
+  when the answer lacks the field. Below 768 px the activity follows the role
   and the two-step status in the card and wraps with them, as the mockup's cards do.
 - Invite splits the addresses on spaces, commas and semicolons, keeps each once, and checks them as
   the contract does (zod's `email()`, 254 characters at most); it refuses an invalid one, none, or

@@ -678,6 +678,71 @@ describe('MembersStore', () => {
     expect(rowOf(store, 'tb')).toMatchObject({ role: 'admin', lastActiveAt: at });
   });
 
+  it('keeps the newer activity of a read that overlapped a confirmed role change', async () => {
+    const older: number = Date.UTC(2026, 10, 24, 9, 5);
+    const newer: number = Date.UTC(2026, 10, 24, 9, 20);
+    const answer: Deferred<OrganizationMember> = deferred<OrganizationMember>();
+    const overlapping: Deferred<MemberPage> = deferred<MemberPage>();
+    const { store, api }: Harness = await setup({
+      page: vi.fn(() =>
+        Promise.resolve(page([CAMILLE, INES, { ...THEO, lastActiveAt: older }, NADIA])),
+      ),
+      changeRole: vi.fn(() => answer.promise),
+    });
+
+    const done: Promise<boolean> = store.changeRole(rowOf(store, 'tb'), 'admin');
+    api.page.mockReturnValueOnce(overlapping.promise);
+    store.retry();
+    await flush();
+    answer.resolve({ ...THEO, role: 'admin', version: 2, lastActiveAt: older });
+    await done;
+    overlapping.resolve(page([CAMILLE, INES, { ...THEO, lastActiveAt: newer }, NADIA]));
+    await settle();
+
+    expect(rowOf(store, 'tb')).toMatchObject({ role: 'admin', lastActiveAt: newer });
+  });
+
+  it('keeps the newer activity of a role change answer over the read', async () => {
+    const older: number = Date.UTC(2026, 10, 24, 9, 5);
+    const newer: number = Date.UTC(2026, 10, 24, 9, 20);
+    const { store }: Harness = await setup({
+      page: vi.fn(() =>
+        Promise.resolve(page([CAMILLE, INES, { ...THEO, lastActiveAt: older }, NADIA])),
+      ),
+      changeRole: vi.fn(() =>
+        Promise.resolve({ ...THEO, role: 'admin', version: 2, lastActiveAt: newer }),
+      ),
+    });
+
+    await store.changeRole(rowOf(store, 'tb'), 'admin');
+
+    expect(rowOf(store, 'tb').lastActiveAt).toBe(newer);
+  });
+
+  it('shows never after a role change only when the read and the answer both say so', async () => {
+    const at: number = Date.UTC(2026, 10, 24, 9, 5);
+    const { store }: Harness = await setup({
+      page: vi.fn(() =>
+        Promise.resolve(
+          page([CAMILLE, INES, { ...THEO, lastActiveAt: at }, { ...NADIA, lastActiveAt: null }]),
+        ),
+      ),
+      changeRole: vi.fn((memberId: string) =>
+        Promise.resolve(
+          memberId === 'tb'
+            ? { ...THEO, role: 'admin', version: 2, lastActiveAt: null }
+            : { ...NADIA, role: 'member', version: 2, lastActiveAt: null },
+        ),
+      ),
+    });
+
+    await store.changeRole(rowOf(store, 'tb'), 'admin');
+    await store.changeRole(rowOf(store, 'ng'), 'member');
+
+    expect(rowOf(store, 'tb').lastActiveAt).toBe(at);
+    expect(rowOf(store, 'ng').lastActiveAt).toBeNull();
+  });
+
   it('keeps a confirmed role over a read issued before the change settled', async () => {
     const answer: Deferred<OrganizationMember> = deferred<OrganizationMember>();
     const stale: Deferred<MemberPage> = deferred<MemberPage>();
