@@ -173,12 +173,25 @@ export interface AuditDetailsView {
    * Property metric
    *
    * @description
-   * The metric of a quota alert, `seats` or `storage` today.
+   * The metric of a quota alert: `seats`, `storage`, or the monthly `api-calls` and
+   * `automation-runs` today; a later contract may add metrics (extensible enum).
    *
    * @type {string | null}
    * @readonly
    */
   readonly metric: string | null;
+
+  /**
+   * Property periodStart
+   *
+   * @description
+   * For a monthly allowance (`api-calls`, `automation-runs`), the first instant of the UTC calendar
+   * month measured, an ISO 8601 instant; null for `seats` and `storage` or when not recorded.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly periodStart: string | null;
 
   /**
    * Property thresholdPercent

@@ -2019,6 +2019,8 @@
     "organization.audit-log.quota-storage": "Stockage à {$percent} %",
     "organization.audit-log.quota-seats": "Sièges à {$percent} %",
     "organization.audit-log.quota-other": "{$metric} à {$percent} %",
+    "organization.audit-log.quota-api-calls": "Appels d’API (mois) à {$percent} %",
+    "organization.audit-log.quota-automation-runs": "Exécutions d’automatisations (mois) à {$percent} %",
     "organization.audit-log.organization-created": "a créé l’organisation",
     "organization.audit-log.organization-updated": "a modifié le profil de l’organisation",
     "organization.audit-log.logo-changed": "a changé le logo",

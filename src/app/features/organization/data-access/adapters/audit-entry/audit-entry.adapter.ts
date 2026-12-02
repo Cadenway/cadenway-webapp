@@ -62,6 +62,19 @@ function count(value: unknown): number | null {
 }
 
 /**
+ * Function instant
+ *
+ * @description
+ * Keeps a string member of an answer that parses as a date, or null for anything else.
+ *
+ * @param {unknown} value - The member.
+ * @returns {string | null} The instant, or null.
+ */
+function instant(value: unknown): string | null {
+  return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
+/**
  * Function actorKind
  *
  * @description
@@ -102,6 +115,7 @@ function toAuditDetails(details: AuditEntry['details'] | undefined): AuditDetail
     plan: text(value.plan),
     metric: text(value.metric),
     thresholdPercent: count(value.thresholdPercent),
+    periodStart: instant(value.periodStart),
     validityDays: count(value.validityDays),
     allowedEmailDomain: text(value.allowedEmailDomain),
     reason: text(value.reason),

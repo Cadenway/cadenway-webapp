@@ -180,25 +180,55 @@ function transferEnd(reason: string | null): string | null {
 }
 
 /**
- * Function quotaTarget
+ * Function quotaMetric
  *
  * @description
- * The quota an alert was sent for, with its threshold (`Storage at 80%`).
+ * The quota an alert was sent for, with its threshold (`Storage at 80%`,
+ * `API calls (month) at 80%`); a metric a later contract adds shows its code.
  *
- * @param {AuditEntryView} entry - The entry.
- * @returns {string | null} The wording, or null without a threshold.
+ * @param {string | null} metric - The recorded metric.
+ * @param {number} percent - The threshold reached, in percent.
+ * @returns {string} The wording.
  */
-function quotaTarget(entry: AuditEntryView): string | null {
-  const percent: number | null = entry.details.thresholdPercent;
-  if (percent === null) return null;
-  switch (entry.details.metric) {
+function quotaMetric(metric: string | null, percent: number): string {
+  switch (metric) {
     case 'storage':
       return $localize`:@@organization.audit-log.quota-storage:Storage at ${percent}:percent:%`;
     case 'seats':
       return $localize`:@@organization.audit-log.quota-seats:Seats at ${percent}:percent:%`;
+    case 'api-calls':
+      return $localize`:@@organization.audit-log.quota-api-calls:API calls (month) at ${percent}:percent:%`;
+    case 'automation-runs':
+      return $localize`:@@organization.audit-log.quota-automation-runs:Automation runs (month) at ${percent}:percent:%`;
     default:
-      return $localize`:@@organization.audit-log.quota-other:${entry.details.metric ?? ''}:metric: at ${percent}:percent:%`;
+      return $localize`:@@organization.audit-log.quota-other:${metric ?? ''}:metric: at ${percent}:percent:%`;
   }
+}
+
+/**
+ * Function quotaTarget
+ *
+ * @description
+ * The quota an alert was sent for, with its threshold, then the month a monthly allowance was
+ * measured when recorded (`API calls (month) at 80% · November 2026`). The month is written in
+ * UTC, the time zone of Billing's monthly period, as the `Quotas and usage` section does.
+ *
+ * @param {AuditEntryView} entry - The entry.
+ * @param {string} locale - Locale of the build.
+ * @returns {string | null} The wording, or null without a threshold.
+ */
+function quotaTarget(entry: AuditEntryView, locale: string): string | null {
+  const percent: number | null = entry.details.thresholdPercent;
+  if (percent === null) return null;
+  const quota: string = quotaMetric(entry.details.metric, percent);
+  const start: string | null = entry.details.periodStart;
+  if (start === null) return quota;
+  const month: string = new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(start));
+  return `${quota} · ${month}`;
 }
 
 /**
@@ -224,9 +254,10 @@ function arrow(before: string | null, after: string | null): string | null {
  * the details recorded. An action this version does not know keeps a generic label and its key.
  *
  * @param {AuditEntryView} entry - The entry.
+ * @param {string} locale - Locale of the build, for the month of a monthly quota alert.
  * @returns {AuditEntryLine} The wording.
  */
-export function lineOf(entry: AuditEntryView): AuditEntryLine {
+export function lineOf(entry: AuditEntryView, locale: string): AuditEntryLine {
   const label: string | null = entry.target?.label ?? null;
   const named: string = label ?? deletedAccount();
   const line: (icon: string, action: string, target: string | null) => AuditEntryLine = (
@@ -332,7 +363,7 @@ export function lineOf(entry: AuditEntryView): AuditEntryLine {
         icon: 'phosphorWarningFill',
         warning: true,
         action: $localize`:@@organization.audit-log.quota-alert:sent a quota alert`,
-        target: quotaTarget(entry),
+        target: quotaTarget(entry, locale),
       };
     default:
       return line(
@@ -505,7 +536,7 @@ export class AuditLogTable {
    * @returns {AuditEntryLine} Its icon, action and target.
    */
   protected line(entry: AuditEntryView): AuditEntryLine {
-    return lineOf(entry);
+    return lineOf(entry, this.locale);
   }
 
   /**

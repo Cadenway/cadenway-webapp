@@ -855,6 +855,11 @@ interval }`, which survives the same-tab round trip to Stripe. A checkout of the
 - Each action the contract lists (`AuditAction`, contracts 0.51.0) has its wording, built from
   the target and the details (`changed the role of Inès Robert` / `Member → Administrator`,
   `sent a quota alert` / `Storage at 80%`, `invited` / the address, the link's domain and days);
+  a quota alert names its metric like the `Quotas and usage` meters (`seats`, `storage`, and since
+  contracts 0.55.0 the monthly `api-calls` and `automation-runs`: `API calls (month) at 80%`), then
+  the month measured when `details.periodStart` is recorded, in UTC with the locale's `Intl`
+  month and year (`API calls (month) at 80% · November 2026`); a metric a later contract adds
+  shows its code (`<metric> at 80%`);
   an action a later contract adds keeps its row as `made a change` with its key, an author type
   a later contract adds shows its id, a deleted account shows `Deleted account`, and the system
   shows `Cadenway`.
@@ -880,6 +885,7 @@ Audit log section (`organization.audit-log.*`):
 | `filters`, `category*`, `period*`, `actor-chip`, `actor-clear`, `filter-author`, `select-*`                                                                                              | The mockup draws no filter.                                                                                          |
 | `organization-created`, `organization-updated`, `logo-changed`, `transfer-*`, `ownership-transferred`, `member-joined`, `member-removed`, `invitation-revoked`, `link-*`, `plan-changed` | Actions of the contract the mockup's rows do not show; worded like its `a changé le rôle de`, `a invité` rows.       |
 | `quota-seats`, `quota-other`, `unknown-action`, `deleted-account`, `actor-automation`, `actor-integration`                                                                               | Values the contract allows and the mockup does not draw.                                                             |
+| `quota-api-calls`, `quota-automation-runs`                                                                                                                                               | Monthly alerts the mockup's log does not draw; metric names are its meters (`Organisation.dc.html` 1630-1631).       |
 | `empty-title`, `empty-text`, `empty-filtered`, `clear-filters`, `more`, `more-failed`                                                                                                    | The mockup's eight rows fit one page and draw no empty log.                                                          |
 | `export-too-large`, `export-too-large-text`, `export-too-large-text-generic`, `export-failed`, `export-failed-text`                                                                      | The mockup's export cannot be refused; the limit is the contract's.                                                  |
 | `loading`, `failed-title`, `failed-text`, `retry`                                                                                                                                        | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.                          |
