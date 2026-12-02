@@ -431,10 +431,9 @@ export class TaskCreateDialog {
    * Property dueName
    *
    * @description
-   * Name of the due date picker, read before the picked date by a visually hidden text of the
-   * trigger template (`Due date, Tomorrow · Wed, Nov 18`): with a trigger template the brick
-   * names the trigger from its content. Without a date the trigger shows the same word as its
-   * placeholder, so it is not announced twice.
+   * `ariaLabel` of the due date picker, which reads it before the trigger template's text
+   * (`Due date, Tomorrow · Wed, Nov 18`, `@cadenway/ui` 0.20.0). Without a date the trigger shows
+   * the same word as its placeholder, so the label is empty and the word is not announced twice.
    *
    * @type {Signal<string>}
    * @readonly

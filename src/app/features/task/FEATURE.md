@@ -527,8 +527,9 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
   and the one person's name (without `(me)`) or `n people`; the label trigger the tag icon and the
   names joined by commas, or a muted `Labels`; the due trigger (`cwDatePickerTrigger`) the
   calendar icon and `Tomorrow · Wed, Nov 18` for a shortcut's date (the short date otherwise), in
-  violet for today and muted without a date. With a trigger template the date picker takes its
-  name from its content, so a visually hidden `Due date,` comes first. The people
+  violet for today and muted without a date. With a date set, the picker's `ariaLabel` (`Due
+date`) comes first in its accessible name (`@cadenway/ui` 0.20.0); without one the visible
+  `Due date` placeholder names it. The people
   and label panels keep the mockup's minimum widths (`minWidth="56"` and `"48"`, `@cadenway/ui`
   0.15.0). The dialog is
   `size="xl"` (the mockup's `max-w-4xl`) pinned at `top-[8vh]` (`placement="top"`), with a flush

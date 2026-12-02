@@ -338,7 +338,11 @@ describe('TaskCreateDialog', () => {
     service.open({ listId: 'sprint-14', due: '2026-11-18' });
     await fixture.whenStable();
 
-    expect(trigger()?.textContent.replace(/\s+/gu, ' ').trim()).toMatch(/^Due date, .*18/u);
+    const name: string = (trigger()?.getAttribute('aria-labelledby') ?? '')
+      .split(' ')
+      .map((id: string): string => document.getElementById(id)?.textContent.trim() ?? '')
+      .join(' ');
+    expect(name).toMatch(/^Due date, .*18/u);
   });
 
   it('draws the mockup triggers: a due shortcut with its date, the people and the labels', async () => {

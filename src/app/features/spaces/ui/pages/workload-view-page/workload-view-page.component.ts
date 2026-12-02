@@ -398,6 +398,21 @@ export class WorkloadViewPage {
   protected readonly hours: (hours: number) => string = hoursFormat(this.locale);
 
   /**
+   * Property reassignable
+   *
+   * @description
+   * Whether a chip can be dragged or moved by keyboard (`cw-heat-grid` `itemDraggable`): only a
+   * task the reader returned; a task past its cap (`LIST_TASKS_CAP`) is not read, so it cannot be
+   * reassigned here and its chip says why.
+   *
+   * @type {(entry: WorkloadEntry) => boolean}
+   * @readonly
+   */
+  protected readonly reassignable: (entry: WorkloadEntry) => boolean = (
+    entry: WorkloadEntry,
+  ): boolean => entry.task !== null;
+
+  /**
    * Property menuMove
    *
    * @description
