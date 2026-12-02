@@ -21,6 +21,7 @@
         <a
           cwSidebarItem
           [icon]="view.icon"
+          [color]="listColor(view.list)"
           [activeIcon]="view.favorite.kind === 'saved-view' ? null : undefined"
           [routerLink]="favoriteLink(view.favorite)"
           [queryParams]="favoriteQuery(view.favorite)"
@@ -99,6 +100,18 @@
           [cwContextMenuData]="view.space"
           (expandedChange)="setExpanded(view.space.id, $event)"
         >
+          @if (view.space.private) {
+            <ng-template cwSidebarSpaceBadge>
+              <ng-icon
+                name="phosphorLockSimpleBold"
+                class="shrink-0 text-muted-foreground"
+                size="0.75rem"
+                role="img"
+                aria-label="Private space"
+                i18n-aria-label="@@spaces.private"
+              />
+            </ng-template>
+          }
           <button
             cwSidebarSpaceAction
             cwButton
@@ -135,6 +148,7 @@
             <a
               cwSidebarItem
               [icon]="listIcon(summary)"
+              [color]="listColor(summary.list)"
               [count]="summary.counts.total"
               [countLabel]="taskCountLabel(summary.counts.total)"
               [routerLink]="['/', slug(), 'l', summary.list.id]"

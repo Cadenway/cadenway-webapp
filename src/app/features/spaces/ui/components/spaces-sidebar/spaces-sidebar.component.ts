@@ -30,7 +30,12 @@ import {
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwContextMenuTriggerFor } from '@cadenway/ui/components/context-menu';
 import { CwMenu, CwMenuItem, CwMenuSeparator } from '@cadenway/ui/components/menu';
-import { CwSidebarGroup, CwSidebarItem, CwSidebarSpace } from '@cadenway/ui/components/sidebar';
+import {
+  CwSidebarGroup,
+  CwSidebarItem,
+  CwSidebarSpace,
+  CwSidebarSpaceBadge,
+} from '@cadenway/ui/components/sidebar';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { NgIcon } from '@ng-icons/core';
@@ -294,6 +299,7 @@ function draftOfList(list: TaskList): ListDraft {
     CwSidebarGroup,
     CwSidebarItem,
     CwSidebarSpace,
+    CwSidebarSpaceBadge,
     CwSkeleton,
     ListDialog,
     NgIcon,
@@ -842,6 +848,20 @@ export class SpacesSidebar {
    */
   protected listIcon(summary: ListSummary): string {
     return listIconName(summary.list);
+  }
+
+  /**
+   * Method listColor
+   *
+   * @description
+   * The color that tints a list's icon in the accordion and in `Favorites`; none for a favorite
+   * saved view or a list the accordion does not hold.
+   *
+   * @param {TaskList | null} list - The list.
+   * @returns {SidebarSpaceColor | undefined} The color.
+   */
+  protected listColor(list: TaskList | null): SidebarSpaceColor | undefined {
+    return list ? sidebarColor(list.color) : undefined;
   }
 
   /**

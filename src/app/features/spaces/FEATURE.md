@@ -1261,10 +1261,10 @@ gateway checks them and `ORGANIZATION_PIN_OPERATIONS` lists them.
   commits after its single delayed read of the view, show on the view's next read or realtime
   notice: the gateway has no operation-status endpoint to ask about a lost request.
 
-- `cw-sidebar-space` has no slot next to the name: the private lock of a space shows on its
-  overview, not in the sidebar, until the design system adds one.
-- `cw-sidebar-item` takes no color: the lists and favorite lists of the sidebar show their icon
-  without their color, until the design system adds one. A favorite saved view shows the funnel:
+- A private space shows its lock right after its name (`cwSidebarSpaceBadge`, `role="img"`
+  named `Private space`, part of the space's accessible name). The lists and favorite lists of
+  the sidebar tint their icon with their color (`cwSidebarItem` `color`); a favorite saved view
+  keeps the default tone. A favorite saved view shows the funnel:
   `Favorite` carries no icon. A current list shows the Fill weight of its icon; a current favorite
   saved view keeps the Bold funnel (`activeIcon` null), as the mockup does (`App.dc.html` line 8295).
 - A favorite saved view's menu holds `Open` only: renaming, duplicating and deleting a view
