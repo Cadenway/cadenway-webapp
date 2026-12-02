@@ -1796,6 +1796,7 @@
     "organization.billing.unit-yearly": "par siège et par mois, facturé chaque année",
     "organization.billing.vat-number": "N° de TVA",
     "organization.billing.sales-discard": "Abandonner et envoyer une nouvelle demande",
+    "organization.billing.seats-hint-bounds": "Saisissez de {$least} à {$most} sièges.",
     "organization.general.cancel": "Annuler",
     "organization.general.conflict": "L’organisation a changé entre-temps",
     "organization.general.conflict-text": "Sa dernière version s’affiche là où vous n’avez rien modifié : vérifiez vos modifications, puis enregistrez.",

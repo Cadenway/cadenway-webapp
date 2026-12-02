@@ -6,6 +6,7 @@ import {
   inject,
   Injector,
   input,
+  LOCALE_ID,
   type InputSignal,
   model,
   type ModelSignal,
@@ -49,8 +50,9 @@ const MAX_SEATS: number = 10_000;
  * a refusal under the hint (seats in use above the request, seats that cannot change).
  *
  * The field commits typing on blur or Enter; `Update seats` sends exactly the seats it displays,
- * and is disabled while it is empty. An emptied field, once committed, shows the last valid seats
- * again.
+ * and is disabled while it is empty or outside the bounds (as typed, before the field clamps them
+ * on commit), whose hint then names the bounds. An emptied field, once committed, shows the last
+ * valid seats again.
  *
  * Presentational: `Update seats` emits the quantity; the page closes the dialog once Billing
  * answered. While `pending`, the dialog and its controls wait.
@@ -186,6 +188,17 @@ export class SeatsDialog {
   private readonly injector: Injector = inject(Injector);
 
   /**
+   * Property locale
+   *
+   * @description
+   * Locale of the bounds.
+   *
+   * @type {string}
+   * @readonly
+   */
+  private readonly locale: string = inject(LOCALE_ID);
+
+  /**
    * Property minimum
    *
    * @description
@@ -211,7 +224,7 @@ export class SeatsDialog {
    * Property displayed
    *
    * @description
-   * The seats the field displays, within the bounds, or null while it is empty: exactly what
+   * The seats the field displays, as typed, or null while it is empty: exactly what
    * `Update seats` sends.
    *
    * @type {Signal<number | null>}
@@ -219,20 +232,54 @@ export class SeatsDialog {
    */
   protected readonly displayed: Signal<number | null> = computed((): number | null => {
     const typed: number | null | undefined = this.typed();
-    const seats: number | null = typed === undefined ? this.draft() : typed;
-    return seats === null ? null : this.bounded(seats);
+    return typed === undefined ? this.draft() : typed;
   });
+
+  /**
+   * Property outOfBounds
+   *
+   * @description
+   * Whether the seats displayed are below the seats in use (or one) or above 10,000, as typed
+   * before the field clamps them on blur or Enter.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly outOfBounds: Signal<boolean> = computed((): boolean => {
+    const seats: number | null = this.displayed();
+    return seats !== null && (seats < this.minimum() || seats > this.maximum);
+  });
+
+  /**
+   * Property sendable
+   *
+   * @description
+   * Whether `Update seats` may send the seats displayed: a number within the bounds.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly sendable: Signal<boolean> = computed(
+    (): boolean => this.displayed() !== null && !this.outOfBounds(),
+  );
 
   /**
    * Property hint
    *
    * @description
-   * What the change displayed does; an empty field tells no change.
+   * What the change displayed does; seats outside the bounds tell the bounds instead, and an
+   * empty field tells no change.
    *
    * @type {Signal<string>}
    * @readonly
    */
   protected readonly hint: Signal<string> = computed((): string => {
+    if (this.outOfBounds()) {
+      const format: Intl.NumberFormat = new Intl.NumberFormat(this.locale);
+      const least: string = format.format(this.minimum());
+      const most: string = format.format(this.maximum);
+      return $localize`:@@organization.billing.seats-hint-bounds:Enter from ${least}:least: to ${most}:most: seats.`;
+    }
     const difference: number = (this.displayed() ?? this.billed()) - this.billed();
     if (difference === 0) return $localize`:@@organization.billing.seats-hint-none:No change.`;
     if (difference > 0) {
@@ -315,11 +362,12 @@ export class SeatsDialog {
    * Method save
    *
    * @description
-   * Emits the seats the field displays, unless it is empty or the change waits.
+   * Emits the seats the field displays, unless it is empty, outside the bounds or the change
+   * waits.
    */
   protected save(): void {
     const seats: number | null = this.displayed();
-    if (!this.pending() && seats !== null) this.submitted.emit(seats);
+    if (!this.pending() && seats !== null && this.sendable()) this.submitted.emit(seats);
   }
 
   /**

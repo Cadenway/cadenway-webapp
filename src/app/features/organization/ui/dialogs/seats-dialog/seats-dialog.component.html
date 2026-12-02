@@ -52,7 +52,7 @@
       cwButton
       type="button"
       [loading]="pending()"
-      [disabled]="displayed() === null"
+      [disabled]="!sendable()"
       (click)="save()"
       data-testid="seats-save"
     >

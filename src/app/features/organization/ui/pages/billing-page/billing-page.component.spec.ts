@@ -800,6 +800,35 @@ describe('BillingPage', () => {
       expect(api['updateSeats']).toHaveBeenCalledWith(30, 7, expect.any(String));
     });
   });
+  it.each(['0', '20000'])(
+    'names the bounds and withholds Update seats for %s seats typed outside them',
+    async (typed: string) => {
+      const harness: RouterTestingHarness = await open();
+      byTestId(harness, 'plan-manage-seats')?.click();
+      await expect.poll(() => inDocument('seats-dialog') !== null).toBe(true);
+      harness.detectChanges();
+      const seats: HTMLInputElement = seatField();
+
+      seats.value = typed;
+      seats.dispatchEvent(new Event('input', { bubbles: true }));
+      harness.detectChanges();
+
+      expect(seats.value).toBe(typed);
+      expect(inDocument('seats-hint')?.textContent.trim()).toBe('Enter from 18 to 10,000 seats.');
+      expect((inDocument('seats-save') as HTMLButtonElement).disabled).toBe(true);
+      inDocument('seats-save')?.click();
+      expect(api['updateSeats']).not.toHaveBeenCalled();
+
+      seats.dispatchEvent(new Event('blur'));
+      await expect
+        .poll(() => {
+          harness.detectChanges();
+          return (inDocument('seats-save') as HTMLButtonElement).disabled;
+        })
+        .toBe(false);
+      expect(seats.value).toBe(typed === '0' ? '18' : '10000');
+    },
+  );
   it('keeps the seats dialog open with the seats in use when Billing refuses fewer', async () => {
     api['updateSeats'].mockRejectedValueOnce(
       problem(409, 'billing.seats-below-usage', { seatsInUse: 19 }),
