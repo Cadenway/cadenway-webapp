@@ -338,7 +338,27 @@ describe('TaskCreateDialog', () => {
     service.open({ listId: 'sprint-14', due: '2026-11-18' });
     await fixture.whenStable();
 
-    expect(trigger()?.getAttribute('aria-label')).toMatch(/^Due date, .*18/u);
+    expect(trigger()?.textContent.replace(/\s+/gu, ' ').trim()).toMatch(/^Due date, .*18/u);
+  });
+
+  it('draws the mockup triggers: a due shortcut with its date, the people and the labels', async () => {
+    const service: TaskCreate = TestBed.inject(TaskCreate);
+    const tomorrow: Date = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const due: string = [
+      String(tomorrow.getFullYear()),
+      String(tomorrow.getMonth() + 1).padStart(2, '0'),
+      String(tomorrow.getDate()).padStart(2, '0'),
+    ].join('-');
+    service.open({ listId: 'sprint-14', due });
+    await fixture.whenStable();
+    const text: (selector: string) => string = (selector: string): string =>
+      (document.querySelector(`[role="dialog"] ${selector} button`)?.textContent ?? '')
+        .replace(/\s+/gu, ' ')
+        .trim();
+
+    expect(text('cw-date-picker')).toMatch(/Tomorrow · /u);
+    expect(text('cw-task-label-picker')).toBe('Labels');
   });
 
   it('starts the due date calendar on the account week start, and follows a change', async () => {

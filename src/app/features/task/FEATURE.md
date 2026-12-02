@@ -519,10 +519,14 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
 - Known gaps: the comment count of a row is null (task summaries carry none); the Git chip is left
   out (B4, no API yet); the mockup's built-in templates (`Bug`, `Feature`, `Release`) appear only when the space
   returns them from `listTaskTemplates`, and the template menu has no icon or tone (the DTO carries
-  none); avatars draw initials (members give an avatar id, no address). The people and label
-  triggers show the combobox's own content (the chosen option, `(me)` included, or `n
-people`), and the due trigger shows the short date without `Tomorrow ·` or the
-  `Today` tone, until `cw-combobox` and `cw-date-picker` take a trigger template. The people
+  none); avatars draw initials (members give an avatar id, no address). The triggers follow the
+  mockup (lines 2911-2949) through the bricks' trigger templates: the people trigger
+  (`cwComboboxTrigger`) shows the person icon and a muted `Assign`, or the first three initials
+  and the one person's name (without `(me)`) or `n people`; the label trigger the tag icon and the
+  names joined by commas, or a muted `Labels`; the due trigger (`cwDatePickerTrigger`) the
+  calendar icon and `Tomorrow · Wed, Nov 18` for a shortcut's date (the short date otherwise), in
+  violet for today and muted without a date. With a trigger template the date picker takes its
+  name from its content, so a visually hidden `Due date,` comes first. The people
   and label panels keep the mockup's minimum widths (`minWidth="56"` and `"48"`, `@cadenway/ui`
   0.15.0). The dialog is
   `size="xl"` (the mockup's `max-w-4xl`) pinned at `top-[8vh]` (`placement="top"`), with a flush
@@ -558,7 +562,9 @@ people`), and the due trigger shows the short date without `Tomorrow ·` or the
   one reviewer, so the last one cannot be removed and a round cannot be withdrawn. Another
   person than the caller can be followed or unfollowed only with `edit` (the panel is read-only
   without it, the header's follow stays). The estimate field opens from a trigger in a
-  `cw-popover` rather than being the mockup's inline combobox (`cw-combobox` has no free duration with steppers: a design-system need). Durations
+  `cw-popover` rather than being the mockup's inline combobox (`cw-combobox` has no free
+  duration); `cw-number-field` (`@cadenway/ui` 0.17.0) now covers the duration steppers, so
+  composing it with the suggestions is the remaining work, not a design-system need. Durations
   use `formatDuration` (`1 h 30`) in both languages. Dependencies and the time per status (but
   after a status or milestone change) are not read again on another person's change (realtime
   notices read the detail only); the approval is, once that read moves the version.

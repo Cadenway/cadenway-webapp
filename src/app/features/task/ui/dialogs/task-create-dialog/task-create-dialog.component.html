@@ -297,8 +297,20 @@
           (valueChange)="pickDue($event)"
           [presets]="presets()"
           clearable
-          [ariaLabel]="dueName()"
-        />
+        >
+          <ng-template cwDatePickerTrigger let-value let-text="text" let-placeholder="placeholder">
+            <ng-icon name="phosphorCalendarBlankBold" size="0.875rem" aria-hidden="true" />
+            @if (value) {
+              <span class="sr-only">{{ dueName() }}, </span>
+            }
+            <span
+              class="truncate"
+              [class.text-muted-foreground]="!value"
+              [class.text-primary]="dueToday(value)"
+              >{{ value ? dueTrigger()(value, text) : placeholder }}</span
+            >
+          </ng-template>
+        </cw-date-picker>
         <cw-task-priority-picker
           class="w-full"
           [priority]="model().priority"
