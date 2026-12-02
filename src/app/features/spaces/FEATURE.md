@@ -134,7 +134,8 @@ column menu lines 7314-7323) files the list's tasks into status columns with `cw
   when cancelled), labels, due date, subtask or checklist progress and assignee initials; a
   closed card is see-through (`dimmedBy`). The board draws the card frame, so the card's fields
   are the page's card template, not `cw-task-card` (a button with its own frame, which cannot sit
-  in the board's focusable card).
+  in the board's focusable card). With the `…` slot, the brick keeps the card's right edge free
+  for the button (`@cadenway/ui` 0.20.1), so it never covers the priority word.
 - A drop in another column, with the mouse or the brick's keyboard move (Space, arrows, Space;
   Escape cancels), moves the card at once (`BoardViewStore.stage`: a waiting move per task, kept
   with the task it started from, which a read of the tasks never replaces) and writes it through
