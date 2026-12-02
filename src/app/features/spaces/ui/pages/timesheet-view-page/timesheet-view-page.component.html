@@ -126,7 +126,11 @@
             [value]="kpi.value"
             [comparison]="kpi.hint"
             [loading]="kpi.loading"
-          />
+          >
+            <ng-template cwStatIcon>
+              <ng-icon [name]="kpi.icon" aria-hidden="true" />
+            </ng-template>
+          </cw-stat>
         }
       </div>
       @if (store.estimates.error()) {
@@ -282,6 +286,7 @@
                 <cw-meter
                   size="sm"
                   zone="normal"
+                  [tone]="share.tone"
                   [value]="share.minutes"
                   [max]="shareTotal()"
                   [ariaLabel]="share.name"

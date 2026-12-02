@@ -611,7 +611,8 @@ recorded time.`). The toolbar shows `Filter`, `Search`, `Create a task` and `Sav
   Another list starts over on the current week; another organization reads again.
 - Figures (`cw-stat`): `Week total` (its tasks), `Average per working day` (Monday to Friday
   divided by the working days with time), `Longest task` (across people) and
-  `Estimated on these tasks` (`p% consumed`, or `No estimate`). The estimates are a secondary read,
+  `Estimated on these tasks` (`p% consumed`, or `No estimate`), each with the mockup's icon before its label
+  (`cwStatIcon`). The estimates are a secondary read,
   `getTaskTimeSummary` per task with time, four at a time, read again only when the set of tasks
   changes or on a refresh (a refresh asked while they are read follows that read); a failure stops
   the reads and shows `Retry` under the figures.
@@ -628,8 +629,8 @@ recorded time.`). The toolbar shows `Filter`, `Search`, `Create a task` and `Sav
   720 ms for 2,000. Showing a week becomes noticeably slow from about 1,000 rows (one per person and
   task with time).
 - Charts: `Time per day` (`cw-chart` stacked bars, one series per person, largest first, the fifth
-  and later summed into `Others`) and `Breakdown by person` (a dot in the person's chart color and a
-  `cw-meter` per person); they stack under `lg`.
+  and later summed into `Others`) and `Breakdown by person` (a dot and a `cw-meter` filled in the
+  person's chart color, `tone`, per person); they stack under `lg`.
 - States: the skeleton while a week is read (the header stays); a week without time shows
   `No time recorded this week`. Until a week of the list was read once (`hasRead`), a failed read
   reaches the route's error boundary, whose `Retry` renders the page again, which reads again. Later,
@@ -651,8 +652,6 @@ Known gaps:
   `Week total` hint counts tasks (`3 tasks`) instead of the mockup's entries (`n saisies`).
 - G13: no realtime notice for time entries; another tab's or person's entries show on the next
   refresh cause above.
-- `cw-stat` takes no icon: the figures show without the mockup's label icons.
-- `cw-meter` has one fill color: the person's color is the dot beside the gauge, not the gauge.
 
 Copy not taken word for word from the mockup:
 

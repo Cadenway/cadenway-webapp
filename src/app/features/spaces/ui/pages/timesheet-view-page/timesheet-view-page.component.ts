@@ -18,7 +18,7 @@ import {
 } from '@cadenway/ui/components/empty';
 import { CwMeter, provideCwMeterLabels } from '@cadenway/ui/components/meter';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
-import { CwStat, provideCwStatLabels } from '@cadenway/ui/components/stat';
+import { CwStat, CwStatIconDef, provideCwStatLabels } from '@cadenway/ui/components/stat';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 import {
   CwTable,
@@ -519,6 +519,17 @@ interface TimesheetShare {
    * @readonly
    */
   readonly dot: string;
+
+  /**
+   * Property tone
+   *
+   * @description
+   * The person's data color, which fills their gauge as it colors their bars.
+   *
+   * @type {CwChartColor}
+   * @readonly
+   */
+  readonly tone: CwChartColor;
   // #endregion
 }
 
@@ -584,6 +595,17 @@ interface TimesheetKpi {
    * @readonly
    */
   readonly loading: boolean;
+
+  /**
+   * Property icon
+   *
+   * @description
+   * The decorative icon before the label (`App.dc.html`, `tsKpis`).
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly icon: string;
   // #endregion
 }
 
@@ -654,6 +676,7 @@ function heatClasses(minutes: number): string {
     CwMeter,
     CwSkeleton,
     CwStat,
+    CwStatIconDef,
     CwStatusIcon,
     CwTable,
     CwTableBody,
@@ -1065,6 +1088,7 @@ export class TimesheetViewPage {
               ? $localize`:@@spaces.timesheet.kpi-tasks-one:1 task`
               : $localize`:@@spaces.timesheet.kpi-tasks:${figures.taskCount}:count: tasks`,
           loading: false,
+          icon: 'phosphorClockCountdownBold',
         },
         {
           key: 'average',
@@ -1075,6 +1099,7 @@ export class TimesheetViewPage {
               ? $localize`:@@spaces.timesheet.kpi-days-one:1 day with time`
               : $localize`:@@spaces.timesheet.kpi-days:${figures.workedDays}:count: days with time`,
           loading: false,
+          icon: 'phosphorChartLineBold',
         },
         {
           key: 'top',
@@ -1084,6 +1109,7 @@ export class TimesheetViewPage {
             ? `${figures.topTask.taskKey} · ${figures.topTask.name}`
             : $localize`:@@spaces.timesheet.kpi-top-none:None`,
           loading: false,
+          icon: 'phosphorTrophyBold',
         },
         {
           key: 'estimate',
@@ -1098,6 +1124,7 @@ export class TimesheetViewPage {
                   Math.round((figures.totalMinutes / estimate) * 100),
                 )}:percent:% consumed`,
           loading: estimating,
+          icon: 'phosphorTargetBold',
         },
       ];
     },
@@ -1129,6 +1156,7 @@ export class TimesheetViewPage {
         total: minutesText(person.totalMinutes),
         percent: this.percentText(person.totalMinutes, total),
         dot: DOT_CLASSES[this.colorOf(index, people.length)],
+        tone: this.colorOf(index, people.length),
       }));
     },
   );

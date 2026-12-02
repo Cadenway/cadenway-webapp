@@ -1,8 +1,10 @@
-import { signal, type WritableSignal } from '@angular/core';
+import { type DebugElement, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, withErrorBoundaries } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { CwMeter } from '@cadenway/ui/components/meter';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -255,6 +257,16 @@ describe('TimesheetViewPage', () => {
       ].map((cell: Element) => cell.textContent.trim()),
     ).toEqual(['Total', '·', '2 h', '·', '2 h 50', '1 h', '4 h 05', '2 h 05', '12 h']);
     expect(text(harness, 'timesheet-breakdown')).toContain('Unknown user');
+    expect(
+      harness.routeNativeElement?.querySelectorAll(
+        '[data-testid="timesheet-kpis"] ng-icon[aria-hidden="true"]',
+      ).length,
+    ).toBe(4);
+    expect(
+      harness.routeDebugElement
+        ?.queryAll(By.directive(CwMeter))
+        .map((meter: DebugElement) => (meter.componentInstance as CwMeter).tone()),
+    ).toEqual(['chart-1', 'chart-2', 'chart-3', 'chart-4']);
   });
 
   it('shows the skeleton while the week is read', async () => {
