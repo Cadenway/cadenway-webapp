@@ -15,9 +15,9 @@ import type {
   PublicKeyCredentialCreationOptionsJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/browser';
-import { defer, firstValueFrom, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 
-import { underLock, withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import type { AccountSession } from '../../../models/session/session.interface';
 import type { SecurityOverview } from '../../../models/two-step/security-overview.interface';
@@ -147,8 +147,10 @@ export class SecurityApi {
    *
    * @description
    * Reads the section at once: the account (address and password date), its two-step
-   * verification and every open session, following the cursor. It rejects rather than return
-   * part of the sessions, and stops when the signal aborts.
+   * verification and every open session, following the cursor, under the shared session lock
+   * (`SessionAccount.read`). It rejects rather than return part of the sessions. Every request goes
+   * through the lock's signal, so the lock's 8 s bound or the caller's abort cancels the request
+   * under way and sends no further page.
    *
    * @param {string} userId - The account the page shows.
    * @param {AbortSignal} [signal] - Aborts the read when the page no longer needs it.
@@ -157,25 +159,21 @@ export class SecurityApi {
    * @throws {IncompleteSessionListError} When the session cursor does not end.
    */
   public async overview(userId: string, signal?: AbortSignal): Promise<SecurityOverview> {
-    signal?.throwIfAborted();
-    return firstValueFrom(
-      withSessionLock(
-        () =>
-          defer(async (): Promise<SecurityOverview> => {
-            const user: CurrentUser = await this.sessionAccount.check(userId);
-            const [twoStep, sessions]: [TwoStepVerification, AccountSession[]] = await Promise.all([
-              firstValueFrom(this.twoStep.getTwoStepVerification()),
-              this.allSessions(signal),
-            ]);
-            return {
-              email: user.email,
-              passwordChangedAt: user.passwordChangedAt ?? null,
-              twoStep: toTwoStepOverview(twoStep),
-              sessions: orderSessions(sessions),
-            };
-          }),
-        'shared',
-      ),
+    return this.sessionAccount.read(
+      userId,
+      async (user: CurrentUser, lockSignal: AbortSignal): Promise<SecurityOverview> => {
+        const [twoStep, sessions]: [TwoStepVerification, AccountSession[]] = await Promise.all([
+          underLock(this.twoStep.getTwoStepVerification(), lockSignal),
+          this.allSessions(lockSignal),
+        ]);
+        return {
+          email: user.email,
+          passwordChangedAt: user.passwordChangedAt ?? null,
+          twoStep: toTwoStepOverview(twoStep),
+          sessions: orderSessions(sessions),
+        };
+      },
+      signal,
     );
   }
 
@@ -383,22 +381,23 @@ export class SecurityApi {
    * Method allSessions
    *
    * @description
-   * Reads every page of the open sessions.
+   * Reads every page of the open sessions, each through the session lock's signal.
    *
-   * @param {AbortSignal} [signal] - Stops between pages when aborted.
+   * @param {AbortSignal} signal - The lock's signal: once it aborts, the page under way is
+   * cancelled and no further page is asked for.
    * @returns {Promise<AccountSession[]>} The sessions in the gateway's order.
    * @throws {IncompleteSessionListError} When the cursor does not end within 20 pages or repeats.
    */
-  private async allSessions(signal?: AbortSignal): Promise<AccountSession[]> {
+  private async allSessions(signal: AbortSignal): Promise<AccountSession[]> {
     const sessions: AccountSession[] = [];
     const seen: Set<string> = new Set<string>();
     let cursor: string | undefined;
     for (let page: number = 0; page < MAX_PAGES; page++) {
-      signal?.throwIfAborted();
-      const answer: OpenSessionPage = await firstValueFrom(
+      const answer: OpenSessionPage = await underLock(
         this.sessions.listSessions(
           cursor === undefined ? { limit: PAGE_SIZE } : { cursor, limit: PAGE_SIZE },
         ),
+        signal,
       );
       sessions.push(
         ...answer.items.map((item: OpenSession): AccountSession => toAccountSession(item)),

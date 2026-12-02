@@ -147,6 +147,7 @@
     "account.preferences.unconfirmed-text": "Le serveur n’a pas répondu. Votre choix est peut-être déjà enregistré.",
     "account.profile.cancel": "Annuler",
     "account.profile.code-help": "Le code est valable 15 minutes. Vérifiez les courriers indésirables.",
+    "account.profile.code-maybe-sent-to": "Un code a peut-être été envoyé à {$INTERPOLATION}",
     "account.profile.code-required": "Saisissez les 6 chiffres du code.",
     "account.profile.code-resend": "Renvoyer le code",
     "account.profile.code-resend-in": "Renvoyer le code dans {$INTERPOLATION}",

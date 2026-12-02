@@ -141,6 +141,35 @@ describe('SecurityApi', () => {
     expect(overview.sessions.map((session) => session.id)).toEqual(['s1', 's2']);
   });
 
+  it('cancels the session pages at the shared lock bound and asks for no page after it', async () => {
+    vi.useFakeTimers();
+    const late: Mock = vi.fn();
+    sessions.listSessions
+      .mockReturnValueOnce(
+        of({ items: [openSession('s1', true, '2026-11-08T09:00:00Z')], nextCursor: 'c1' }),
+      )
+      .mockReturnValueOnce(
+        new Observable<unknown>((subscriber) => {
+          const answer: ReturnType<typeof setTimeout> = setTimeout(() => {
+            late();
+            subscriber.next({ items: [], nextCursor: 'c2' });
+            subscriber.complete();
+          }, 9_000);
+          return (): void => {
+            clearTimeout(answer);
+          };
+        }),
+      );
+
+    const reading: Promise<unknown> = api.overview('u-camille').catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(8_000);
+
+    expect(await reading).toBeInstanceOf(TimeoutError);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(late).not.toHaveBeenCalled();
+    expect(sessions.listSessions).toHaveBeenCalledTimes(2);
+  });
+
   it('refuses to read another account', async () => {
     await expect(api.overview('u-someone-else')).rejects.toBeInstanceOf(AccountChangedError);
     expect(twoStep['getTwoStepVerification']).not.toHaveBeenCalled();

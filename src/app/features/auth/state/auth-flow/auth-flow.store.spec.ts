@@ -159,12 +159,12 @@ describe('AuthFlowStore', () => {
   });
 
   it('opens the session a sign-in cut short by the session lock bound opened anyway', async () => {
-    const currentAccount: Mock = vi.fn(() =>
+    const checkSession: Mock = vi.fn(() =>
       Promise.resolve({ ...camille, email: 'Camille.Martin@AtelierNord.fr' }),
     );
     const store: AuthFlowStore = setup({
       signInWithCode: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
-      currentAccount,
+      checkSession,
     });
     store.setEmail(camille.email);
 
@@ -172,17 +172,18 @@ describe('AuthFlowStore', () => {
       kind: 'signed-in',
       destination: '/atelier-nord',
     });
-    expect(currentAccount).toHaveBeenCalledOnce();
+    expect(checkSession).toHaveBeenCalledOnce();
   });
 
   it('keeps a sign-in cut short by the lock bound an unknown outcome without its session', async () => {
-    const currentAccount: Mock = vi
+    const checkSession: Mock = vi
       .fn()
-      .mockRejectedValueOnce(problem(401, 'auth.unauthenticated'))
-      .mockResolvedValueOnce({ name: 'Lucas Bernard', email: 'lucas@ateliernord.fr' });
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ name: 'Lucas Bernard', email: 'lucas@ateliernord.fr' })
+      .mockRejectedValueOnce(new Error('The session read got no answer in time.'));
     const store: AuthFlowStore = setup({
       signInWithPassword: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
-      currentAccount,
+      checkSession,
     });
     const unknown: SessionResult = {
       kind: 'failed',
@@ -191,6 +192,8 @@ describe('AuthFlowStore', () => {
 
     await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
     await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
+    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
+    expect(checkSession).toHaveBeenCalledTimes(3);
     expect(store.account()).toBeNull();
   });
 
@@ -199,7 +202,7 @@ describe('AuthFlowStore', () => {
       signInWithPassword: (): Promise<SignInOutcome> =>
         Promise.resolve({ kind: 'challenge', token: 'challenge-token', challenge }),
       answerWithAuthenticatorApp: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
-      currentAccount: vi.fn(() => Promise.resolve(camille)),
+      checkSession: vi.fn(() => Promise.resolve(camille)),
     });
     await store.signInWithPassword(camille.email, 'secret');
 
@@ -210,16 +213,16 @@ describe('AuthFlowStore', () => {
   });
 
   it('reads the session again only for a request cut short by the lock bound', async () => {
-    const currentAccount: Mock = vi.fn(() => Promise.resolve(camille));
+    const checkSession: Mock = vi.fn(() => Promise.resolve(camille));
     const store: AuthFlowStore = setup({
       signInWithPassword: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 0 })),
-      currentAccount,
+      checkSession,
     });
 
     await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toMatchObject({
       kind: 'failed',
     });
-    expect(currentAccount).not.toHaveBeenCalled();
+    expect(checkSession).not.toHaveBeenCalled();
   });
 
   it('keeps a challenge for the tab until the flow ends, and reads it again after a reload', async () => {

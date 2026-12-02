@@ -1,8 +1,8 @@
 import { inject, Service } from '@angular/core';
 import { AuthService, type CurrentUser, type ProfilePatch } from '@cadenway/api-client';
-import { defer, firstValueFrom, timeout } from 'rxjs';
+import { timeout } from 'rxjs';
 
-import { underLock, withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import type {
   AccountPreferenceChange,
@@ -28,33 +28,6 @@ import { SessionAccount } from '../session-account/session-account.service';
  * @type {number}
  */
 export const WRITE_TIMEOUT: number = 10_000;
-
-/**
- * Function abortable
- *
- * @description
- * Rejects with an `AbortError` as soon as the signal aborts, so a superseded read stops being
- * awaited; the request itself runs to its end under the session lock.
- *
- * @param {Promise<T>} read - The read under way.
- * @param {AbortSignal | undefined} signal - Cancels a superseded read.
- * @returns {Promise<T>} The read, or its cancellation.
- */
-function abortable<T>(read: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) return read;
-  return Promise.race([
-    read,
-    new Promise<never>((_resolve: (value: never) => void, reject: (reason: unknown) => void) => {
-      signal.addEventListener(
-        'abort',
-        (): void => {
-          reject(new DOMException('The read was cancelled.', 'AbortError'));
-        },
-        { once: true },
-      );
-    }),
-  ]);
-}
 
 /**
  * Service AccountPreferencesApi
@@ -110,17 +83,10 @@ export class AccountPreferencesApi {
    * @returns {Promise<AccountPreferencesSettings>} The preferences, or null when the server does not serve them, and the version.
    */
   public async read(userId: string, signal?: AbortSignal): Promise<AccountPreferencesSettings> {
-    signal?.throwIfAborted();
-    return abortable(
-      firstValueFrom(
-        withSessionLock(
-          () =>
-            defer(async (): Promise<AccountPreferencesSettings> =>
-              toAccountPreferencesSettings(await this.sessionAccount.check(userId)),
-            ),
-          'shared',
-        ),
-      ),
+    return this.sessionAccount.read(
+      userId,
+      (user: CurrentUser): Promise<AccountPreferencesSettings> =>
+        Promise.resolve(toAccountPreferencesSettings(user)),
       signal,
     );
   }

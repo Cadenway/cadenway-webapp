@@ -113,6 +113,7 @@ describe('AuthApi', () => {
     http().verify();
     vi.unstubAllGlobals();
     assert.mockReset();
+    localStorage.clear();
   });
 
   it('reads a 202 password answer as a challenge and a 200 as a session', async () => {
@@ -296,10 +297,12 @@ describe('AuthApi', () => {
       await vi.advanceTimersByTimeAsync(20_000);
 
       expect(out.cancelled).toBe(true);
+      expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
       http()
         .expectOne('/v1/me')
         .flush({ code: 'auth.session-expired' }, { status: 401, statusText: 'Unauthorized' });
       await expect(signOut).resolves.toBeUndefined();
+      expect(localStorage.getItem('cadenway-session-uncertain')).toBeNull();
     });
 
     it('stays an unknown outcome while the session still reads', async () => {
@@ -314,5 +317,36 @@ describe('AuthApi', () => {
 
       expect(await signOut).toBeInstanceOf(WriteOutcomeUnknownError);
     });
+
+    it('bounds the session read that follows, and keeps the outcome unknown when it stalls', async () => {
+      vi.useFakeTimers();
+      const api: AuthApi = TestBed.inject(AuthApi);
+
+      const signOut: Promise<unknown> = api.signOut().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      http().expectOne('/v1/auth/sign-out');
+      await vi.advanceTimersByTimeAsync(20_000);
+      const read: TestRequest = http().expectOne('/v1/me');
+      await vi.advanceTimersByTimeAsync(8_000);
+
+      expect(read.cancelled).toBe(true);
+      expect(await signOut).toBeInstanceOf(WriteOutcomeUnknownError);
+      expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
+    });
+  });
+
+  it('sends no sign-out the uncertainty fence finds already signed out', async () => {
+    localStorage.setItem('cadenway-session-uncertain', String(Date.now() + 30_000));
+    const api: AuthApi = TestBed.inject(AuthApi);
+
+    const signOut: Promise<void> = api.signOut();
+    await settle();
+    http()
+      .expectOne('/v1/me')
+      .flush({ code: 'auth.session-expired' }, { status: 401, statusText: 'Unauthorized' });
+
+    await expect(signOut).resolves.toBeUndefined();
+    http().expectNone('/v1/auth/sign-out');
+    expect(localStorage.getItem('cadenway-session-uncertain')).toBeNull();
   });
 });

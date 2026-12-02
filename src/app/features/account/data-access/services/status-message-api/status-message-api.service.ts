@@ -1,9 +1,9 @@
 import type { HttpResponse } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
-import { AuthService } from '@cadenway/api-client';
-import { defer, firstValueFrom, timeout } from 'rxjs';
+import { AuthService, type CurrentUser } from '@cadenway/api-client';
+import { timeout } from 'rxjs';
 
-import { underLock, withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import type {
   StatusMessageInput,
@@ -79,15 +79,10 @@ export class StatusMessageApi {
    * @returns {Promise<StatusMessageSnapshot>} The message, null when there is none or it expired.
    */
   public async read(userId: string): Promise<StatusMessageSnapshot> {
-    return firstValueFrom(
-      withSessionLock(
-        () =>
-          defer(async (): Promise<StatusMessageSnapshot> => {
-            await this.sessionAccount.check(userId);
-            return toStatusMessageSnapshot(await firstValueFrom(this.auth.getStatusMessage()));
-          }),
-        'shared',
-      ),
+    return this.sessionAccount.read(
+      userId,
+      async (_user: CurrentUser, signal: AbortSignal): Promise<StatusMessageSnapshot> =>
+        toStatusMessageSnapshot(await underLock(this.auth.getStatusMessage(), signal)),
     );
   }
 

@@ -55,6 +55,7 @@ describe('WorkspaceSession', () => {
   afterEach(() => {
     http.verify();
     vi.unstubAllGlobals();
+    localStorage.clear();
   });
 
   it('reads the signed-in person as a display model', async () => {
@@ -231,6 +232,28 @@ describe('WorkspaceSession', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('starts no switch and reports 401 when the uncertainty fence finds the session signed out', async () => {
+    localStorage.setItem('cadenway-session-uncertain', String(Date.now() + 30_000));
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, _options: LockOptions, run: () => Promise<void>): Promise<void> =>
+          run(),
+      },
+    });
+
+    const result: Promise<WorkspaceResult<void>> = firstValueFrom(
+      session.exclusive(() => session.switchOrganization('id-lumen')),
+    );
+    const read: TestRequest = await vi.waitFor(() => http.expectOne('/v1/me'));
+    read.flush(
+      { type: 'about:blank', title: 'Session expired', status: 401, code: 'auth.session-expired' },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    await expect(result).resolves.toEqual({ ok: false, problem: { status: 401, code: null } });
+    http.expectNone('/v1/session/organization');
   });
 
   it('starts nothing when the browser cannot coordinate the session', async () => {

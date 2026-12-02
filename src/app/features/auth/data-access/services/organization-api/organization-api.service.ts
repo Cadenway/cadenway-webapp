@@ -17,7 +17,14 @@ import {
   OwnershipTransferService,
   type ReceivedOwnershipTransferPage,
 } from '@cadenway/api-client';
-import { firstValueFrom, from, Observable, type Subscriber, type Subscription } from 'rxjs';
+import {
+  firstValueFrom,
+  from,
+  Observable,
+  type Subscriber,
+  type Subscription,
+  timeout,
+} from 'rxjs';
 
 import { readProblem } from '@core/api';
 
@@ -30,9 +37,9 @@ import type {
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
 import {
+  SESSION_READ_BOUND_MS,
   SESSION_WRITE_BOUND_MS,
   underLock,
-  withSessionLock,
 } from '../../../services/session-lock/session-lock.service';
 import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 import {
@@ -42,6 +49,7 @@ import {
   receivedInvitation,
   receivedOwnershipTransfer,
 } from '../../adapters/organization/organization.adapter';
+import { SessionMutation } from '../session-mutation/session-mutation.service';
 
 /**
  * Constant MEMBERSHIP_ATTEMPTS
@@ -165,7 +173,7 @@ async function retryOn<T>(
  * The organization chooser's access to the gateway: the caller's organizations and received
  * invitations, the transfers of ownership and the pending deletions of the organizations they
  * own, the session's current organization, the creation and its logo upload. A session
- * switch runs under the exclusive session lock.
+ * switch runs under the exclusive session lock and its uncertainty fence (`SessionMutation`).
  */
 @Service()
 export class OrganizationApi {
@@ -249,6 +257,17 @@ export class OrganizationApi {
    * @readonly
    */
   private readonly http: HttpClient = inject(HttpClient);
+
+  /**
+   * Property mutations
+   *
+   * @description
+   * The exclusive session lock and its uncertainty fence, for the session switches.
+   *
+   * @type {SessionMutation}
+   * @readonly
+   */
+  private readonly mutations: SessionMutation = inject(SessionMutation);
   // #endregion
 
   // #region Methods
@@ -467,7 +486,9 @@ export class OrganizationApi {
    * @returns {Promise<void>} Resolves once the session moved; rejects with the signal's reason once
    * abandoned. A switch not answered within the session lock's bound is cancelled and the session's
    * current organization read again: the switch resolves when it reads as the chosen one, and
-   * rejects with `WriteOutcomeUnknownError` otherwise.
+   * rejects with `WriteOutcomeUnknownError` otherwise. The switch runs behind the session
+   * uncertainty fence (`SessionMutation`): it rejects with `SessionUnconfirmedError`, sending
+   * nothing, when an earlier mutation without an answer left a session that no longer reads.
    */
   public async choose(
     organizationId: string,
@@ -479,10 +500,10 @@ export class OrganizationApi {
         () =>
           firstValueFrom(
             untilAborted(
-              withSessionLock(() => {
+              this.mutations.run(() => {
                 signal?.throwIfAborted();
                 return this.organizations.switchOrganization({ organizationId });
-              }),
+              }, 'signed-in'),
               signal,
             ),
           ),
@@ -501,17 +522,26 @@ export class OrganizationApi {
    *
    * @description
    * Whether the session's current organization reads as the given one, after a switch whose
-   * outcome is unknown. A failed read proves nothing and answers false.
+   * outcome is unknown, within `SESSION_READ_BOUND_MS`: past it the read is cancelled. A read that
+   * answers settles the cross-tab uncertainty marker (`SessionMutation.settled`); a failed or
+   * late read proves nothing and answers false.
    *
    * @param {string} organizationId - The organization the switch was for.
    * @returns {Promise<boolean>} Whether the session is in it.
    */
   private async isCurrent(organizationId: string): Promise<boolean> {
+    let organization: Organization;
     try {
-      return (await this.current()).id === organizationId;
+      organization = await firstValueFrom(
+        this.organizations
+          .getCurrentOrganization({ cache: 'no-store' })
+          .pipe(timeout({ first: SESSION_READ_BOUND_MS })),
+      );
     } catch {
       return false;
     }
+    this.mutations.settled();
+    return organization.id === organizationId;
   }
 
   /**
@@ -582,9 +612,9 @@ export class OrganizationApi {
     logo: File | null,
   ): Promise<{ readonly logoFailed: boolean }> {
     return firstValueFrom(
-      withSessionLock(
+      this.mutations.run(
         (signal: AbortSignal) => from(this.enterCreatedUnlocked(organizationId, logo, signal)),
-        'exclusive',
+        'signed-in',
         logo === null ? SESSION_WRITE_BOUND_MS : LOGO_ENTRY_BOUND_MS,
       ),
     );

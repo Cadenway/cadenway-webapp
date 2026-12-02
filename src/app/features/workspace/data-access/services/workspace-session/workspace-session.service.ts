@@ -11,7 +11,7 @@ import {
 import { catchError, EMPTY, expand, map, type Observable, of, reduce } from 'rxjs';
 
 import { type ApiProblem, readProblem, SKIP_ORGANIZATION_PIN } from '@core/api';
-import { withSessionLock } from '@features/auth';
+import { SessionMutation, SessionUnconfirmedError } from '@features/auth';
 
 import type { OrganizationMenuEntry } from '../../../models/organization-menu-entry/organization-menu-entry.interface';
 import type {
@@ -82,6 +82,17 @@ export class WorkspaceSession {
    * @readonly
    */
   private readonly organizations: OrganizationsService = inject(OrganizationsService);
+
+  /**
+   * Property mutations
+   *
+   * @description
+   * Auth's exclusive session lock and its uncertainty fence.
+   *
+   * @type {SessionMutation}
+   * @readonly
+   */
+  private readonly mutations: SessionMutation = inject(SessionMutation);
   // #endregion
 
   // #region Methods
@@ -186,8 +197,11 @@ export class WorkspaceSession {
    * lock is granted the whole sequence runs to its end, even if the subscriber unsubscribes (a
    * cancelled navigation), so a read is never followed by half a switch. The lock bounds it
    * (`withSessionLock`, 20 s): a sequence still unanswered then is cancelled and the result is
-   * status zero, as for no answer, since a switch may have been applied. Without Web Locks the
-   * sequence is not started and the result is status zero.
+   * status zero, as for no answer, since a switch may have been applied; every tab then reads the
+   * session first before its next session mutation (Auth's `SessionMutation` fence). A sequence
+   * the fence refuses is not started: status `401` when the session no longer reads signed in,
+   * status zero when it could not be read. Without Web Locks the sequence is not started and the
+   * result is status zero.
    *
    * @template T
    * @param {() => Observable<WorkspaceResult<T>>} operation - The sequence; it emits once.
@@ -196,8 +210,17 @@ export class WorkspaceSession {
   public exclusive<T>(
     operation: () => Observable<WorkspaceResult<T>>,
   ): Observable<WorkspaceResult<T>> {
-    return withSessionLock(operation, 'exclusive').pipe(
-      catchError(() => of<WorkspaceResult<T>>({ ok: false, problem: { status: 0, code: null } })),
+    return this.mutations.run(operation, 'signed-in').pipe(
+      catchError((error: unknown) =>
+        of<WorkspaceResult<T>>({
+          ok: false,
+          problem: {
+            status:
+              error instanceof SessionUnconfirmedError && error.state === 'signed-out' ? 401 : 0,
+            code: null,
+          },
+        }),
+      ),
     );
   }
 

@@ -1,8 +1,7 @@
 import { inject, Service } from '@angular/core';
 import { AuthService, type CurrentUser } from '@cadenway/api-client';
-import { defer, firstValueFrom } from 'rxjs';
 
-import { underLock, withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import { SessionAccount } from '../session-account/session-account.service';
 import type { AccountLanguage, AccountLanguageSettings } from './account-language.interface';
@@ -87,29 +86,12 @@ export class LanguageApi {
    * @returns {Promise<AccountLanguageSettings>} The language and the account version.
    */
   public async read(userId: string, signal?: AbortSignal): Promise<AccountLanguageSettings> {
-    signal?.throwIfAborted();
-    const read: Promise<AccountLanguageSettings> = firstValueFrom(
-      withSessionLock(
-        () =>
-          defer(async (): Promise<AccountLanguageSettings> =>
-            toAccountLanguageSettings(await this.sessionAccount.check(userId)),
-          ),
-        'shared',
-      ),
+    return this.sessionAccount.read(
+      userId,
+      (user: CurrentUser): Promise<AccountLanguageSettings> =>
+        Promise.resolve(toAccountLanguageSettings(user)),
+      signal,
     );
-    if (!signal) return read;
-    return Promise.race([
-      read,
-      new Promise<never>((_resolve: (value: never) => void, reject: (reason: unknown) => void) => {
-        signal.addEventListener(
-          'abort',
-          (): void => {
-            reject(new DOMException('The read was cancelled.', 'AbortError'));
-          },
-          { once: true },
-        );
-      }),
-    ]);
   }
 
   /**

@@ -604,21 +604,23 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
         };
 
         // A request that may open a session but was not answered within the session lock's bound
-        // (`WriteOutcomeUnknownError`) may have opened it anyway: the session read again tells.
-        // It counts only for the address the request was for, when known, so a session another
-        // tab opened meanwhile is not taken for it.
+        // (`WriteOutcomeUnknownError`) may have opened it anyway: the session read again, within
+        // 8 s (`AuthApi.checkSession`), tells. It counts only for the address the request was for,
+        // when known, so a session another tab opened meanwhile is not taken for it; a read that
+        // tells nothing leaves the unknown outcome as it is.
         const recovered: (error: unknown, email: string | null) => Promise<SessionResult> = async (
           error: unknown,
           email: string | null,
         ): Promise<SessionResult> => {
           const failed: SessionResult = { kind: 'failed', problem: authProblem(error) };
           if (!(error instanceof WriteOutcomeUnknownError)) return failed;
-          let account: SignedInAccount;
+          let account: SignedInAccount | null;
           try {
-            account = await api.currentAccount();
+            account = await api.checkSession();
           } catch {
             return failed;
           }
+          if (account === null) return failed;
           return email === null || account.email.toLowerCase() === email.toLowerCase()
             ? opened(account)
             : failed;

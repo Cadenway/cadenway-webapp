@@ -46,7 +46,8 @@ its children matches falls through to the next application route.
 `.` exports `withSessionLock`, the cross-tab session lock that serializes organization switches with
 the session cookie; `underLock`, which sends a request inside a locked operation so the lock's end
 cancels it; `WriteOutcomeUnknownError`, the failure of an exclusive operation the lock's bound cut
-short; and `SignOut`, which closes the session under that lock and opens
+short; `SessionMutation`, which runs a session mutation under that lock behind the uncertainty
+fence, and `SessionUnconfirmedError`, the fence's refusal; and `SignOut`, which closes the session under that lock and opens
 `/logged-out?reason=signed-out` with a replacing navigation (the account menu and the command
 palette use it; a refusal resolves `false` and leaves the page as it was). `SignOut.leaveLocally()`
 does the same on the device without the request: it forgets the person's device data and opens the
@@ -107,14 +108,33 @@ was scheduled, whose session the gateway already ended.
   aborts, the lock is released and an exclusive operation fails with `WriteOutcomeUnknownError`:
   the gateway may still apply it, so it is never shown as a refusal. A sign-in, its second step,
   the address verification or the federated continuation cut short reads the session again
-  (`currentAccount`): a session of the address it was for (any, for the continuation) opens as if
-  answered; otherwise the problem carries `outcomeUnknown`, which the screens show as
+  (`checkSession`, itself bounded to 8 s and cancelled past it): a session of the address it was
+  for (any, for the continuation) opens as if answered; otherwise the problem carries `outcomeUnknown`, which the screens show as
   `Sign-in is unavailable` or, on the continuation, as `auth.federated.unconfirmed` (the sign-in
   could not be confirmed), never as a refused key or method. A sign-out cut short counts as done
   once the session reads `401`; a switch cut short (`OrganizationApi.choose`) once the current
-  organization reads as the chosen one; otherwise each fails as when the gateway is unavailable.
-  An entry into a created organization cut short opens `/organizations`, which reads the
-  organizations again.
+  organization reads as the chosen one; each of these reads is bounded to 8 s, and one that
+  tells nothing leaves the failure as when the gateway is unavailable. An entry into a created
+  organization cut short opens `/organizations`, which reads the organizations again.
+- Uncertainty fence (`SessionMutation`): every exclusive session mutation (the sign-in steps,
+  sign-out, `OrganizationApi.choose` and `enterCreated`, Workspace's organization guard) runs
+  through it. One that ends with `WriteOutcomeUnknownError` records a marker every tab reads
+  (`localStorage` `cadenway-session-uncertain`, 60 s). While it runs, the next mutation of a page
+  shown to a signed-in person (all but the sign-in steps, which replace the session whatever it
+  holds) first reads the session under the same lock, within 8 s: still signed in, the marker is
+  cleared and the mutation goes; signed out (`401`), the marker is cleared and the mutation is
+  refused with `SessionUnconfirmedError` (`signed-out`) without being sent, which a sign-out takes
+  as done and the other callers show as unavailable, to be tried again; no answer, the marker is
+  kept and the mutation refused (`unread`). A read after an unknown outcome that settles the
+  session (`checkSession`, the switch's current organization read) clears the marker too.
+  Organization-scoped writes are also fenced by the gateway: the organization pin makes it refuse
+  a write for another session organization (`412 organization.context-changed`).
+- Residual risk: the fence only sees a late commit that lands before the next mutation reads the
+  session. A mutation the gateway commits more than 20 s after it was sent, once a later one has
+  read the session or been applied, can still win over that later one (a late organization switch
+  moves the session back; the next workspace navigation's guard reads and switches again). Closing
+  it needs fencing on the gateway (a session version the mutations send and the gateway checks),
+  which the contract does not offer.
 - A session that opens remembers its account (name and address only) in `localStorage` only when
   `Stay signed in for 30 days` (`auth.login.remember`) is ticked, then opens `?next=`, else `/<slug>` of the
   session's organization, else `/organizations`. A reserved slug (`RESERVED_SLUGS` of

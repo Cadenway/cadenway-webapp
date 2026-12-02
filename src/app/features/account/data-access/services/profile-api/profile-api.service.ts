@@ -8,10 +8,10 @@ import {
   OrganizationsService,
   ProfileMediaService,
 } from '@cadenway/api-client';
-import { defer, firstValueFrom, fromEvent, NEVER, type Observable, takeUntil } from 'rxjs';
+import { defaultIfEmpty, firstValueFrom, type Observable } from 'rxjs';
 
 import { readProblem } from '@core/api';
-import { underLock, withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import type {
   AccountProfile,
@@ -31,7 +31,6 @@ import {
   toMyOrganization,
   toProfilePatch,
 } from '../../adapters/profile/profile.adapter';
-import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
 import { SessionAccount } from '../session-account/session-account.service';
 
 /**
@@ -248,10 +247,11 @@ export class ProfileApi {
   public async avatar(userId: string, signal?: AbortSignal): Promise<Blob> {
     return this.boundRead(
       userId,
-      async (): Promise<Blob> => {
-        const image: Blob | null = await firstValueFrom(this.media.getAvatar(), {
-          defaultValue: null,
-        });
+      async (_user: CurrentUser, lockSignal: AbortSignal): Promise<Blob> => {
+        const image: Blob | null = await underLock(
+          this.media.getAvatar().pipe(defaultIfEmpty(null)),
+          lockSignal,
+        );
         if (image === null) throw new Error('The photo read ended without an image.');
         return image;
       },
@@ -393,25 +393,31 @@ export class ProfileApi {
    * @throws {Error} When the cursor does not end within `MAX_ORGANIZATION_PAGES` pages or repeats.
    */
   public async myOrganizations(userId: string): Promise<readonly MyOrganization[]> {
-    return this.boundRead(userId, () => this.organizationPages());
+    return this.boundRead(userId, (_user: CurrentUser, lockSignal: AbortSignal) =>
+      this.organizationPages(lockSignal),
+    );
   }
 
   /**
    * Method organizationPages
    *
    * @description
-   * Reads every page of the person's organizations, following the cursor.
+   * Reads every page of the person's organizations, following the cursor, each through the
+   * session lock's signal.
    *
+   * @param {AbortSignal} signal - The lock's signal: once it aborts, the page under way is
+   * cancelled and no further page is asked for.
    * @returns {Promise<readonly MyOrganization[]>} The organizations, in the gateway's order.
    * @throws {Error} When the cursor does not end within `MAX_ORGANIZATION_PAGES` pages or repeats.
    */
-  private async organizationPages(): Promise<readonly MyOrganization[]> {
+  private async organizationPages(signal: AbortSignal): Promise<readonly MyOrganization[]> {
     const organizations: MyOrganization[] = [];
     const seen: Set<string> = new Set<string>();
     let cursor: string | undefined;
     for (let page: number = 0; page < MAX_ORGANIZATION_PAGES; page += 1) {
-      const answer: MyOrganizationPage = await firstValueFrom(
+      const answer: MyOrganizationPage = await underLock(
         this.organizations.listMyOrganizations({ limit: 100, ...(cursor ? { cursor } : {}) }),
+        signal,
       );
       organizations.push(...answer.items.map(toMyOrganization));
       const next: string | null = answer.nextCursor;
@@ -428,38 +434,24 @@ export class ProfileApi {
    *
    * @description
    * Runs a read under the shared session lock once the session is checked to belong to the
-   * account it is made for. Aborting the signal cancels it, and the promise rejects with the
-   * signal's reason.
+   * account it is made for (`SessionAccount.read`). Its requests go through the lock's signal, so
+   * the lock's bound or the caller's abort cancels them; aborting the signal rejects the promise
+   * with the signal's reason.
    *
    * @template T
    * @param {string} userId - The account the read is made for.
-   * @param {(user: CurrentUser) => Promise<T>} read - The request, given the session's account.
+   * @param {(user: CurrentUser, signal: AbortSignal) => Promise<T>} read - The request, given the
+   * session's account and the lock's signal.
    * @param {AbortSignal} [signal] - Cancels the read.
    * @returns {Promise<T>} The request's result.
    * @throws {AccountChangedError} When the session belongs to another account, or to none.
    */
-  private async boundRead<T>(
+  private boundRead<T>(
     userId: string,
-    read: (user: CurrentUser) => Promise<T>,
+    read: (user: CurrentUser, signal: AbortSignal) => Promise<T>,
     signal?: AbortSignal,
   ): Promise<T> {
-    signal?.throwIfAborted();
-    const aborted: Observable<Event> = signal === undefined ? NEVER : fromEvent(signal, 'abort');
-    const answer: { readonly value: T } | null = await firstValueFrom(
-      withSessionLock(
-        () =>
-          defer(async (): Promise<{ readonly value: T }> => {
-            const user: CurrentUser = await this.sessionAccount.current();
-            if (user.id !== userId) throw new AccountChangedError();
-            return { value: await read(user) };
-          }),
-        'shared',
-      ).pipe(takeUntil(aborted)),
-      { defaultValue: null },
-    );
-    signal?.throwIfAborted();
-    if (answer === null) throw new Error('The read ended without an answer.');
-    return answer.value;
+    return this.sessionAccount.read(userId, read, signal);
   }
 
   /**

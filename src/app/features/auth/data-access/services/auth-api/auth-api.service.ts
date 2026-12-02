@@ -15,7 +15,7 @@ import {
   SignInProvidersService,
 } from '@cadenway/api-client';
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { firstValueFrom, fromEvent, map, type Observable, takeUntil } from 'rxjs';
+import { firstValueFrom, fromEvent, map, type Observable, takeUntil, timeout } from 'rxjs';
 
 import { readProblem } from '@core/api';
 
@@ -28,13 +28,15 @@ import type {
   TwoStepChallenge,
 } from '../../../models/session/session.interface';
 import { SecurityKeyService } from '../../../services/security-key/security-key.service';
-import { withSessionLock } from '../../../services/session-lock/session-lock.service';
+import { SESSION_READ_BOUND_MS } from '../../../services/session-lock/session-lock.service';
+import { SessionUnconfirmedError } from '../../../services/session-lock/session-unconfirmed.error';
 import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 import {
   openedSession,
   signInOutcome,
   twoStepChallenge,
 } from '../../adapters/session/session.adapter';
+import { type SessionBelief, SessionMutation } from '../session-mutation/session-mutation.service';
 
 /**
  * Constant FEDERATED_PROVIDERS
@@ -50,22 +52,6 @@ const FEDERATED_PROVIDERS: ReadonlySet<string> = new Set<FederatedProvider>([
   'microsoft',
   'gitlab',
 ]);
-
-/**
- * Function locked
- *
- * @description
- * Runs a request that changes the session cookie under the exclusive cross-tab session lock and
- * waits for its single answer, within the lock's bound.
- *
- * @template T
- * @param {() => Observable<T>} operation - The generated client call.
- * @returns {Promise<T>} The answer, or a rejection when the lock or the request fails;
- * `WriteOutcomeUnknownError` when the request was not answered within the bound and cancelled.
- */
-function locked<T>(operation: () => Observable<T>): Promise<T> {
-  return firstValueFrom(withSessionLock(operation));
-}
 
 /**
  * Function providerDestination
@@ -97,9 +83,9 @@ function providerDestination({ authorizationUrl }: FederatedAuthorization): stri
  * @description
  * The auth screens' access to the gateway's auth operations, mapped to display models. Every
  * operation that may set or clear the session cookie (sign-in, its second step, a verified
- * sign-up, the federated continuation, sign-out) runs under the exclusive session lock; reads and
- * code or link requests do not. Rejections carry the client's `HttpErrorResponse`, read with
- * `authProblem`.
+ * sign-up, the federated continuation, sign-out) runs under the exclusive session lock and its
+ * uncertainty fence (`SessionMutation`); reads and code or link requests do not. Rejections carry
+ * the client's `HttpErrorResponse`, read with `authProblem`.
  */
 @Service()
 export class AuthApi {
@@ -136,6 +122,18 @@ export class AuthApi {
    * @readonly
    */
   private readonly securityKey: SecurityKeyService = inject(SecurityKeyService);
+
+  /**
+   * Property mutations
+   *
+   * @description
+   * The exclusive session lock and its uncertainty fence, for the requests that change the
+   * session cookie.
+   *
+   * @type {SessionMutation}
+   * @readonly
+   */
+  private readonly mutations: SessionMutation = inject(SessionMutation);
   // #endregion
 
   // #region Methods
@@ -173,7 +171,7 @@ export class AuthApi {
     rememberMe: boolean,
   ): Promise<SignInOutcome> {
     return signInOutcome(
-      await locked(() =>
+      await this.locked(() =>
         this.auth.signInWithPassword({ email, password, rememberMe }, { observe: 'response' }),
       ),
     );
@@ -256,7 +254,7 @@ export class AuthApi {
    */
   public async finishFederatedSignIn(): Promise<SignInOutcome> {
     return signInOutcome(
-      await locked(() => this.auth.finishFederatedSignIn({}, { observe: 'response' })),
+      await this.locked(() => this.auth.finishFederatedSignIn({}, { observe: 'response' })),
     );
   }
 
@@ -290,7 +288,7 @@ export class AuthApi {
     rememberMe: boolean,
   ): Promise<SignInOutcome> {
     return signInOutcome(
-      await locked(() =>
+      await this.locked(() =>
         this.auth.signInWithCode({ email, code, rememberMe }, { observe: 'response' }),
       ),
     );
@@ -329,7 +327,7 @@ export class AuthApi {
     trustDevice: boolean,
   ): Promise<SignedInAccount> {
     return openedSession(
-      await locked(() =>
+      await this.locked(() =>
         this.auth.answerSignInChallengeWithAuthenticatorApp(
           { token, code, trustDevice },
           { observe: 'response' },
@@ -355,7 +353,7 @@ export class AuthApi {
     trustDevice: boolean,
   ): Promise<SignedInAccount> {
     return openedSession(
-      await locked(() =>
+      await this.locked(() =>
         this.auth.answerSignInChallengeWithBackupCode(
           { token, code, trustDevice },
           { observe: 'response' },
@@ -386,7 +384,7 @@ export class AuthApi {
       options as unknown as PublicKeyCredentialRequestOptionsJSON,
     )) as unknown as SecurityKeyAssertion;
     return openedSession(
-      await locked(() =>
+      await this.locked(() =>
         this.auth.answerSignInChallengeWithSecurityKey(
           { token, credential, trustDevice },
           { observe: 'response' },
@@ -443,7 +441,7 @@ export class AuthApi {
     password: string,
   ): Promise<SignedInAccount> {
     return openedSession(
-      await locked(() =>
+      await this.locked(() =>
         this.auth.verifySignUp({ email, code, password }, { observe: 'response' }),
       ),
     );
@@ -516,45 +514,85 @@ export class AuthApi {
   }
 
   /**
+   * Method checkSession
+   *
+   * @description
+   * Reads the account of the session after a request whose outcome is unknown, within
+   * `SESSION_READ_BOUND_MS`: past it the read is cancelled. A definite answer (the account, or
+   * `401`) settles the cross-tab uncertainty marker (`SessionMutation.settled`).
+   *
+   * @returns {Promise<SignedInAccount | null>} The signed-in account, or null without a session.
+   * @throws {unknown} The read's failure when it tells nothing (no answer in time, another error).
+   */
+  public async checkSession(): Promise<SignedInAccount | null> {
+    let user: SignedIn['user'];
+    try {
+      user = await firstValueFrom(
+        this.auth
+          .getCurrentUser({ cache: 'no-store' })
+          .pipe(timeout({ first: SESSION_READ_BOUND_MS })),
+      );
+    } catch (error: unknown) {
+      if (readProblem(error)?.status !== 401) throw error;
+      this.mutations.settled();
+      return null;
+    }
+    this.mutations.settled();
+    return { name: user.name, email: user.email };
+  }
+
+  /**
    * Method signOut
    *
    * @description
-   * Closes the session of this browser; signing out twice is not an error. A sign-out not
-   * answered within the session lock's bound is cancelled and the session read again: a `401`
-   * shows the gateway closed it.
+   * Closes the session of this browser; signing out twice is not an error, and a sign-out the
+   * uncertainty fence finds already signed out sends nothing and resolves. A sign-out not answered
+   * within the session lock's bound is cancelled and the session read again (`checkSession`): a
+   * `401` shows the gateway closed it.
    *
    * @returns {Promise<void>} Resolves once the gateway cleared the cookie, or once the session
-   * reads as closed after an unanswered sign-out.
+   * reads as closed.
    * @throws {WriteOutcomeUnknownError} When an unanswered sign-out left a session that still
-   * reads, or that could not be read.
+   * reads, or that could not be read in time.
+   * @throws {SessionUnconfirmedError} When the fence could not read the session.
    */
   public async signOut(): Promise<void> {
     try {
-      await locked((): Observable<HttpResponse<void>> =>
-        this.auth.signOut({}, { observe: 'response' }),
+      await this.locked(
+        (): Observable<HttpResponse<void>> => this.auth.signOut({}, { observe: 'response' }),
+        'signed-in',
       );
     } catch (error: unknown) {
-      if (!(error instanceof WriteOutcomeUnknownError) || !(await this.sessionClosed())) {
+      if (error instanceof SessionUnconfirmedError && error.state === 'signed-out') return;
+      if (!(error instanceof WriteOutcomeUnknownError)) throw error;
+      let account: SignedInAccount | null;
+      try {
+        account = await this.checkSession();
+      } catch {
         throw error;
       }
+      if (account !== null) throw error;
     }
   }
 
   /**
-   * Method sessionClosed
+   * Method locked
    *
    * @description
-   * Whether the browser's session no longer reads (`401`). Any other failure proves nothing.
+   * Runs a request that changes the session cookie under the exclusive cross-tab session lock and
+   * its uncertainty fence (`SessionMutation`), and waits for its single answer within the lock's
+   * bound.
    *
-   * @returns {Promise<boolean>} Whether the session is closed.
+   * @template T
+   * @param {() => Observable<T>} operation - The generated client call.
+   * @param {SessionBelief} [belief] - What the page believes the session holds; a sign-in step
+   * replaces the session whatever it holds.
+   * @returns {Promise<T>} The answer.
+   * @throws {WriteOutcomeUnknownError} When the request was not answered within the bound.
+   * @throws {SessionUnconfirmedError} When the fence refused the request.
    */
-  private async sessionClosed(): Promise<boolean> {
-    try {
-      await this.currentAccount();
-      return false;
-    } catch (error: unknown) {
-      return readProblem(error)?.status === 401;
-    }
+  private locked<T>(operation: () => Observable<T>, belief: SessionBelief = 'any'): Promise<T> {
+    return firstValueFrom(this.mutations.run(operation, belief));
   }
   // #endregion
 }

@@ -337,6 +337,7 @@
     "account.profile.email-new": "New email address",
     "account.profile.email-placeholder": "firstname.lastname@example.com",
     "account.profile.email-help": " A 6-digit code will be sent to it. The current address stays active until the confirmation. ",
+    "account.profile.code-maybe-sent-to": "A code may have been sent to {$INTERPOLATION}",
     "account.profile.code-sent-to": "Code sent to {$INTERPOLATION}",
     "account.profile.code-help": " The code is valid for 15 minutes. Check your spam folder. ",
     "account.profile.code-resend-in": "Resend the code in {$INTERPOLATION}",

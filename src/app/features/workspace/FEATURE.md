@@ -122,7 +122,8 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
 - `@cadenway/api-client`: `AuthService.getCurrentUser`, `OrganizationsService.getCurrentOrganization`
   (`cache: 'no-store'`), `listMyOrganizations` (every cursor page) and `switchOrganization`, and
   `RealtimeService.issueRealtimeTicket` for single-use connection tickets.
-- Auth's `withSessionLock` (`@features/auth`), in exclusive mode around the organization switch.
+- Auth's `SessionMutation` and `SessionUnconfirmedError` (`@features/auth`): the exclusive session
+  lock and its uncertainty fence around the organization switch.
 - The `providers` entries of Account, Dashboards, Docs, Goals, Home, Inbox, My tasks,
   Onboarding (`provideOnboarding()`, `withGettingStarted()` and `withOnboardingWizard()`, in the
   application shell only), Organization, Search, Spaces (including `provideSpacesNavigation()`)
@@ -153,7 +154,10 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
   dispatched, a switch completes even if navigation is cancelled; the store only takes the organization
   when the guard answers. The lock holds the sequence 20 s at most (Auth's `withSessionLock`): one
   still unanswered then is cancelled and reads as no answer (status zero), which cancels a recovery
-  navigation for retry and sends any other to `/organizations`, never to a refusal.
+  navigation for retry and sends any other to `/organizations`, never to a refusal. The sequence
+  runs through Auth's `SessionMutation` fence: while a session mutation of any tab is of unknown
+  outcome, it first reads the session, and one that no longer reads signed in starts nothing and
+  answers `401` (sign-in), one that cannot be read answers status zero.
 - `WorkspaceContextStore` is destroyed with its route (`withAutoCleanupInjectors`).
 - The organizations menu provides `OrganizationMenuStore`, which reads every page of
   `listMyOrganizations` the first time the menu opens, with skeletons and an inline `Retry`.

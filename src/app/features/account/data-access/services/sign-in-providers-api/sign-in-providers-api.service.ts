@@ -1,13 +1,14 @@
 import { inject, Service } from '@angular/core';
 import {
+  type CurrentUser,
   type EnabledSignInProviders,
   type LinkedSignInProvider,
   type LinkedSignInProviders,
   SignInProvidersService,
 } from '@cadenway/api-client';
-import { defer, firstValueFrom, type Observable } from 'rxjs';
+import type { Observable } from 'rxjs';
 
-import { underLock, withSessionLock } from '@features/auth';
+import { underLock } from '@features/auth';
 
 import { isSignInProvider } from '../../../constants/sign-in-providers/sign-in-providers.constants';
 import type {
@@ -77,28 +78,19 @@ export class SignInProvidersApi {
    * @throws {AccountChangedError} When another account holds the session.
    */
   public async overview(userId: string, signal?: AbortSignal): Promise<SignInProvidersOverview> {
-    signal?.throwIfAborted();
-    const read: Observable<SignInProvidersOverview> = withSessionLock(
-      (lockSignal: AbortSignal) =>
-        defer(async (): Promise<SignInProvidersOverview> => {
-          await this.sessionAccount.check(userId);
-          // The shared lock is released after 8 s: an account check that answers later runs
-          // outside it, where another tab may have changed the session, so nothing more is
-          // read then, and the reads under way are cancelled when the lock ends.
-          lockSignal.throwIfAborted();
-          const [enabled, linked]: [EnabledSignInProviders, LinkedSignInProviders] =
-            await Promise.all([
-              underLock(this.providers.listEnabledSignInProviders(), lockSignal),
-              underLock(this.providers.listLinkedSignInProviders(), lockSignal),
-            ]);
-          lockSignal.throwIfAborted();
-          return toSignInProvidersOverview(enabled, linked);
-        }),
-      'shared',
+    return this.sessionAccount.read(
+      userId,
+      async (_user: CurrentUser, lockSignal: AbortSignal): Promise<SignInProvidersOverview> => {
+        const [enabled, linked]: [EnabledSignInProviders, LinkedSignInProviders] =
+          await Promise.all([
+            underLock(this.providers.listEnabledSignInProviders(), lockSignal),
+            underLock(this.providers.listLinkedSignInProviders(), lockSignal),
+          ]);
+        lockSignal.throwIfAborted();
+        return toSignInProvidersOverview(enabled, linked);
+      },
+      signal,
     );
-    // The caller's abort unsubscribes the lock request, which withdraws it while it waits and
-    // ends the lock (cancelling the reads) once held.
-    return signal === undefined ? firstValueFrom(read) : underLock(read, signal);
   }
 
   /**
