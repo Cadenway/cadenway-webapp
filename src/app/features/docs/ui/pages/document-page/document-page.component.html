@@ -169,7 +169,12 @@
             </cw-empty-header>
           </cw-empty>
         } @else {
-          <cw-markdown [source]="doc.body" data-testid="document-body" />
+          <cw-markdown
+            data-testid="document-body"
+            [source]="doc.body"
+            [interactiveTasks]="store.canEdit() && !store.saving()"
+            (taskToggle)="toggleTask($event)"
+          />
         }
       </article>
     }

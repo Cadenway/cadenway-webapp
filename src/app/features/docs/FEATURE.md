@@ -126,8 +126,12 @@ the list last shown could not be read.` offers `Retry`. Only without any space o
   reads nothing more, shows no toast and does not navigate.
 - The catalog's rows keep their cells as cells: the title cell holds the row's only control, a
   button stretched over the row, which also carries the context menu.
-- Read mode renders the body through `cw-markdown`: its links open in a new tab and its checkboxes
-  are not clickable (gap G-C5: no brick toggles them in read mode). `Add a block at the end` gives
+- Read mode renders the body through `cw-markdown`: its links open in a new tab. For a caller who
+  may edit, its task boxes tick (`interactiveTasks`, off while a save runs): `taskToggle` gives
+  the source with that marker flipped, which `DocumentStore.saveTaskToggle` saves from the version
+  shown without a toast; the box shows its new state once saved. A newer version (`412`) is read
+  and shown with `The document changed meanwhile`; a lost answer reads again and counts as saved
+  when it holds that source; a refusal toasts. `Add a block at the end` gives
   focus to the editor, which cannot place the caret at the end.
 - The rail item reads the router's `isActive` signals instead of `RouterLinkActive`, which removes
   `aria-current` on each of its updates (every navigation, query-only ones included) unless

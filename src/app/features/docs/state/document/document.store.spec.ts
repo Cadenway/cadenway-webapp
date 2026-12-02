@@ -316,6 +316,40 @@ describe('DocumentStore', () => {
     expect(store.current()?.version).toBe(3);
   });
 
+  it('saves a task box ticked in read mode from the version shown, without a toast', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    api.get.mockResolvedValueOnce({ ...NOTES, body: '- [ ] Ship', version: 3 });
+    await store.refresh(true);
+
+    expect(await store.saveTaskToggle('- [x] Ship')).toEqual({ kind: 'saved' });
+    expect(api.update).toHaveBeenCalledWith('d1', 3, { title: NOTES.title, body: '- [x] Ship' });
+    expect(store.current()?.body).toBe('- [x] Ship');
+    expect(store.editing()).toBe(false);
+    expect(toasts.success).not.toHaveBeenCalled();
+
+    store.beginEditing();
+    expect(await store.saveTaskToggle('- [ ] Ship')).toEqual({ kind: 'cancelled' });
+  });
+
+  it('shows the latest version when a task box meets a newer one, and keeps a refused one', async () => {
+    const store: InstanceType<typeof DocumentStore> = await opened();
+    api.update.mockRejectedValueOnce(problem(412, 'request.version-mismatch'));
+    api.get.mockResolvedValueOnce({ ...NOTES, body: '- [ ] Ship\n- [ ] Tell', version: 5 });
+
+    expect(await store.saveTaskToggle('- [x] Ship')).toEqual({ kind: 'adopted' });
+    expect(store.current()?.version).toBe(5);
+    expect(toasts.info).toHaveBeenCalledWith('The document changed meanwhile', {
+      description: 'Its latest version shows. Tick the box again if needed.',
+    });
+
+    api.update.mockRejectedValueOnce(problem(403, 'access.role-insufficient'));
+    expect(await store.saveTaskToggle('- [x] Ship\n- [ ] Tell')).toEqual({ kind: 'failed' });
+    expect(store.current()?.version).toBe(5);
+    expect(toasts.error).toHaveBeenCalledWith('The document could not be saved', {
+      description: 'You can no longer edit the documents of this space.',
+    });
+  });
+
   it('says a deleted document is gone, and words a refused or invalid save', async () => {
     const store: InstanceType<typeof DocumentStore> = await editing();
     api.update.mockRejectedValueOnce(problem(404, 'document.not-found'));

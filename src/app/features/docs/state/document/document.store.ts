@@ -298,6 +298,23 @@ interface DocumentStoreInstance {
   saveSettled(): Promise<void>;
 
   /**
+   * Method saveTaskToggle
+   *
+   * @description
+   * Read mode's task box: saves the shown document with `body` (its source with one task marker
+   * flipped) from the version shown, its title unchanged, without a toast on success. The box
+   * shows the new state once saved. A stale version reads the document again and says it changed
+   * meanwhile (tick again on its latest version); a lost answer reads it again and counts as
+   * saved when it holds that body; a gone document and a refusal toast. Ignored in edit mode,
+   * without `edit` on its space and while a save or a deletion is under way.
+   *
+   * @param {string} body - The new source.
+   * @returns {Promise<DocumentSaveOutcome>} How the save ended (`saved`, `adopted` for a stale
+   * version, `failed`, `unknown`, `gone` or `cancelled`).
+   */
+  saveTaskToggle(body: string): Promise<DocumentSaveOutcome>;
+
+  /**
    * Method remove
    *
    * @description
@@ -593,6 +610,90 @@ function createDocumentStore(): Type<DocumentStoreInstance> {
 
         async saveSettled(): Promise<void> {
           if (pending !== null) await pending.catch((): void => undefined);
+        },
+
+        async saveTaskToggle(body: string): Promise<DocumentSaveOutcome> {
+          if (
+            !store.document.hasValue() ||
+            store.editing() ||
+            !store.canEdit() ||
+            store.saving() ||
+            store.deletingId() !== null
+          ) {
+            return { kind: 'cancelled' };
+          }
+          const base: DocumentDetail = store.document.value();
+          const organization: string = organizationId();
+          const draft: DocumentDraft = { title: base.title, body };
+          patchState(store, { _savingFor: base.id });
+          const run: Promise<DocumentSaveOutcome> = (async (): Promise<DocumentSaveOutcome> => {
+            try {
+              ensure(organization, base.id);
+              const saved: DocumentDetail = await store._api.update(base.id, base.version, draft);
+              if (!stillWanted(organization, base.id)) return { kind: 'cancelled' };
+              stored(saved);
+              return { kind: 'saved' };
+            } catch (error: unknown) {
+              if (isContextChange(error) || !stillWanted(organization, base.id)) {
+                return { kind: 'cancelled' };
+              }
+              if (isGone(error)) return toastGone();
+              if (isVersionMismatch(error) || isUncertain(error)) {
+                let fresh: DocumentDetail;
+                try {
+                  fresh = await store._api.get(base.id);
+                } catch (reread: unknown) {
+                  if (isContextChange(reread) || !stillWanted(organization, base.id)) {
+                    return { kind: 'cancelled' };
+                  }
+                  if (isGone(reread)) return toastGone();
+                  store._toasts.warning(
+                    $localize`:@@docs.toast.save-unknown:The document may not have been saved`,
+                    {
+                      description: $localize`:@@docs.toast.task-unknown-text:The answer was lost. Reload the page to see the box as saved.`,
+                    },
+                  );
+                  return { kind: 'unknown' };
+                }
+                if (!stillWanted(organization, base.id)) return { kind: 'cancelled' };
+                stored(fresh);
+                if (fresh.body === body) return { kind: 'saved' };
+                if (isUncertain(error) && fresh.version === base.version) {
+                  store._toasts.error(
+                    $localize`:@@docs.toast.save-failed:The document could not be saved`,
+                    {
+                      description: $localize`:@@docs.toast.task-failed-text:Try again in a moment.`,
+                    },
+                  );
+                  return { kind: 'failed' };
+                }
+                store._toasts.info(
+                  $localize`:@@docs.toast.changed:The document changed meanwhile`,
+                  {
+                    description: $localize`:@@docs.toast.task-changed-text:Its latest version shows. Tick the box again if needed.`,
+                  },
+                );
+                return { kind: 'adopted' };
+              }
+              store._toasts.error(
+                $localize`:@@docs.toast.save-failed:The document could not be saved`,
+                {
+                  description: refusalText(
+                    error,
+                    $localize`:@@docs.toast.task-failed-text:Try again in a moment.`,
+                  ),
+                },
+              );
+              return { kind: 'failed' };
+            }
+          })();
+          pending = run;
+          try {
+            return await run;
+          } finally {
+            if (pending === run) pending = null;
+            if (store._savingFor() === base.id) patchState(store, { _savingFor: null });
+          }
         },
 
         async remove(): Promise<DocumentDeleteOutcome> {
