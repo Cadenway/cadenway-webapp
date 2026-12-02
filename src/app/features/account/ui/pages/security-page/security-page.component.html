@@ -139,6 +139,7 @@
 <cw-authenticator-setup-dialog
   [open]="setupOpen()"
   [secret]="setupSecret()"
+  [otpauthUri]="setupUri()"
   [backupCodes]="setupCodes()"
   [pending]="store.busy() === 'confirm'"
   [codeFailure]="setupCodeFailure()"

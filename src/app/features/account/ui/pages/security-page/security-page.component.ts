@@ -267,6 +267,18 @@ export class SecurityPage implements UnsavedChanges {
   protected readonly setupSecret: WritableSignal<string | null> = signal(null);
 
   /**
+   * Property setupUri
+   *
+   * @description
+   * The `otpauth://` address of the pending setup, which its QR code holds, while its dialog
+   * shows; forgotten with the key.
+   *
+   * @type {WritableSignal<string | null>}
+   * @readonly
+   */
+  protected readonly setupUri: WritableSignal<string | null> = signal(null);
+
+  /**
    * Property setupCodes
    *
    * @description
@@ -551,6 +563,7 @@ export class SecurityPage implements UnsavedChanges {
     const outcome: SetupStartOutcome = await this.store.startSetup();
     if (outcome.kind === 'started') {
       this.setupSecret.set(outcome.setup.secret);
+      this.setupUri.set(outcome.setup.otpauthUri);
       this.setupCodes.set(null);
       this.setupCodeFailure.set(false);
       this.setupOpen.set(true);
@@ -671,6 +684,7 @@ export class SecurityPage implements UnsavedChanges {
    */
   protected forgetSetup(): void {
     this.setupSecret.set(null);
+    this.setupUri.set(null);
     this.setupCodes.set(null);
     this.setupCodeFailure.set(false);
   }

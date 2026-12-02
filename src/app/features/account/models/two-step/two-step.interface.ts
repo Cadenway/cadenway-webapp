@@ -222,7 +222,7 @@ export interface TwoStepOverview {
  * Interface AuthenticatorSetup
  *
  * @description
- * A pending authenticator app setup. `secret` is a secret: it is shown once, never logged, never
+ * A pending authenticator app setup. `secret` and `otpauthUri` are secrets: it is shown once, never logged, never
  * stored, and forgotten once the setup dialog has left.
  */
 export interface AuthenticatorSetup {
@@ -237,6 +237,17 @@ export interface AuthenticatorSetup {
    * @readonly
    */
   readonly secret: string;
+
+  /**
+   * Property otpauthUri
+   *
+   * @description
+   * The `otpauth://totp/...` address the setup's QR code holds, as secret as the key.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly otpauthUri: string;
   // #endregion
 }
 
