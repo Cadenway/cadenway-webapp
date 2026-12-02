@@ -10,12 +10,15 @@ import { OrganizationPin } from '@core/api';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceOrganization,
+  type WorkspaceUser,
 } from '@features/workspace/ports/workspace-context';
 
 import { OnboardingImportApi } from '../../data-access/services/onboarding-import-api/onboarding-import-api.service';
 import type {
   OnboardingDirectoryMember,
+  OnboardingImportRecord,
   OnboardingImportRun,
+  OnboardingImportTarget,
   OnboardingImportTransfer,
 } from '../../models/onboarding-import/onboarding-import.interface';
 import type {
@@ -54,6 +57,78 @@ const CAMILLE: OnboardingDirectoryMember = {
   name: 'Camille Martin',
   email: 'camille.martin@ateliernord.fr',
 };
+
+/**
+ * Constant CAMILLE_USER
+ *
+ * @description
+ * The signed-in person, Camille Martin of the mockup.
+ *
+ * @type {WorkspaceUser}
+ */
+const CAMILLE_USER: WorkspaceUser = {
+  id: 'u-camille',
+  name: 'Camille Martin',
+  firstName: 'Camille',
+  displayName: null,
+  email: 'camille.martin@ateliernord.fr',
+  initials: 'CM',
+};
+
+/**
+ * Constant TARGET
+ *
+ * @description
+ * The space the assistant provisioned, `Product`, and its first list.
+ *
+ * @type {OnboardingImportTarget}
+ */
+const TARGET: OnboardingImportTarget = { spaceId: 'sp-product', firstListId: 'l-backlog' };
+
+/**
+ * Constant RECORD_KEY
+ *
+ * @description
+ * Storage key of Camille's import record in Atelier Nord.
+ *
+ * @type {string}
+ */
+const RECORD_KEY: string = 'cadenway-onboarding-import:u-camille:o-atelier';
+
+/**
+ * Function kept
+ *
+ * @description
+ * The import record kept in this browser for Camille in Atelier Nord, or null.
+ *
+ * @returns {OnboardingImportRecord | null} The record.
+ */
+function kept(): OnboardingImportRecord | null {
+  const raw: string | null = localStorage.getItem(RECORD_KEY);
+  return raw === null ? null : (JSON.parse(raw) as OnboardingImportRecord);
+}
+
+/**
+ * Function keep
+ *
+ * @description
+ * Keeps an import record as a previous page left it.
+ *
+ * @param {Partial<OnboardingImportRecord>} changes - Members to change.
+ */
+function keep(changes: Partial<OnboardingImportRecord>): void {
+  const record: OnboardingImportRecord = {
+    ...TARGET,
+    source: 'trello',
+    fileName: 'produit.json',
+    uploadId: 'u-1',
+    createKey: null,
+    importId: 'i-1',
+    step: 'analyzing',
+    ...changes,
+  };
+  localStorage.setItem(RECORD_KEY, JSON.stringify(record));
+}
 
 /**
  * Function transfer
@@ -205,6 +280,7 @@ function setup(): Setup {
     cancel: vi.fn(() => Promise.resolve(run('cancelled'))),
     report: vi.fn(() => Promise.resolve('sourceRef;line;outcome;code;taskKey\n')),
     directory: vi.fn(() => Promise.resolve([CAMILLE])),
+    find: vi.fn(() => Promise.resolve(null)),
   };
   const error: Mock = vi.fn();
   TestBed.configureTestingModule({
@@ -212,13 +288,26 @@ function setup(): Setup {
       OnboardingImportStore,
       { provide: OnboardingImportApi, useValue: api },
       { provide: OrganizationPin, useValue: { current: pin } },
-      { provide: WORKSPACE_CONTEXT, useValue: { organization } },
+      { provide: WORKSPACE_CONTEXT, useValue: { organization, user: signal(CAMILLE_USER) } },
       { provide: CwToastService, useValue: { error } },
     ],
   });
   const store: OnboardingImportStore = TestBed.inject(OnboardingImportStore);
   TestBed.tick();
   return { store, api, organization, error };
+}
+
+/**
+ * Function reload
+ *
+ * @description
+ * A new page in the same browser: a new store over new fakes, the storage kept.
+ *
+ * @returns {Setup} The new store and its fakes.
+ */
+function reload(): Setup {
+  TestBed.resetTestingModule();
+  return setup();
 }
 
 /**
@@ -252,6 +341,7 @@ describe('OnboardingImportStore', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   it('starts with Later checked and nothing pending', () => {
@@ -386,7 +476,7 @@ describe('OnboardingImportStore', () => {
       }),
     );
 
-    const ended: Promise<OnboardingImportEnd> = store.prepare('sp-product');
+    const ended: Promise<OnboardingImportEnd> = store.prepare(TARGET);
     await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL);
     expect(store.stage()).toBe('analyzing');
     await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL);
@@ -409,7 +499,7 @@ describe('OnboardingImportStore', () => {
     const { store, api }: Setup = setup();
     await uploaded(store);
     api['create'].mockResolvedValue(run('ready'));
-    await store.prepare('sp-product');
+    await store.prepare(TARGET);
     api['read']
       .mockResolvedValueOnce(run('running', { progress: { done: 40, total: 214 } }))
       .mockResolvedValueOnce(
@@ -433,7 +523,7 @@ describe('OnboardingImportStore', () => {
     await uploaded(store);
     api['read'].mockResolvedValueOnce(run('failed', { failure: 'format-unrecognized' }));
 
-    const ended: Promise<OnboardingImportEnd> = store.prepare('sp-product');
+    const ended: Promise<OnboardingImportEnd> = store.prepare(TARGET);
     await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL);
 
     await expect(ended).resolves.toBe('stopped');
@@ -448,7 +538,7 @@ describe('OnboardingImportStore', () => {
     api['create'].mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
     api['create'].mockResolvedValueOnce(run('ready'));
 
-    await expect(store.prepare('sp-product')).resolves.toBe('paused');
+    await expect(store.prepare(TARGET)).resolves.toBe('paused');
     expect(store.problem()).toBe('unknown');
     await expect(store.retry()).resolves.toBe('started');
 
@@ -463,7 +553,7 @@ describe('OnboardingImportStore', () => {
     await uploaded(store);
     api['create'].mockRejectedValueOnce(problem(409, 'import.already-active', { importId: 'i-0' }));
 
-    await expect(store.prepare('sp-product')).resolves.toBe('stopped');
+    await expect(store.prepare(TARGET)).resolves.toBe('stopped');
     expect(store.problem()).toBe('active');
   });
 
@@ -479,7 +569,7 @@ describe('OnboardingImportStore', () => {
       problem(422, 'import.member-invalid', { userIds: ['u-camille'] }),
     );
 
-    await expect(store.prepare('sp-product')).resolves.toBe('started');
+    await expect(store.prepare(TARGET)).resolves.toBe('started');
     expect(api['start'].mock.calls.map((call: unknown[]) => call[1])).toEqual([
       [{ value: 'camille.martin@ateliernord.fr', userId: 'u-camille' }],
       [],
@@ -496,7 +586,7 @@ describe('OnboardingImportStore', () => {
     );
     api['start'].mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
 
-    await expect(store.prepare('sp-product')).resolves.toBe('paused');
+    await expect(store.prepare(TARGET)).resolves.toBe('paused');
     await expect(store.retry()).resolves.toBe('started');
 
     expect(api['directory']).toHaveBeenCalledTimes(1);
@@ -509,7 +599,7 @@ describe('OnboardingImportStore', () => {
     await uploaded(store);
     api['read'].mockRejectedValue(new HttpErrorResponse({ status: 503 }));
 
-    const ended: Promise<OnboardingImportEnd> = store.prepare('sp-product');
+    const ended: Promise<OnboardingImportEnd> = store.prepare(TARGET);
     await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL * 3);
 
     await expect(ended).resolves.toBe('paused');
@@ -526,7 +616,7 @@ describe('OnboardingImportStore', () => {
     await uploaded(store);
     api['read'].mockResolvedValue(run('analyzing'));
 
-    const ended: Promise<OnboardingImportEnd> = store.prepare('sp-product');
+    const ended: Promise<OnboardingImportEnd> = store.prepare(TARGET);
     await vi.advanceTimersByTimeAsync(0);
     expect(store.cancellable()).toBe(true);
     await store.cancel();
@@ -548,7 +638,7 @@ describe('OnboardingImportStore', () => {
     await uploaded(store);
     api['create'].mockResolvedValue(run('ready'));
     api['start'].mockResolvedValue(run('running'));
-    await store.prepare('sp-product');
+    await store.prepare(TARGET);
     api['cancel'].mockRejectedValueOnce(
       problem(409, 'import.not-cancellable', { status: 'running' }),
     );
@@ -566,7 +656,7 @@ describe('OnboardingImportStore', () => {
     const { store, api, organization }: Setup = setup();
     await uploaded(store);
 
-    const ended: Promise<OnboardingImportEnd> = store.prepare('sp-product');
+    const ended: Promise<OnboardingImportEnd> = store.prepare(TARGET);
     await vi.advanceTimersByTimeAsync(0);
     organization.set({ ...ATELIER_NORD, id: 'o-studio', slug: 'studio-pixel' });
     TestBed.tick();
@@ -592,5 +682,229 @@ describe('OnboardingImportStore', () => {
     expect(api['report']).toHaveBeenCalledWith('i-1');
     expect(clicked).toHaveBeenCalledTimes(1);
     expect(document.querySelector('a[download]')).toBeNull();
+  });
+
+  it('keeps the uploaded file taken by Create the space, and gives it back on release', async () => {
+    const { store }: Setup = setup();
+    await uploaded(store);
+
+    expect(store.hold()).toBe(true);
+    store.removeFile();
+    store.pickSource('csv');
+    store.addFile(file('other.json'));
+
+    expect(store.held()).toBe(true);
+    expect(store.source()).toBe('trello');
+    expect(store.fileName()).toBe('produit.json');
+    expect(store.pending()).toBe(true);
+
+    store.release();
+    store.removeFile();
+    expect(store.fileName()).toBeNull();
+    expect(store.hold()).toBe(false);
+  });
+
+  describe('the record kept for a reload', () => {
+    it('is written before the creation and the start, and forgotten once completed', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      const { store, api }: Setup = setup();
+      await uploaded(store);
+      const seen: (OnboardingImportRecord | null)[] = [];
+      api['create'].mockImplementationOnce(() => {
+        seen.push(kept());
+        return Promise.resolve(run('ready'));
+      });
+      api['start'].mockImplementationOnce(() => {
+        seen.push(kept());
+        return Promise.resolve(run('queued'));
+      });
+
+      await expect(store.prepare(TARGET)).resolves.toBe('started');
+
+      expect(seen).toEqual([
+        {
+          ...TARGET,
+          source: 'trello',
+          fileName: 'produit.json',
+          uploadId: 'u-1',
+          createKey: '00000000-0000-4000-8000-000000000002',
+          importId: null,
+          step: 'creating',
+        },
+        expect.objectContaining({ importId: 'i-1', createKey: null, step: 'starting' }),
+      ]);
+      expect(kept()).toEqual(expect.objectContaining({ importId: 'i-1', step: 'running' }));
+
+      api['read'].mockResolvedValueOnce(
+        run('completed', {
+          result: { firstListId: 'l-1', tasksCreated: 3, skippedCount: 0, adjustedCount: 0 },
+        }),
+      );
+      const ended: Promise<OnboardingImportEnd> = store.follow();
+      await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL);
+      await expect(ended).resolves.toBe('completed');
+      expect(kept()).toBeNull();
+    });
+
+    it('sends the creation again with the same key and upload after a reload during it', async () => {
+      const before: Setup = setup();
+      await uploaded(before.store);
+      before.api['create'].mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+      await expect(before.store.prepare(TARGET)).resolves.toBe('paused');
+
+      const { store, api }: Setup = reload();
+      expect(store.restore()).toEqual(TARGET);
+      expect(store.stage()).toBe('creating');
+      expect(store.tool()).toBe('trello');
+      expect(store.fileName()).toBe('produit.json');
+      api['create'].mockResolvedValueOnce(run('ready'));
+
+      await expect(store.recover()).resolves.toBe('started');
+      expect(api['find']).toHaveBeenCalledWith('sp-product', 'produit.json');
+      expect(api['create']).toHaveBeenCalledWith(
+        'u-1',
+        'sp-product',
+        expect.any(String),
+        '00000000-0000-4000-8000-000000000002',
+      );
+      expect(before.api['create'].mock.calls[0]?.[3]).toBe('00000000-0000-4000-8000-000000000002');
+    });
+
+    it('takes the import a lost creation answer made from the person’s imports', async () => {
+      keep({ importId: null, createKey: 'k-create', step: 'creating' });
+      const { store, api }: Setup = setup();
+      store.restore();
+      api['find'].mockResolvedValueOnce(run('running', { progress: { done: 3, total: 9 } }));
+
+      await expect(store.recover()).resolves.toBe('started');
+      expect(api['create']).not.toHaveBeenCalled();
+      expect(store.stage()).toBe('running');
+      expect(kept()).toEqual(
+        expect.objectContaining({ importId: 'i-1', createKey: null, step: 'running' }),
+      );
+    });
+
+    it('follows the analysis after a reload during it, and starts the import once ready', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      keep({ step: 'analyzing' });
+      const { store, api }: Setup = setup();
+      store.restore();
+      expect(store.stage()).toBe('analyzing');
+      api['read'].mockResolvedValueOnce(run('analyzing')).mockResolvedValueOnce(run('ready'));
+
+      const ended: Promise<OnboardingImportEnd> = store.recover();
+      await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL);
+
+      await expect(ended).resolves.toBe('started');
+      expect(api['read']).toHaveBeenCalledWith('i-1');
+      expect(api['start']).toHaveBeenCalledWith('i-1', []);
+    });
+
+    it('waits for the person at ready after a reload, then starts it', async () => {
+      keep({ step: 'starting' });
+      const { store, api }: Setup = setup();
+      store.restore();
+
+      await expect(store.recover()).resolves.toBe('ready');
+      expect(store.stage()).toBe('ready');
+      expect(api['start']).not.toHaveBeenCalled();
+
+      await expect(store.startReady()).resolves.toBe('started');
+      expect(api['start']).toHaveBeenCalledWith('i-1', []);
+      expect(kept()).toEqual(expect.objectContaining({ step: 'running' }));
+    });
+
+    it('cancels a ready import discarded after a reload, and forgets it', async () => {
+      keep({ step: 'analyzing' });
+      const { store, api }: Setup = setup();
+      store.restore();
+      await store.recover();
+
+      await expect(store.discard()).resolves.toBe(true);
+
+      expect(api['cancel']).toHaveBeenCalledWith('i-1');
+      expect(api['start']).not.toHaveBeenCalled();
+      expect(store.stage()).toBe('stopped');
+      expect(kept()).toBeNull();
+    });
+
+    it('keeps a ready import whose discard failed, saying so', async () => {
+      keep({ step: 'analyzing' });
+      const { store, api, error }: Setup = setup();
+      store.restore();
+      await store.recover();
+      api['cancel'].mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+
+      await expect(store.discard()).resolves.toBe(false);
+
+      expect(error).toHaveBeenCalledWith('The import could not be cancelled', {
+        description: 'Try again in a moment.',
+      });
+      expect(store.stage()).toBe('ready');
+      expect(kept()).not.toBeNull();
+    });
+
+    it('follows a started import after a reload during its run, and forgets it once done', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      keep({ step: 'running' });
+      const { store, api }: Setup = setup();
+      store.restore();
+      api['read'].mockResolvedValueOnce(run('running')).mockResolvedValueOnce(
+        run('completed', {
+          result: { firstListId: 'l-1', tasksCreated: 9, skippedCount: 0, adjustedCount: 0 },
+        }),
+      );
+
+      await expect(store.recover()).resolves.toBe('started');
+      const ended: Promise<OnboardingImportEnd> = store.follow();
+      await vi.advanceTimersByTimeAsync(IMPORT_POLL_INTERVAL);
+
+      await expect(ended).resolves.toBe('completed');
+      expect(kept()).toBeNull();
+    });
+
+    it('pauses when the kept import cannot be read, and Retry reads it again', async () => {
+      keep({ step: 'running' });
+      const { store, api }: Setup = setup();
+      store.restore();
+      api['read']
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }))
+        .mockResolvedValueOnce(run('running'));
+
+      await expect(store.recover()).resolves.toBe('paused');
+      expect(store.problem()).toBe('unknown');
+      expect(kept()).not.toBeNull();
+      await expect(store.retry()).resolves.toBe('started');
+    });
+
+    it('stops and forgets an import that is gone', async () => {
+      keep({ step: 'running' });
+      const { store, api }: Setup = setup();
+      store.restore();
+      api['read'].mockRejectedValueOnce(problem(404, 'import.not-found'));
+
+      await expect(store.recover()).resolves.toBe('stopped');
+
+      expect(store.problem()).toBe('lost');
+      expect(kept()).toBeNull();
+    });
+
+    it('restores nothing without a record, from a corrupt one or for another person', () => {
+      const { store }: Setup = setup();
+      expect(store.restore()).toBeNull();
+
+      localStorage.setItem(RECORD_KEY, '{"spaceId":1}');
+      expect(store.restore()).toBeNull();
+
+      localStorage.clear();
+      keep({});
+      localStorage.setItem(
+        'cadenway-onboarding-import:u-other:o-atelier',
+        localStorage.getItem(RECORD_KEY) ?? '',
+      );
+      localStorage.removeItem(RECORD_KEY);
+      expect(store.restore()).toBeNull();
+      expect(store.stage()).toBe('idle');
+    });
   });
 });

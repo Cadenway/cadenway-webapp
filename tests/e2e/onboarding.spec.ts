@@ -195,6 +195,8 @@ interface GatewayOptions {
   readonly onboarding?: Onboarding;
   /** The first draft save waits until the returned `releaseFirstDraft` is called. */
   readonly holdFirstDraft?: boolean;
+  /** The first import creation answers `503`: its outcome is unknown to the application. */
+  readonly loseFirstImport?: boolean;
 }
 
 interface Gateway {
@@ -204,6 +206,8 @@ interface Gateway {
   readonly bodies: Map<string, unknown[]>;
   /** The `Idempotency-Key` of each invitation batch received, null when absent. */
   readonly invitationKeys: (string | null)[];
+  /** The `Idempotency-Key` of each import creation received, null when absent. */
+  readonly importKeys: (string | null)[];
   /** The onboarding state the gateway holds now. */
   readonly onboarding: () => Onboarding;
   /** Answers the first draft save held by `holdFirstDraft`. */
@@ -223,6 +227,7 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
   const calls: string[] = [];
   const bodies = new Map<string, unknown[]>();
   const invitationKeys: (string | null)[] = [];
+  const importKeys: (string | null)[] = [];
   let onboarding: Onboarding = options.onboarding ?? initialOnboarding();
   let created: boolean = options.creating !== true;
   let release: () => void = (): void => undefined;
@@ -466,7 +471,14 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
           },
         });
       case 'POST /v1/imports':
+        importKeys.push(request.headers()['idempotency-key'] ?? null);
+        if (options.loseFirstImport === true && importKeys.length === 1) {
+          return route.fulfill(problem(503, 'upstream.unavailable'));
+        }
         return route.fulfill({ status: 201, json: importOf('analyzing') });
+      case 'GET /v1/imports':
+        // The lost creation made nothing: the person has no import yet.
+        return route.fulfill({ json: { items: [], nextCursor: null } });
       case `GET /v1/imports/${importOf('ready').id}`:
         importReads += 1;
         return route.fulfill({ json: importOf(importReads === 1 ? 'ready' : 'completed') });
@@ -493,6 +505,7 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
     calls,
     bodies,
     invitationKeys,
+    importKeys,
     onboarding: (): Onboarding => onboarding,
     releaseFirstDraft: (): void => {
       release();
@@ -726,4 +739,54 @@ test('the Import step uploads a Trello export, imports it and opens the imported
   expect(gateway.bodies.get(`POST /v1/imports/${importOf('ready').id}/start`)).toEqual([
     { memberMapping: [{ value: 'camillemartin', userId: user.id }] },
   ]);
+});
+
+test('an import whose creation was lost resumes after a reload with the same key', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page, {
+    onboarding: {
+      ...initialOnboarding(),
+      version: 4,
+      wizard: { ...initialOnboarding().wizard, step: 'import', name: 'Product', prefix: 'PRO' },
+    },
+    loseFirstImport: true,
+  });
+
+  await page.goto('atelier-nord');
+  const wizard = page.getByTestId('onboarding-wizard');
+  await wizard.getByTestId('onboarding-imports').getByText('Trello', { exact: true }).click();
+  await wizard.locator('input[type="file"]').setInputFiles({
+    name: 'product-roadmap.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{"name":"Product roadmap"}'),
+  });
+  const create = wizard.getByRole('button', { name: 'Create the space' });
+  await expect(create).toBeEnabled();
+  await create.click();
+  await expect(wizard.getByTestId('onboarding-import-unknown')).toBeVisible();
+
+  // The tab is reloaded instead of Retry: the space exists, the import's outcome is unknown.
+  await page.reload();
+
+  await expect(
+    wizard.getByRole('heading', { name: 'Import your existing projects' }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/atelier-nord/l/${imported.id}(/list)?$`), {
+    timeout: 15_000,
+  });
+  await expect(wizard).toBeHidden();
+  await expect(page.getByText('12 tasks imported · 1 skipped')).toBeVisible();
+  expect(gateway.calls).toContain('GET /v1/imports');
+  expect(gateway.importKeys).toHaveLength(2);
+  expect(gateway.importKeys[1]).toBe(gateway.importKeys[0]);
+  expect(gateway.bodies.get('POST /v1/imports')?.[1]).toEqual(
+    gateway.bodies.get('POST /v1/imports')?.[0],
+  );
+  expect(
+    gateway.calls.filter((call: string) => call === 'POST /v1/me/onboarding/finish'),
+  ).toHaveLength(1);
+  expect(await page.evaluate(() => Object.keys(window.localStorage))).not.toContainEqual(
+    expect.stringMatching(/^cadenway-onboarding-import:/u),
+  );
 });

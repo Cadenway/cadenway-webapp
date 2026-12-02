@@ -7,7 +7,9 @@ import {
 } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import {
+  type Import,
   ImportsService,
+  type ListImportsClientResult,
   type ListMembersClientResult,
   type Member,
   MembersService,
@@ -38,6 +40,17 @@ import {
  * @type {number}
  */
 const MEMBER_PAGE: number = 100;
+
+/**
+ * Constant IMPORT_PAGE
+ *
+ * @description
+ * Page size of the import list read after a reload: the person's newest imports, more than enough
+ * to hold the one just made into a new space.
+ *
+ * @type {number}
+ */
+const IMPORT_PAGE: number = 20;
 
 /**
  * Service OnboardingImportApi
@@ -208,6 +221,29 @@ export class OnboardingImportApi {
     return toImportRun(
       await firstValueFrom(this.imports.getImport(importId, { cache: 'no-store' })),
     );
+  }
+
+  /**
+   * Method find
+   *
+   * @description
+   * Finds the person's import of a file into a space (`listImports`, first page, newest first),
+   * which the web application reads after a reload to resume an import whose creation answer was
+   * lost. The space is the one the assistant provisioned, so the newest import of that file into it
+   * is the assistant's.
+   *
+   * @param {string} spaceId - The space that receives the import.
+   * @param {string} fileName - The file's name as declared (trimmed).
+   * @returns {Promise<OnboardingImportRun | null>} The import, or null when the page has none.
+   */
+  public async find(spaceId: string, fileName: string): Promise<OnboardingImportRun | null> {
+    const page: ListImportsClientResult = await firstValueFrom(
+      this.imports.listImports({ limit: IMPORT_PAGE }, { cache: 'no-store' }),
+    );
+    const found: Import | undefined = page.items.find(
+      (item: Import): boolean => item.spaceId === spaceId && item.fileName === fileName,
+    );
+    return found ? toImportRun(found) : null;
   }
 
   /**

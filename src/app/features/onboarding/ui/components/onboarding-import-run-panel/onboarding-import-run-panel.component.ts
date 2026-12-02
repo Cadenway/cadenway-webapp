@@ -34,9 +34,10 @@ import type {
  * file…`, `Matching members…`, `Importing your tasks…`) over a `cw-progress`, determinate with
  * `<done> of <total> tasks prepared` once the gateway reports progress, and offers
  * `Cancel the import` while it may be cancelled. An unknown outcome shows a warning whose Retry
- * resumes. Once stopped (failed, cancelled, expired, refused) it says why, that nothing was
- * imported, and offers `Choose another file` and `Open the space without importing`. It emits the
- * choices and sends nothing.
+ * resumes. Once stopped (failed, cancelled, expired, refused, lost) it says why, that nothing was
+ * imported, and offers `Choose another file` and `Open the space without importing`. An import
+ * resumed after a reload and found analysed (`ready`) says it is ready to start and offers
+ * `Start the import` and `Discard`. It emits the choices and sends nothing.
  */
 @Component({
   selector: 'cw-onboarding-import-run-panel',
@@ -72,6 +73,39 @@ import type {
             data-testid="onboarding-import-another"
           >
             <ng-container i18n="@@onboarding.import.another">Choose another file</ng-container>
+          </button>
+        </div>
+      } @else if (stage() === 'ready') {
+        <cw-alert variant="info" data-testid="onboarding-import-ready">
+          <cw-alert-title i18n="@@onboarding.import.ready"
+            >Your import is ready to start</cw-alert-title
+          >
+          <cw-alert-description i18n="@@onboarding.import.ready-text"
+            >Your file was read. Nothing is in the space yet: start the import, or discard
+            it.</cw-alert-description
+          >
+        </cw-alert>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            cwButton
+            type="button"
+            variant="ghost"
+            size="lg"
+            [loading]="cancelling()"
+            (click)="discarded.emit()"
+            data-testid="onboarding-import-discard"
+          >
+            <ng-container i18n="@@onboarding.import.discard">Discard</ng-container>
+          </button>
+          <button
+            cwButton
+            type="button"
+            size="lg"
+            [disabled]="cancelling()"
+            (click)="started.emit()"
+            data-testid="onboarding-import-start"
+          >
+            <ng-container i18n="@@onboarding.import.start">Start the import</ng-container>
           </button>
         </div>
       } @else {
@@ -239,6 +273,28 @@ export class OnboardingImportRunPanel {
   public readonly left: OutputEmitterRef<void> = output();
 
   /**
+   * Property started
+   *
+   * @description
+   * `Start the import` pressed on an import resumed after a reload and found ready.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly started: OutputEmitterRef<void> = output();
+
+  /**
+   * Property discarded
+   *
+   * @description
+   * `Discard` pressed on an import resumed after a reload and found ready.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly discarded: OutputEmitterRef<void> = output();
+
+  /**
    * Property progress
    *
    * @description
@@ -331,6 +387,8 @@ export class OnboardingImportRunPanel {
         return $localize`:@@onboarding.import.stopped.active:Another import is under way`;
       case 'upload-lost':
         return $localize`:@@onboarding.import.stopped.upload-lost:The file is no longer available`;
+      case 'lost':
+        return $localize`:@@onboarding.import.stopped.lost:The import can no longer be found`;
       case 'forbidden':
         return $localize`:@@onboarding.import.stopped.forbidden:You cannot import into this space`;
       case 'failed':
@@ -359,6 +417,8 @@ export class OnboardingImportRunPanel {
         return $localize`:@@onboarding.import.stopped.active-text:Wait until it ends, then try again.`;
       case 'upload-lost':
         return $localize`:@@onboarding.import.stopped.upload-lost-text:Choose the file again to import it.`;
+      case 'lost':
+        return $localize`:@@onboarding.import.stopped.lost-text:Nothing was imported. Choose the file again to import it.`;
       case 'forbidden':
         return $localize`:@@onboarding.import.stopped.forbidden-text:Your role on the space does not allow it.`;
       case 'failed':

@@ -61,14 +61,27 @@ export type OnboardingImportUploadError =
  *
  * @description
  * Where the import of the provisioned space stands in the assistant: `idle` (not begun),
- * `creating` (`createImport`), `analyzing` (the file is read), `starting` (the members are matched
+ * `creating` (`createImport`), `analyzing` (the file is read), `ready` (analysed after a reload,
+ * waiting for the person's `Start the import` or `Discard`), `starting` (the members are matched
  * and `startImport` is sent), `running` (`queued` or `running`), `completed`, or `stopped` (failed,
  * cancelled, expired or refused: nothing was imported).
  *
- * @type {'idle' | 'creating' | 'analyzing' | 'starting' | 'running' | 'completed' | 'stopped'}
+ * @type {'idle' | 'creating' | 'analyzing' | 'ready' | 'starting' | 'running' | 'completed' | 'stopped'}
  */
 export type OnboardingImportStage =
-  'idle' | 'creating' | 'analyzing' | 'starting' | 'running' | 'completed' | 'stopped';
+  'idle' | 'creating' | 'analyzing' | 'ready' | 'starting' | 'running' | 'completed' | 'stopped';
+
+/**
+ * Type OnboardingImportRecordStep
+ *
+ * @description
+ * The stretch a kept import record was in: `creating` (`createImport` sent or about to be, its
+ * outcome unknown until the record holds the import), `analyzing`, `starting` (`startImport` sent
+ * or about to be) or `running` (started).
+ *
+ * @type {'creating' | 'analyzing' | 'starting' | 'running'}
+ */
+export type OnboardingImportRecordStep = 'creating' | 'analyzing' | 'starting' | 'running';
 
 /**
  * Type OnboardingImportProblem
@@ -77,11 +90,12 @@ export type OnboardingImportStage =
  * Why the import stopped or waits: `failed` (the run failed, see the failure code), `cancelled`,
  * `expired`, `active` (`409 import.already-active`: another import of the person is under way),
  * `upload-lost` (the upload lapsed or was used: `404 import.upload-not-found`,
- * `409 import.upload-used`), `forbidden` (no `edit` on the space), `refused` (another definite
+ * `409 import.upload-used`), `lost` (the import kept after a reload is gone:
+ * `404 import.not-found`), `forbidden` (no `edit` on the space), `refused` (another definite
  * refusal) or `unknown` (an answer was lost, or the import or the members could not be read:
  * Retry sends the same request again, which is safe).
  *
- * @type {'failed' | 'cancelled' | 'expired' | 'active' | 'upload-lost' | 'forbidden' | 'refused' | 'unknown'}
+ * @type {'failed' | 'cancelled' | 'expired' | 'active' | 'upload-lost' | 'lost' | 'forbidden' | 'refused' | 'unknown'}
  */
 export type OnboardingImportProblem =
   | 'failed'
@@ -89,6 +103,7 @@ export type OnboardingImportProblem =
   | 'expired'
   | 'active'
   | 'upload-lost'
+  | 'lost'
   | 'forbidden'
   | 'refused'
   | 'unknown';
@@ -99,9 +114,11 @@ export type OnboardingImportProblem =
  * @description
  * How a stretch of the import ended for the assistant: `started` (`startImport` accepted),
  * `completed`, `stopped` (nothing imported; the assistant offers another file or to go on without
- * importing), `paused` (an outcome is unknown: Retry resumes) or `dropped` (the organization
- * changed or the store was destroyed: nothing more is shown).
+ * importing), `paused` (an outcome is unknown: Retry resumes), `ready` (an import resumed after a
+ * reload is analysed and waits for the person's `Start the import` or `Discard`) or `dropped` (the
+ * organization changed or the store was destroyed: nothing more is shown).
  *
- * @type {'started' | 'completed' | 'stopped' | 'paused' | 'dropped'}
+ * @type {'started' | 'completed' | 'stopped' | 'paused' | 'ready' | 'dropped'}
  */
-export type OnboardingImportEnd = 'started' | 'completed' | 'stopped' | 'paused' | 'dropped';
+export type OnboardingImportEnd =
+  'started' | 'completed' | 'stopped' | 'paused' | 'ready' | 'dropped';

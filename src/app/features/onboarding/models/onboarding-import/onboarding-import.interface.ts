@@ -1,4 +1,8 @@
-import type { OnboardingImportStatus, OnboardingImportTool } from './onboarding-import.type';
+import type {
+  OnboardingImportRecordStep,
+  OnboardingImportStatus,
+  OnboardingImportTool,
+} from './onboarding-import.type';
 
 /**
  * Interface OnboardingImportTransfer
@@ -347,5 +351,117 @@ export interface OnboardingImportRun {
    * @readonly
    */
   readonly failure: string | null;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingImportTarget
+ *
+ * @description
+ * The space the assistant provisioned and imports into.
+ */
+export interface OnboardingImportTarget {
+  // #region Properties
+  /**
+   * Property spaceId
+   *
+   * @description
+   * The space that receives the lists and tasks.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly spaceId: string;
+
+  /**
+   * Property firstListId
+   *
+   * @description
+   * Its first list, opened when the import created none or is left.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly firstListId: string;
+  // #endregion
+}
+
+/**
+ * Interface OnboardingImportRecord
+ *
+ * @description
+ * What this browser keeps of an import the assistant submitted, per person and organization, so
+ * a reload, a closed tab or a lost session finds it again: the target space, the tool, the file
+ * name and the identifiers needed to resume it safely. Never the file's contents.
+ */
+export interface OnboardingImportRecord extends OnboardingImportTarget {
+  // #region Properties
+  /**
+   * Property source
+   *
+   * @description
+   * The tool the file comes from.
+   *
+   * @type {OnboardingImportTool}
+   * @readonly
+   */
+  readonly source: OnboardingImportTool;
+
+  /**
+   * Property fileName
+   *
+   * @description
+   * The file's name as declared to the gateway (trimmed), which also finds the import in
+   * `listImports`.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly fileName: string;
+
+  /**
+   * Property uploadId
+   *
+   * @description
+   * The uploaded reservation the import is created from, sent again with `createKey` while the
+   * creation's outcome is unknown.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly uploadId: string | null;
+
+  /**
+   * Property createKey
+   *
+   * @description
+   * The `Idempotency-Key` of the creation while its outcome is unknown, else null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly createKey: string | null;
+
+  /**
+   * Property importId
+   *
+   * @description
+   * The import, once its creation answered, else null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly importId: string | null;
+
+  /**
+   * Property step
+   *
+   * @description
+   * The last write the assistant was about to send, or had sent.
+   *
+   * @type {OnboardingImportRecordStep}
+   * @readonly
+   */
+  readonly step: OnboardingImportRecordStep;
   // #endregion
 }

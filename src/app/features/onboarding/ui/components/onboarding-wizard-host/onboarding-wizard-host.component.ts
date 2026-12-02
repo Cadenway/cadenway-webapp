@@ -87,6 +87,9 @@ function hasStart(tree: UrlTree): boolean {
  * - otherwise it opens by itself only on the workspace root (`/<slug>`, Home, without `?task=`),
  *   once the progress shows `in-progress` past version 1 (a step was saved), so it never covers a
  *   deep link;
+ * - on any page of the organization while an import the assistant submitted is resumed from the
+ *   record this browser kept of it (`OnboardingWizardStore` restores it on creation and on each
+ *   organization change), so a reload, a closed tab or a lost session finds it again;
  * - never for a guest (`can('member')`), whom `finishOnboarding` would refuse.
  * It closes once the assistant is closed in this organization (`Set up later`, a finish), or the
  * progress shows it finished or dismissed elsewhere, but stays open while a finish runs and while
@@ -279,9 +282,12 @@ export class OnboardingWizardHost {
   protected readonly open: Signal<boolean> = computed((): boolean => {
     const organizationId: string = this.workspace.organization().id;
     if (!this.workspace.can('member') || this.wizard.closed()) return false;
+    // The import of the provisioned space, this session's or one resumed from its record after a
+    // reload, keeps the assistant open wherever the person is.
+    if (this.wizard.importing()) return true;
     const started: boolean = this.startedFor() === organizationId;
     if (!started && this.resumedFor() !== organizationId) return false;
-    if (this.wizard.finishing() || this.wizard.importing()) return true;
+    if (this.wizard.finishing()) return true;
     const progress: OnboardingProgress | null = this.onboarding.progress();
     return progress === null ? started : progress.wizard.status === 'in-progress';
   });

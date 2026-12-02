@@ -100,7 +100,7 @@
                   [upload]="importer.upload()"
                   [uploadPercent]="importer.uploadPercent()"
                   [uploadError]="importer.uploadError()"
-                  [disabled]="store.finishing()"
+                  [disabled]="store.finishing() || importer.held()"
                   (sourceChange)="importer.pickSource($event)"
                   (fileChosen)="importer.addFile($event)"
                   (retried)="importer.retryUpload()"
@@ -117,6 +117,8 @@
                   (retried)="store.retryImport()"
                   (anotherFile)="importer.chooseAnother()"
                   (left)="store.leaveWithoutImport()"
+                  (started)="store.startImport()"
+                  (discarded)="store.discardImport()"
                 />
               }
             }

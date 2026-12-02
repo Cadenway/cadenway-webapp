@@ -116,10 +116,10 @@ import { IMPORT_MAX_BYTES, importExtension } from '../../../utils/import-file/im
             [state]="attachmentState()"
             [progress]="uploadPercent()"
             [error]="errorText() ?? ''"
-            [removable]="upload() !== 'uploading'"
-            (retry)="retried.emit()"
-            (cancel)="removed.emit()"
-            (remove)="removed.emit()"
+            [removable]="upload() !== 'uploading' && !disabled()"
+            (retry)="retry()"
+            (cancel)="remove()"
+            (remove)="remove()"
           />
         } @else {
           <cw-dropzone
@@ -226,7 +226,8 @@ export class OnboardingImportStep {
    * Property disabled
    *
    * @description
-   * Whether the cards and the drop zone are disabled (the space is being created).
+   * Whether the cards, the drop zone and the file's removal and retry are disabled (the space is
+   * being created with the file taken for its import).
    *
    * @type {InputSignal<boolean>}
    * @readonly
@@ -463,6 +464,26 @@ export class OnboardingImportStep {
       (rejection: CwDropzoneRejection): boolean => rejection.reason !== 'count',
     );
     if (refused) this.fileChosen.emit(refused.file);
+  }
+
+  /**
+   * Method remove
+   *
+   * @description
+   * Emits the file's removal, or its upload's cancellation, unless the screen is disabled.
+   */
+  protected remove(): void {
+    if (!this.disabled()) this.removed.emit();
+  }
+
+  /**
+   * Method retry
+   *
+   * @description
+   * Emits a retried upload, unless the screen is disabled.
+   */
+  protected retry(): void {
+    if (!this.disabled()) this.retried.emit();
   }
   // #endregion
 }

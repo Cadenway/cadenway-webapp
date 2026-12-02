@@ -16,6 +16,7 @@ import {
   WORKSPACE_CONTEXT,
   type WorkspaceOrganization,
   type WorkspaceRole,
+  type WorkspaceUser,
 } from '@features/workspace/ports/workspace-context';
 
 import { OnboardingApi } from '../../../data-access/services/onboarding-api/onboarding-api.service';
@@ -26,6 +27,23 @@ import { OnboardingStore } from '../../../state/onboarding/onboarding.store';
 import { OnboardingImportStore } from '../../../state/onboarding-import/onboarding-import.store';
 import { OnboardingWizardStore } from '../../../state/onboarding-wizard/onboarding-wizard.store';
 import { OnboardingWizard } from './onboarding-wizard.component';
+
+/**
+ * Constant CAMILLE
+ *
+ * @description
+ * The signed-in person, Camille Martin of the mockup.
+ *
+ * @type {WorkspaceUser}
+ */
+const CAMILLE: WorkspaceUser = {
+  id: 'u-camille',
+  name: 'Camille Martin',
+  firstName: 'Camille',
+  displayName: null,
+  email: 'camille.martin@ateliernord.fr',
+  initials: 'CM',
+};
 
 /**
  * Constant ATELIER_NORD
@@ -260,11 +278,14 @@ interface Harness {
  *
  * @param {OnboardingProgress | null} initial - The progress shown.
  * @param {WorkspaceRole} [role] - The person's role.
+ * @param {(importApi: Record<string, Mock>) => void} [arrange] - Arranges the import operations
+ *   before the stores are created, as for an import a previous page left.
  * @returns {Promise<Harness>} The harness.
  */
 async function render(
   initial: OnboardingProgress | null,
   role: WorkspaceRole = 'owner',
+  arrange?: (importApi: Record<string, Mock>) => void,
 ): Promise<Harness> {
   const progressSignal: WritableSignal<OnboardingProgress | null> = signal(initial);
   const failed: WritableSignal<boolean> = signal(false);
@@ -290,7 +311,9 @@ async function render(
     cancel: vi.fn(),
     report: vi.fn(),
     directory: vi.fn(() => Promise.resolve([])),
+    find: vi.fn(() => Promise.resolve(null)),
   };
+  arrange?.(importApi);
   const navigate: Mock = vi.fn(() => Promise.resolve(true));
   const show: Mock = vi.fn();
   TestBed.configureTestingModule({
@@ -319,6 +342,7 @@ async function render(
       {
         provide: WORKSPACE_CONTEXT,
         useValue: {
+          user: signal(CAMILLE),
           organization: signal(ATELIER_NORD),
           role: signal(role),
           can: (needed: WorkspaceRole): boolean => RANKS[role] >= RANKS[needed],
@@ -421,6 +445,7 @@ async function click(
 describe('OnboardingWizard', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
+    localStorage.clear();
   });
 
   it('is a modal window named by its title, focused on open, with the step bar', async () => {
@@ -802,6 +827,99 @@ describe('OnboardingWizard', () => {
     expect(show).toHaveBeenCalledWith('Import finished', {
       description: '12 tasks imported · 1 skipped',
       action: { label: 'Download the report', run: expect.any(Function) as unknown },
+    });
+  });
+
+  it('keeps the file taken by Create the space: it cannot be removed while the space is created', async () => {
+    const { fixture, finish, importApi }: Harness = await render(progress(2, { step: 'import' }));
+    importApi['reserve'].mockResolvedValue({
+      uploadId: 'u-1',
+      url: 'https://files.example.com/import-upload',
+      fields: { ticket: 'fixture-ticket' },
+      expiresAt: Date.now() + 300_000,
+    });
+    importApi['transfer'].mockReturnValue(of(100));
+    importApi['create'].mockResolvedValue(run('ready'));
+    importApi['start'].mockResolvedValue(run('queued'));
+    importApi['read'].mockReturnValue(new Promise<OnboardingImportRun>(() => undefined));
+    const trello: HTMLButtonElement | undefined = (
+      all('[data-testid="onboarding-imports"] [role="radio"]') as HTMLButtonElement[]
+    ).find((radio: HTMLButtonElement) => labelOf(radio) === 'Trello');
+    await click(fixture, trello ?? null);
+    const zone: CwDropzone = fixture.debugElement.query(By.directive(CwDropzone))
+      .componentInstance as CwDropzone;
+    zone.filesAdded.emit([new File(['{"name":"Produit"}'], 'produit.json')]);
+    const next: HTMLButtonElement = find('onboarding-next') as HTMLButtonElement;
+    await vi.waitFor(() => {
+      expect(next.disabled).toBe(false);
+    });
+    const removal: () => HTMLButtonElement | undefined = (): HTMLButtonElement | undefined =>
+      [...(find('onboarding-import-file')?.querySelectorAll('button') ?? [])].find(
+        (button: HTMLButtonElement) =>
+          (button.getAttribute('aria-label') ?? button.textContent).includes('Remove'),
+      );
+    expect(removal()).toBeDefined();
+    let provision: (value: OnboardingProgress) => void = (): void => undefined;
+    finish.mockReturnValueOnce(
+      new Promise<OnboardingProgress>((resolve: (value: OnboardingProgress) => void) => {
+        provision = resolve;
+      }),
+    );
+
+    await click(fixture, next);
+
+    expect(find('onboarding-import-file')).not.toBeNull();
+    expect(removal()).toBeUndefined();
+    provision({
+      ...progress(3, { status: 'finished' }),
+      provisioning: { spaceId: 'sp-product', firstListId: 'l-backlog' },
+    });
+    await vi.waitFor(() => {
+      expect(importApi['create']).toHaveBeenCalledWith(
+        'u-1',
+        'sp-product',
+        expect.any(String),
+        expect.any(String),
+      );
+    });
+  });
+
+  it('reopens on an import a reload found ready, then starts it on Start the import', async () => {
+    localStorage.setItem(
+      'cadenway-onboarding-import:u-camille:o-atelier',
+      JSON.stringify({
+        spaceId: 'sp-product',
+        firstListId: 'l-backlog',
+        source: 'trello',
+        fileName: 'produit.json',
+        uploadId: 'u-1',
+        createKey: null,
+        importId: 'i-1',
+        step: 'analyzing',
+      }),
+    );
+    const { fixture, importApi }: Harness = await render(
+      progress(3, { status: 'finished' }),
+      'owner',
+      (api: Record<string, Mock>): void => {
+        api['read'].mockResolvedValue(run('ready'));
+        api['start'].mockResolvedValue(run('queued'));
+      },
+    );
+    await vi.waitFor(() => {
+      expect(find('onboarding-import-ready')).not.toBeNull();
+    });
+    await fixture.whenStable();
+
+    expect(title()?.textContent.trim()).toBe('Import your existing projects');
+    expect(find('onboarding-import-ready')?.textContent).toContain('Your import is ready to start');
+    expect((find('onboarding-skip') as HTMLButtonElement).disabled).toBe(true);
+    expect(importApi['start']).not.toHaveBeenCalled();
+
+    await click(fixture, find('onboarding-import-start'));
+
+    await vi.waitFor(() => {
+      expect(importApi['start']).toHaveBeenCalledWith('i-1', []);
     });
   });
 

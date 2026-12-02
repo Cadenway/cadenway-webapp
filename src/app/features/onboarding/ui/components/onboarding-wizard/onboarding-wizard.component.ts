@@ -368,7 +368,13 @@ export class OnboardingWizard {
       const stage: OnboardingImportStage = this.importer.stage();
       const before: OnboardingImportStage = this.importStage;
       this.importStage = stage;
-      if (before !== stage && (before === 'idle' || stage === 'idle' || stage === 'stopped')) {
+      const swapped: boolean =
+        before === 'idle' ||
+        before === 'ready' ||
+        stage === 'idle' ||
+        stage === 'ready' ||
+        stage === 'stopped';
+      if (before !== stage && swapped) {
         untracked((): void => {
           this.focusTitleAfterRender();
         });
