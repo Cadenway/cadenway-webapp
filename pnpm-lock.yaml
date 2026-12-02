@@ -209,8 +209,8 @@ importers:
         specifier: ^0.3.0
         version: 0.3.0
       '@cadenway/ui':
-        specifier: 0.19.1
-        version: 0.19.1(8b7b9b8bd2ba717883413a0a0267d68d)
+        specifier: 0.20.0
+        version: 0.20.0(8b7b9b8bd2ba717883413a0a0267d68d)
       '@ng-icons/core':
         specifier: ^36.1.0
         version: 36.1.0(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@schematics/angular@22.3.0(chokidar@6.0.0))(rxjs@7.8.2)
@@ -664,8 +664,8 @@ packages:
   '@cadenway/tokens@0.3.0':
     resolution: {integrity: sha512-qNVOYT/LyvbYGkzdMuA0PHbCFvTIoQnxEeXfWf1/RkhyKHS/dGHPh0DHrr9HY7FSdV3r5mwSa3ksIV49nl+Wnw==, tarball: https://npm.pkg.github.com/download/@cadenway/tokens/0.3.0/103106c6e6fa8b35ff68ae526e17632c8fe9e109}
 
-  '@cadenway/ui@0.19.1':
-    resolution: {integrity: sha512-tvXAIkC08SnvLCWeCEGC7TKku7SDgfGXKTNx/+dDxZRADAExPuPMNTDjn4tYtXygF9tpLc/KlkqqPw2FWP0V0w==, tarball: https://npm.pkg.github.com/download/@cadenway/ui/0.19.1/12b54a2308d69ebd749c27c1d515d21a00707efa}
+  '@cadenway/ui@0.20.0':
+    resolution: {integrity: sha512-KHIL+6S6+eXd11zHiFP66y8eb5GAM4o+d0IJyc2EF3erwxekDNkpGGuHDR+QuAYUKiNcTqeQfR7kxqUKuGJl5g==, tarball: https://npm.pkg.github.com/download/@cadenway/ui/0.20.0/523ee20fac1fabf5de1eb43fd903629f981505af}
     peerDependencies:
       '@angular/aria': ^22.2.0
       '@angular/cdk': ^22.2.0
@@ -4380,7 +4380,7 @@ snapshots:
 
   '@cadenway/tokens@0.3.0': {}
 
-  '@cadenway/ui@0.19.1(8b7b9b8bd2ba717883413a0a0267d68d)':
+  '@cadenway/ui@0.20.0(8b7b9b8bd2ba717883413a0a0267d68d)':
     dependencies:
       '@angular/aria': 22.3.0(@angular/cdk@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))
       '@angular/cdk': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
