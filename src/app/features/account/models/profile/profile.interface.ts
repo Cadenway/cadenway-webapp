@@ -378,11 +378,12 @@ export interface EmailChangeCode {
  *
  * @description
  * How asking for a code ended: `sent` with the code's details; `refused` with why (`invalid`,
- * `unchanged`, `taken` or `throttled`, the last with when to ask again when known); `failed` for
- * any other failure; `cancelled` when the reauthentication was closed, or the account or the page
- * changed meanwhile.
+ * `unchanged`, `taken` or `throttled`, the last with when to ask again when known);
+ * `unconfirmed` when the request got no answer telling whether a code left (no answer, `408`,
+ * `5xx`, or the session lock's bound); `failed` for any other failure; `cancelled` when the
+ * reauthentication was closed, or the account or the page changed meanwhile.
  *
- * @type {{ readonly outcome: 'sent'; readonly code: EmailChangeCode } | { readonly outcome: 'refused'; readonly reason: 'invalid' | 'unchanged' | 'taken' | 'throttled'; readonly resendAvailableAt: number | null } | { readonly outcome: 'failed' | 'cancelled' }}
+ * @type {{ readonly outcome: 'sent'; readonly code: EmailChangeCode } | { readonly outcome: 'refused'; readonly reason: 'invalid' | 'unchanged' | 'taken' | 'throttled'; readonly resendAvailableAt: number | null } | { readonly outcome: 'unconfirmed' | 'failed' | 'cancelled' }}
  */
 export type EmailRequestResult =
   | { readonly outcome: 'sent'; readonly code: EmailChangeCode }
@@ -391,7 +392,7 @@ export type EmailRequestResult =
       readonly reason: 'invalid' | 'unchanged' | 'taken' | 'throttled';
       readonly resendAvailableAt: number | null;
     }
-  | { readonly outcome: 'failed' | 'cancelled' };
+  | { readonly outcome: 'unconfirmed' | 'failed' | 'cancelled' };
 
 /**
  * Type EmailConfirmOutcome

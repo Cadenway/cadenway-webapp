@@ -17,6 +17,8 @@ import {
 import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { firstValueFrom, fromEvent, map, type Observable, takeUntil } from 'rxjs';
 
+import { readProblem } from '@core/api';
+
 import type {
   FederatedProvider,
   PasswordResetLink,
@@ -27,6 +29,7 @@ import type {
 } from '../../../models/session/session.interface';
 import { SecurityKeyService } from '../../../services/security-key/security-key.service';
 import { withSessionLock } from '../../../services/session-lock/session-lock.service';
+import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 import {
   openedSession,
   signInOutcome,
@@ -53,11 +56,12 @@ const FEDERATED_PROVIDERS: ReadonlySet<string> = new Set<FederatedProvider>([
  *
  * @description
  * Runs a request that changes the session cookie under the exclusive cross-tab session lock and
- * waits for its single answer.
+ * waits for its single answer, within the lock's bound.
  *
  * @template T
  * @param {() => Observable<T>} operation - The generated client call.
- * @returns {Promise<T>} The answer, or a rejection when the lock or the request fails.
+ * @returns {Promise<T>} The answer, or a rejection when the lock or the request fails;
+ * `WriteOutcomeUnknownError` when the request was not answered within the bound and cancelled.
  */
 function locked<T>(operation: () => Observable<T>): Promise<T> {
   return firstValueFrom(withSessionLock(operation));
@@ -515,14 +519,42 @@ export class AuthApi {
    * Method signOut
    *
    * @description
-   * Closes the session of this browser; signing out twice is not an error.
+   * Closes the session of this browser; signing out twice is not an error. A sign-out not
+   * answered within the session lock's bound is cancelled and the session read again: a `401`
+   * shows the gateway closed it.
    *
-   * @returns {Promise<void>} Resolves once the gateway cleared the cookie.
+   * @returns {Promise<void>} Resolves once the gateway cleared the cookie, or once the session
+   * reads as closed after an unanswered sign-out.
+   * @throws {WriteOutcomeUnknownError} When an unanswered sign-out left a session that still
+   * reads, or that could not be read.
    */
   public async signOut(): Promise<void> {
-    await locked((): Observable<HttpResponse<void>> =>
-      this.auth.signOut({}, { observe: 'response' }),
-    );
+    try {
+      await locked((): Observable<HttpResponse<void>> =>
+        this.auth.signOut({}, { observe: 'response' }),
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof WriteOutcomeUnknownError) || !(await this.sessionClosed())) {
+        throw error;
+      }
+    }
+  }
+
+  /**
+   * Method sessionClosed
+   *
+   * @description
+   * Whether the browser's session no longer reads (`401`). Any other failure proves nothing.
+   *
+   * @returns {Promise<boolean>} Whether the session is closed.
+   */
+  private async sessionClosed(): Promise<boolean> {
+    try {
+      await this.currentAccount();
+      return false;
+    } catch (error: unknown) {
+      return readProblem(error)?.status === 401;
+    }
   }
   // #endregion
 }

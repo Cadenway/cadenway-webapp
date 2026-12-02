@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 
 import type { SignInOutcome } from '../../../models/session/session.interface';
 import { SecurityKeyService } from '../../../services/security-key/security-key.service';
+import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 import { AuthApi } from './auth-api.service';
 
 /**
@@ -278,5 +279,40 @@ describe('AuthApi', () => {
     expect(out.request.body).toEqual({});
     out.flush(null, { status: 204, statusText: 'No Content' });
     await expect(signOut).resolves.toBeUndefined();
+  });
+
+  describe('when the gateway never answers a sign-out', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('cancels it at the session lock bound and counts it done once the session reads closed', async () => {
+      vi.useFakeTimers();
+      const api: AuthApi = TestBed.inject(AuthApi);
+
+      const signOut: Promise<void> = api.signOut();
+      await vi.advanceTimersByTimeAsync(0);
+      const out: TestRequest = http().expectOne('/v1/auth/sign-out');
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(out.cancelled).toBe(true);
+      http()
+        .expectOne('/v1/me')
+        .flush({ code: 'auth.session-expired' }, { status: 401, statusText: 'Unauthorized' });
+      await expect(signOut).resolves.toBeUndefined();
+    });
+
+    it('stays an unknown outcome while the session still reads', async () => {
+      vi.useFakeTimers();
+      const api: AuthApi = TestBed.inject(AuthApi);
+
+      const signOut: Promise<unknown> = api.signOut().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      http().expectOne('/v1/auth/sign-out');
+      await vi.advanceTimersByTimeAsync(20_000);
+      http().expectOne('/v1/me').flush(user);
+
+      expect(await signOut).toBeInstanceOf(WriteOutcomeUnknownError);
+    });
   });
 });

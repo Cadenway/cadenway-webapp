@@ -2,10 +2,8 @@ import { inject, Service } from '@angular/core';
 import { AuthService, type CurrentUser } from '@cadenway/api-client';
 import { defer, firstValueFrom } from 'rxjs';
 
-import { withSessionLock } from '@features/auth';
+import { underLock, withSessionLock } from '@features/auth';
 
-import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
-import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
 import type { AccountLanguage, AccountLanguageSettings } from './account-language.interface';
 
@@ -47,7 +45,8 @@ export function toAccountLanguageSettings(dto: CurrentUser): AccountLanguageSett
  * to the account it is made for, under the cross-tab session lock that sign-in and sign-out take.
  * A request for an account that is no longer signed in rejects with `AccountChangedError` and
  * sends nothing. Other failures reject with the gateway's `HttpErrorResponse`; a write stopped
- * before its patch left rejects with `WriteNotSentError`.
+ * before its patch left rejects with `WriteNotSentError`, and one not answered within the session
+ * lock's bound is cancelled and rejects with `WriteOutcomeUnknownError`.
  */
 @Service()
 export class LanguageApi {
@@ -131,28 +130,19 @@ export class LanguageApi {
     version: number,
     userId: string,
   ): Promise<AccountLanguageSettings> {
-    const progress: { sent: boolean } = { sent: false };
-    try {
-      return await firstValueFrom(
-        withSessionLock(() =>
-          defer(async (): Promise<AccountLanguageSettings> => {
-            await this.sessionAccount.check(userId);
-            progress.sent = true;
-            return toAccountLanguageSettings(
-              await firstValueFrom(
-                this.auth.updateCurrentUser(
-                  { language },
-                  { headers: { 'If-Match': `"${String(version)}"` } },
-                ),
-              ),
-            );
-          }),
+    return this.sessionAccount.write(
+      userId,
+      async (signal: AbortSignal): Promise<AccountLanguageSettings> =>
+        toAccountLanguageSettings(
+          await underLock(
+            this.auth.updateCurrentUser(
+              { language },
+              { headers: { 'If-Match': `"${String(version)}"` } },
+            ),
+            signal,
+          ),
         ),
-      );
-    } catch (error: unknown) {
-      if (progress.sent || error instanceof AccountChangedError) throw error;
-      throw new WriteNotSentError(error);
-    }
+    );
   }
   // #endregion
 }

@@ -494,7 +494,8 @@ function isUncertainTransfer(error: unknown): boolean {
  *
  * @description
  * Whether a write ended without telling whether the gateway applied it: no HTTP answer (status 0,
- * or an error that is not one, the account check excepted), a timeout (`408`) or a server failure
+ * or an error that is not one, the account check excepted, such as the session lock's bound
+ * `WriteOutcomeUnknownError`), a timeout (`408`) or a server failure
  * (`5xx`). A write that never left (`WriteNotSentError`: the session lock, or an account check
  * that failed or did not answer in time) is a definite failure, never read again.
  *
@@ -927,7 +928,10 @@ function createProfileStore(): Type<ProfileStoreInstance> {
                       : hasProblemCode(error, 'request.invalid')
                         ? 'invalid'
                         : null;
-              if (refusal === null) return { outcome: 'failed' };
+              if (refusal === null) {
+                // A code may have left: saying it could not be sent would be wrong.
+                return isUnknownOutcome(error) ? { outcome: 'unconfirmed' } : { outcome: 'failed' };
+              }
               return {
                 outcome: 'refused',
                 reason: refusal,

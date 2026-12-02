@@ -2,7 +2,7 @@ import { inject, Service } from '@angular/core';
 import { AuthService, type CurrentUser, type ProfilePatch } from '@cadenway/api-client';
 import { defer, firstValueFrom, timeout } from 'rxjs';
 
-import { withSessionLock } from '@features/auth';
+import { underLock, withSessionLock } from '@features/auth';
 
 import type {
   AccountPreferenceChange,
@@ -13,8 +13,6 @@ import {
   holdsPreference,
   toAccountPreferencesSettings,
 } from '../../adapters/account-preferences/account-preferences.adapter';
-import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
-import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
 
 /**
@@ -70,7 +68,8 @@ function abortable<T>(read: Promise<T>, signal?: AbortSignal): Promise<T> {
  * account that is no longer signed in rejects with `AccountChangedError` and sends nothing; a
  * write stopped before its patch left rejects with `WriteNotSentError`; a patch not answered
  * within `WRITE_TIMEOUT` rejects with rxjs's `TimeoutError`, an unknown outcome, and releases the
- * lock; other failures reject with the gateway's `HttpErrorResponse`.
+ * lock (the session lock's own bound, `WriteOutcomeUnknownError`, is the same unknown outcome);
+ * other failures reject with the gateway's `HttpErrorResponse`.
  */
 @Service()
 export class AccountPreferencesApi {
@@ -146,32 +145,24 @@ export class AccountPreferencesApi {
     version: number,
     userId: string,
   ): Promise<AccountPreferencesWrite> {
-    const progress: { sent: boolean } = { sent: false };
     const patch: ProfilePatch = { [change.key]: change.value };
-    try {
-      return await firstValueFrom(
-        withSessionLock(() =>
-          defer(async (): Promise<AccountPreferencesWrite> => {
-            await this.sessionAccount.check(userId);
-            progress.sent = true;
-            const answer: CurrentUser = await firstValueFrom(
-              this.auth
-                .updateCurrentUser(patch, {
-                  headers: { 'If-Match': `"${String(version)}"` },
-                })
-                .pipe(timeout({ first: WRITE_TIMEOUT })),
-            );
-            return {
-              settings: toAccountPreferencesSettings(answer),
-              saved: holdsPreference(answer, change),
-            };
-          }),
-        ),
-      );
-    } catch (error: unknown) {
-      if (progress.sent || error instanceof AccountChangedError) throw error;
-      throw new WriteNotSentError(error);
-    }
+    return this.sessionAccount.write(
+      userId,
+      async (signal: AbortSignal): Promise<AccountPreferencesWrite> => {
+        const answer: CurrentUser = await underLock(
+          this.auth
+            .updateCurrentUser(patch, {
+              headers: { 'If-Match': `"${String(version)}"` },
+            })
+            .pipe(timeout({ first: WRITE_TIMEOUT })),
+          signal,
+        );
+        return {
+          settings: toAccountPreferencesSettings(answer),
+          saved: holdsPreference(answer, change),
+        };
+      },
+    );
   }
   // #endregion
 }

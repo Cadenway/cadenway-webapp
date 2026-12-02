@@ -10,6 +10,7 @@ import type {
   TwoStepChallenge,
 } from '../../models/session/session.interface';
 import { RememberedAccountsService } from '../../services/remembered-accounts/remembered-accounts.service';
+import { WriteOutcomeUnknownError } from '../../services/session-lock/write-outcome-unknown.error';
 import { AuthFlowStore, type SessionResult } from './auth-flow.store';
 
 /**
@@ -155,6 +156,70 @@ describe('AuthFlowStore', () => {
       kind: 'failed',
       problem: { status: 422, code: 'auth.invalid-credentials', remainingAttempts: 3 },
     });
+  });
+
+  it('opens the session a sign-in cut short by the session lock bound opened anyway', async () => {
+    const currentAccount: Mock = vi.fn(() =>
+      Promise.resolve({ ...camille, email: 'Camille.Martin@AtelierNord.fr' }),
+    );
+    const store: AuthFlowStore = setup({
+      signInWithCode: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
+      currentAccount,
+    });
+    store.setEmail(camille.email);
+
+    await expect(store.signInWithCode('123456')).resolves.toEqual({
+      kind: 'signed-in',
+      destination: '/atelier-nord',
+    });
+    expect(currentAccount).toHaveBeenCalledOnce();
+  });
+
+  it('keeps a sign-in cut short by the lock bound an unknown outcome without its session', async () => {
+    const currentAccount: Mock = vi
+      .fn()
+      .mockRejectedValueOnce(problem(401, 'auth.unauthenticated'))
+      .mockResolvedValueOnce({ name: 'Lucas Bernard', email: 'lucas@ateliernord.fr' });
+    const store: AuthFlowStore = setup({
+      signInWithPassword: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
+      currentAccount,
+    });
+    const unknown: SessionResult = {
+      kind: 'failed',
+      problem: { status: 0, code: null, remainingAttempts: null, outcomeUnknown: true },
+    };
+
+    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
+    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toEqual(unknown);
+    expect(store.account()).toBeNull();
+  });
+
+  it('opens the session of a second step cut short by the lock bound for the challenge address', async () => {
+    const store: AuthFlowStore = setup({
+      signInWithPassword: (): Promise<SignInOutcome> =>
+        Promise.resolve({ kind: 'challenge', token: 'challenge-token', challenge }),
+      answerWithAuthenticatorApp: vi.fn().mockRejectedValue(new WriteOutcomeUnknownError(20_000)),
+      currentAccount: vi.fn(() => Promise.resolve(camille)),
+    });
+    await store.signInWithPassword(camille.email, 'secret');
+
+    await expect(
+      store.answerChallenge({ method: 'authenticator-app', code: '123456' }, false),
+    ).resolves.toEqual({ kind: 'signed-in', destination: '/atelier-nord' });
+    expect(store.challenge()).toBeNull();
+  });
+
+  it('reads the session again only for a request cut short by the lock bound', async () => {
+    const currentAccount: Mock = vi.fn(() => Promise.resolve(camille));
+    const store: AuthFlowStore = setup({
+      signInWithPassword: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 0 })),
+      currentAccount,
+    });
+
+    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toMatchObject({
+      kind: 'failed',
+    });
+    expect(currentAccount).not.toHaveBeenCalled();
   });
 
   it('keeps a challenge for the tab until the flow ends, and reads it again after a reload', async () => {

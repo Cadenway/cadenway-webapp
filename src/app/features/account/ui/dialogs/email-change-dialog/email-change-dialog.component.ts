@@ -542,6 +542,9 @@ export class EmailChangeDialog {
         if (result.resendAvailableAt !== null) this.resendAt.set(result.resendAvailableAt);
         this.toasts.error(this.refusalMessage(result.reason));
         break;
+      case 'unconfirmed':
+        this.toastRequestUnconfirmed();
+        break;
       case 'failed':
         this.toastRequestFailure();
         break;
@@ -606,6 +609,9 @@ export class EmailChangeDialog {
                 fieldTree: fields.email,
               },
             ];
+          case 'unconfirmed':
+            this.toastRequestUnconfirmed();
+            return undefined;
           case 'failed':
             this.toastRequestFailure();
             return undefined;
@@ -735,6 +741,22 @@ export class EmailChangeDialog {
     this.toasts.error($localize`:@@account.profile.code-send-failed:The code could not be sent`, {
       description: $localize`:@@account.profile.code-send-failed-text:Try again in a moment.`,
     });
+  }
+
+  /**
+   * Method toastRequestUnconfirmed
+   *
+   * @description
+   * Warns that the request got no answer telling whether a code was sent: one may still arrive,
+   * and asking again resends it to the same address.
+   */
+  private toastRequestUnconfirmed(): void {
+    this.toasts.warning(
+      $localize`:@@account.profile.code-send-unconfirmed:The code may not have been sent`,
+      {
+        description: $localize`:@@account.profile.code-send-unconfirmed-text:Check your inbox in a moment. If no code arrives, ask for a new one.`,
+      },
+    );
   }
 
   /**

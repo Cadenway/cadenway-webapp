@@ -151,7 +151,9 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
   inside one exclusive browser session lock (`WorkspaceSession.exclusive`). A recovery switch is
   deferred if its navigation is superseded or the tab leaves the foreground before dispatch. Once
   dispatched, a switch completes even if navigation is cancelled; the store only takes the organization
-  when the guard answers.
+  when the guard answers. The lock holds the sequence 20 s at most (Auth's `withSessionLock`): one
+  still unanswered then is cancelled and reads as no answer (status zero), which cancels a recovery
+  navigation for retry and sends any other to `/organizations`, never to a refusal.
 - `WorkspaceContextStore` is destroyed with its route (`withAutoCleanupInjectors`).
 - The organizations menu provides `OrganizationMenuStore`, which reads every page of
   `listMyOrganizations` the first time the menu opens, with skeletons and an inline `Retry`.

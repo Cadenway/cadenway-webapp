@@ -1,6 +1,7 @@
 import { inject, Service, type Signal, signal, type WritableSignal } from '@angular/core';
 
 import { readProblem } from '@core/api';
+import { WriteOutcomeUnknownError } from '@features/auth';
 
 import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
 import { SignInProvidersApi } from '../../data-access/services/sign-in-providers-api/sign-in-providers-api.service';
@@ -43,8 +44,8 @@ function isLost(status: number | undefined): boolean {
  *
  * `finish` redeems the continuation cookie once per call (the gateway clears it on every
  * outcome). A link made (`201`) is `linked`; a refusal of the contract keeps its reason and the
- * provider `details.provider` names; a lost answer (no status, `408`, `5xx`, or a `2xx` whose
- * body could not be read) is `unconfirmed`,
+ * provider `details.provider` names; a lost answer (no status, `408`, `5xx`, a `2xx` whose
+ * body could not be read, or no answer within the session lock's bound) is `unconfirmed`,
  * since the link may have been made: the card's own read then tells. A session held by another
  * account sends nothing and keeps no outcome.
  */
@@ -106,9 +107,10 @@ export class SignInProviderLinkOutcome {
       outcome = provider === null ? { kind: 'unconfirmed' } : { kind: 'linked', provider };
     } catch (error: unknown) {
       if (error instanceof AccountChangedError) return null;
-      outcome = isLost(readProblem(error)?.status)
-        ? { kind: 'unconfirmed' }
-        : { kind: 'refused', reason: refusalOf(error), provider: refusedProvider(error) };
+      outcome =
+        error instanceof WriteOutcomeUnknownError || isLost(readProblem(error)?.status)
+          ? { kind: 'unconfirmed' }
+          : { kind: 'refused', reason: refusalOf(error), provider: refusedProvider(error) };
     }
     this.pending.set(outcome);
     return outcome;

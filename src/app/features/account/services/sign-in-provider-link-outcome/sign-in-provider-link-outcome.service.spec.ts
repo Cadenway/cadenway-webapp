@@ -2,7 +2,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { WriteOutcomeUnknownError } from '@features/auth';
+
 import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../../data-access/services/notification-preferences-api/write-not-sent.error';
 import { SignInProvidersApi } from '../../data-access/services/sign-in-providers-api/sign-in-providers-api.service';
 import { SignInProviderLinkOutcome } from './sign-in-provider-link-outcome.service';
 
@@ -82,6 +85,14 @@ describe('SignInProviderLinkOutcome', () => {
     );
     await outcome.finish('u-camille');
     expect(outcome.take()).toEqual({ kind: 'unconfirmed' });
+
+    finishLink.mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000));
+    await outcome.finish('u-camille');
+    expect(outcome.take()).toEqual({ kind: 'unconfirmed' });
+
+    finishLink.mockRejectedValueOnce(new WriteNotSentError(new Error('Timeout has occurred')));
+    await outcome.finish('u-camille');
+    expect(outcome.take()).toEqual({ kind: 'refused', reason: 'unavailable', provider: null });
 
     finishLink.mockRejectedValueOnce(new AccountChangedError());
     await expect(outcome.finish('u-camille')).resolves.toBeNull();

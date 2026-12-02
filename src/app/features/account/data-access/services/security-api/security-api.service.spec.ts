@@ -6,8 +6,10 @@ import {
   SessionsService,
   TwoStepVerificationService,
 } from '@cadenway/api-client';
-import { NEVER, of, throwError, TimeoutError } from 'rxjs';
+import { NEVER, Observable, of, throwError, TimeoutError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+
+import { WriteOutcomeUnknownError } from '@features/auth';
 
 import type { SecurityOverview } from '../../../models/two-step/security-overview.interface';
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
@@ -206,5 +208,20 @@ describe('SecurityApi', () => {
     expect(request.mock.calls[0]?.[1]).toMatchObject({ mode: 'exclusive' });
     await expect(request.mock.results[0]?.value).rejects.toBeInstanceOf(TimeoutError);
     expect(sessions.revokeSession).not.toHaveBeenCalled();
+  });
+
+  it('cancels a write the gateway never answers and releases the lock, as an unknown outcome', async () => {
+    vi.useFakeTimers();
+    const cancelled: Mock = vi.fn();
+    sessions.revokeSession.mockReturnValue(new Observable<never>(() => cancelled));
+
+    const writing: Promise<void> = expect(
+      api.revokeSession('u-camille', 's2'),
+    ).rejects.toBeInstanceOf(WriteOutcomeUnknownError);
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await writing;
+    expect(cancelled).toHaveBeenCalledTimes(1);
+    await expect(request.mock.results[0]?.value).rejects.toBeInstanceOf(WriteOutcomeUnknownError);
   });
 });

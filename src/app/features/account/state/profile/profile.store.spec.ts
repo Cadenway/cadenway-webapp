@@ -3,6 +3,7 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { WriteOutcomeUnknownError } from '@features/auth';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { AccountChangedError } from '../../data-access/services/notification-preferences-api/account-changed.error';
@@ -194,6 +195,23 @@ describe('ProfileStore', () => {
       reason: 'throttled',
       resendAvailableAt: Date.parse('2026-11-27T10:00:30Z'),
     });
+  });
+
+  it('calls an e-mail request the session lock bound cut short unconfirmed, never not sent', async () => {
+    api['requestEmailChange'].mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000));
+
+    expect(await store.requestEmailChange('camille@ateliernord.fr')).toEqual({
+      outcome: 'unconfirmed',
+    });
+  });
+
+  it('reads the account again after a save the session lock bound cut short', async () => {
+    api['update'].mockRejectedValueOnce(new WriteOutcomeUnknownError(20_000));
+    api['current'].mockResolvedValueOnce({ ...CAMILLE, jobTitle: 'Lead designer', version: 4 });
+
+    expect(await store.save({ jobTitle: 'Lead designer' })).toEqual({ outcome: 'saved' });
+    expect(api['update']).toHaveBeenCalledOnce();
+    expect(store.current()?.version).toBe(4);
   });
 
   it('counts a confirmation whose answer was lost as done when the account holds the address', async () => {

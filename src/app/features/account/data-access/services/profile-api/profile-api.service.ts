@@ -11,7 +11,7 @@ import {
 import { defer, firstValueFrom, fromEvent, NEVER, type Observable, takeUntil } from 'rxjs';
 
 import { readProblem } from '@core/api';
-import { withSessionLock } from '@features/auth';
+import { underLock, withSessionLock } from '@features/auth';
 
 import type {
   AccountProfile,
@@ -32,7 +32,6 @@ import {
   toProfilePatch,
 } from '../../adapters/profile/profile.adapter';
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
-import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 import { SessionAccount } from '../session-account/session-account.service';
 
 /**
@@ -184,11 +183,9 @@ export class ProfileApi {
     version: number,
     userId: string,
   ): Promise<AccountProfile> {
-    return this.bound(userId, async () =>
-      toAccountProfile(
-        await firstValueFrom(
-          this.auth.updateCurrentUser(toProfilePatch(change), { headers: ifMatch(version) }),
-        ),
+    return toAccountProfile(
+      await this.bound(userId, () =>
+        this.auth.updateCurrentUser(toProfilePatch(change), { headers: ifMatch(version) }),
       ),
     );
   }
@@ -275,13 +272,11 @@ export class ProfileApi {
   public async reserveAvatar(file: File, userId: string): Promise<AvatarUpload> {
     const contentType: 'image/png' | 'image/jpeg' | 'image/webp' =
       file.type === 'image/jpeg' || file.type === 'image/webp' ? file.type : 'image/png';
-    return this.bound(userId, async () =>
-      toAvatarUpload(
-        await firstValueFrom(
-          this.media.startAvatarUpload(
-            { contentType, sizeBytes: file.size },
-            { headers: { 'Idempotency-Key': crypto.randomUUID() } },
-          ),
+    return toAvatarUpload(
+      await this.bound(userId, () =>
+        this.media.startAvatarUpload(
+          { contentType, sizeBytes: file.size },
+          { headers: { 'Idempotency-Key': crypto.randomUUID() } },
         ),
       ),
     );
@@ -317,7 +312,7 @@ export class ProfileApi {
    */
   public async publishAvatar(uploadId: string, version: number, userId: string): Promise<void> {
     await this.bound(userId, () =>
-      firstValueFrom(this.media.setAvatar({ uploadId }, { headers: ifMatch(version) })),
+      this.media.setAvatar({ uploadId }, { headers: ifMatch(version) }),
     );
   }
 
@@ -332,9 +327,7 @@ export class ProfileApi {
    * @returns {Promise<void>} Resolves once the account has no photo.
    */
   public async removeAvatar(version: number, userId: string): Promise<void> {
-    await this.bound(userId, () =>
-      firstValueFrom(this.media.deleteAvatar({ headers: ifMatch(version) })),
-    );
+    await this.bound(userId, () => this.media.deleteAvatar({ headers: ifMatch(version) }));
   }
 
   /**
@@ -350,8 +343,8 @@ export class ProfileApi {
    * @returns {Promise<EmailChangeCode>} Where the code went and when another can be asked for.
    */
   public async requestEmailChange(email: string, userId: string): Promise<EmailChangeCode> {
-    return this.bound(userId, async () =>
-      toEmailChangeCode(await firstValueFrom(this.account.requestEmailChange({ email }))),
+    return toEmailChangeCode(
+      await this.bound(userId, () => this.account.requestEmailChange({ email })),
     );
   }
 
@@ -367,8 +360,8 @@ export class ProfileApi {
    * @returns {Promise<AccountProfile>} The account with its new address.
    */
   public async confirmEmailChange(code: string, userId: string): Promise<AccountProfile> {
-    return this.bound(userId, async () =>
-      toAccountProfile(await firstValueFrom(this.account.confirmEmailChange({ code }))),
+    return toAccountProfile(
+      await this.bound(userId, () => this.account.confirmEmailChange({ code })),
     );
   }
 
@@ -384,7 +377,7 @@ export class ProfileApi {
    * @returns {Promise<void>} Resolves once the deletion is scheduled.
    */
   public async scheduleDeletion(userId: string): Promise<void> {
-    await this.bound(userId, () => firstValueFrom(this.account.scheduleAccountDeletion({})));
+    await this.bound(userId, () => this.account.scheduleAccountDeletion({}));
   }
 
   /**
@@ -474,34 +467,23 @@ export class ProfileApi {
    *
    * @description
    * Runs a write under the exclusive session lock once the session is checked to belong to the
-   * account it is made for. A failure before the request left (the lock, an account check that
-   * failed or did not answer within 8 s) rejects with `WriteNotSentError`, so the caller never
-   * takes it for a lost answer of the write.
+   * account it is made for (`SessionAccount.write`). A failure before the request left (the lock,
+   * an account check that failed or did not answer within 8 s) rejects with `WriteNotSentError`,
+   * so the caller never takes it for a lost answer of the write; a request not answered within
+   * the lock's bound is cancelled and rejects with `WriteOutcomeUnknownError`.
    *
    * @template T
    * @param {string} userId - The account the write is made for.
-   * @param {() => Promise<T>} write - The request.
+   * @param {() => Observable<T>} write - The request, sent once the account is checked.
    * @returns {Promise<T>} The request's result.
    * @throws {AccountChangedError} When the session belongs to another account, or to none.
    * @throws {WriteNotSentError} When the write could not be sent.
+   * @throws {WriteOutcomeUnknownError} When the request was not answered within the lock's bound.
    */
-  private async bound<T>(userId: string, write: () => Promise<T>): Promise<T> {
-    const progress: { sent: boolean } = { sent: false };
-    try {
-      return await firstValueFrom(
-        withSessionLock(() =>
-          defer(async (): Promise<T> => {
-            const user: CurrentUser = await this.sessionAccount.current();
-            if (user.id !== userId) throw new AccountChangedError();
-            progress.sent = true;
-            return write();
-          }),
-        ),
-      );
-    } catch (error: unknown) {
-      if (progress.sent || error instanceof AccountChangedError) throw error;
-      throw new WriteNotSentError(error);
-    }
+  private bound<T>(userId: string, write: () => Observable<T>): Promise<T> {
+    return this.sessionAccount.write(userId, (signal: AbortSignal): Promise<T> =>
+      underLock(write(), signal),
+    );
   }
   // #endregion
 }

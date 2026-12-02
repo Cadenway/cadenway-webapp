@@ -3,11 +3,17 @@
     <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.federated.heading">
       Signing in
     </h1>
-    @if (refused()) {
+    @if (failure(); as failure) {
       <cw-alert variant="destructive" role="alert">
-        <cw-alert-description i18n="@@auth.federated.refused"
-          >This sign-in method cannot be used.</cw-alert-description
-        >
+        @if (failure === 'unconfirmed') {
+          <cw-alert-description i18n="@@auth.federated.unconfirmed"
+            >Your sign-in could not be confirmed. Try again in a moment.</cw-alert-description
+          >
+        } @else {
+          <cw-alert-description i18n="@@auth.federated.refused"
+            >This sign-in method cannot be used.</cw-alert-description
+          >
+        }
       </cw-alert>
       <a cwButton variant="ghost" class="w-full" routerLink="/login" [replaceUrl]="true">
         <ng-icon name="phosphorArrowLeftBold" aria-hidden="true" />

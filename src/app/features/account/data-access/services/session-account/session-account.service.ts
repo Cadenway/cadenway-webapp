@@ -1,10 +1,12 @@
 import { inject, Service } from '@angular/core';
 import { AuthService, type CurrentUser } from '@cadenway/api-client';
-import { firstValueFrom, timeout } from 'rxjs';
+import { defer, firstValueFrom, timeout } from 'rxjs';
 
 import { readProblem } from '@core/api';
+import { withSessionLock } from '@features/auth';
 
 import { AccountChangedError } from '../notification-preferences-api/account-changed.error';
+import { WriteNotSentError } from '../notification-preferences-api/write-not-sent.error';
 
 /**
  * Constant ACCOUNT_CHECK_TIMEOUT_MS
@@ -29,7 +31,8 @@ export const ACCOUNT_CHECK_TIMEOUT_MS: number = 8_000;
  * session's account (`AuthService.getCurrentUser`) within `ACCOUNT_CHECK_TIMEOUT_MS`. A `401`
  * means the session holds no account (`AccountChangedError`); a check that does not answer in
  * time rejects with rxjs's `TimeoutError`, which a write's caller classifies as not sent
- * (`WriteNotSentError`), since the check runs before the write leaves.
+ * (`WriteNotSentError`), since the check runs before the write leaves. `write` runs that check and
+ * a write under the exclusive session lock for every account data-access service.
  */
 @Service()
 export class SessionAccount {
@@ -84,6 +87,45 @@ export class SessionAccount {
     const user: CurrentUser = await this.current();
     if (user.id !== userId) throw new AccountChangedError();
     return user;
+  }
+
+  /**
+   * Method write
+   *
+   * @description
+   * Runs a write under Auth's exclusive session lock once `check` confirmed the account, so it
+   * never reaches another account. The lock bounds the check and the write together
+   * (`withSessionLock`): the write receives the lock's signal and sends its requests through
+   * `underLock`, so a write the bound cuts short is cancelled and nothing is sent once the lock
+   * is released. A failure before the write was sent (the lock, a stalled or failed check, a bound
+   * that expired during the check) rejects with `WriteNotSentError`; a write sent but not settled
+   * within the bound rejects with `WriteOutcomeUnknownError`, an unknown outcome.
+   *
+   * @template T
+   * @param {string} userId - The account the caller shows.
+   * @param {(signal: AbortSignal) => Promise<T>} send - Sends the write, given the lock's signal.
+   * @returns {Promise<T>} The write's answer.
+   * @throws {AccountChangedError} When another account, or none, holds the session.
+   * @throws {WriteNotSentError} When the write could not be sent.
+   * @throws {WriteOutcomeUnknownError} When the write did not settle within the lock's bound.
+   */
+  public async write<T>(userId: string, send: (signal: AbortSignal) => Promise<T>): Promise<T> {
+    const progress: { sent: boolean } = { sent: false };
+    try {
+      return await firstValueFrom(
+        withSessionLock((signal: AbortSignal) =>
+          defer(async (): Promise<T> => {
+            await this.check(userId);
+            signal.throwIfAborted();
+            progress.sent = true;
+            return send(signal);
+          }),
+        ),
+      );
+    } catch (error: unknown) {
+      if (progress.sent || error instanceof AccountChangedError) throw error;
+      throw new WriteNotSentError(error);
+    }
   }
   // #endregion
 }

@@ -16,6 +16,7 @@ import {
 } from '@ngrx/signals';
 
 import { type ApiProblem, readProblem } from '@core/api';
+import { WriteOutcomeUnknownError } from '@features/auth';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -214,14 +215,16 @@ interface SignInProvidersStoreInstance {
  *
  * @description
  * Whether a failed removal may still have been applied: its answer was lost (no status), timed
- * out (`408`) or the gateway failed (`5xx`), except `503 upstream.unavailable`, which applied
- * nothing (identity-service does not serve the route yet, or could not verify a company sign-in
+ * out (`408`), the gateway failed (`5xx`) or the session lock's bound cut it short
+ * (`WriteOutcomeUnknownError`), except `503 upstream.unavailable`, which applied nothing
+ * (identity-service does not serve the route yet, or could not verify a company sign-in
  * membership, and keeps the link).
  *
  * @param {unknown} error - What the write rejected with.
  * @returns {boolean} Whether its outcome is unknown.
  */
 function isUncertain(error: unknown): boolean {
+  if (error instanceof WriteOutcomeUnknownError) return true;
   const problem: ApiProblem | null = readProblem(error);
   if (problem === null) return false;
   if (problem.status === 503 && problem.code === 'upstream.unavailable') return false;

@@ -277,6 +277,18 @@ describe('EmailChangeDialog', () => {
     expect(byTestId(fixture, 'email-change-address-error')).toBeNull();
   });
 
+  it('warns that a code may not have been sent, never that it could not be', async () => {
+    store.requestEmailChange.mockResolvedValueOnce({ outcome: 'unconfirmed' });
+    typeAddress(fixture, 'camille@ateliernord.fr');
+    submit(fixture);
+
+    await expect.poll(() => toasts.warning.mock.calls.length).toBe(1);
+    expect(toasts.warning).toHaveBeenCalledWith('The code may not have been sent', {
+      description: 'Check your inbox in a moment. If no code arrives, ask for a new one.',
+    });
+    expect(toasts.error).not.toHaveBeenCalled();
+  });
+
   it('warns when a lost confirmation cannot be confirmed and keeps the code step', async () => {
     store.confirmEmailChange.mockResolvedValueOnce('unconfirmed');
     typeAddress(fixture, 'camille@ateliernord.fr');

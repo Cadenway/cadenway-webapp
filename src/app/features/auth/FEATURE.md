@@ -44,7 +44,9 @@ its children matches falls through to the next application route.
 | `.`           | workspace, account, search |
 
 `.` exports `withSessionLock`, the cross-tab session lock that serializes organization switches with
-the session cookie, and `SignOut`, which closes the session under that lock and opens
+the session cookie; `underLock`, which sends a request inside a locked operation so the lock's end
+cancels it; `WriteOutcomeUnknownError`, the failure of an exclusive operation the lock's bound cut
+short; and `SignOut`, which closes the session under that lock and opens
 `/logged-out?reason=signed-out` with a replacing navigation (the account menu and the command
 palette use it; a refusal resolves `false` and leaves the page as it was). `SignOut.leaveLocally()`
 does the same on the device without the request: it forgets the person's device data and opens the
@@ -96,6 +98,23 @@ was scheduled, whose session the gateway already ended.
   the session's organization switch run under the exclusive `withSessionLock`. After a creation,
   the switch to the new organization, the check that it is current and the logo upload run under
   one exclusive lock, so another tab cannot redirect the logo.
+- `withSessionLock` bounds every operation once the lock is granted, so a gateway connection that
+  stays open without answering cannot block sign-in, sign-out and the other tabs: a shared read
+  8 s (rxjs `TimeoutError`), an exclusive operation `SESSION_WRITE_BOUND_MS` (20 s: an account
+  write is an 8 s account check plus the write, and a normal write answers in well under a
+  second), the entry into a created organization with a logo 60 s (`LOGO_ENTRY_BOUND_MS`, a 5 MiB
+  upload on a slow connection). Past its bound the operation's requests are cancelled, its signal
+  aborts, the lock is released and an exclusive operation fails with `WriteOutcomeUnknownError`:
+  the gateway may still apply it, so it is never shown as a refusal. A sign-in, its second step,
+  the address verification or the federated continuation cut short reads the session again
+  (`currentAccount`): a session of the address it was for (any, for the continuation) opens as if
+  answered; otherwise the problem carries `outcomeUnknown`, which the screens show as
+  `Sign-in is unavailable` or, on the continuation, as `auth.federated.unconfirmed` (the sign-in
+  could not be confirmed), never as a refused key or method. A sign-out cut short counts as done
+  once the session reads `401`; a switch cut short (`OrganizationApi.choose`) once the current
+  organization reads as the chosen one; otherwise each fails as when the gateway is unavailable.
+  An entry into a created organization cut short opens `/organizations`, which reads the
+  organizations again.
 - A session that opens remembers its account (name and address only) in `localStorage` only when
   `Stay signed in for 30 days` (`auth.login.remember`) is ticked, then opens `?next=`, else `/<slug>` of the
   session's organization, else `/organizations`. A reserved slug (`RESERVED_SLUGS` of
@@ -201,7 +220,7 @@ These units have no mockup wording, or adapt it to the contract.
 | Unit                                                                                                                                                                                                                                                     | Reason                                                                                                                                                          |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `auth.login.unverified`, `auth.login.unavailable`, `auth.login.password-required`                                                                                                                                                                        | States the mockup does not draw: unverified address, unavailable gateway, empty password.                                                                       |
-| `auth.federated.refused`, `auth.federated.title`, `auth.federated.heading`, `auth.federated.pending`                                                                                                                                                     | The provider return screen is not in the mockup.                                                                                                                |
+| `auth.federated.refused`, `auth.federated.unconfirmed`, `auth.federated.title`, `auth.federated.heading`, `auth.federated.pending`                                                                                                                       | The provider return screen is not in the mockup.                                                                                                                |
 | `auth.two-step.code-invalid`, `auth.two-step.key-refused`, `auth.two-step.locked`, `auth.two-step.expired`                                                                                                                                               | `Mfa.dc.html` draws no refused answer.                                                                                                                          |
 | `auth.two-step.key-one`, `auth.two-step.backup-left-one`, `auth.reset.device-one`, `auth.reset.done-closed-one`, `auth.login.invalid-attempt-one`                                                                                                        | Singular forms of mockup sentences written for several.                                                                                                         |
 | `auth.signup.name-required`, `auth.signup.password-short`, `auth.signup.password-compromised`, `auth.signup.replaced`                                                                                                                                    | Sign-up refusals of the contract the mockup does not draw.                                                                                                      |

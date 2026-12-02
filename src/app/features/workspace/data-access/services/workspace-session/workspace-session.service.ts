@@ -184,7 +184,9 @@ export class WorkspaceSession {
    * @description
    * Runs a sequence of session reads and writes under one exclusive browser session lock. Once the
    * lock is granted the whole sequence runs to its end, even if the subscriber unsubscribes (a
-   * cancelled navigation), so a read is never followed by half a switch. Without Web Locks the
+   * cancelled navigation), so a read is never followed by half a switch. The lock bounds it
+   * (`withSessionLock`, 20 s): a sequence still unanswered then is cancelled and the result is
+   * status zero, as for no answer, since a switch may have been applied. Without Web Locks the
    * sequence is not started and the result is status zero.
    *
    * @template T

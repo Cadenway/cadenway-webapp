@@ -22,7 +22,8 @@ import { AuthFlowStore, type SessionResult } from '../../../state/auth-flow/auth
  * The return from a provider (`/auth/federated/continue`, the path the gateway imposes). It
  * redeems the HttpOnly continuation cookie once (`finishFederatedSignIn`, an empty body), then
  * opens the destination, or `/login/two-step` for an account with two-step verification. A refused
- * continuation shows an error and `Other sign-in methods`.
+ * continuation shows an error and `Other sign-in methods`; one whose answer did not come within the
+ * session lock's bound, and after which no session reads, says the sign-in could not be confirmed.
  */
 @Component({
   selector: 'cw-federated-continue-page',
@@ -65,15 +66,17 @@ export class FederatedContinuePage implements OnInit {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
   /**
-   * Property refused
+   * Property failure
    *
    * @description
-   * Whether the continuation was refused.
+   * How the continuation failed: `refused`, or `unconfirmed` when its answer did not come within
+   * the session lock's bound and no session read afterwards, so it may not be called a refusal;
+   * null while it runs or once it succeeded.
    *
-   * @type {WritableSignal<boolean>}
+   * @type {WritableSignal<'refused' | 'unconfirmed' | null>}
    * @readonly
    */
-  protected readonly refused: WritableSignal<boolean> = signal(false);
+  protected readonly failure: WritableSignal<'refused' | 'unconfirmed' | null> = signal(null);
   // #endregion
 
   // #region Methods
@@ -99,7 +102,7 @@ export class FederatedContinuePage implements OnInit {
     const result: SessionResult = await this.flow.finishFederatedSignIn();
     if (this.destroyRef.destroyed) return;
     if (result.kind === 'failed') {
-      this.refused.set(true);
+      this.failure.set(result.problem.outcomeUnknown === true ? 'unconfirmed' : 'refused');
       return;
     }
     await this.router.navigateByUrl(

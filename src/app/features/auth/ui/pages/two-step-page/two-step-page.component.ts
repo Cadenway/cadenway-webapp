@@ -300,7 +300,9 @@ export class TwoStepPage implements OnInit {
       case 'auth.challenge-expired':
         return $localize`:@@auth.two-step.expired:The verification expired. Sign in again.`;
       default:
-        return problem.status === 0 && this.method() === 'security-key'
+        return problem.status === 0 &&
+          problem.outcomeUnknown !== true &&
+          this.method() === 'security-key'
           ? $localize`:@@auth.two-step.key-refused:This key was not recognized.`
           : $localize`:@@auth.login.unavailable:Sign-in is unavailable. Try again in a moment.`;
     }

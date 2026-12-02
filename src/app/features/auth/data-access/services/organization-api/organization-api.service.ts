@@ -29,7 +29,12 @@ import type {
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
-import { withSessionLock } from '../../../services/session-lock/session-lock.service';
+import {
+  SESSION_WRITE_BOUND_MS,
+  underLock,
+  withSessionLock,
+} from '../../../services/session-lock/session-lock.service';
+import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 import {
   invitationLinkPreview,
   organizationChoice,
@@ -48,6 +53,19 @@ import {
  * @type {number}
  */
 const MEMBERSHIP_ATTEMPTS: number = 5;
+
+/**
+ * Constant LOGO_ENTRY_BOUND_MS
+ *
+ * @description
+ * How long the entry into a created organization may hold the exclusive session lock when it
+ * uploads a logo, in milliseconds: up to five switch attempts a second apart, the current
+ * organization's read and a logo of up to 5 MiB sent over a slow connection, which
+ * `SESSION_WRITE_BOUND_MS` would cut short.
+ *
+ * @type {number}
+ */
+const LOGO_ENTRY_BOUND_MS: number = 60_000;
 
 /**
  * Constant RETRY_DELAY_MS
@@ -447,28 +465,53 @@ export class OrganizationApi {
    * lock or between retries, no switch is sent; it is checked again once the lock is held, right
    * before the request. A request already sent is not undone.
    * @returns {Promise<void>} Resolves once the session moved; rejects with the signal's reason once
-   * abandoned.
+   * abandoned. A switch not answered within the session lock's bound is cancelled and the session's
+   * current organization read again: the switch resolves when it reads as the chosen one, and
+   * rejects with `WriteOutcomeUnknownError` otherwise.
    */
   public async choose(
     organizationId: string,
     justJoined: boolean = false,
     signal?: AbortSignal,
   ): Promise<void> {
-    await retryOn(
-      () =>
-        firstValueFrom(
-          untilAborted(
-            withSessionLock(() => {
-              signal?.throwIfAborted();
-              return this.organizations.switchOrganization({ organizationId });
-            }),
-            signal,
+    try {
+      await retryOn(
+        () =>
+          firstValueFrom(
+            untilAborted(
+              withSessionLock(() => {
+                signal?.throwIfAborted();
+                return this.organizations.switchOrganization({ organizationId });
+              }),
+              signal,
+            ),
           ),
-        ),
-      (status: number) => status === 404,
-      justJoined ? MEMBERSHIP_ATTEMPTS : 1,
-      signal,
-    );
+        (status: number) => status === 404,
+        justJoined ? MEMBERSHIP_ATTEMPTS : 1,
+        signal,
+      );
+    } catch (error: unknown) {
+      if (!(error instanceof WriteOutcomeUnknownError)) throw error;
+      if (!(await this.isCurrent(organizationId))) throw error;
+    }
+  }
+
+  /**
+   * Method isCurrent
+   *
+   * @description
+   * Whether the session's current organization reads as the given one, after a switch whose
+   * outcome is unknown. A failed read proves nothing and answers false.
+   *
+   * @param {string} organizationId - The organization the switch was for.
+   * @returns {Promise<boolean>} Whether the session is in it.
+   */
+  private async isCurrent(organizationId: string): Promise<boolean> {
+    try {
+      return (await this.current()).id === organizationId;
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -525,17 +568,25 @@ export class OrganizationApi {
    * membership propagates. Before uploading, the session's current organization is read again and
    * must be the created one; a logo that cannot be uploaded never undoes the creation.
    *
+   * The lock holds for `SESSION_WRITE_BOUND_MS`, or `LOGO_ENTRY_BOUND_MS` with a logo to upload;
+   * past it every request under way is cancelled, nothing more is sent, and the call rejects with
+   * `WriteOutcomeUnknownError`.
+   *
    * @param {string} organizationId - The created organization.
    * @param {File | null} logo - A PNG or SVG image of at most 5 MiB, or null.
    * @returns {Promise<{ readonly logoFailed: boolean }>} Whether a chosen logo was not uploaded;
-   * rejects when the session could not move to the organization.
+   * rejects when the session could not move to the organization, or may not have.
    */
   public async enterCreated(
     organizationId: string,
     logo: File | null,
   ): Promise<{ readonly logoFailed: boolean }> {
     return firstValueFrom(
-      withSessionLock(() => from(this.enterCreatedUnlocked(organizationId, logo))),
+      withSessionLock(
+        (signal: AbortSignal) => from(this.enterCreatedUnlocked(organizationId, logo, signal)),
+        'exclusive',
+        logo === null ? SESSION_WRITE_BOUND_MS : LOGO_ENTRY_BOUND_MS,
+      ),
     );
   }
 
@@ -543,25 +594,33 @@ export class OrganizationApi {
    * Method enterCreatedUnlocked
    *
    * @description
-   * The sequence of `enterCreated`, run while the caller holds the exclusive session lock.
+   * The sequence of `enterCreated`, run while the caller holds the exclusive session lock. Every
+   * request goes through `underLock`, so none runs once the lock is released.
    *
    * @param {string} organizationId - The created organization.
    * @param {File | null} logo - The logo, or null.
+   * @param {AbortSignal} signal - The lock's signal.
    * @returns {Promise<{ readonly logoFailed: boolean }>} Whether a chosen logo was not uploaded.
    */
   private async enterCreatedUnlocked(
     organizationId: string,
     logo: File | null,
+    signal: AbortSignal,
   ): Promise<{ readonly logoFailed: boolean }> {
     await retryOn(
-      () => firstValueFrom(this.organizations.switchOrganization({ organizationId })),
+      () => underLock(this.organizations.switchOrganization({ organizationId }), signal),
       (status: number) => status === 404,
       MEMBERSHIP_ATTEMPTS,
+      signal,
     );
     if (logo === null) return { logoFailed: false };
     try {
-      if ((await this.current()).id !== organizationId) return { logoFailed: true };
-      await this.uploadLogo(logo);
+      const current: Organization = await underLock(
+        this.organizations.getCurrentOrganization({ cache: 'no-store' }),
+        signal,
+      );
+      if (current.id !== organizationId) return { logoFailed: true };
+      await this.uploadLogo(logo, signal);
       return { logoFailed: false };
     } catch {
       return { logoFailed: true };
@@ -577,10 +636,11 @@ export class OrganizationApi {
    * owner or an admin, and the session must already be in it.
    *
    * @param {File} logo - A PNG or SVG image of at most 5 MiB.
+   * @param {AbortSignal} signal - The session lock's signal, which cancels the upload.
    * @returns {Promise<void>} Resolves once the logo is published.
    */
-  private async uploadLogo(logo: File): Promise<void> {
-    const upload: ProfileMediaUpload = await firstValueFrom(
+  private async uploadLogo(logo: File, signal: AbortSignal): Promise<void> {
+    const upload: ProfileMediaUpload = await underLock(
       this.media.startOrganizationLogoUpload(
         {
           contentType: logo.type === 'image/svg+xml' ? 'image/svg+xml' : 'image/png',
@@ -588,12 +648,13 @@ export class OrganizationApi {
         },
         { headers: { 'Idempotency-Key': crypto.randomUUID() } },
       ),
+      signal,
     );
     const body: FormData = new FormData();
     for (const [name, value] of Object.entries(upload.fields)) body.append(name, value);
     body.append('file', logo);
-    await firstValueFrom(this.http.post(upload.url, body, { responseType: 'text' }));
-    await firstValueFrom(this.media.setOrganizationLogo({ uploadId: upload.uploadId }));
+    await underLock(this.http.post(upload.url, body, { responseType: 'text' }), signal);
+    await underLock(this.media.setOrganizationLogo({ uploadId: upload.uploadId }), signal);
   }
   // #endregion
 }

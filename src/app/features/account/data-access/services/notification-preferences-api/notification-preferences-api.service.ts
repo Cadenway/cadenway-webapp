@@ -8,7 +8,7 @@ import {
 import { defer, firstValueFrom } from 'rxjs';
 
 import { type ApiProblem, hasProblemCode, readProblem } from '@core/api';
-import { withSessionLock } from '@features/auth';
+import { underLock, withSessionLock } from '@features/auth';
 
 import type {
   NotificationChannels,
@@ -139,7 +139,8 @@ function ifMatch(version: number): Record<string, string> {
  * other account can sign in between the check and the request. A request for an account that is
  * no longer signed in rejects with `AccountChangedError` and sends nothing. Other failures reject
  * with the gateway's `HttpErrorResponse`; a write stopped before its patch left rejects with
- * `WriteNotSentError`.
+ * `WriteNotSentError`, and one not answered within the session lock's bound is cancelled and
+ * rejects with `WriteOutcomeUnknownError` (`isUncertainWrite`).
  */
 @Service()
 export class NotificationPreferencesApi {
@@ -229,27 +230,16 @@ export class NotificationPreferencesApi {
     userId: string,
   ): Promise<NotificationPreferences> {
     const patch: NotificationPreferencesPatch = toNotificationPreferencesPatch(change);
-    const progress: { sent: boolean } = { sent: false };
-    try {
-      return await firstValueFrom(
-        withSessionLock(() =>
-          defer(async (): Promise<NotificationPreferences> => {
-            await this.sessionAccount.check(userId);
-            progress.sent = true;
-            return toNotificationPreferences(
-              await firstValueFrom(
-                this.preferences.updateNotificationPreferences(patch, {
-                  headers: ifMatch(version),
-                }),
-              ),
-            );
-          }),
+    return this.sessionAccount.write(
+      userId,
+      async (signal: AbortSignal): Promise<NotificationPreferences> =>
+        toNotificationPreferences(
+          await underLock(
+            this.preferences.updateNotificationPreferences(patch, { headers: ifMatch(version) }),
+            signal,
+          ),
         ),
-      );
-    } catch (error: unknown) {
-      if (progress.sent || error instanceof AccountChangedError) throw error;
-      throw new WriteNotSentError(error);
-    }
+    );
   }
   // #endregion
 }

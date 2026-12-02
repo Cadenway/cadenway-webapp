@@ -203,6 +203,36 @@ describe('WorkspaceSession', () => {
     expect(modes).toEqual(['exclusive']);
   });
 
+  it('cancels a switch the gateway never answers at the lock bound and reports no answer', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: (
+            _name: string,
+            _options: LockOptions,
+            run: () => Promise<void>,
+          ): Promise<void> => run(),
+        },
+      });
+
+      const result: Promise<WorkspaceResult<void>> = firstValueFrom(
+        session.exclusive(() => session.switchOrganization('id-lumen')),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      const request: TestRequest = http.expectOne({
+        method: 'PUT',
+        url: '/v1/session/organization',
+      });
+      await vi.advanceTimersByTimeAsync(20_000);
+
+      expect(request.cancelled).toBe(true);
+      await expect(result).resolves.toEqual({ ok: false, problem: { status: 0, code: null } });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('starts nothing when the browser cannot coordinate the session', async () => {
     vi.stubGlobal('navigator', {});
 
