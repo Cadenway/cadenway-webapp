@@ -10,22 +10,24 @@
     Workload per person
   </h2>
   @for (row of rows(); track row.person.id) {
-    <div class="flex items-start gap-2" data-testid="workload-row">
-      <span
-        class="mt-px flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground"
-        aria-hidden="true"
-        >{{ row.person.initials }}</span
-      >
-      <cw-meter
-        class="min-w-0 flex-1"
-        [value]="row.count"
-        [max]="threshold()"
-        [zone]="row.zone"
-        [label]="row.person.name"
-        [note]="notes[row.zone]"
-        [format]="format"
-      />
-    </div>
+    <cw-meter
+      data-testid="workload-row"
+      notePlacement="header"
+      [value]="row.count"
+      [max]="threshold()"
+      [zone]="row.zone"
+      [label]="row.person.name"
+      [note]="notes[row.zone]"
+      [format]="format"
+    >
+      <ng-template cwMeterLeading>
+        <span
+          class="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground"
+          aria-hidden="true"
+          >{{ row.person.initials }}</span
+        >
+      </ng-template>
+    </cw-meter>
   } @empty {
     <p class="text-sm text-muted-foreground" i18n="@@dashboards.workload.empty">
       No open task is assigned.

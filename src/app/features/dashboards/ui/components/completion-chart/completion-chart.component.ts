@@ -16,15 +16,6 @@ import {
   type CwChartDatum,
   type CwChartSeries,
 } from '@cadenway/ui/components/chart';
-import {
-  CwTable,
-  CwTableBody,
-  CwTableCell,
-  CwTableContainer,
-  CwTableHead,
-  CwTableHeader,
-  CwTableRow,
-} from '@cadenway/ui/components/table';
 import { NgIcon } from '@ng-icons/core';
 
 import type { DashboardCompletionWeek } from '../../../models/team-dashboard/team-dashboard.interface';
@@ -77,7 +68,8 @@ interface CompletionBar {
  * @description
  * The `Tasks completed per week` card of the dashboard (`App.dc.html` lines 1812-1849): a bar per
  * week (`cw-chart`, `size="lg"`, `chart-1`), labelled `W45` after the ISO week, and a ghost button
- * that swaps it for a table of the same values (`Show the table`, `Show the chart`). The current
+ * in the card header (the mockup's place) that switches the chart's two-way `view` to its visible
+ * `table[cwTable]` of the same values and back (`Show the table`, `Show the chart`). The current
  * week, the last one, is the chart's `current` category: its bar is lighter and reads
  * `W45 (current week)` in the tooltip and the announcement. `valueLabels="peak"` writes the
  * highest weeks' and the current week's values over their bars (lines 1819-1828). The chart's
@@ -86,18 +78,7 @@ interface CompletionBar {
  */
 @Component({
   selector: 'cw-completion-chart',
-  imports: [
-    CwButton,
-    CwChart,
-    CwTable,
-    CwTableBody,
-    CwTableCell,
-    CwTableContainer,
-    CwTableHead,
-    CwTableHeader,
-    CwTableRow,
-    NgIcon,
-  ],
+  imports: [CwButton, CwChart, NgIcon],
   host: { class: 'flex min-w-0 flex-col' },
   templateUrl: './completion-chart.component.html',
 })
@@ -143,7 +124,7 @@ export class CompletionChart {
    * Property weekHeader
    *
    * @description
-   * Header of the week column, in the table and the chart's hidden table.
+   * Header of the week column of the chart's tables.
    *
    * @type {string}
    * @readonly

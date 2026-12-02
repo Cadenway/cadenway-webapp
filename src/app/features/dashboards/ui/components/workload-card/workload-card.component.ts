@@ -1,5 +1,5 @@
 import { Component, computed, input, type InputSignal, type Signal } from '@angular/core';
-import { CwMeter, type CwMeterFormat } from '@cadenway/ui/components/meter';
+import { CwMeter, type CwMeterFormat, CwMeterLeadingDef } from '@cadenway/ui/components/meter';
 
 import type {
   WorkloadRow,
@@ -11,15 +11,16 @@ import type {
  *
  * @description
  * The `Workload per person` card of the dashboard (`App.dc.html` lines 1851-1860): for each
- * assignee, their initials beside a `cw-meter` named after them, `n / 6` against the threshold
+ * assignee, a `cw-meter` named after them, their initials before the name (`cwMeterLeading`,
+ * `?` for a member the directory does not hold yet), `n / 6` against the threshold
  * (the meter's `max`, so a load above it fills the track), in the zone the store gave: `High load`
- * (balise) from one task under the threshold, `Overloaded` (grenat) above it. The meter writes its
- * note under the track, where the mockup writes it after the name. The caption says what is
+ * (balise) from one task under the threshold, `Overloaded` (grenat) above it, the note written
+ * after the name as in the mockup (`notePlacement="header"`). The caption says what is
  * measured. Without any assignee the card says so. Presentational: inputs only.
  */
 @Component({
   selector: 'cw-workload-card',
-  imports: [CwMeter],
+  imports: [CwMeter, CwMeterLeadingDef],
   host: { class: 'block' },
   templateUrl: './workload-card.component.html',
 })

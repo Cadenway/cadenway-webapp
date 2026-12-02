@@ -23,46 +23,23 @@
       <ng-icon name="phosphorTableBold" aria-hidden="true" />{{ toggleLabel() }}
     </button>
   </div>
+  <cw-chart
+    type="bar"
+    size="lg"
+    x="week"
+    [current]="currentWeek()"
+    valueLabels="peak"
+    [legend]="false"
+    [data]="data()"
+    [series]="series"
+    [ariaLabel]="ariaLabel()"
+    [categoryFormat]="categoryFormat()"
+    [categoryHeader]="weekHeader"
+    [(view)]="view"
+  />
   @if (view() === 'chart') {
-    <cw-chart
-      type="bar"
-      size="lg"
-      x="week"
-      [current]="currentWeek()"
-      valueLabels="peak"
-      [legend]="false"
-      [data]="data()"
-      [series]="series"
-      [ariaLabel]="ariaLabel()"
-      [categoryFormat]="categoryFormat()"
-      [categoryHeader]="weekHeader"
-    />
     <p class="text-xs text-muted-foreground" i18n="@@dashboards.chart.caption">
       The last, lighter bar is the current week.
     </p>
-  } @else {
-    <cw-table-container>
-      <table
-        cwTable
-        size="sm"
-        aria-labelledby="dashboards-completions-title"
-        data-testid="completion-table"
-      >
-        <thead cwTableHeader>
-          <tr cwTableRow>
-            <th cwTableHead>{{ weekHeader }}</th>
-            <th cwTableHead align="end" class="w-32">{{ series[0].label }}</th>
-          </tr>
-        </thead>
-        <tbody cwTableBody>
-          @for (bar of bars(); track $index) {
-            <tr cwTableRow>
-              <td cwTableCell>{{ bar.label }}</td>
-              <td cwTableCell align="end" class="tabular-nums">{{ bar.completed }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </cw-table-container>
   }
 </section>
