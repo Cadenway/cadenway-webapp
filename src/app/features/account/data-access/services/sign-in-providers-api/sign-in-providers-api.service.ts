@@ -26,14 +26,16 @@ import { SessionAccount } from '../session-account/session-account.service';
  * Function underLock
  *
  * @description
- * Sends a read held by the session lock and cancels it when the lock ends: the request is
- * unsubscribed and the promise rejects with the lock signal's reason.
+ * Runs a single-answer observable until a signal aborts: it is then unsubscribed and the promise
+ * rejects with the signal's reason. Used for the reads held by the session lock (the signal
+ * `withSessionLock` aborts when it releases the lock) and for the lock request itself (the
+ * caller's signal, whose abort withdraws it).
  *
  * @template T
- * @param {Observable<T>} request - The generated client call.
- * @param {AbortSignal} lockSignal - The signal `withSessionLock` aborts when it releases the lock.
+ * @param {Observable<T>} request - The observable.
+ * @param {AbortSignal} lockSignal - The signal that cancels it.
  * @returns {Promise<T>} The answer.
- * @throws {unknown} The signal's reason once the lock ended.
+ * @throws {unknown} The signal's reason once it aborted.
  */
 function underLock<T>(request: Observable<T>, lockSignal: AbortSignal): Promise<T> {
   lockSignal.throwIfAborted();
@@ -100,32 +102,34 @@ export class SignInProvidersApi {
    * card never shows the links of an account another tab signed in meanwhile.
    *
    * @param {string} userId - The account the page shows.
-   * @param {AbortSignal} [signal] - Aborts the read when the page no longer needs it.
+   * @param {AbortSignal} [signal] - Aborts the read when the page no longer needs it: a read
+   * still waiting for the lock never runs, and one under way is cancelled.
    * @returns {Promise<SignInProvidersOverview>} The card.
    * @throws {AccountChangedError} When another account holds the session.
    */
   public async overview(userId: string, signal?: AbortSignal): Promise<SignInProvidersOverview> {
     signal?.throwIfAborted();
-    return firstValueFrom(
-      withSessionLock(
-        (lockSignal: AbortSignal) =>
-          defer(async (): Promise<SignInProvidersOverview> => {
-            await this.sessionAccount.check(userId);
-            // The shared lock is released after 8 s: an account check that answers later runs
-            // outside it, where another tab may have changed the session, so nothing more is
-            // read then, and the reads under way are cancelled when the lock ends.
-            lockSignal.throwIfAborted();
-            const [enabled, linked]: [EnabledSignInProviders, LinkedSignInProviders] =
-              await Promise.all([
-                underLock(this.providers.listEnabledSignInProviders(), lockSignal),
-                underLock(this.providers.listLinkedSignInProviders(), lockSignal),
-              ]);
-            lockSignal.throwIfAborted();
-            return toSignInProvidersOverview(enabled, linked);
-          }),
-        'shared',
-      ),
+    const read: Observable<SignInProvidersOverview> = withSessionLock(
+      (lockSignal: AbortSignal) =>
+        defer(async (): Promise<SignInProvidersOverview> => {
+          await this.sessionAccount.check(userId);
+          // The shared lock is released after 8 s: an account check that answers later runs
+          // outside it, where another tab may have changed the session, so nothing more is
+          // read then, and the reads under way are cancelled when the lock ends.
+          lockSignal.throwIfAborted();
+          const [enabled, linked]: [EnabledSignInProviders, LinkedSignInProviders] =
+            await Promise.all([
+              underLock(this.providers.listEnabledSignInProviders(), lockSignal),
+              underLock(this.providers.listLinkedSignInProviders(), lockSignal),
+            ]);
+          lockSignal.throwIfAborted();
+          return toSignInProvidersOverview(enabled, linked);
+        }),
+      'shared',
     );
+    // The caller's abort unsubscribes the lock request, which withdraws it while it waits and
+    // ends the lock (cancelling the reads) once held.
+    return signal === undefined ? firstValueFrom(read) : underLock(read, signal);
   }
 
   /**

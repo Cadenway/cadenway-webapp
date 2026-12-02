@@ -50,7 +50,9 @@ describe('SignInProviderLinkOutcome', () => {
       provider: 'github',
     });
     expect(finishLink).toHaveBeenCalledWith('u-camille');
+    expect(outcome.outcome()).toEqual({ kind: 'linked', provider: 'github' });
     expect(outcome.take()).toEqual({ kind: 'linked', provider: 'github' });
+    expect(outcome.outcome()).toBeNull();
     expect(outcome.take()).toBeNull();
   });
 

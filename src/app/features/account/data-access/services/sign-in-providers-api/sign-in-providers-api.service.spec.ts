@@ -116,6 +116,36 @@ describe('SignInProvidersApi', () => {
     vi.useRealTimers();
   });
 
+  it('never reads once the caller aborts while the read waits for the session lock', async () => {
+    let granted: (() => void) | null = null;
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, options: LockOptions, run: () => Promise<void>): Promise<void> =>
+          new Promise<void>((resolve: () => void, reject: (reason: Error) => void) => {
+            options.signal?.addEventListener('abort', () => {
+              reject(new Error('The lock request was withdrawn.'));
+            });
+            granted = () => {
+              void run().then(resolve);
+            };
+          }),
+      },
+    });
+    const controller: AbortController = new AbortController();
+    const read: Promise<unknown> = api.overview('u-camille', controller.signal);
+
+    controller.abort(new Error('The page left.'));
+    await expect(read).rejects.toThrow('The page left.');
+    (granted as (() => void) | null)?.();
+    await new Promise<void>((resolve: () => void) => {
+      setTimeout(resolve);
+    });
+
+    expect(auth.getCurrentUser).not.toHaveBeenCalled();
+    expect(providers['listEnabledSignInProviders']).not.toHaveBeenCalled();
+    expect(providers['listLinkedSignInProviders']).not.toHaveBeenCalled();
+  });
+
   it('starts, finishes and removes a link', async () => {
     await expect(api.startLink('u-camille', 'github')).resolves.toBe(
       'https://github.com/login/oauth/authorize?state=s',

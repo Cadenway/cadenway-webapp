@@ -3,11 +3,13 @@ import { DatePipe, DOCUMENT, formatDate } from '@angular/common';
 import {
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   LOCALE_ID,
   type Signal,
   signal,
+  untracked,
   type WritableSignal,
 } from '@angular/core';
 import {
@@ -127,8 +129,8 @@ const CONFIRMED_ACTIONS: ReadonlySet<SecurityAction> = new Set<SecurityAction>([
  * - `SignInProvidersCard`, read by the page-scoped `SignInProvidersStore` as a secondary read
  *   (its failure stays in the card with `Retry`). `Link` starts the provider's flow through the
  *   reauthentication, remembers the locale and hands the browser to the provider; the return
- *   (`SignInProviderLinkPage`) leaves its outcome in `SignInProviderLinkOutcome`, which this page
- *   takes once: `<Provider> linked` toasts, a refusal or an unconfirmed link shows as the card's
+ *   (`SignInProviderLinkPage`) publishes its outcome in `SignInProviderLinkOutcome`, which this
+ *   page takes once, also when it arrives after the page opened (the card is then read again): `<Provider> linked` toasts, a refusal or an unconfirmed link shows as the card's
  *   notice. `Unlink` removes the link through the reauthentication, without a confirmation, as
  *   the mockup does, and toasts `<Provider> unlinked`, or why it was refused (the last sign-in
  *   method: `Keep at least one method: password or linked provider.`).
@@ -506,14 +508,27 @@ export class SecurityPage implements UnsavedChanges {
    *
    * @description
    * Asks the browser to confirm closing the tab while a write is on its way or codes show, and
-   * shows the outcome a link continuation left for the `Sign-in providers` card.
+   * shows the outcome a link continuation leaves for the `Sign-in providers` card, when the page
+   * opens or whenever it arrives later, reading the card again then.
    *
    * @constructor
    */
   public constructor() {
     warnBeforeUnload((): boolean => this.hasUnsavedChanges());
-    const outcome: LinkFinishOutcome | null = this.linkOutcome.take();
-    if (outcome !== null) this.showLinkOutcome(outcome);
+    // The outcome may arrive after the page opened (the person left the continuation page while
+    // the finish was on its way): the card, read before the link existed, is then read again.
+    let opening: boolean = true;
+    effect((): void => {
+      const outcome: LinkFinishOutcome | null = this.linkOutcome.outcome();
+      const arrivedLater: boolean = !opening;
+      opening = false;
+      if (outcome === null) return;
+      untracked((): void => {
+        this.linkOutcome.take();
+        this.showLinkOutcome(outcome);
+        if (arrivedLater) this.providers.reload();
+      });
+    });
   }
   // #endregion
 

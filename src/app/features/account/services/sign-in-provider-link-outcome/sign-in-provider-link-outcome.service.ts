@@ -1,4 +1,4 @@
-import { inject, Service } from '@angular/core';
+import { inject, Service, type Signal, signal, type WritableSignal } from '@angular/core';
 
 import { readProblem } from '@core/api';
 
@@ -37,8 +37,9 @@ function isLost(status: number | undefined): boolean {
  * Finishes a link continuation for `SignInProviderLinkPage` and carries its outcome to the
  * `Sign-in providers` card of `SecurityPage`, which the page opens next. Provided by the
  * componentless parent of `ACCOUNT_ROUTES`, so both pages share it while the account settings
- * stay open; it holds no secret, only which provider was linked or why it was not. The card takes
- * the outcome once.
+ * stay open; it holds no secret, only which provider was linked or why it was not. It publishes
+ * the outcome as a signal, which `SecurityPage` watches and takes once, even when the person
+ * opened the page before the finish answered.
  *
  * `finish` redeems the continuation cookie once per call (the gateway clears it on every
  * outcome). A link made (`201`) is `linked`; a refusal of the contract keeps its reason and the
@@ -62,14 +63,28 @@ export class SignInProviderLinkOutcome {
   private readonly api: SignInProvidersApi = inject(SignInProvidersApi);
 
   /**
-   * Property outcome
+   * Property pending
    *
    * @description
    * The outcome not yet shown, or null.
    *
-   * @type {LinkFinishOutcome | null}
+   * @type {WritableSignal<LinkFinishOutcome | null>}
+   * @readonly
    */
-  private outcome: LinkFinishOutcome | null = null;
+  private readonly pending: WritableSignal<LinkFinishOutcome | null> = signal(null);
+
+  /**
+   * Property outcome
+   *
+   * @description
+   * The outcome not yet shown, or null. It is published when the finish answers, so a security
+   * page opened while the finish was still on its way (the person left the continuation page)
+   * shows it, and reads its card again, once it arrives.
+   *
+   * @type {Signal<LinkFinishOutcome | null>}
+   * @readonly
+   */
+  public readonly outcome: Signal<LinkFinishOutcome | null> = this.pending.asReadonly();
   // #endregion
 
   // #region Methods
@@ -95,7 +110,7 @@ export class SignInProviderLinkOutcome {
         ? { kind: 'unconfirmed' }
         : { kind: 'refused', reason: refusalOf(error), provider: refusedProvider(error) };
     }
-    this.outcome = outcome;
+    this.pending.set(outcome);
     return outcome;
   }
 
@@ -108,8 +123,8 @@ export class SignInProviderLinkOutcome {
    * @returns {LinkFinishOutcome | null} The outcome, or null.
    */
   public take(): LinkFinishOutcome | null {
-    const outcome: LinkFinishOutcome | null = this.outcome;
-    this.outcome = null;
+    const outcome: LinkFinishOutcome | null = this.pending();
+    this.pending.set(null);
     return outcome;
   }
   // #endregion

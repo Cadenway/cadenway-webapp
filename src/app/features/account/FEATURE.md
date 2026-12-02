@@ -609,7 +609,9 @@ key:`, then the key grouped by 4 with `Copy the key` (copied without spaces). St
   `SignInProvidersApi` checks the session's account under the session lock before each call, as
   `SecurityApi` does. The read runs under the shared lock, which ends after 8 s: an account check
   that answers later reads nothing, and the reads under way are cancelled when the lock ends, so
-  the card never shows the links of an account another tab signed in meanwhile. One write runs at a time; it is bound to the account shown when it starts
+  the card never shows the links of an account another tab signed in meanwhile. The page's own
+  abort (leaving, another account) withdraws a read still waiting for the lock and cancels one
+  under way. One write runs at a time; it is bound to the account shown when it starts
   and to the page, and a closed reauthentication shows nothing.
 - `Link` runs `startSignInProviderLink` through `ReauthenticationService.run`, accepts only an
   HTTPS authorization address without credentials, remembers the locale
@@ -619,8 +621,10 @@ key:`, then the key grouped by 4 with `Copy the key` (copied without spaces). St
 - The provider returns through the gateway to `security/sign-in-providers/continue`.
   `SignInProviderLinkPage` says `Linking the provider…` and finishes the link once
   (`finishSignInProviderLink`, an empty body that redeems the HttpOnly continuation cookie),
-  keeps the outcome in `SignInProviderLinkOutcome`, then opens `security` in its place. The
-  security page takes the outcome once: a link made toasts the mockup's `<Provider> linked`,
+  publishes the outcome in `SignInProviderLinkOutcome` (a signal), then opens `security` in its
+  place. The security page watches it and takes the outcome once, also when it arrives after the
+  page opened (the person left the continuation page while the finish was on its way); the card
+  is then read again, since its read may predate the link: a link made toasts the mockup's `<Provider> linked`,
   `You can now sign in with <Provider>.`; a refusal shows as a notice in the card, closable,
   until the next link or unlink: `auth.provider-link-expired`, `auth.provider-link-cancelled`,
   `auth.provider-link-failed`, `auth.provider-account-linked-elsewhere` (naming the provider,

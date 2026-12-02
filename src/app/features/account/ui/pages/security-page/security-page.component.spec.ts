@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, signal } from '@angular/core';
+import { Component, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withErrorBoundaries, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -224,7 +224,7 @@ describe('SecurityPage', () => {
   let toasts: { success: Mock; error: Mock; warning: Mock };
   let writeText: Mock;
   let providersApi: Record<string, Mock>;
-  let linkOutcome: LinkFinishOutcome | null;
+  let linkOutcome: WritableSignal<LinkFinishOutcome | null>;
 
   /**
    * Function configure
@@ -247,7 +247,17 @@ describe('SecurityPage', () => {
         { provide: SecurityApi, useValue: api },
         { provide: SecurityKeyRegistration, useValue: keys },
         { provide: SignInProvidersApi, useValue: providersApi },
-        { provide: SignInProviderLinkOutcome, useValue: { take: () => linkOutcome } },
+        {
+          provide: SignInProviderLinkOutcome,
+          useValue: {
+            outcome: linkOutcome,
+            take: (): LinkFinishOutcome | null => {
+              const outcome: LinkFinishOutcome | null = linkOutcome();
+              linkOutcome.set(null);
+              return outcome;
+            },
+          },
+        },
         { provide: SECURITY_REREAD_DELAYS, useValue: [0, 0, 0, 0] },
         {
           provide: ReauthenticationService,
@@ -288,7 +298,7 @@ describe('SecurityPage', () => {
       startLink: vi.fn(() => Promise.resolve('https://github.com/login/oauth/authorize')),
       unlink: vi.fn(() => Promise.resolve()),
     };
-    linkOutcome = null;
+    linkOutcome = signal<LinkFinishOutcome | null>(null);
     toasts = { success: vi.fn(), error: vi.fn(), warning: vi.fn() };
     writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -487,16 +497,46 @@ describe('SecurityPage', () => {
     });
   });
 
+  it('shows a link outcome that arrives after the page opened and reads the card again', async () => {
+    providersApi['overview'].mockResolvedValueOnce({
+      ...PROVIDERS,
+      rows: PROVIDERS.rows.map((row) =>
+        row.provider === 'github' ? { ...row, linked: false, accountLabel: null } : row,
+      ),
+    });
+    const harness: RouterTestingHarness = await open();
+    expect(text(view(harness).querySelectorAll('[data-testid="provider-row"]')[1])).toBe(
+      'GitHub Not linked Link',
+    );
+    expect(toasts.success).not.toHaveBeenCalled();
+
+    linkOutcome.set({ kind: 'linked', provider: 'github' });
+
+    await vi.waitFor(async () => {
+      await harness.fixture.whenStable();
+      expect(text(view(harness).querySelectorAll('[data-testid="provider-row"]')[1])).toBe(
+        'GitHub Linked · @cmartin Unlink',
+      );
+    });
+    expect(toasts.success).toHaveBeenCalledWith('GitHub linked', {
+      description: 'You can now sign in with GitHub.',
+    });
+    expect(providersApi['overview']).toHaveBeenCalledTimes(2);
+    expect(linkOutcome()).toBeNull();
+  });
+
   it('shows the outcome of a link continuation: a toast, or a notice in the card', async () => {
-    linkOutcome = { kind: 'linked', provider: 'github' };
+    linkOutcome.set({ kind: 'linked', provider: 'github' });
     await open();
     expect(toasts.success).toHaveBeenCalledWith('GitHub linked', {
       description: 'You can now sign in with GitHub.',
     });
+    // Taken when the page opened, before its read: the card is not read twice.
+    expect(providersApi['overview']).toHaveBeenCalledTimes(1);
     TestBed.resetTestingModule();
     configure();
 
-    linkOutcome = { kind: 'refused', reason: 'linked-elsewhere', provider: 'github' };
+    linkOutcome.set({ kind: 'refused', reason: 'linked-elsewhere', provider: 'github' });
     await open();
     expect(text(byTestId('providers-notice'))).toContain('GitHub could not be linked');
     expect(text(byTestId('providers-notice'))).toContain(
