@@ -1,12 +1,4 @@
-import {
-  computed,
-  DOCUMENT,
-  inject,
-  resource,
-  type ResourceRef,
-  type Signal,
-  type Type,
-} from '@angular/core';
+import { computed, DOCUMENT, inject, resource, type Signal, type Type } from '@angular/core';
 import {
   patchState,
   signalMethod,
@@ -34,13 +26,26 @@ import type { MonthlyUsage } from '../../models/billing-usage/billing-usage.inte
  * Type MonthlyUsageState
  *
  * @description
- * What the monthly counters show: `none` (not an owner, or a `403`, `404` or `412` the workspace
+ * What the monthly counters show: `none` (not an owner, a `403` or `404`, or a `412` the workspace
  * recovery handles), `loading`, `ready`, `unavailable` (`503`, Billing cannot read its counters
  * or the plan) or `failed` (any other failure, an answer off the contract included).
  *
  * @type {'none' | 'loading' | 'ready' | 'unavailable' | 'failed'}
  */
 export type MonthlyUsageState = 'none' | 'loading' | 'ready' | 'unavailable' | 'failed';
+
+/**
+ * Type MonthlyUsageRefresh
+ *
+ * @description
+ * Outcome of `refresh()`: `fresh` (the counters shown were read after the refresh started: its
+ * own answer, or a later read applied meanwhile), `failed` (its read failed; `refreshFailed`
+ * holds), `refused` (`403` or `404`: the counters shown are cleared) or `dropped` (the
+ * organization or the owner role changed, or a `412`).
+ *
+ * @type {'fresh' | 'failed' | 'refused' | 'dropped'}
+ */
+export type MonthlyUsageRefresh = 'fresh' | 'failed' | 'refused' | 'dropped';
 
 /**
  * Constant SILENT_STATUSES
@@ -54,10 +59,20 @@ export type MonthlyUsageState = 'none' | 'loading' | 'ready' | 'unavailable' | '
 const SILENT_STATUSES: ReadonlySet<number> = new Set([403, 404, 412]);
 
 /**
+ * Constant REFUSED_STATUSES
+ *
+ * @description
+ * Refusals of a refresh that clear the counters shown, as a refused first read shows none.
+ *
+ * @type {ReadonlySet<number>}
+ */
+const REFUSED_STATUSES: ReadonlySet<number> = new Set([403, 404]);
+
+/**
  * Constant MINUTE
  *
  * @description
- * Period of the clock that dates the cycle line and the forecasts, in milliseconds.
+ * Period of the clock that dates the cycle line, in milliseconds.
  *
  * @type {number}
  */
@@ -67,7 +82,8 @@ const MINUTE: number = 60_000;
  * Constant STALE_AFTER
  *
  * @description
- * Age from which counters shown are read again when the tab becomes visible, in milliseconds.
+ * Age from which counters are read again: every 5 minutes while the tab is visible, and when it
+ * becomes visible over older counters, in milliseconds.
  *
  * @type {number}
  */
@@ -85,27 +101,91 @@ const STALE_AFTER: number = 5 * MINUTE;
 const LONGEST_TIMER: number = 2_147_483_647;
 
 /**
- * Function silent
+ * Function problemOf
  *
  * @description
- * Whether a failed read means the person may no longer read the counters.
+ * The problem of a failed read, whether the client rejected with it or with an error caused by it.
  *
  * @param {unknown} error - The failure.
- * @returns {boolean} Whether nothing should show.
+ * @returns {ApiProblem | null} The problem, or null without an HTTP answer.
  */
-function silent(error: unknown): boolean {
-  const problem: ApiProblem | null = readProblem(error);
-  return problem !== null && SILENT_STATUSES.has(problem.status);
+function problemOf(error: unknown): ApiProblem | null {
+  return readProblem(error instanceof Error ? (error.cause ?? error) : error);
+}
+
+/**
+ * Interface UsageRead
+ *
+ * @description
+ * Counters as one read brought them.
+ */
+interface UsageRead {
+  // #region Properties
+  /**
+   * Property usage
+   *
+   * @description
+   * The counters.
+   *
+   * @type {MonthlyUsage}
+   * @readonly
+   */
+  readonly usage: MonthlyUsage;
+
+  /**
+   * Property organizationId
+   *
+   * @description
+   * Organization they belong to.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationId: string;
+
+  /**
+   * Property generation
+   *
+   * @description
+   * Rank of the read among the store's reads, by the order they started.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly generation: number;
+
+  /**
+   * Property observedAt
+   *
+   * @description
+   * When the answer arrived, in epoch milliseconds: the instant the counters describe.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly observedAt: number;
+  // #endregion
 }
 
 /**
  * Interface BillingUsageStoreState
  *
  * @description
- * Private state of the clock and of `refresh()`.
+ * Private state of the counters applied, the clock and `refresh()`.
  */
 interface BillingUsageStoreState {
   // #region Properties
+  /**
+   * Property _applied
+   *
+   * @description
+   * The read shown: the one whose read started last among those that answered, or null.
+   *
+   * @type {UsageRead | null}
+   * @readonly
+   */
+  readonly _applied: UsageRead | null;
+
   /**
    * Property _now
    *
@@ -116,17 +196,6 @@ interface BillingUsageStoreState {
    * @readonly
    */
   readonly _now: number;
-
-  /**
-   * Property _readAt
-   *
-   * @description
-   * When the counters shown arrived, in epoch milliseconds, or null.
-   *
-   * @type {number | null}
-   * @readonly
-   */
-  readonly _readAt: number | null;
 
   /**
    * Property _refreshFailedFor
@@ -149,6 +218,38 @@ interface BillingUsageStoreState {
    * @readonly
    */
   readonly _refreshing: boolean;
+  // #endregion
+}
+
+/**
+ * Interface InFlightLoad
+ *
+ * @description
+ * The resource's read under way.
+ */
+interface InFlightLoad {
+  // #region Properties
+  /**
+   * Property generation
+   *
+   * @description
+   * Its rank.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly generation: number;
+
+  /**
+   * Property done
+   *
+   * @description
+   * Settles once it answered, failed or was given up.
+   *
+   * @type {Promise<void>}
+   * @readonly
+   */
+  readonly done: Promise<void>;
   // #endregion
 }
 
@@ -177,21 +278,51 @@ interface PendingRefresh {
    * @description
    * The refresh's outcome.
    *
-   * @type {Promise<boolean>}
+   * @type {Promise<MonthlyUsageRefresh>}
    * @readonly
    */
-  readonly run: Promise<boolean>;
+  readonly run: Promise<MonthlyUsageRefresh>;
   // #endregion
 }
 
 /**
- * Interface BillingUsageTimers
+ * Interface BillingUsageRuntime
  *
  * @description
- * The store's timers and listener, released when it is destroyed.
+ * The store's read ranks, timers and pending work, released when it is destroyed.
  */
-interface BillingUsageTimers {
+interface BillingUsageRuntime {
   // #region Properties
+  /**
+   * Property generation
+   *
+   * @description
+   * Rank given to the last read started.
+   *
+   * @type {number}
+   */
+  generation: number;
+
+  /**
+   * Property inFlight
+   *
+   * @description
+   * The resource's read under way, or null.
+   *
+   * @type {InFlightLoad | null}
+   */
+  inFlight: InFlightLoad | null;
+
+  /**
+   * Property pending
+   *
+   * @description
+   * The refresh under way, or null.
+   *
+   * @type {PendingRefresh | null}
+   */
+  pending: PendingRefresh | null;
+
   /**
    * Property tick
    *
@@ -203,6 +334,16 @@ interface BillingUsageTimers {
   tick: ReturnType<typeof setInterval> | undefined;
 
   /**
+   * Property poll
+   *
+   * @description
+   * The 5-minute reread while the tab is visible.
+   *
+   * @type {ReturnType<typeof setInterval> | undefined}
+   */
+  poll: ReturnType<typeof setInterval> | undefined;
+
+  /**
    * Property periodEnd
    *
    * @description
@@ -211,16 +352,6 @@ interface BillingUsageTimers {
    * @type {ReturnType<typeof setTimeout> | undefined}
    */
   periodEnd: ReturnType<typeof setTimeout> | undefined;
-
-  /**
-   * Property pending
-   *
-   * @description
-   * The refresh under way, or null.
-   *
-   * @type {PendingRefresh | null}
-   */
-  pending: PendingRefresh | null;
   // #endregion
 }
 
@@ -233,27 +364,27 @@ interface BillingUsageTimers {
 export interface BillingUsageStoreInstance {
   // #region Properties
   /**
-   * Property usage
-   *
-   * @description
-   * The read of the counters; idle for anyone but an owner, read again after a switch, at the end
-   * of the period shown and when the tab is shown again over counters older than 5 minutes.
-   *
-   * @type {ResourceRef<MonthlyUsage | undefined>}
-   * @readonly
-   */
-  readonly usage: ResourceRef<MonthlyUsage | undefined>;
-
-  /**
    * Property current
    *
    * @description
-   * The counters read, or null.
+   * The counters shown, or null.
    *
    * @type {Signal<MonthlyUsage | null>}
    * @readonly
    */
   readonly current: Signal<MonthlyUsage | null>;
+
+  /**
+   * Property observedAt
+   *
+   * @description
+   * When the counters shown were received, in epoch milliseconds, or null: the instant a pace is
+   * measured at.
+   *
+   * @type {Signal<number | null>}
+   * @readonly
+   */
+  readonly observedAt: Signal<number | null>;
 
   /**
    * Property state
@@ -281,8 +412,8 @@ export interface BillingUsageStoreInstance {
    * Property now
    *
    * @description
-   * The clock the cycle line and the forecasts are written at, in epoch milliseconds: it moves
-   * every minute, with each read and when the tab is shown again.
+   * The clock the cycle line is written at, in epoch milliseconds: it moves every minute, with
+   * each read and when the tab is shown again.
    *
    * @type {Signal<number>}
    * @readonly
@@ -326,15 +457,14 @@ export interface BillingUsageStoreInstance {
    * Method refresh
    *
    * @description
-   * Reads the counters again and waits for the answer, whatever is shown meanwhile (a first read
-   * under way is given up for it). It sends nothing for anyone but an owner; a refresh under way
-   * for the same organization is shared. Its outcome is dropped once the organization or the
-   * owner role changed. A `403`, `404` or `412` resolves false silently; any other failure sets
-   * `refreshFailed` until newer counters arrive.
+   * Reads the counters again and waits until the counters shown were read after it started (see
+   * `MonthlyUsageRefresh`). Its answer is applied only if no read started later was applied; when
+   * a read started later is still under way, it waits for it. It sends nothing for anyone but an
+   * owner; a refresh under way for the same organization is shared.
    *
-   * @returns {Promise<boolean>} Resolves once settled: whether `current` holds the answer.
+   * @returns {Promise<MonthlyUsageRefresh>} The outcome.
    */
-  refresh(): Promise<boolean>;
+  refresh(): Promise<MonthlyUsageRefresh>;
   // #endregion
 }
 
@@ -349,25 +479,66 @@ export interface BillingUsageStoreInstance {
 function createBillingUsageStore(): Type<BillingUsageStoreInstance> {
   return signalStore(
     withState<BillingUsageStoreState>((): BillingUsageStoreState => ({
+      _applied: null,
       _now: Date.now(),
-      _readAt: null,
       _refreshFailedFor: null,
       _refreshing: false,
     })),
-    withProps(() => {
+    withProps((store) => {
       const api: BillingApi = inject(BillingApi);
       const workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
-      const timers: BillingUsageTimers = { tick: undefined, periodEnd: undefined, pending: null };
+      const runtime: BillingUsageRuntime = {
+        generation: 0,
+        inFlight: null,
+        pending: null,
+        tick: undefined,
+        poll: undefined,
+        periodEnd: undefined,
+      };
+      const apply: (read: UsageRead) => UsageRead = (read: UsageRead): UsageRead => {
+        const applied: UsageRead | null = store._applied();
+        if (
+          applied !== null &&
+          applied.organizationId === read.organizationId &&
+          applied.generation > read.generation
+        ) {
+          return applied;
+        }
+        patchState(store, { _applied: read, _refreshFailedFor: null, _now: Date.now() });
+        return read;
+      };
       return {
         _api: api,
         _workspace: workspace,
         _document: inject(DOCUMENT),
-        _timers: timers,
+        _runtime: runtime,
+        _apply: apply,
         usage: resource({
           params: (): string | undefined =>
             workspace.role() === 'owner' ? workspace.organization().id : undefined,
-          loader: ({ abortSignal }: { abortSignal: AbortSignal }): Promise<MonthlyUsage> =>
-            api.usage(abortSignal),
+          loader: async ({
+            params,
+            abortSignal,
+          }: {
+            params: string;
+            abortSignal: AbortSignal;
+          }): Promise<UsageRead> => {
+            runtime.generation += 1;
+            const generation: number = runtime.generation;
+            let settle: () => void = (): void => undefined;
+            const done: Promise<void> = new Promise<void>((resolve: () => void): void => {
+              settle = resolve;
+            });
+            const load: InFlightLoad = { generation, done };
+            runtime.inFlight = load;
+            try {
+              const usage: MonthlyUsage = await api.usage(abortSignal);
+              return apply({ usage, organizationId: params, generation, observedAt: Date.now() });
+            } finally {
+              if (runtime.inFlight === load) runtime.inFlight = null;
+              settle();
+            }
+          },
         }),
       };
     }),
@@ -377,15 +548,21 @@ function createBillingUsageStore(): Type<BillingUsageStoreInstance> {
         const failure: Error | undefined = store.usage.error();
         return failure === undefined ? null : (failure.cause ?? failure);
       });
+      const shown: Signal<UsageRead | null> = computed((): UsageRead | null => {
+        const applied: UsageRead | null = store._applied();
+        if (applied === null || store.usage.status() === 'error') return null;
+        if (store._workspace.role() !== 'owner') return null;
+        return applied.organizationId === store._workspace.organization().id ? applied : null;
+      });
       const state: Signal<MonthlyUsageState> = computed((): MonthlyUsageState => {
-        if (store.usage.hasValue()) return 'ready';
+        if (shown() !== null) return 'ready';
         switch (store.usage.status()) {
           case 'loading':
           case 'reloading':
             return 'loading';
           case 'error': {
-            if (silent(error())) return 'none';
             const problem: ApiProblem | null = readProblem(error());
+            if (problem !== null && SILENT_STATUSES.has(problem.status)) return 'none';
             return problem?.status === 503 ? 'unavailable' : 'failed';
           }
           default:
@@ -393,7 +570,8 @@ function createBillingUsageStore(): Type<BillingUsageStoreInstance> {
         }
       });
       return {
-        current: (): MonthlyUsage | null => (store.usage.hasValue() ? store.usage.value() : null),
+        current: (): MonthlyUsage | null => shown()?.usage ?? null,
+        observedAt: (): number | null => shown()?.observedAt ?? null,
         state,
         retryAfter: (): number | null =>
           state() === 'unavailable' ? retryAfterSeconds(error()) : null,
@@ -405,19 +583,31 @@ function createBillingUsageStore(): Type<BillingUsageStoreInstance> {
       };
     }),
     withMethods((store) => {
+      const runtime: BillingUsageRuntime = store._runtime;
       const tick: () => void = (): void => {
         patchState(store, { _now: Date.now() });
       };
+      const visible: () => boolean = (): boolean => store._document.visibilityState === 'visible';
+      const stopPolling: () => void = (): void => {
+        clearInterval(runtime.poll);
+        runtime.poll = undefined;
+      };
+      const startPolling: () => void = (): void => {
+        stopPolling();
+        runtime.poll = setInterval((): void => {
+          if (visible() && store.current() !== null) store.usage.reload();
+        }, STALE_AFTER);
+      };
       const waitForPeriodEnd: (periodEnd: number) => void = (periodEnd: number): void => {
-        clearTimeout(store._timers.periodEnd);
+        clearTimeout(runtime.periodEnd);
         const delay: number = periodEnd - Date.now();
         if (delay > LONGEST_TIMER) {
-          store._timers.periodEnd = setTimeout((): void => {
+          runtime.periodEnd = setTimeout((): void => {
             waitForPeriodEnd(periodEnd);
           }, LONGEST_TIMER);
           return;
         }
-        store._timers.periodEnd = setTimeout(
+        runtime.periodEnd = setTimeout(
           (): void => {
             tick();
             store.usage.reload();
@@ -425,76 +615,105 @@ function createBillingUsageStore(): Type<BillingUsageStoreInstance> {
           delay > 0 ? delay : MINUTE,
         );
       };
+      const settled: (generation: number) => Promise<void> = async (
+        generation: number,
+      ): Promise<void> => {
+        while (runtime.inFlight !== null && runtime.inFlight.generation > generation) {
+          await runtime.inFlight.done;
+        }
+      };
+      const read: (organizationId: string) => Promise<MonthlyUsageRefresh> = async (
+        organizationId: string,
+      ): Promise<MonthlyUsageRefresh> => {
+        runtime.generation += 1;
+        const generation: number = runtime.generation;
+        const stillCurrent: () => boolean = (): boolean =>
+          store._workspace.organization().id === organizationId &&
+          store._workspace.role() === 'owner';
+        let usage: MonthlyUsage;
+        try {
+          usage = await store._api.usage();
+        } catch (error: unknown) {
+          if (!stillCurrent()) return 'dropped';
+          const problem: ApiProblem | null = problemOf(error);
+          if (problem !== null && REFUSED_STATUSES.has(problem.status)) {
+            patchState(store, { _applied: null, _refreshFailedFor: null });
+            return 'refused';
+          }
+          if (problem?.status === 412) return 'dropped';
+          patchState(store, { _refreshFailedFor: organizationId });
+          return 'failed';
+        }
+        const observedAt: number = Date.now();
+        await settled(generation);
+        if (!stillCurrent()) return 'dropped';
+        const applied: UsageRead = store._apply({ usage, organizationId, generation, observedAt });
+        if (applied.generation === generation && store.usage.status() !== 'reloading') {
+          store.usage.set(applied);
+        }
+        return 'fresh';
+      };
       return {
         _tick: tick,
-        _onVisible(): void {
-          if (store._document.visibilityState !== 'visible') return;
-          tick();
-          const readAt: number | null = store._readAt();
-          if (store.current() !== null && readAt !== null && Date.now() - readAt >= STALE_AFTER) {
-            store.usage.reload();
+        _onVisibility(): void {
+          if (!visible()) {
+            stopPolling();
+            return;
           }
+          tick();
+          const observedAt: number | null = store.observedAt();
+          if (observedAt === null) return;
+          if (Date.now() - observedAt >= STALE_AFTER) store.usage.reload();
+          startPolling();
         },
-        _arrived: signalMethod<MonthlyUsage | null>((usage: MonthlyUsage | null): void => {
-          clearTimeout(store._timers.periodEnd);
-          if (usage === null) return;
-          patchState(store, { _now: Date.now(), _readAt: Date.now(), _refreshFailedFor: null });
+        _shown: signalMethod<MonthlyUsage | null>((usage: MonthlyUsage | null): void => {
+          clearTimeout(runtime.periodEnd);
+          if (usage === null) {
+            stopPolling();
+            return;
+          }
           waitForPeriodEnd(usage.periodEnd);
+          if (visible()) startPolling();
+          else stopPolling();
         }),
+        _release(): void {
+          clearInterval(runtime.tick);
+          clearTimeout(runtime.periodEnd);
+          stopPolling();
+        },
         retry(): void {
           patchState(store, { _refreshFailedFor: null });
           store.usage.reload();
         },
-        refresh(): Promise<boolean> {
-          if (store._workspace.role() !== 'owner') return Promise.resolve(false);
+        refresh(): Promise<MonthlyUsageRefresh> {
+          if (store._workspace.role() !== 'owner') return Promise.resolve('dropped');
           const organizationId: string = store._workspace.organization().id;
-          const pending: PendingRefresh | null = store._timers.pending;
+          const pending: PendingRefresh | null = runtime.pending;
           if (pending?.organizationId === organizationId) return pending.run;
-          const stillCurrent: () => boolean = (): boolean =>
-            store._workspace.organization().id === organizationId &&
-            store._workspace.role() === 'owner';
-          const run: Promise<boolean> = store._api
-            .usage()
-            .then(
-              (read: MonthlyUsage): boolean => {
-                if (!stillCurrent()) return false;
-                store.usage.set(read);
-                patchState(store, { _refreshFailedFor: null });
-                return true;
-              },
-              (error: unknown): boolean => {
-                if (!stillCurrent()) return false;
-                if (!silent(error instanceof Error ? (error.cause ?? error) : error)) {
-                  patchState(store, { _refreshFailedFor: organizationId });
-                }
-                return false;
-              },
-            )
-            .finally((): void => {
-              if (store._timers.pending?.run !== run) return;
-              store._timers.pending = null;
-              patchState(store, { _refreshing: false });
-            });
-          store._timers.pending = { organizationId, run };
+          const run: Promise<MonthlyUsageRefresh> = read(organizationId).finally((): void => {
+            if (runtime.pending?.run !== run) return;
+            runtime.pending = null;
+            patchState(store, { _refreshing: false });
+          });
+          runtime.pending = { organizationId, run };
           patchState(store, { _refreshing: true });
           return run;
         },
       };
     }),
     withHooks((store) => {
-      const visible: () => void = (): void => {
-        store._onVisible();
+      const visibility: () => void = (): void => {
+        store._onVisibility();
       };
       return {
         onInit(): void {
-          store._timers.tick = setInterval(store._tick, MINUTE);
-          store._document.addEventListener('visibilitychange', visible);
-          store._arrived(store.current);
+          store._runtime.tick = setInterval(store._tick, MINUTE);
+          store._document.addEventListener('visibilitychange', visibility);
+          store._shown(store.current);
         },
         onDestroy(): void {
-          clearInterval(store._timers.tick);
-          clearTimeout(store._timers.periodEnd);
-          store._document.removeEventListener('visibilitychange', visible);
+          store._release();
+          store._document.removeEventListener('visibilitychange', visibility);
         },
       };
     }),
@@ -509,10 +728,11 @@ function createBillingUsageStore(): Type<BillingUsageStoreInstance> {
  * with `If-Organization-Match`), provided by what shows them: the quotas section's page and the
  * API usage strip of Account's `API tokens`. A secondary read: its failure stays with the counters
  * (`unavailable` with Billing's `Retry-After`, or `failed`), both with `retry()`, and leaves the
- * rest of the page alone. Nobody but an owner sends it; it is read again after a switch, when the
- * period shown ends (the counters start over at midnight UTC on the first of the month) and when
- * the tab is shown again over counters older than 5 minutes. `now` is the minute clock the cycle
- * line and the forecasts follow. `refresh()` reads them again for an export and waits.
+ * rest of the page alone. Nobody but an owner sends it. Every read (first read, switch, period end,
+ * the 5-minute reread while the tab is visible, the reread when it is shown over counters 5
+ * minutes old, `refresh()`) takes a rank by the order it started, and an answer is shown only if
+ * no read started later was shown already, so an older answer never replaces newer counters.
+ * `now` is the minute clock of the cycle line; `observedAt` dates the counters for the forecasts.
  *
  * @type {Type<BillingUsageStoreInstance>}
  */

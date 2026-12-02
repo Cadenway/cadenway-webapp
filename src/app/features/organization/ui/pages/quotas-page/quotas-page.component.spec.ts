@@ -887,6 +887,127 @@ describe('QuotasPage', () => {
       expect(toasts.success).not.toHaveBeenCalled();
     });
 
+    it('exports the newer period when an older refresh answers after the month boundary read', async () => {
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      });
+      vi.setSystemTime(new Date('2026-11-30T23:59:00Z'));
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+      let saved: Blob | undefined;
+      vi.spyOn(URL, 'createObjectURL').mockImplementation((blob: Blob | MediaSource) => {
+        saved = blob as Blob;
+        return 'blob:usage';
+      });
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+      let answer: (value: MonthlyUsage) => void = () => undefined;
+      const monthly: Mock<() => Promise<MonthlyUsage>> = vi
+        .fn<() => Promise<MonthlyUsage>>()
+        .mockResolvedValueOnce(november())
+        .mockImplementationOnce(
+          () =>
+            new Promise<MonthlyUsage>((resolve) => {
+              answer = resolve;
+            }),
+        )
+        .mockResolvedValue({
+          periodStart: Date.parse('2026-12-01T00:00:00Z'),
+          periodEnd: Date.parse('2027-01-01T00:00:00Z'),
+          apiCalls: counter(120, 500_000),
+          automationRuns: counter(3, 10_000),
+        });
+      const { fixture, toasts }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        monthly,
+      );
+      const host: HTMLElement = fixture.nativeElement as HTMLElement;
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+
+      host.querySelector<HTMLButtonElement>('[data-testid="quotas-export"]')?.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(monthly).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(monthly).toHaveBeenCalledTimes(3);
+
+      answer(november());
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+
+      expect(toasts.success).toHaveBeenCalledWith('Export ready', {
+        description: 'atelier-nord-usage-2026-12.csv downloaded.',
+      });
+      const text: string = (await saved?.text()) ?? '';
+      expect(text).toContain('Team plan limits,API calls (month),120,500000,0.0%');
+      expect(text).not.toContain('412000');
+      expect(row(host, 'api-calls')?.textContent).toContain('120 / 500,000');
+    });
+
+    it('clears the counters and writes nothing when Billing refuses their refresh', async () => {
+      const createObjectURL: ReturnType<typeof vi.spyOn> = vi.spyOn(URL, 'createObjectURL');
+      const { fixture, toasts }: Rendered = render(
+        vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+        vi
+          .fn<() => Promise<MonthlyUsage>>()
+          .mockResolvedValueOnce(november())
+          .mockRejectedValue(httpError(403)),
+      );
+      const host: HTMLElement = await settle(fixture);
+      expect(row(host, 'api-calls')).not.toBeNull();
+
+      host.querySelector<HTMLButtonElement>('[data-testid="quotas-export"]')?.click();
+      await vi.waitFor(() => {
+        expect(toasts.error).toHaveBeenCalledWith('Export not possible', {
+          description: 'Billing no longer gives you the usage of this organization.',
+        });
+      });
+      fixture.detectChanges();
+
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(row(host, 'api-calls')).toBeNull();
+      expect(host.querySelector('[data-testid="quotas-cycle"]')).toBeNull();
+      expect(row(host, 'seats')?.textContent).toContain('18 / 25');
+    });
+
+    it('measures the forecast pace when the counters were received, not at the clock', async () => {
+      let visibility: DocumentVisibilityState = 'visible';
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: (): DocumentVisibilityState => visibility,
+      });
+      try {
+        vi.useFakeTimers({
+          toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+        });
+        vi.setSystemTime(new Date('2026-11-21T18:00:00Z'));
+        const monthly: Mock<() => Promise<MonthlyUsage>> = vi.fn(() => Promise.resolve(november()));
+        const { fixture }: Rendered = render(
+          vi.fn(() => Promise.resolve(usage(18, 92_400_000_000))),
+          monthly,
+        );
+        const host: HTMLElement = fixture.nativeElement as HTMLElement;
+        await vi.advanceTimersByTimeAsync(0);
+        fixture.detectChanges();
+        const forecast: string =
+          'High: at the current pace, the limit will be reached on November 26.';
+        expect(row(host, 'automation-runs')?.textContent).toContain(forecast);
+
+        visibility = 'hidden';
+        document.dispatchEvent(new Event('visibilitychange'));
+        await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
+        fixture.detectChanges();
+
+        expect(monthly).toHaveBeenCalledTimes(1);
+        expect(row(host, 'automation-runs')?.textContent).toContain(forecast);
+        expect(host.querySelector('[data-testid="quotas-cycle"]')?.textContent).toContain(
+          'monthly counters reset in 9 days.',
+        );
+      } finally {
+        Reflect.deleteProperty(document, 'visibilityState');
+      }
+    });
+
     it('reads the counters again when the month ends while the page is open', async () => {
       vi.useFakeTimers({
         toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],

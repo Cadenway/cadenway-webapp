@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { ApplicationRef, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import {
   WORKSPACE_CONTEXT,
@@ -10,7 +10,11 @@ import {
 
 import { BillingApi } from '../../data-access/services/billing-api/billing-api.service';
 import type { MonthlyUsage } from '../../models/billing-usage/billing-usage.interface';
-import { BillingUsageStore, type BillingUsageStoreInstance } from './billing-usage.store';
+import {
+  BillingUsageStore,
+  type BillingUsageStoreInstance,
+  type MonthlyUsageRefresh,
+} from './billing-usage.store';
 
 /**
  * Constant NOVEMBER
@@ -223,37 +227,90 @@ describe('BillingUsageStore', () => {
     );
     await settle();
 
-    await expect(store.refresh()).resolves.toBe(false);
+    await expect(store.refresh()).resolves.toBe('failed');
     expect(store.refreshFailed()).toBe(true);
     expect(store.current()).toEqual(NOVEMBER);
 
-    await expect(store.refresh()).resolves.toBe(true);
+    await expect(store.refresh()).resolves.toBe('fresh');
     expect(store.refreshFailed()).toBe(false);
     expect(store.current()?.apiCalls.used).toBe(413_000);
     expect(usage).toHaveBeenCalledTimes(3);
   });
 
-  it('drops a refresh answered after a switch, and refreshes silently on a 403', async () => {
-    const { store, organization }: Arranged = arrange(
+  it('clears the counters shown when a refresh is refused, as a refused first read', async () => {
+    const { store }: Arranged = arrange(
+      vi.fn().mockResolvedValueOnce(NOVEMBER).mockRejectedValueOnce(refusal(403)),
+    );
+    await settle();
+    expect(store.state()).toBe('ready');
+
+    await expect(store.refresh()).resolves.toBe('refused');
+
+    expect(store.current()).toBeNull();
+    expect(store.state()).toBe('none');
+    expect(store.refreshFailed()).toBe(false);
+  });
+
+  it('drops a refresh answered after a switch', async () => {
+    const { store, organization }: Arranged = arrange(vi.fn(() => Promise.resolve(NOVEMBER)));
+    await settle();
+
+    const run: Promise<MonthlyUsageRefresh> = store.refresh();
+    organization.set({ id: 'o2', slug: 'studio-sud', name: 'Studio Sud' });
+
+    await expect(run).resolves.toBe('dropped');
+  });
+
+  it('discards an older refresh answered after a newer read, and reports the newer counters', async () => {
+    const december: MonthlyUsage = {
+      ...NOVEMBER,
+      periodStart: Date.parse('2026-12-01T00:00:00Z'),
+      periodEnd: Date.parse('2027-01-01T00:00:00Z'),
+    };
+    let answer: (value: MonthlyUsage) => void = () => undefined;
+    const { store, usage }: Arranged = arrange(
       vi
         .fn()
         .mockResolvedValueOnce(NOVEMBER)
-        .mockRejectedValueOnce(refusal(403))
-        .mockResolvedValue(NOVEMBER),
+        .mockImplementationOnce(
+          () =>
+            new Promise<MonthlyUsage>((resolve) => {
+              answer = resolve;
+            }),
+        )
+        .mockResolvedValue(december),
     );
     await settle();
 
-    await expect(store.refresh()).resolves.toBe(false);
-    expect(store.refreshFailed()).toBe(false);
+    const run: Promise<MonthlyUsageRefresh> = store.refresh();
+    store.retry();
+    await settle();
+    expect(usage).toHaveBeenCalledTimes(3);
+    expect(store.current()).toEqual(december);
 
-    const run: Promise<boolean> = store.refresh();
-    organization.set({ id: 'o2', slug: 'studio-sud', name: 'Studio Sud' });
-    await expect(run).resolves.toBe(false);
+    answer(NOVEMBER);
+
+    await expect(run).resolves.toBe('fresh');
+    expect(store.current()).toEqual(december);
   });
 
-  describe('clock', () => {
+  describe('timing', () => {
+    let visibility: DocumentVisibilityState = 'visible';
+
+    beforeEach(() => {
+      visibility = 'visible';
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        get: (): DocumentVisibilityState => visibility,
+      });
+      vi.useFakeTimers({
+        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+      });
+    });
+
     afterEach(() => {
       vi.useRealTimers();
+      Reflect.deleteProperty(document, 'visibilityState');
     });
 
     /**
@@ -271,10 +328,22 @@ describe('BillingUsageStore', () => {
       }
     }
 
+    /**
+     * Function show
+     *
+     * @description
+     * Shows or hides the tab, as the browser tells the page.
+     *
+     * @param {DocumentVisibilityState} state - The new visibility.
+     * @returns {Promise<void>} Resolves once the store reacted.
+     */
+    async function show(state: DocumentVisibilityState): Promise<void> {
+      visibility = state;
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flush();
+    }
+
     it('moves every minute and reads the counters again when the period ends', async () => {
-      vi.useFakeTimers({
-        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
-      });
       vi.setSystemTime(new Date('2026-11-30T23:00:00Z'));
       const december: MonthlyUsage = {
         ...NOVEMBER,
@@ -285,6 +354,7 @@ describe('BillingUsageStore', () => {
         vi.fn().mockResolvedValueOnce(NOVEMBER).mockResolvedValue(december),
       );
       await flush();
+      await show('hidden');
       expect(store.current()).toEqual(NOVEMBER);
       const before: number = store.now();
 
@@ -299,22 +369,38 @@ describe('BillingUsageStore', () => {
       expect(store.current()).toEqual(december);
     });
 
-    it('reads counters older than 5 minutes again when the tab is shown', async () => {
-      vi.useFakeTimers({
-        toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
-      });
+    it('reads again every 5 minutes while the tab is visible, and stops while it is hidden', async () => {
+      vi.setSystemTime(new Date('2026-11-21T18:00:00Z'));
+      const { store, usage }: Arranged = arrange(vi.fn(() => Promise.resolve(NOVEMBER)));
+      await flush();
+      expect(store.observedAt()).toBe(Date.parse('2026-11-21T18:00:00Z'));
+
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      await flush();
+      expect(usage).toHaveBeenCalledTimes(2);
+      expect(store.observedAt()).toBe(Date.parse('2026-11-21T18:05:00Z'));
+
+      await show('hidden');
+      await vi.advanceTimersByTimeAsync(20 * 60_000);
+      await flush();
+      expect(usage).toHaveBeenCalledTimes(2);
+      expect(store.observedAt()).toBe(Date.parse('2026-11-21T18:05:00Z'));
+      expect(store.now()).toBe(Date.parse('2026-11-21T18:25:00Z'));
+    });
+
+    it('reads counters 5 minutes old again when the tab is shown, and fresher ones not', async () => {
       vi.setSystemTime(new Date('2026-11-21T18:00:00Z'));
       const { usage }: Arranged = arrange(vi.fn(() => Promise.resolve(NOVEMBER)));
       await flush();
+      await show('hidden');
 
       await vi.advanceTimersByTimeAsync(2 * 60_000);
-      document.dispatchEvent(new Event('visibilitychange'));
-      await flush();
+      await show('visible');
       expect(usage).toHaveBeenCalledTimes(1);
 
+      await show('hidden');
       await vi.advanceTimersByTimeAsync(4 * 60_000);
-      document.dispatchEvent(new Event('visibilitychange'));
-      await flush();
+      await show('visible');
       expect(usage).toHaveBeenCalledTimes(2);
     });
   });

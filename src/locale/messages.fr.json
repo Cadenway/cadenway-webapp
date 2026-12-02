@@ -2156,6 +2156,7 @@
     "organization.quotas.export": "Exporter l'usage (CSV)",
     "organization.quotas.export-failed": "Export impossible",
     "organization.quotas.export-failed-text": "Le navigateur a bloqué le téléchargement. Autorisez les téléchargements pour cette page, puis réessayez.",
+    "organization.quotas.export-refused-text": "La facturation ne vous donne plus l'usage de cette organisation.",
     "organization.quotas.export-switched-text": "L'organisation a changé pendant l'export. Réessayez.",
     "organization.quotas.exported": "Export prêt",
     "organization.quotas.exported-text": "{$file} téléchargé.",

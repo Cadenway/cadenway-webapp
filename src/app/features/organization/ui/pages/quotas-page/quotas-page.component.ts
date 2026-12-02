@@ -42,7 +42,10 @@ import {
 } from '../../../models/billing-usage/monthly-usage.util';
 import { takesSingular } from '../../../models/member/plural-form.util';
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
-import { BillingUsageStore } from '../../../state/billing-usage/billing-usage.store';
+import {
+  BillingUsageStore,
+  type MonthlyUsageRefresh,
+} from '../../../state/billing-usage/billing-usage.store';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
 import { planName } from '../../../utils/plan-label';
 import { waitText } from '../../../utils/retry-wait/retry-wait.util';
@@ -111,8 +114,9 @@ const GIGABYTE: number = 1_000_000_000;
  * subscription and the monthly counters of the organization shown and waits for both, then
  * writes the rows shown, client side, as `<slug>-usage-<yyyy>-<mm>.csv`, and toasts its outcome;
  * when either refresh fails it writes nothing and the note shows, and when the organization
- * changed meanwhile it writes nothing and toasts why. The cycle line and the forecasts follow the
- * usage store's minute clock, and the counters are read again when their period ends.
+ * changed meanwhile, or Billing refused the counters, it writes nothing and toasts why. The cycle
+ * line follows the usage store's minute clock and the forecasts the time the counters were
+ * received; the store reads them again at their period's end and every 5 minutes while visible.
  */
 @Component({
   selector: 'cw-quotas-page',
@@ -355,9 +359,11 @@ export class QuotasPage {
    * 100 % too (only the gauge stops at its end). Numbers use the locale's decimal separator without
    * grouping, and the cells its separator (`;` in French). The subscription and the monthly
    * counters are both read again first, for the organization shown when the export started, and
-   * the file is written only once both answered: when either read fails nothing is written and the
-   * refresh note shows with its `Retry` (a `403` or `404` clears the section instead), and when the
-   * organization changed meanwhile nothing is written and `Export not possible` says to try again.
+   * the file is written only once both answered, with counters read after the export started
+   * (`fresh`): when either read fails nothing is written and the refresh note shows with its
+   * `Retry`; when Billing refuses the counters (`403`, `404`) they are cleared and `Export not
+   * possible` says so; when the organization changed meanwhile nothing is written and `Export not
+   * possible` says to try again.
    * Toasts `Export ready` with the file name, or `Export not possible` when the browser refuses
    * the download.
    *
@@ -367,21 +373,27 @@ export class QuotasPage {
     if (this.exporting()) return;
     this.exporting.set(true);
     const organizationId: string = this.workspace.organization().id;
-    const [fresh, freshUsage]: readonly [boolean, boolean] = await Promise.all([
+    const [fresh, usage]: readonly [boolean, MonthlyUsageRefresh] = await Promise.all([
       this.store.refresh(),
       this.usage.refresh(),
     ]).finally((): void => {
       this.exporting.set(false);
     });
-    if (this.workspace.organization().id !== organizationId) {
-      this.toasts.error($localize`:@@organization.quotas.export-failed:Export not possible`, {
+    const failed: string = $localize`:@@organization.quotas.export-failed:Export not possible`;
+    if (this.workspace.organization().id !== organizationId || usage === 'dropped') {
+      this.toasts.error(failed, {
         description: $localize`:@@organization.quotas.export-switched-text:The organization changed during the export. Try again.`,
       });
       return;
     }
-    if (!fresh || !freshUsage || this.store.current() === null || this.usage.current() === null) {
+    if (usage === 'refused') {
+      this.toasts.error(failed, {
+        description: $localize`:@@organization.quotas.export-refused-text:Billing no longer gives you the usage of this organization.`,
+      });
       return;
     }
+    if (!fresh || usage !== 'fresh' || this.store.current() === null) return;
+    if (this.usage.current() === null) return;
     const section: string = this.limitsTitle();
     const rows: string[][] = [
       [
@@ -449,15 +461,15 @@ export class QuotasPage {
       case 'ready': {
         const usage: MonthlyUsage | null = this.usage.current();
         if (usage === null) return [];
-        const now: number = this.usage.now();
+        const observedAt: number = this.usage.observedAt() ?? this.usage.now();
         return [
-          this.monthly('api-calls', labels['api-calls'], usage.apiCalls, usage, now),
+          this.monthly('api-calls', labels['api-calls'], usage.apiCalls, usage, observedAt),
           this.monthly(
             'automation-runs',
             labels['automation-runs'],
             usage.automationRuns,
             usage,
-            now,
+            observedAt,
           ),
         ];
       }
@@ -497,7 +509,8 @@ export class QuotasPage {
    * @param {string} label - Its name.
    * @param {MonthlyCounter} counter - The counter read.
    * @param {MonthlyUsage} usage - The counters, for their period.
-   * @param {number} now - Current instant, in epoch milliseconds.
+   * @param {number} observedAt - When the counters were received, in epoch milliseconds: the pace
+   * of the forecast is measured at that instant, not at the advancing clock.
    * @returns {QuotaMeter} The row.
    */
   private monthly(
@@ -505,7 +518,7 @@ export class QuotasPage {
     label: string,
     counter: MonthlyCounter,
     usage: MonthlyUsage,
-    now: number,
+    observedAt: number,
   ): QuotaMeter {
     const used: string = this.count(counter.used);
     const sinceDate: string = utcDayMonth(counter.measuredSince, this.locale);
@@ -530,7 +543,7 @@ export class QuotasPage {
               counter.used,
               limit,
               zone,
-              limitReachedAt(counter, usage.periodStart, usage.periodEnd, now),
+              limitReachedAt(counter, usage.periodStart, usage.periodEnd, observedAt),
             ),
           ),
           zone,

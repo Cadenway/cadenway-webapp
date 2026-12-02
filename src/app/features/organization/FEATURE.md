@@ -581,10 +581,22 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
 - The counters are read again, by whoever provides the store, when the period shown ends (a
   timer set from `period.end`, the counters starting over at midnight UTC on the first of the
   month; cleared when the store goes or the organization changes; a period already over waits a
-  minute before reading again) and when the tab is shown again (`visibilitychange`) over counters
-  read 5 minutes ago or more. The store's minute clock (`BillingUsageStore.now`, an interval
-  cleared with the store, also moved at each read and when the tab is shown) dates the cycle line
-  and the forecasts, so a page left open follows the days and the month boundary.
+  minute before reading again), every 5 minutes after the last read while the tab is visible
+  (stopped while it is hidden, when the store goes and while no counters show), and when the tab
+  is shown again (`visibilitychange`) over counters received 5 minutes ago or more. The store's
+  minute clock (`BillingUsageStore.now`, an interval cleared with the store, also moved at each
+  read and when the tab is shown) dates the cycle line, so a page left open follows the days and
+  the month boundary; the forecast's pace is measured at `observedAt`, when the counters shown
+  were received, so it does not drift while the clock moves.
+- Every read of the counters (first read, switch, period end, the 5-minute reread, the reread
+  when the tab is shown, `retry()`, `refresh()`) takes a rank (a generation) in the order it
+  started. An answer is shown only if no read of the same organization started later has been
+  shown already, so an older answer never replaces newer counters, such as a refresh sent in
+  November answering after the December read of the month boundary. `refresh()` waits for a
+  later read under way before deciding, and resolves `fresh` when the counters shown were read
+  after it started (its own answer or a later one), `failed`, `refused` (a `403` or `404`, which
+  clears the counters shown as a refused first read does) or `dropped` (another organization or
+  role, or a `412`).
 - A `limited` counter shows `<used> / <limit>` in the same zones as seats and storage and, by
   zone (`High: ` / `Critical: ` before it), the day the limit will be reached at the current pace
   (`High: at the current pace, the limit will be reached on November 26.`), `the monthly limit is
@@ -647,10 +659,14 @@ reached`, or `<n> left this month.`. The pace is computed client side (`limitRea
   unlimited or contract counter without a limit or share, a share above 100 % written as it is
   while the gauge stops at its end), with a UTF-8 byte order mark and CRLF rows, as the mockup's
   file. The subscription and the monthly counters of the organization shown are both refreshed
-  first and awaited (a first read of the counters still under way is replaced by the refresh):
-  when either fails nothing is written and the refresh note shows with `Retry`; when the
-  organization changed meanwhile nothing is written and `Export not possible` toasts
-  `The organization changed during the export. Try again.`. Numbers use
+  first and awaited (a first read of the counters still under way is replaced by the refresh),
+  and the file holds the counters shown once the counters' refresh is `fresh`: its own answer, or
+  newer counters read after the export started (never an older period). When either refresh
+  fails nothing is written and the refresh note shows with `Retry`; when Billing refuses the
+  counters (`403`, `404`) they are cleared, nothing is written and `Export not possible` toasts
+  `Billing no longer gives you the usage of this organization.`; when the organization changed
+  meanwhile nothing is written and it toasts `The organization changed during the export. Try
+again.`. Numbers use
   the locale's decimal separator without grouping; the cells are separated by `;` where that
   separator is a comma (French) and by `,` otherwise. The file is `<slug>-usage-<yyyy>-<mm>.csv`
   for the current month; `Export ready` with `<file> downloaded.`, or `Export not possible`, toasts
@@ -667,7 +683,8 @@ month` with the value `<used> of <limit>, <share>`, and `See quotas`, a link to
   `/<slug>/organization/quotas`. A count without a limit (`unlimited`, `contract`) shows with
   `Unlimited.` or `Set by your contract.` and no gauge; a count measured since after the period's
   start adds `Counted since <date>.`, as the quotas section does. The strip's store reads again at
-  the period's end and when the tab is shown over counters 5 minutes old (see Quotas). While the
+  the period's end, every 5 minutes while the tab is visible and when it is shown over counters
+  5 minutes old, and never shows an older answer over newer counters (see Quotas). While the
   read runs a skeleton strip holds
   its place (`Loading the API usage`); a `503` shows `The API usage is unavailable right now.`
   with Billing's `Retry-After`, another failure `The API usage could not be loaded.`, both with
@@ -949,6 +966,7 @@ Quotas section (`organization.quotas.*`):
 | `files-empty`, `files-empty-text`, `files-none-yet`                           | The mockup's empty state follows deletions this dialog does not offer.                              |
 | `cycle`, `cycle-one`, `cycle-today`                                           | The mockup's cycle line with the period's dates and day count; singular and ended forms.            |
 | `export-switched-text`                                                        | The mockup draws no organization switch during an export.                                           |
+| `export-refused-text`                                                         | The mockup draws no usage refused by Billing during an export.                                      |
 | `usage-forecast`, `usage-forecast-critical`                                   | The mockup's `Élevé` forecast note for the normal and critical zones.                               |
 | `usage-left`, `usage-left-high`, `usage-left-critical`, `usage-reached`       | The mockup's API note splits calls by token, which the contract does not serve.                     |
 | `usage-unlimited`, `usage-contract`, `usage-since`                            | The mockup draws only limited counters measured over the whole month.                               |

@@ -2216,6 +2216,7 @@
     "organization.quotas.guests-note": "Free, limited to specific lists.",
     "organization.quotas.export-failed": "Export not possible",
     "organization.quotas.export-switched-text": "The organization changed during the export. Try again.",
+    "organization.quotas.export-refused-text": "Billing no longer gives you the usage of this organization.",
     "organization.quotas.csv-section": "Section",
     "organization.quotas.csv-metric": "Metric",
     "organization.quotas.csv-value": "Value",
