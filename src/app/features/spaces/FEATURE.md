@@ -804,7 +804,7 @@ stays because the week view exists and has no other pointer control (the M and S
   and a `Today` marker while the caller's day is in the sprint.
 - `Velocity` (`cw-chart` grouped bars): the earlier sprints the gateway returns (four at most),
   then this one, named `S13` (the mockup's `Sprint ` to `S`, made unique), gray committed and
-  jade delivered, with the average delivered by the earlier sprints that have history.
+  jade delivered, this sprint's delivered bar in violet (`chart-1` through `barColor`), with the average delivered by the earlier sprints that have history.
 - `Delivered` and `To carry over`: the counts, the first six tasks with their points and
   `+ n others`; a task closes the report and opens its detail (`TaskDetailOpener`).
 - `cw-dialog` `xl` (the mockup's `max-w-4xl`), scrollable, filling the screen under 768 px. The

@@ -1,6 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import type { CwChartBarColor, CwChartSeries } from '@cadenway/ui/components/chart';
 import { CwDialog } from '@cadenway/ui/components/dialog';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -168,6 +169,27 @@ describe('SprintReportDialog', () => {
     expect(byTestId('sprint-report-delivered-tasks')?.textContent).toContain('+ 5 others');
     expect(byTestId('sprint-report-remaining-tasks')?.textContent).toContain('Account lockout');
     expect(byTestId('sprint-report-remaining-tasks')?.textContent).toContain('+ 8 others');
+  });
+
+  it('draws the delivered bar of the current sprint in chart-1, the others in their series color', async () => {
+    await show();
+    const barColor: CwChartBarColor = (
+      fixture.componentInstance as unknown as { readonly velocityBarColor: CwChartBarColor }
+    ).velocityBarColor;
+    const delivered: CwChartSeries = {
+      key: 'delivered',
+      label: 'Points delivered',
+      color: 'chart-2',
+    };
+    const committed: CwChartSeries = {
+      key: 'committed',
+      label: 'Points committed',
+      color: 'chart-5',
+    };
+
+    expect(barColor({ sprint: 'S14', committed: 42, delivered: 15 }, delivered, 1)).toBe('chart-1');
+    expect(barColor({ sprint: 'S14', committed: 42, delivered: 15 }, committed, 1)).toBeNull();
+    expect(barColor({ sprint: 'S13', committed: 210, delivered: 194 }, delivered, 0)).toBeNull();
   });
 
   it('opens at the mockup width, with the velocity beside the summary from 1024 px', async () => {
