@@ -641,7 +641,9 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
   organization and page they started on (after a switch or `412 organization.context-changed`
   they say nothing); the dialogs close on a switch.
 - `Manage seats` (lines 672-687) counts in a `cw-number-field` (`Seats`, its step buttons named
-  `Remove a seat` and `Add a seat`) from the billed seats, never below the seats in use (nor
+  `Remove a seat` and `Add a seat`; it commits typing on blur or Enter, an emptied field then shows
+  the last valid seats again, and `Update seats` sends exactly the seats displayed, disabled while
+  the field is empty) from the billed seats, never below the seats in use (nor
   one) nor above 10,000, with `No change.`, `+<n> seats, billed pro rata from today.` or `<n> seats
 removed at the next renewal.`; `Update seats` toasts `Seats updated` / `<n> seats on the <plan>
 plan.` or `Seat change scheduled`. `409 billing.seats-below-usage` keeps the dialog open with

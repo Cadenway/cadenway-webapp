@@ -23,6 +23,7 @@
       [max]="maximum"
       [disabled]="pending()"
       (valueChange)="pick($event)"
+      (input)="follow($event)"
       data-testid="seats-count"
     />
   </div>
@@ -47,7 +48,14 @@
     <button cwButton cwDialogClose type="button" variant="outline">
       <ng-container i18n="@@organization.billing.cancel">Cancel</ng-container>
     </button>
-    <button cwButton type="button" [loading]="pending()" (click)="save()" data-testid="seats-save">
+    <button
+      cwButton
+      type="button"
+      [loading]="pending()"
+      [disabled]="displayed() === null"
+      (click)="save()"
+      data-testid="seats-save"
+    >
       <ng-container i18n="@@organization.billing.seats-save">Update seats</ng-container>
     </button>
   </cw-dialog-footer>
