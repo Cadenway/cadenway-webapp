@@ -7,13 +7,20 @@ import {
   input,
   type InputSignal,
   type OnInit,
+  resource,
+  type ResourceRef,
   type Signal,
   signal,
   type WritableSignal,
 } from '@angular/core';
 import { email, type FieldTree, form, FormField, required, submit } from '@angular/forms/signals';
 import { Router, RouterLink } from '@angular/router';
-import { CwAlert, CwAlertDescription, CwAlertTitle } from '@cadenway/ui/components/alert';
+import {
+  CwAlert,
+  CwAlertActions,
+  CwAlertDescription,
+  CwAlertTitle,
+} from '@cadenway/ui/components/alert';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard } from '@cadenway/ui/components/card';
 import { CwCheckbox } from '@cadenway/ui/components/checkbox';
@@ -31,6 +38,7 @@ import {
 } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
 import { ProviderButtons } from '../../components/provider-buttons/provider-buttons.component';
+import { PROVIDERS_READ_TIMEOUT, PROVIDERS_RETRY_DELAY } from './providers-read.token';
 
 /**
  * Interface LoginModel
@@ -76,7 +84,10 @@ interface LoginModel {
  * Component LoginPage
  *
  * @description
- * The sign-in screen of `Main.dc.html` (`/login`): social providers, the company SSO entry
+ * The sign-in screen of `Main.dc.html` (`/login`): the social providers the deployment
+ * configures (`listEnabledSignInProviders`: none while it is read; a read that fails or takes
+ * more than 8 s is tried again once after 2 s, then says `The other sign-in methods could not be loaded.` with `Retry`), the
+ * company SSO entry
  * (`/login/sso`), the password form with `Stay signed in for 30 days`, the e-mail code entry
  * (`/login/code`) and the links to `/forgot` and `/signup`. A wrong password shows the attempts
  * left before the lockout; a lockout shows `Account locked for 15 minutes.` An address
@@ -86,6 +97,7 @@ interface LoginModel {
   selector: 'cw-login-page',
   imports: [
     CwAlert,
+    CwAlertActions,
     CwAlertDescription,
     CwAlertTitle,
     CwButton,
@@ -238,6 +250,90 @@ export class LoginPage implements OnInit {
   protected readonly problem: WritableSignal<AuthProblem | null> = signal(null);
 
   /**
+   * Property retryDelay
+   *
+   * @description
+   * How long the automatic second read of the providers waits after a failed one, in
+   * milliseconds.
+   *
+   * @type {number}
+   * @readonly
+   */
+  private readonly retryDelay: number = inject(PROVIDERS_RETRY_DELAY);
+
+  /**
+   * Property readTimeout
+   *
+   * @description
+   * How long one read of the providers may take, in milliseconds, before it is cancelled and
+   * counts as failed.
+   *
+   * @type {number}
+   * @readonly
+   */
+  private readonly readTimeout: number = inject(PROVIDERS_READ_TIMEOUT);
+
+  /**
+   * Property providersRead
+   *
+   * @description
+   * The read of the providers the deployment configures, once per page, as the contract allows.
+   * Each attempt is bounded by `PROVIDERS_READ_TIMEOUT` and cancelled with the resource; a failed
+   * or stalled attempt is tried once more after `PROVIDERS_RETRY_DELAY` before the read counts
+   * as failed, so a passing failure does not hide the buttons; `Retry` runs it again.
+   *
+   * @type {ResourceRef<readonly FederatedProvider[] | undefined>}
+   * @readonly
+   */
+  private readonly providersRead: ResourceRef<readonly FederatedProvider[] | undefined> = resource({
+    loader: async ({
+      abortSignal,
+    }: {
+      abortSignal: AbortSignal;
+    }): Promise<readonly FederatedProvider[]> => {
+      try {
+        return await this.readProviders(abortSignal);
+      } catch {
+        abortSignal.throwIfAborted();
+        await new Promise<void>((resolve: () => void): void => {
+          setTimeout(resolve, this.retryDelay);
+        });
+        abortSignal.throwIfAborted();
+        return this.readProviders(abortSignal);
+      }
+    },
+  });
+
+  /**
+   * Property providers
+   *
+   * @description
+   * The provider buttons to show: none while the read runs, after it failed, or when the
+   * deployment configures none, since a provider it does not configure refuses the sign-in.
+   *
+   * @type {Signal<readonly FederatedProvider[]>}
+   * @readonly
+   */
+  protected readonly providers: Signal<readonly FederatedProvider[]> = computed(
+    (): readonly FederatedProvider[] =>
+      this.providersRead.hasValue() ? this.providersRead.value() : [],
+  );
+
+  /**
+   * Property providersFailed
+   *
+   * @description
+   * Whether the providers could not be read, twice: the screen then says so where the buttons
+   * go, with `Retry`, and the other sign-in methods stay usable. An empty list is not a failure.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly providersFailed: Signal<boolean> = computed(
+    (): boolean => this.providersRead.status() === 'error',
+  );
+
+  /**
    * Property alert
    *
    * @description
@@ -359,6 +455,44 @@ export class LoginPage implements OnInit {
     }
     this.locale.remember();
     window.location.assign(result.value);
+  }
+
+  /**
+   * Method readProviders
+   *
+   * @description
+   * One read of the configured providers, cancelled when the resource aborts or once
+   * `PROVIDERS_READ_TIMEOUT` passed.
+   *
+   * @param {AbortSignal} abortSignal - The resource's signal.
+   * @returns {Promise<readonly FederatedProvider[]>} The providers.
+   * @throws {Error} When the read fails, is aborted or takes too long.
+   */
+  private async readProviders(abortSignal: AbortSignal): Promise<readonly FederatedProvider[]> {
+    const attempt: AbortController = new AbortController();
+    const stop: () => void = (): void => {
+      attempt.abort(abortSignal.reason);
+    };
+    abortSignal.addEventListener('abort', stop, { once: true });
+    const timer: ReturnType<typeof setTimeout> = setTimeout((): void => {
+      attempt.abort(new Error('The sign-in providers did not answer in time.'));
+    }, this.readTimeout);
+    try {
+      return await this.flow.enabledProviders(attempt.signal);
+    } finally {
+      clearTimeout(timer);
+      abortSignal.removeEventListener('abort', stop);
+    }
+  }
+
+  /**
+   * Method retryProviders
+   *
+   * @description
+   * `Retry` after a failed read of the providers: reads them again.
+   */
+  protected retryProviders(): void {
+    this.providersRead.reload();
   }
 
   /**

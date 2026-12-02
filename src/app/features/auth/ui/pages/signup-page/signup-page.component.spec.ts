@@ -197,4 +197,17 @@ describe('SignupPage', () => {
       '/login?next=%2Finvite%2Flink',
     );
   });
+
+  it('offers no provider, since no federated flow creates an account', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render({
+      ok: true,
+      value: undefined,
+    });
+
+    expect(host.querySelector('cw-provider-buttons')).toBeNull();
+    for (const brand of ['Google', 'GitHub', 'Microsoft', 'GitLab']) {
+      expect(host.textContent).not.toContain(brand);
+    }
+    expect(host.textContent).not.toContain('or with your email address');
+  });
 });

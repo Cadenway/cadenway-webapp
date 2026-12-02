@@ -9,7 +9,10 @@ const french = JSON.parse(
   readFileSync(resolve(__dirname, '../../src/locale/messages.fr.json'), 'utf8'),
 ) as { readonly translations: Readonly<Record<string, string>> };
 
-/** Stubs `config.json`, a provider start, and answers every other `/v1/**` call as signed out. */
+/**
+ * Stubs `config.json`, the configured providers (GitHub), a provider start, and answers every
+ * other `/v1/**` call as signed out.
+ */
 async function stubSignedOut(page: Page): Promise<void> {
   await page.route('**/config.json', async (route: Route) => {
     const origin = new URL(route.request().url()).origin;
@@ -20,6 +23,10 @@ async function stubSignedOut(page: Page): Promise<void> {
       await route.fulfill({
         json: { authorizationUrl: 'https://oauth.provider.example/authorize?state=synthetic' },
       });
+      return;
+    }
+    if (new URL(route.request().url()).pathname === '/v1/auth/sign-in-providers') {
+      await route.fulfill({ json: { providers: [{ provider: 'github' }] } });
       return;
     }
     await route.fulfill({

@@ -25,19 +25,6 @@
       </cw-alert>
     }
 
-    <cw-provider-buttons [busy]="flow.federatedStarting()" (selected)="startProvider($event)" />
-
-    <div
-      class="flex items-center gap-3 text-xs text-muted-foreground"
-      role="separator"
-      aria-label="or"
-      i18n-aria-label="@@auth.login.or"
-    >
-      <div class="h-px flex-1 bg-border"></div>
-      <span i18n="@@auth.login.with-email">or with your email address</span>
-      <div class="h-px flex-1 bg-border"></div>
-    </div>
-
     <form class="flex flex-col gap-4" novalidate (submit)="create($event)">
       <div class="flex flex-col gap-2">
         <label for="su-name" class="text-sm leading-none font-medium" i18n="@@auth.signup.name"
