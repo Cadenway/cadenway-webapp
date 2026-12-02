@@ -647,10 +647,10 @@ export class DocumentPage implements UnsavedChanges {
         const active: Element | null = this.document.activeElement;
         const current: HTMLElement | undefined = this.body()?.nativeElement;
         if (active !== null && active !== this.document.body && !current?.contains(active)) return;
-        current
-          ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
-          .item(toggle.index)
-          ?.focus();
+        const boxes: HTMLInputElement[] = Array.from(
+          current?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? [],
+        );
+        boxes.at(toggle.index)?.focus();
       },
       { injector: this.injector },
     );
