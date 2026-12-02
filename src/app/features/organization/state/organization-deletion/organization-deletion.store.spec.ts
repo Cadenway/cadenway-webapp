@@ -249,7 +249,6 @@ describe('OrganizationDeletionStore', () => {
     [problem(422, 'organization.deletion-confirmation-mismatch'), 'mismatch'],
     [problem(412, 'request.version-mismatch'), 'outdated'],
     [problem(409, 'organization.deletion-replay-superseded'), 'superseded'],
-    [problem(503, 'upstream.unavailable'), 'unavailable'],
     [problem(403, 'organization.role-forbidden'), 'failed'],
   ])('classifies a refused scheduling', async (error: HttpErrorResponse, outcome: string) => {
     api.schedule.mockRejectedValueOnce(error);
@@ -259,13 +258,44 @@ describe('OrganizationDeletionStore', () => {
     expect(api.pending).not.toHaveBeenCalled();
   });
 
-  it('shows the deletion unavailable once a scheduling found it not served', async () => {
+  it('shows the deletion unavailable once a 503 left the pending deletions without it', async () => {
     api.schedule.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
     const store: OrganizationDeletionStoreInstance = await create();
 
-    await store.schedule('Atelier Nord', 3);
+    expect(await store.schedule('Atelier Nord', 3)).toBe('unavailable');
 
+    expect(api.pending).toHaveBeenCalledTimes(1);
     expect(store.unavailable()).toBe(true);
+  });
+
+  it('treats a 503 as scheduled once the pending deletions list the organization', async () => {
+    api.schedule.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+    api.pending.mockResolvedValueOnce([SCHEDULED]);
+    const store: OrganizationDeletionStoreInstance = await create();
+
+    expect(await store.schedule('Atelier Nord', 3)).toBe('scheduled');
+    expect(store.unavailable()).toBe(false);
+  });
+
+  it('never calls a 503 not done while the pending deletions cannot be read, and keeps the key', async () => {
+    api.schedule.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+    api.pending.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+    const store: OrganizationDeletionStoreInstance = await create();
+
+    expect(await store.schedule('Atelier Nord', 3)).toBe('uncertain');
+    expect(store.unavailable()).toBe(false);
+    expect(await store.schedule('Atelier Nord', 3)).toBe('scheduled');
+
+    const keys: unknown[] = api.schedule.mock.calls.map((call: unknown[]) => call[2]);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('calls a retry stopped by the gateway uncertain while the pending deletions cannot be read', async () => {
+    api.schedule.mockRejectedValueOnce(problem(403, 'organization.not-selected'));
+    api.pending.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    const store: OrganizationDeletionStoreInstance = await create();
+
+    expect(await store.schedule('Atelier Nord', 3)).toBe('uncertain');
   });
 
   it('drops a scheduling answered after an organization switch', async () => {

@@ -152,17 +152,23 @@ shows as pending.`; no longer listed, it leaves as above, an acceptance adding t
   so this is the minimal place proposed for it, to confirm with design. An owned organization
   whose deletion is pending (its `deletion` in `listMyOrganizations`, or listed by
   `listOwnedOrganizationDeletions`, read by `OwnedDeletionsStore`, provided by the page) cannot
-  be opened: its row, not a button, with a muted mark and no role line, says `Deletion scheduled for <date>` and
-  offers `Cancel deletion`. A pending deletion of an organization the list does not show is added
-  after it. The deletions list only completes the organizations' own `deletion`, so its failure
-  (`503` while organization-service does not serve the deletion) adds nothing and shows no error.
-  Nobody else sees the organization: the gateway no longer lists it to them. One cancellation
-  runs at a time; once cancelled (`Deletion of <organization> cancelled.`), or no longer
-  cancellable (`404 organization-deletion.not-found`, `The deletion of <organization> can no
-longer be cancelled.`), the organizations and the deletions are read again. A `503` says the
-  cancellation is unavailable right now; an answer of unknown outcome is settled by the deletions
-  read again (no longer listed is cancelled; still listed, or unread, says the cancellation may
-  not be recorded yet); any other refusal says it could not be cancelled.
+  be opened: its row, not a button, with a muted mark and no role line, says
+  `Deletion scheduled for <date>` and offers `Cancel deletion`. A pending deletion of an
+  organization the list does not show is added after it. A failed read of the deletions shows
+  its own inline error with `Retry` (`The scheduled deletions are unavailable right now` for a
+  `503`, which the gateway answers alike for a route organization-service does not serve yet and
+  an outage), while the deletions the organizations' own `deletion` knows still show. Nobody else
+  sees the organization: the gateway no longer lists it to them. One cancellation runs at a time;
+  once cancelled (`Deletion of <organization> cancelled.`), or no longer cancellable
+  (`404 organization-deletion.not-found`, `The deletion of <organization> can no longer be
+cancelled.`), the organizations and the deletions are read again. An ambiguous answer (no
+  answer, `408`, `5xx`, a `503` included) is never reported on its own: the deletions are read
+  again, and a deletion no longer listed is looked for in the organizations read again, since it
+  may have been carried out: listed again without a deletion, it is cancelled; no longer listed,
+  `<organization> was deleted for good`; still pending after a `503`, the cancellation is
+  unavailable right now; otherwise (still pending after a lost answer, a failed read, or lists
+  that disagree) the cancellation may not be recorded yet. Any other refusal says it could not be
+  cancelled.
 
 ## Known gaps
 
@@ -197,6 +203,6 @@ These units have no mockup wording, or adapt it to the contract.
 | `auth.signup.email-invalid`                                                                                                                                                                                                                              | `Inscription.dc.html` draws no invalid address; the sign-in wording names "your account".                                                                       |
 | `auth.sso.email-hint`                                                                                                                                                                                                                                    | The mockup lists the recognized domains, which the contract does not expose; the hint reuses the mockup's example address.                                      |
 | `auth.organizations.transfer*`                                                                                                                                                                                                                           | The mockup has no screen for the proposed owner; the line follows the contract's description of `ReceivedOwnershipTransfer`.                                    |
-| `auth.organizations.deletion-*`                                                                                                                                                                                                                          | The mockup draws no picker state for a scheduled deletion; `Suppression programmée le`, `Annuler la suppression` and the not-found wording follow the contract. |
+| `auth.organizations.deletion-*`, `auth.organizations.deletions-*`                                                                                                                                                                                        | The mockup draws no picker state for a scheduled deletion; `Suppression programmée le`, `Annuler la suppression` and the not-found wording follow the contract. |
 | `auth.join-link.*`                                                                                                                                                                                                                                       | The mockup draws no join page for an invitation link; `Join <organization>` is the invitation e-mail's button.                                                  |
 | `auth.two-step.key-recognized-generic`                                                                                                                                                                                                                   | The key name is known only when the account has a single key.                                                                                                   |

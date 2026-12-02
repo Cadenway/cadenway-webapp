@@ -338,8 +338,10 @@ safe.`, and a request to the same member sends the kept key, so the gateway repl
   (`16 members and 2 guests lose access, everything is deleted after 30 days.`).
 - Until organization-service enables the deletion, every route answers `503 upstream.unavailable`:
   the row says `The deletion of the organization is not available yet.` and `Delete organization`
-  stays disabled (as it does while the impact is read); a scheduling answered so closes the
-  confirmation with the same message.
+  stays disabled (as it does while the impact is read). The gateway answers an outage alike, so
+  a scheduling answered `503` reads the owner's pending deletions first: listed, it went through
+  (the picker opens); not listed, the confirmation closes with the same message; unread, it is
+  uncertain (see below), never reported as not done.
 - `Delete organization` opens `DeleteOrganizationDialog` (lines 703-710, texts line 1828), a
   `cw-alert-dialog` (`destructive`): `Delete <name>?`, `<n> members and <n> guests will lose access
 to <n> spaces and <n> tasks. Restoration possible for 30 days, then permanent deletion.`
@@ -356,10 +358,11 @@ to <n> spaces and <n> tasks. Restoration possible for 30 days, then permanent de
   refusal saying the organization left the session (`403 organization.not-selected`,
   `404 organization.not-found`, what a retry after the commit answers) read the owner's pending
   deletions (`listOwnedOrganizationDeletions`), as the contract asks: listed, it counts as
-  scheduled; otherwise an unknown outcome keeps the confirmation open with
-  `The deletion may not have been scheduled` / `Confirming it again is safe.` and keeps the key,
-  so the same organization and name replay the original scheduling, and the refusal is a
-  failure. `422 organization.deletion-confirmation-mismatch` shows
+  scheduled; otherwise an unknown outcome, or any of them when the list cannot be read, keeps the
+  confirmation open with `The deletion may not have been scheduled` /
+  `Confirming it again is safe.`, and an unknown outcome or a `503` keeps the key, so the same
+  organization and name replay the original scheduling; a refusal the readable list does not
+  contradict is a failure. `422 organization.deletion-confirmation-mismatch` shows
   `Type the exact name of the organization to confirm.` in the confirmation and reads the
   organization again (its name changed); `412 request.version-mismatch` reads it again
   (`The organization changed meanwhile`); `409 organization.deletion-replay-superseded` drops the

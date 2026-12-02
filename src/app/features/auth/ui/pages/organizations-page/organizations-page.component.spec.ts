@@ -168,6 +168,8 @@ function ownedDeletions(
 ): Record<string, unknown> {
   return {
     listed: signal(listed),
+    failed: signal(false),
+    unavailable: signal(false),
     pendingId: signal(null),
     reload: vi.fn(),
     cancel: vi.fn(() => Promise.resolve(outcome)),
@@ -510,6 +512,43 @@ describe('OrganizationsPage', () => {
       ).toContain('Lumen Cooperative');
     });
 
+    it.each([
+      [false, 'The scheduled deletions could not be loaded'],
+      [true, 'The scheduled deletions are unavailable right now'],
+    ])(
+      'shows a failed read of the deletions with Retry, and still the deletions the organizations know',
+      async (unavailable: boolean, text: string) => {
+        const fake: FakeChooser = chooser();
+        (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([
+          scheduledNord,
+        ]);
+        const deletions: Record<string, unknown> = ownedDeletions();
+        deletions['failed'] = signal(true);
+        deletions['unavailable'] = signal(unavailable);
+        const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+          fake,
+          undefined,
+          undefined,
+          deletions,
+        );
+
+        const error: Element | null = host.querySelector('[data-testid="deletions-error"]');
+        expect(error?.textContent).toContain(text);
+        expect(
+          host.querySelector('[data-testid="scheduled-deletion-deletion-nord"]'),
+        ).not.toBeNull();
+        error?.querySelector('button')?.click();
+        await fixture.whenStable();
+        expect(deletions['reload']).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('shows no error while the deletions read is fine', async () => {
+      const { host }: Awaited<ReturnType<typeof render>> = await render(chooser());
+
+      expect(host.querySelector('[data-testid="deletions-error"]')).toBeNull();
+    });
+
     it('cancels the deletion and reads the organizations again', async () => {
       const fake: FakeChooser = chooser();
       (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([scheduledNord]);
@@ -526,7 +565,7 @@ describe('OrganizationsPage', () => {
         ?.click();
       await fixture.whenStable();
 
-      expect(deletions['cancel']).toHaveBeenCalledWith('deletion-nord');
+      expect(deletions['cancel']).toHaveBeenCalledWith('deletion-nord', 'org-atelier-nord');
       expect(fake.store['reload']).toHaveBeenCalledOnce();
       expect(host.querySelector('[data-testid="deletion-notice"]')?.textContent.trim()).toBe(
         'Deletion of Atelier Nord cancelled.',
@@ -535,10 +574,15 @@ describe('OrganizationsPage', () => {
 
     it.each([
       ['gone', 'The deletion of Atelier Nord can no longer be cancelled.', 1],
+      [
+        'deleted',
+        'Atelier Nord was deleted for good: its deletion could no longer be cancelled.',
+        1,
+      ],
       ['unavailable', 'Cancelling a deletion is unavailable right now. Try again in a moment.', 0],
       [
         'uncertain',
-        'The cancellation of Atelier Nord may not be recorded yet: its deletion still shows as scheduled.',
+        'The cancellation of Atelier Nord may not be recorded yet. Check the list again in a moment.',
         0,
       ],
       ['failed', 'The deletion could not be cancelled. Try again.', 0],

@@ -510,15 +510,17 @@ export class OrganizationsPage {
    * longer cancellable, the organizations are read again, so the row opens it again or leaves.
    *
    * @param {PendingOrganizationDeletion} deletion - The deletion.
+   * @param {string} organizationId - The organization.
    * @param {string} organization - Name of the organization.
    * @returns {Promise<void>} Resolves once settled.
    */
   protected async cancelDeletion(
     deletion: PendingOrganizationDeletion,
+    organizationId: string,
     organization: string,
   ): Promise<void> {
     this.deletionNotice.set(null);
-    const outcome: DeletionCancellation = await this.deletions.cancel(deletion.id);
+    const outcome: DeletionCancellation = await this.deletions.cancel(deletion.id, organizationId);
     if (this.destroyRef.destroyed) return;
     switch (outcome) {
       case 'cancelled':
@@ -526,6 +528,13 @@ export class OrganizationsPage {
         this.deletionNotice.set({
           text: $localize`:@@auth.organizations.deletion-cancelled:Deletion of ${organization}:organization: cancelled.`,
           error: false,
+        });
+        return;
+      case 'deleted':
+        this.store.reload();
+        this.deletionNotice.set({
+          text: $localize`:@@auth.organizations.deletion-done:${organization}:organization: was deleted for good: its deletion could no longer be cancelled.`,
+          error: true,
         });
         return;
       case 'gone':
@@ -543,7 +552,7 @@ export class OrganizationsPage {
         return;
       case 'uncertain':
         this.deletionNotice.set({
-          text: $localize`:@@auth.organizations.deletion-uncertain:The cancellation of ${organization}:organization: may not be recorded yet: its deletion still shows as scheduled.`,
+          text: $localize`:@@auth.organizations.deletion-uncertain:The cancellation of ${organization}:organization: may not be recorded yet. Check the list again in a moment.`,
           error: true,
         });
         return;

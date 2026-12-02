@@ -1321,6 +1321,36 @@ describe('GeneralPage', () => {
       );
     });
 
+    it('opens the picker when the pending deletions show a 503 went through', async () => {
+      deletions.schedule.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+      deletions.pending.mockResolvedValueOnce([
+        { id: 'deletion-nord', organizationId: 'org-nord', deleteAt: '2027-01-01T10:00:00Z' },
+      ]);
+      const harness: RouterTestingHarness = await openConfirmation();
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await expect.poll(() => TestBed.inject(Router).url).toBe('/organizations');
+      expect(toasts.error).not.toHaveBeenCalled();
+    });
+
+    it('warns instead of closing when a 503 cannot be checked', async () => {
+      deletions.schedule.mockImplementationOnce(() => later(problem(503, 'upstream.unavailable')));
+      deletions.pending.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+      const harness: RouterTestingHarness = await openConfirmation();
+      typeName(harness, 'Atelier Nord');
+      confirmButton()?.click();
+
+      await vi.waitFor(() => {
+        expect(toasts.warning).toHaveBeenCalledWith('The deletion may not have been scheduled', {
+          description: 'Confirming it again is safe.',
+        });
+      });
+      harness.detectChanges();
+      expect(confirmField()).not.toBeNull();
+      expect(toasts.error).not.toHaveBeenCalled();
+    });
+
     it('is not offered to an administrator', async () => {
       role = 'admin';
       const harness: RouterTestingHarness = await open();

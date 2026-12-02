@@ -299,6 +299,36 @@
           </cw-empty-content>
         </cw-empty>
       } @else {
+        @if (deletions.failed()) {
+          <cw-alert
+            variant="destructive"
+            class="[&>ng-icon]:text-inherit"
+            role="alert"
+            data-testid="deletions-error"
+          >
+            <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
+              @if (deletions.unavailable()) {
+                <span i18n="@@auth.organizations.deletions-unavailable"
+                  >The scheduled deletions are unavailable right now</span
+                >
+              } @else {
+                <span i18n="@@auth.organizations.deletions-failed"
+                  >The scheduled deletions could not be loaded</span
+                >
+              }
+              <button
+                cwButton
+                type="button"
+                variant="outline"
+                size="sm"
+                (click)="deletions.reload()"
+                i18n="@@auth.retry"
+              >
+                Retry
+              </button>
+            </cw-alert-description>
+          </cw-alert>
+        }
         @if (deletionNotice(); as notice) {
           <p
             role="status"
@@ -316,7 +346,11 @@
               @if (deletionOf(organization); as deletion) {
                 <ng-container
                   [ngTemplateOutlet]="scheduled"
-                  [ngTemplateOutletContext]="{ name: organization.name, deletion }"
+                  [ngTemplateOutletContext]="{
+                    name: organization.name,
+                    organizationId: organization.id,
+                    deletion,
+                  }"
                 />
               } @else {
                 <button
@@ -357,7 +391,11 @@
             <li>
               <ng-container
                 [ngTemplateOutlet]="scheduled"
-                [ngTemplateOutletContext]="{ name: deletion.organizationName, deletion }"
+                [ngTemplateOutletContext]="{
+                  name: deletion.organizationName,
+                  organizationId: deletion.organizationId,
+                  deletion,
+                }"
               />
             </li>
           }
@@ -365,7 +403,12 @@
       }
     </section>
 
-    <ng-template #scheduled let-name="name" let-deletion="deletion">
+    <ng-template
+      #scheduled
+      let-name="name"
+      let-organizationId="organizationId"
+      let-deletion="deletion"
+    >
       <div
         class="flex w-full flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm"
         [attr.data-testid]="'scheduled-deletion-' + deletion.id"
@@ -390,7 +433,7 @@
           size="sm"
           [disabled]="deletions.pendingId() !== null"
           [loading]="deletions.pendingId() === deletion.id"
-          (click)="cancelDeletion(deletion, name)"
+          (click)="cancelDeletion(deletion, organizationId, name)"
           [attr.data-testid]="'cancel-deletion-' + deletion.id"
           i18n="@@auth.organizations.deletion-cancel"
         >

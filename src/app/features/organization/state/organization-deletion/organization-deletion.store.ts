@@ -66,11 +66,12 @@ export type DeletionImpactRead = OrganizationDeletionImpact | typeof UNAVAILABLE
  * @description
  * How a scheduling ended: `scheduled` (a `202`, a deletion already pending, or a lost answer the
  * owner's pending deletions show went through); `uncertain` when it may still have been applied
- * and the pending deletions do not show it yet (sending it again replays it under the same key);
- * `superseded` when the key replayed a deletion cancelled since; `mismatch` for
- * `422 organization.deletion-confirmation-mismatch` (the name changed since it was read);
+ * and the pending deletions do not show it yet, or could not be read (sending it again replays it
+ * under the same key); `superseded` when the key replayed a deletion cancelled since; `mismatch`
+ * for `422 organization.deletion-confirmation-mismatch` (the name changed since it was read);
  * `outdated` for `412 request.version-mismatch`; `unavailable` (`503 upstream.unavailable`, the
- * routes not served yet); `cancelled` when the reauthentication dialog was closed; `dropped` after
+ * routes not served yet, once the pending deletions read do not list the organization);
+ * `cancelled` when the reauthentication dialog was closed; `dropped` after
  * an organization switch or once the page is gone; `failed` for another refusal; `skipped` when
  * another scheduling ran or the person is not the owner.
  *
@@ -87,6 +88,17 @@ export type OrganizationDeletionOutcome =
   | 'dropped'
   | 'failed'
   | 'skipped';
+
+/**
+ * Type PendingDeletionCheck
+ *
+ * @description
+ * What the owner's pending deletions say of the organization after an ambiguous answer: `listed`
+ * (the scheduling went through), `absent` (it did not, so far) or `unknown` (the read failed).
+ *
+ * @type {'listed' | 'absent' | 'unknown'}
+ */
+type PendingDeletionCheck = 'listed' | 'absent' | 'unknown';
 
 /**
  * Interface KeptDeletionKey
@@ -327,10 +339,11 @@ function isOrganizationLeft(problem: ApiProblem | null): boolean {
  * who they are, then the same request is sent again with the same `Idempotency-Key` and the same
  * `If-Match`. Each user action has a fresh key, except a scheduling of the same organization with
  * the same name after an unknown outcome, which sends the kept key so the gateway replays it. An
- * unknown outcome, and a refusal saying the organization left the session, read the owner's
- * pending deletions (`GET /v1/me/organization-deletions`), as the contract asks, before calling it
- * uncertain or failed. One scheduling runs at a time, bound to the organization and the page it
- * started on.
+ * unknown outcome, a `503` (which the gateway answers alike for a route not served and an
+ * outage) and a refusal saying the organization left the session read the owner's pending
+ * deletions (`GET /v1/me/organization-deletions`), as the contract asks: listed, the deletion is
+ * scheduled; unread, it is uncertain, never reported as not done. One scheduling runs at a time,
+ * bound to the organization and the page it started on.
  *
  * @returns {Type<OrganizationDeletionStoreInstance>} The store provider.
  */
@@ -380,16 +393,19 @@ function createOrganizationDeletionStore(): Type<OrganizationDeletionStoreInstan
       };
     }),
     withMethods((store, destroyRef: DestroyRef = inject(DestroyRef)) => {
-      // Whether the owner's pending deletions list this organization; false when the read fails.
-      const listed: (organizationId: string) => Promise<boolean> = async (
+      // Whether the owner's pending deletions list this organization: `listed`, `absent`, or
+      // `unknown` when the read fails, which proves nothing either way.
+      const listed: (organizationId: string) => Promise<PendingDeletionCheck> = async (
         organizationId: string,
-      ): Promise<boolean> => {
+      ): Promise<PendingDeletionCheck> => {
         try {
           return (await store._api.pending()).some(
             (deletion: ScheduledOrganizationDeletion) => deletion.organizationId === organizationId,
-          );
+          )
+            ? 'listed'
+            : 'absent';
         } catch {
-          return false;
+          return 'unknown';
         }
       };
 
@@ -440,9 +456,18 @@ function createOrganizationDeletionStore(): Type<OrganizationDeletionStoreInstan
             if (!stillWanted() || isDroppedOrganizationWrite(error)) return 'dropped';
             const problem: ApiProblem | null = readProblem(error);
             if (isUnavailable(problem)) {
-              // Nothing ran: the release does not serve the route. The key stays, in case the
-              // same scheduling is made once it does.
+              // The gateway answers a route organization-service does not serve as it answers an
+              // outage, so the pending deletions settle it: listed, it went through; absent,
+              // nothing ran and the deletion is not available; unread, it may have run. The key
+              // stays until it is known to have gone through.
               keep();
+              const check: PendingDeletionCheck = await listed(organizationId);
+              if (!stillWanted()) return 'dropped';
+              if (check === 'listed') {
+                patchState(store, { _kept: null });
+                return 'scheduled';
+              }
+              if (check === 'unknown') return 'uncertain';
               patchState(store, { _refusedFor: organizationId });
               return 'unavailable';
             }
@@ -460,13 +485,13 @@ function createOrganizationDeletionStore(): Type<OrganizationDeletionStoreInstan
             const unknown: boolean = isUnknownWriteOutcome(error);
             if (unknown || isOrganizationLeft(problem)) {
               if (unknown) keep();
-              const scheduled: boolean = await listed(organizationId);
+              const check: PendingDeletionCheck = await listed(organizationId);
               if (!stillWanted()) return 'dropped';
-              if (scheduled) {
+              if (check === 'listed') {
                 patchState(store, { _kept: null });
                 return 'scheduled';
               }
-              return unknown ? 'uncertain' : 'failed';
+              return unknown || check === 'unknown' ? 'uncertain' : 'failed';
             }
             patchState(store, { _kept: null });
             if (problem?.status === 412 && problem.code === 'request.version-mismatch') {

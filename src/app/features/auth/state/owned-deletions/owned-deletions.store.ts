@@ -18,23 +18,28 @@ import {
 import { type ApiProblem, isUnknownWriteOutcome, readProblem } from '@core/api';
 
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
-import type { OwnedOrganizationDeletion } from '../../models/organization/organization.interface';
+import type {
+  OrganizationChoice,
+  OwnedOrganizationDeletion,
+} from '../../models/organization/organization.interface';
 
 /**
  * Type DeletionCancellation
  *
  * @description
  * How a cancellation ended: `cancelled`; `gone` when the deletion can no longer be cancelled
- * (`404 organization-deletion.not-found`: cancelled already, or carried out); `unavailable`
- * (`503`, organization-service not serving the deletion yet, or down); after an answer of unknown
- * outcome, what the pending deletions read again show: `cancelled` when it is no longer listed,
- * `uncertain` while it still is or when the read failed too; `failed` for another refusal;
- * `skipped` when another cancellation ran.
+ * (`404 organization-deletion.not-found`: cancelled already, or carried out); `failed` for
+ * another definite refusal; `skipped` when another cancellation ran. An ambiguous answer (no
+ * answer, `408`, `5xx`, `503` included, which the gateway answers alike for a route not served
+ * and an outage) is settled by both lists read again: still pending, `unavailable` after a `503`
+ * and `uncertain` otherwise; no longer pending, `cancelled` when the organization is listed again
+ * without a deletion, `deleted` when it is no longer listed (the deletion was carried out);
+ * `uncertain` when a read fails or the lists disagree.
  *
  * @type {string}
  */
 export type DeletionCancellation =
-  'cancelled' | 'gone' | 'unavailable' | 'uncertain' | 'failed' | 'skipped';
+  'cancelled' | 'deleted' | 'gone' | 'unavailable' | 'uncertain' | 'failed' | 'skipped';
 
 /**
  * Interface OwnedDeletionsState
@@ -80,13 +85,36 @@ export interface OwnedDeletionsStoreInstance {
    * Property listed
    *
    * @description
-   * The pending deletions read, none while the read runs or failed: the organizations' own
-   * `deletion` still shows them, so a failed read adds nothing rather than an error.
+   * The pending deletions read, none while the read runs or failed; the organizations' own
+   * `deletion` still shows those they know.
    *
    * @type {Signal<readonly OwnedOrganizationDeletion[]>}
    * @readonly
    */
   readonly listed: Signal<readonly OwnedOrganizationDeletion[]>;
+
+  /**
+   * Property failed
+   *
+   * @description
+   * Whether the pending deletions could not be read (inline notice with `Retry`).
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly failed: Signal<boolean>;
+
+  /**
+   * Property unavailable
+   *
+   * @description
+   * Whether the failed read answered `503`: organization-service not serving the deletion yet,
+   * or down, which the gateway answers alike.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly unavailable: Signal<boolean>;
 
   /**
    * Property pendingId
@@ -116,9 +144,11 @@ export interface OwnedDeletionsStoreInstance {
    * Cancels a pending deletion, then reads the pending deletions again.
    *
    * @param {string} deletionId - The deletion.
+   * @param {string} organizationId - Its organization, looked for in the organizations read
+   * again after an ambiguous answer.
    * @returns {Promise<DeletionCancellation>} How it ended.
    */
-  cancel(deletionId: string): Promise<DeletionCancellation>;
+  cancel(deletionId: string, organizationId: string): Promise<DeletionCancellation>;
   // #endregion
 }
 
@@ -129,9 +159,10 @@ export interface OwnedDeletionsStoreInstance {
  * Creates the store of the pending deletions of the organizations the person owns, provided by
  * the chooser (`/organizations`), where the owner finds a scheduled deletion and cancels it
  * (`POST /v1/me/organization-deletions/{deletionId}/cancellation`). The list completes the
- * organizations' own `deletion`; it reads every page. One cancellation runs at a time; an answer
- * of unknown outcome is never reported as a failure: the list is read again, and only that read
- * settles it.
+ * organizations' own `deletion`; it reads every page, and a failed read is a failure with
+ * `Retry`. One cancellation runs at a time; an ambiguous answer is never reported as done or as
+ * not done on its own: both lists are read again, and only they settle it, a deletion no longer
+ * pending being either cancelled or carried out.
  *
  * @returns {Type<OwnedDeletionsStoreInstance>} The store provider.
  */
@@ -150,22 +181,43 @@ function createOwnedDeletionsStore(): Type<OwnedDeletionsStoreInstance> {
     withComputed((store) => ({
       listed: (): readonly OwnedOrganizationDeletion[] =>
         store.deletions.hasValue() ? store.deletions.value() : [],
+      failed: (): boolean => store.deletions.status() === 'error',
+      unavailable: (): boolean =>
+        store.deletions.status() === 'error' &&
+        readProblem(store.deletions.error()?.cause ?? store.deletions.error())?.status === 503,
     })),
     withMethods((store, destroyRef: DestroyRef = inject(DestroyRef)) => {
-      // After an answer of unknown outcome: a deletion no longer listed was cancelled (or carried
-      // out, which the owner cannot stop anyway); still listed, or unread, it may not be.
-      const settle: (deletionId: string) => Promise<DeletionCancellation> = async (
+      // After an ambiguous answer: still listed, the deletion is pending (`pending` tells how to
+      // say it); no longer listed, it was cancelled or carried out, which the organizations tell:
+      // listed again without a deletion, cancelled; not listed, deleted. A failed read, or lists
+      // that disagree, settle nothing.
+      const settle: (
         deletionId: string,
+        organizationId: string,
+        pending: DeletionCancellation,
+      ) => Promise<DeletionCancellation> = async (
+        deletionId: string,
+        organizationId: string,
+        pending: DeletionCancellation,
       ): Promise<DeletionCancellation> => {
+        let deletions: readonly OwnedOrganizationDeletion[];
         try {
-          const listed: readonly OwnedOrganizationDeletion[] =
-            await store._api.listOwnedDeletions();
-          if (!destroyRef.destroyed) store.deletions.set(listed);
-          return listed.some((deletion: OwnedOrganizationDeletion) => deletion.id === deletionId)
-            ? 'uncertain'
-            : 'cancelled';
+          deletions = await store._api.listOwnedDeletions();
         } catch {
           if (!destroyRef.destroyed) store.deletions.reload();
+          return 'uncertain';
+        }
+        if (!destroyRef.destroyed) store.deletions.set(deletions);
+        if (deletions.some((deletion: OwnedOrganizationDeletion) => deletion.id === deletionId)) {
+          return pending;
+        }
+        try {
+          const organization: OrganizationChoice | undefined = (await store._api.listMine()).find(
+            (item: OrganizationChoice) => item.id === organizationId,
+          );
+          if (organization === undefined) return 'deleted';
+          return organization.deletion === null ? 'cancelled' : 'uncertain';
+        } catch {
           return 'uncertain';
         }
       };
@@ -175,7 +227,7 @@ function createOwnedDeletionsStore(): Type<OwnedDeletionsStoreInstance> {
           store.deletions.reload();
         },
 
-        async cancel(deletionId: string): Promise<DeletionCancellation> {
+        async cancel(deletionId: string, organizationId: string): Promise<DeletionCancellation> {
           if (store.pendingId() !== null) return 'skipped';
           patchState(store, { pendingId: deletionId });
           let outcome: DeletionCancellation;
@@ -187,16 +239,18 @@ function createOwnedDeletionsStore(): Type<OwnedDeletionsStoreInstance> {
             if (problem?.status === 404 && problem.code === 'organization-deletion.not-found') {
               outcome = 'gone';
             } else if (problem?.status === 503) {
-              outcome = 'unavailable';
+              outcome = await settle(deletionId, organizationId, 'unavailable');
             } else if (isUnknownWriteOutcome(error)) {
-              outcome = await settle(deletionId);
+              outcome = await settle(deletionId, organizationId, 'uncertain');
             } else {
               outcome = 'failed';
             }
           }
           if (!destroyRef.destroyed) {
             patchState(store, { pendingId: null });
-            if (outcome === 'cancelled' || outcome === 'gone') store.deletions.reload();
+            if (outcome === 'cancelled' || outcome === 'gone' || outcome === 'deleted') {
+              store.deletions.reload();
+            }
           }
           return outcome;
         },
