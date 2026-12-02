@@ -106,6 +106,84 @@ export interface OrganizationChoice {
    * @readonly
    */
   readonly plan: string;
+
+  /**
+   * Property deletion
+   *
+   * @description
+   * The pending deletion of the organization, on its owner's entry only (nobody else sees an
+   * organization whose deletion is scheduled); null when none is pending, or for a release of
+   * organization-service from before the deletion.
+   *
+   * @type {PendingOrganizationDeletion | null}
+   * @readonly
+   */
+  readonly deletion: PendingOrganizationDeletion | null;
+  // #endregion
+}
+
+/**
+ * Interface PendingOrganizationDeletion
+ *
+ * @description
+ * A scheduled deletion of an organization the person owns, which they can still cancel.
+ */
+export interface PendingOrganizationDeletion {
+  // #region Properties
+  /**
+   * Property id
+   *
+   * @description
+   * Id of the deletion, the one its cancellation names.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly id: string;
+
+  /**
+   * Property deleteAt
+   *
+   * @description
+   * When the organization is deleted for good unless the owner cancels it.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly deleteAt: string;
+  // #endregion
+}
+
+/**
+ * Interface OwnedOrganizationDeletion
+ *
+ * @description
+ * A pending deletion of an organization the person owns, as `GET /v1/me/organization-deletions`
+ * lists it.
+ */
+export interface OwnedOrganizationDeletion extends PendingOrganizationDeletion {
+  // #region Properties
+  /**
+   * Property organizationId
+   *
+   * @description
+   * The organization that will be deleted.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationId: string;
+
+  /**
+   * Property organizationName
+   *
+   * @description
+   * Its name.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationName: string;
   // #endregion
 }
 

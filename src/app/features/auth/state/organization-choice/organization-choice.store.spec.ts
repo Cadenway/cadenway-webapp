@@ -24,6 +24,7 @@ const atelierNord: OrganizationChoice = {
   role: 'owner',
   memberCount: 18,
   plan: 'team',
+  deletion: null,
 };
 
 /**
@@ -41,6 +42,7 @@ const lumen: OrganizationChoice = {
   role: 'member',
   memberCount: 41,
   plan: 'enterprise',
+  deletion: null,
 };
 
 /**

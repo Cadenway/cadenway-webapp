@@ -121,6 +121,11 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   `MembersApi.all` for the candidates, Account's `reauthentication` entry
   (`ReauthenticationService`, `ReauthenticationCancelledError`); `@cadenway/ui` `dialog` and
   `select` (`cw-select-group`).
+- General section, deletion of the organization: `OrganizationDeletionService`
+  (`getOrganizationDeletionImpact`, `scheduleOrganizationDeletion`,
+  `listOwnedOrganizationDeletions`) through `data-access/services/organization-deletion-api`
+  (the impact and the scheduling pinned), Account's `reauthentication` entry, the router for
+  Auth's picker (`/organizations`); `@cadenway/ui` `alert-dialog`, `button` and `skeleton`.
 - Members section, invitation link: `InvitationLinkService` (`getInvitationLink`,
   `createInvitationLink`, `regenerateInvitationLink`, `disableInvitationLink`) through
   `data-access/services/invitation-link-api` (pinned), Core's `AppLinkService` for the address,
@@ -220,8 +225,8 @@ loaded.` with `Retry`; the banner stays hidden until a retry succeeds.
   `Description (optional)` with its `N / 280` count of the trimmed text, `Website` and
   `Default language` (Français, English, Deutsch with their flags), and the `Unsaved changes`
   footer with `Cancel` and `Save`, then, for the owner, the `Danger zone` with the transfer of
-  ownership (see below). The verified domains card (gap B10) and the organization's deletion,
-  which no contract serves yet, are not rendered.
+  ownership and the deletion of the organization (see below). The verified domains card (gap B10)
+  is not rendered.
 - The read of the current organization is the primary read, keyed by the workspace
   organization: a switch reads the next one; its failure reaches the route's error boundary. The
   logo image is a secondary read keyed by `<organization id>:<logo id>`, so a save that keeps the
@@ -316,6 +321,57 @@ safe.`, and a request to the same member sends the kept key, so the gateway repl
   switch closes the dialog.
 - The proposed owner answers on Auth's chooser (`/organizations`, see Auth's `FEATURE.md`): the
   mockup has no page for them.
+
+#### Deletion of the organization (gap B12, contracts 0.56.0)
+
+- The owner, and nobody else, sees the `Delete organization` row below `Transfer ownership` in the
+  `Danger zone` (`Organisation.dc.html` lines 219-222; `OrganizationDeletionRow`, projected into
+  `OwnershipTransferCard`). `GeneralPage` provides the page-scoped `OrganizationDeletionStore`,
+  whose read of `getOrganizationDeletionImpact` (keyed by the workspace organization, pinned with
+  `If-Organization-Match`; `ORGANIZATION_PIN_OPERATIONS` lists it and the scheduling) is
+  secondary: a skeleton line while read, `What the deletion removes could not be loaded.` with
+  `Retry` in place of the button on failure. The row reads the mockup's
+  `6 spaces, 1,284 tasks and 1.2 GB of files deleted after 30 days.` (gigabytes of 10^9 bytes);
+  a part the gateway names in `partial` is left out, even if a number came with it:
+  without `content`, `1.2 GB of files deleted after 30 days.`; without `storage`,
+  `6 spaces and 1,284 tasks deleted after 30 days.`; without both, who loses access
+  (`16 members and 2 guests lose access, everything is deleted after 30 days.`).
+- Until organization-service enables the deletion, every route answers `503 upstream.unavailable`:
+  the row says `The deletion of the organization is not available yet.` and `Delete organization`
+  stays disabled (as it does while the impact is read). The gateway answers an outage alike, so
+  a scheduling answered `503` reads the owner's pending deletions first: listed, it went through
+  (the picker opens); not listed, the confirmation closes with the same message; unread, it is
+  uncertain (see below), never reported as not done.
+- `Delete organization` opens `DeleteOrganizationDialog` (lines 703-710, texts line 1828), a
+  `cw-alert-dialog` (`destructive`): `Delete <name>?`, `<n> members and <n> guests will lose access
+to <n> spaces and <n> tasks. Restoration possible for 30 days, then permanent deletion.`
+  (without the spaces and tasks when they are partial), the name typed to confirm (`confirmText`,
+  compared trimmed: the action stays `aria-disabled` until it matches), `Cancel` and
+  `Delete organization`.
+- The confirmation sends `scheduleOrganizationDeletion` with the saved name as
+  `confirmationName`, `If-Match` on the organization version shown and an `Idempotency-Key` per
+  user action, through Account's `ReauthenticationService`: `403 auth.reauthentication-required`
+  opens its dialog, then the same request is sent again with the same key and version; a closed
+  dialog says nothing. `202` and `409 organization.deletion-scheduled` (already pending) open
+  Auth's picker (`/organizations`, replacing the address) without asking about unsaved edits: the
+  organization is gone for everyone. A request of unknown outcome (`isUnknownWriteOutcome`) and a
+  refusal saying the organization left the session (`403 organization.not-selected`,
+  `404 organization.not-found`, what a retry after the commit answers) read the owner's pending
+  deletions (`listOwnedOrganizationDeletions`), as the contract asks: listed, it counts as
+  scheduled; otherwise an unknown outcome, or any of them when the list cannot be read, keeps the
+  confirmation open with `The deletion may not have been scheduled` /
+  `Confirming it again is safe.`, and an unknown outcome or a `503` keeps the key, so the same
+  organization and name replay the original scheduling; a refusal the readable list does not
+  contradict is a failure. `422 organization.deletion-confirmation-mismatch` shows
+  `Type the exact name of the organization to confirm.` in the confirmation and reads the
+  organization again (its name changed); `412 request.version-mismatch` reads it again
+  (`The organization changed meanwhile`); `409 organization.deletion-replay-superseded` drops the
+  key and says the deletion was cancelled since; any other refusal toasts
+  `The organization could not be deleted`. A scheduling is bound to the organization and the
+  page: after a switch, or once the page is gone, it sends nothing more (the retry after the
+  reauthentication included) and says nothing; a switch closes the confirmation.
+- The owner cancels a pending deletion from Auth's picker (see Auth's `FEATURE.md`): the mockup
+  has no screen for it.
 
 ### Members (`members`, package O2)
 
@@ -944,6 +1000,19 @@ General section, transfer of ownership (`organization.general.*`):
 | `transfer-failed`, `transfer-retry`, `transfer-candidates-failed`, `transfer-no-candidate`                                                                                                                                                            | The mockup draws no failed read nor an organization without administrators or members.             |
 | `transfer-uncertain`, `transfer-uncertain-text`, `transfer-superseded`, `transfer-superseded-text`, `transfer-outdated`, `transfer-outdated-text`, `transfer-ineligible`, `transfer-ineligible-text`, `transfer-failed-title`, `transfer-failed-text` | The mockup draws no refused or uncertain request.                                                  |
 | `dialog-close`                                                                                                                                                                                                                                        | Text of the dialog brick.                                                                          |
+
+General section, deletion of the organization (`organization.general.delete-*`):
+
+| Unit                                                                                                                     | Reason                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `delete-row`, `delete-dialog-text`                                                                                       | The mockup's texts with the counts of `getOrganizationDeletionImpact` in place of its fixed `6 espaces` and `1 284 tâches`.                     |
+| `delete-members-*`, `delete-guests-*`, `delete-spaces-*`, `delete-tasks-*`                                               | Counted words of the mockup's `plural()` texts, singular and plural, joined by the sentences above.                                             |
+| `delete-row-content`, `delete-row-storage`, `delete-row-people`, `delete-dialog-text-people`, `delete-dialog-text-plain` | The impact may be partial (`partial: content`, `storage`); the mockup draws only the complete one.                                              |
+| `delete-confirm-label`                                                                                                   | The `cw-alert-dialog` field reads `<label> <name>`; the mockup's `Saisissez « Atelier Nord » pour confirmer` puts the name inside the sentence. |
+| `delete-dialog-title`                                                                                                    | `<organization>` rather than the mockup's `Atelier Nord`, for any name.                                                                         |
+| `delete-failed`, `delete-retry`, `delete-unavailable`, `delete-unavailable-title`                                        | The mockup draws no failed read; the deletion is not served until organization-service enables it (`503 upstream.unavailable`).                 |
+| `delete-mismatch`                                                                                                        | The contract's `422 organization.deletion-confirmation-mismatch` title; the mockup cannot refuse a name it checked.                             |
+| `delete-uncertain`, `delete-uncertain-text`, `delete-superseded`, `delete-superseded-text`, `delete-failed-title`        | The mockup draws no refused or uncertain scheduling.                                                                                            |
 
 Members section, invitation link (`organization.members.link-*`):
 

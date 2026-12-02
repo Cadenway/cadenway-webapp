@@ -79,6 +79,24 @@
         (transferRequested)="openTransfer()"
         (cancelled)="cancelTransfer()"
         (retried)="transfers.retry()"
+      >
+        <cw-organization-deletion-row
+          [impact]="deletion.current()"
+          [loading]="deletion.loading()"
+          [failed]="deletion.failed()"
+          [unavailable]="deletion.unavailable()"
+          [pending]="deletion.pending()"
+          (deleteRequested)="openDeletion()"
+          (retried)="deletion.retry()"
+        />
+      </cw-ownership-transfer-card>
+      <cw-delete-organization-dialog
+        [(open)]="deletionOpen"
+        [organizationName]="organization.name"
+        [impact]="deletion.current()"
+        [pending]="deletion.pending()"
+        [mismatch]="deletionMismatch()"
+        (confirmed)="submitDeletion()"
       />
       <cw-transfer-ownership-dialog
         [(open)]="transferOpen"

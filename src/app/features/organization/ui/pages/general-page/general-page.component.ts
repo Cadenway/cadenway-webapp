@@ -51,16 +51,33 @@ import type {
   OrganizationSaveResult,
 } from '../../../models/organization/organization-profile.interface';
 import type { TransferCandidate } from '../../../models/ownership-transfer/ownership-transfer.interface';
+import {
+  type OrganizationDeletionOutcome,
+  OrganizationDeletionStore,
+  type OrganizationDeletionStoreInstance,
+} from '../../../state/organization-deletion/organization-deletion.store';
 import { OrganizationProfileStore } from '../../../state/organization-profile/organization-profile.store';
 import {
   type OwnershipTransferOutcome,
   OwnershipTransferStore,
   type OwnershipTransferStoreInstance,
 } from '../../../state/ownership-transfer/ownership-transfer.store';
+import { OrganizationDeletionRow } from '../../components/organization-deletion-row/organization-deletion-row.component';
 import { OrganizationForm } from '../../components/organization-form/organization-form.component';
 import { OrganizationLogo } from '../../components/organization-logo/organization-logo.component';
 import { OwnershipTransferCard } from '../../components/ownership-transfer-card/ownership-transfer-card.component';
+import { DeleteOrganizationDialog } from '../../dialogs/delete-organization-dialog/delete-organization-dialog.component';
 import { TransferOwnershipDialog } from '../../dialogs/transfer-ownership-dialog/transfer-ownership-dialog.component';
+
+/**
+ * Constant ORGANIZATION_PICKER
+ *
+ * @description
+ * Auth's organization picker, where the owner finds a scheduled deletion and may cancel it.
+ *
+ * @type {string}
+ */
+const ORGANIZATION_PICKER: string = '/organizations';
 
 /**
  * Constant DESCRIPTION_LIMIT
@@ -350,8 +367,9 @@ function withSlug(url: string, from: string, to: string): string | null {
  * 130-180, logic lines 1751-1789), for the owner and administrators. It shows the part the
  * contract serves, the `Identity` card: the logo (`OrganizationLogo`), then the form
  * (`OrganizationForm`) with `Name`, `Address`, `Description (optional)`, `Website` and
- * `Default language`, and the `Unsaved changes` footer with `Cancel` and `Save`. The verified
- * domains card (gap B10) and the danger zone (transfer and deletion, gap B12) are not rendered.
+ * `Default language`, and the `Unsaved changes` footer with `Cancel` and `Save`, then, for the
+ * owner, the `Danger zone` with the transfer of ownership and the deletion of the organization
+ * (gap B12). The verified domains card (gap B10) is not rendered.
  *
  * The draft is kept apart from the saved organization it started from. When a read brings a newer
  * organization (after a logo change or a stale version), each field the person changed keeps their
@@ -395,7 +413,9 @@ function withSlug(url: string, from: string, to: string): string | null {
     CwCardHeader,
     CwCardTitle,
     CwSkeleton,
+    DeleteOrganizationDialog,
     DiscardChangesDialog,
+    OrganizationDeletionRow,
     OrganizationForm,
     OrganizationLogo,
     OwnershipTransferCard,
@@ -404,6 +424,7 @@ function withSlug(url: string, from: string, to: string): string | null {
   providers: [
     OrganizationProfileStore,
     OwnershipTransferStore,
+    OrganizationDeletionStore,
     provideCwDialogLabels(() => ({
       close: $localize`:@@organization.general.dialog-close:Close`,
     })),
@@ -718,6 +739,51 @@ export class GeneralPage implements UnsavedChanges {
     (): readonly TransferCandidate[] | null =>
       this.transfers.candidates.hasValue() ? this.transfers.candidates.value() : null,
   );
+
+  /**
+   * Property deletion
+   *
+   * @description
+   * The deletion of the organization, read and scheduled for the owner only.
+   *
+   * @type {OrganizationDeletionStoreInstance}
+   * @readonly
+   */
+  protected readonly deletion: OrganizationDeletionStoreInstance =
+    inject(OrganizationDeletionStore);
+
+  /**
+   * Property deletionOpen
+   *
+   * @description
+   * Whether the deletion confirmation shows.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  protected readonly deletionOpen: WritableSignal<boolean> = signal<boolean>(false);
+
+  /**
+   * Property deletionMismatch
+   *
+   * @description
+   * Whether the gateway refused the name of the last scheduling, until the confirmation closes.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  protected readonly deletionMismatch: WritableSignal<boolean> = signal<boolean>(false);
+
+  /**
+   * Property leavingDeleted
+   *
+   * @description
+   * Whether the page leaves for the organization picker once the deletion is scheduled: the
+   * organization is gone for everyone, so unsaved edits are not asked about.
+   *
+   * @type {boolean}
+   */
+  private leavingDeleted: boolean = false;
   // #endregion
 
   // #region Constructor
@@ -726,19 +792,26 @@ export class GeneralPage implements UnsavedChanges {
    *
    * @description
    * Asks the browser to confirm leaving the tab while edits are unsaved, and closes the transfer
-   * dialog when the workspace organization changes, so that no request is sent for another one.
+   * and deletion dialogs when the workspace organization changes, so that no request is sent for
+   * another one.
    *
    * @constructor
    */
   public constructor() {
-    warnBeforeUnload((): boolean => this.dirty());
+    warnBeforeUnload((): boolean => this.dirty() && !this.leavingDeleted);
     let followed: string | null = null;
     effect((): void => {
       const organizationId: string = this.workspace.organization().id;
       untracked((): void => {
-        if (followed !== null && followed !== organizationId) this.transferOpen.set(false);
+        if (followed !== null && followed !== organizationId) {
+          this.transferOpen.set(false);
+          this.deletionOpen.set(false);
+        }
         followed = organizationId;
       });
+    });
+    effect((): void => {
+      if (!this.deletionOpen()) this.deletionMismatch.set(false);
     });
   }
   // #endregion
@@ -761,7 +834,8 @@ export class GeneralPage implements UnsavedChanges {
    *
    * @description
    * Asks whether to discard the unsaved edits. The page's own move to the organization's new
-   * address keeps the page and the draft, so it goes without asking. A save already on its way may
+   * address keeps the page and the draft, so it goes without asking, and so does the move to the
+   * organization picker once the organization's deletion is scheduled. A save already on its way may
    * still be applied, so the page first waits for it to settle: once accepted, nothing is unsaved
    * and the navigation goes; once refused, the person is asked.
    *
@@ -769,7 +843,7 @@ export class GeneralPage implements UnsavedChanges {
    * page's own move; false on `Keep editing`.
    */
   public async confirmDiscard(): Promise<boolean> {
-    if (this.followingInPlace) return true;
+    if (this.followingInPlace || this.leavingDeleted) return true;
     await this.store.sent();
     if (!this.dirty()) return true;
     return this.discard().ask();
@@ -1032,6 +1106,99 @@ export class GeneralPage implements UnsavedChanges {
           description: $localize`:@@organization.general.transfer-failed-text:Try again in a moment.`,
         },
       );
+    }
+  }
+
+  /**
+   * Method openDeletion
+   *
+   * @description
+   * Opens the deletion confirmation.
+   */
+  protected openDeletion(): void {
+    this.deletionMismatch.set(false);
+    this.deletionOpen.set(true);
+  }
+
+  /**
+   * Method submitDeletion
+   *
+   * @description
+   * Schedules the deletion of the organization with the name typed (equal to the saved name once
+   * trimmed, which the confirmation checks) and the organization version shown, then says how it
+   * ended. A scheduled deletion, or one already pending, opens the organization picker, where the
+   * owner may cancel it; a scheduling of unknown outcome keeps the confirmation open, as sending
+   * it again is safe; a name or a version that changed meanwhile reads the organization again, the
+   * name showing its error in the confirmation; a deletion not served yet closes it. A closed
+   * reauthentication dialog and a dropped scheduling say nothing.
+   *
+   * @returns {Promise<void>} Resolves once settled.
+   */
+  protected async submitDeletion(): Promise<void> {
+    const organization: OrganizationProfile | null = this.store.current();
+    if (organization === null) return;
+    this.deletionMismatch.set(false);
+    const outcome: OrganizationDeletionOutcome = await this.deletion.schedule(
+      organization.name.trim(),
+      organization.version,
+    );
+    switch (outcome) {
+      case 'scheduled':
+        this.leavingDeleted = true;
+        this.deletionOpen.set(false);
+        await this.router.navigateByUrl(ORGANIZATION_PICKER, { replaceUrl: true });
+        return;
+      case 'uncertain':
+        this.toasts.warning(
+          $localize`:@@organization.general.delete-uncertain:The deletion may not have been scheduled`,
+          {
+            description: $localize`:@@organization.general.delete-uncertain-text:Confirming it again is safe.`,
+          },
+        );
+        return;
+      case 'superseded':
+        this.toasts.warning(
+          $localize`:@@organization.general.delete-superseded:The deletion changed meanwhile`,
+          {
+            description: $localize`:@@organization.general.delete-superseded-text:It was cancelled since. Confirm again to delete the organization.`,
+          },
+        );
+        return;
+      case 'mismatch':
+        this.deletionMismatch.set(true);
+        await this.refreshAgain();
+        return;
+      case 'outdated':
+        this.toasts.warning(
+          $localize`:@@organization.general.transfer-outdated:The organization changed meanwhile`,
+          {
+            description: $localize`:@@organization.general.transfer-outdated-text:Its latest version is loaded: review it, then try again.`,
+          },
+        );
+        await this.refreshAgain();
+        return;
+      case 'unavailable':
+        this.deletionOpen.set(false);
+        this.toasts.error(
+          $localize`:@@organization.general.delete-unavailable-title:The deletion of the organization is not available yet`,
+          {
+            description: $localize`:@@organization.general.transfer-unavailable-text:Try again later.`,
+          },
+        );
+        return;
+      case 'failed':
+        this.toasts.error(
+          $localize`:@@organization.general.delete-failed-title:The organization could not be deleted`,
+          {
+            description: $localize`:@@organization.general.transfer-failed-text:Try again in a moment.`,
+          },
+        );
+        return;
+      case 'dropped':
+        this.deletionOpen.set(false);
+        return;
+      default:
+        return;
     }
   }
 

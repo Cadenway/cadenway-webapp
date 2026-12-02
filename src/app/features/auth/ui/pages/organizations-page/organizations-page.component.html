@@ -299,45 +299,142 @@
           </cw-empty-content>
         </cw-empty>
       } @else {
+        @if (deletions.failed() && !deletions.unavailable()) {
+          <cw-alert
+            variant="destructive"
+            class="[&>ng-icon]:text-inherit"
+            role="alert"
+            data-testid="deletions-error"
+          >
+            <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
+              <span i18n="@@auth.organizations.deletions-failed"
+                >The scheduled deletions could not be loaded</span
+              >
+              <button
+                cwButton
+                type="button"
+                variant="outline"
+                size="sm"
+                (click)="deletions.reload()"
+                i18n="@@auth.retry"
+              >
+                Retry
+              </button>
+            </cw-alert-description>
+          </cw-alert>
+        }
+        @if (deletionNotice(); as notice) {
+          <p
+            role="status"
+            class="rounded-lg border border-border px-3 py-2 text-xs"
+            [class.text-destructive]="notice.error"
+            [class.text-muted-foreground]="!notice.error"
+            data-testid="deletion-notice"
+          >
+            {{ notice.text }}
+          </p>
+        }
         <ul class="flex flex-col gap-1">
           @for (organization of store.choices(); track organization.id) {
             <li>
-              <button
-                type="button"
-                class="flex w-full items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-start text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:opacity-60"
-                [disabled]="store.pendingId() !== null"
-                (click)="choose(organization)"
-              >
-                <span
-                  class="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground"
-                  aria-hidden="true"
-                  >{{ initials(organization.name) }}</span
-                >
-                <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span class="flex items-center gap-2">
-                    <span class="truncate leading-5 font-medium">{{ organization.name }}</span>
-                    @if (isNew(organization)) {
-                      <span cwBadge variant="secondary" i18n="@@auth.organizations.new">New</span>
-                    }
-                  </span>
-                  <span
-                    class="truncate text-xs text-muted-foreground"
-                    i18n="@@auth.organizations.meta"
-                    >{{ roles[organization.role] }} · {{ organization.memberCount }} members ·
-                    {{ plan(organization.plan) }} plan</span
-                  >
-                </span>
-                <ng-icon
-                  name="phosphorCaretRightBold"
-                  class="text-muted-foreground"
-                  aria-hidden="true"
+              @if (deletionOf(organization); as deletion) {
+                <ng-container
+                  [ngTemplateOutlet]="scheduled"
+                  [ngTemplateOutletContext]="{
+                    name: organization.name,
+                    organizationId: organization.id,
+                    deletion,
+                  }"
                 />
-              </button>
+              } @else {
+                <button
+                  type="button"
+                  class="flex w-full items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-start text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:opacity-60"
+                  [disabled]="store.pendingId() !== null"
+                  (click)="choose(organization)"
+                >
+                  <span
+                    class="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground"
+                    aria-hidden="true"
+                    >{{ initials(organization.name) }}</span
+                  >
+                  <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span class="flex items-center gap-2">
+                      <span class="truncate leading-5 font-medium">{{ organization.name }}</span>
+                      @if (isNew(organization)) {
+                        <span cwBadge variant="secondary" i18n="@@auth.organizations.new">New</span>
+                      }
+                    </span>
+                    <span
+                      class="truncate text-xs text-muted-foreground"
+                      i18n="@@auth.organizations.meta"
+                      >{{ roles[organization.role] }} · {{ organization.memberCount }} members ·
+                      {{ plan(organization.plan) }} plan</span
+                    >
+                  </span>
+                  <ng-icon
+                    name="phosphorCaretRightBold"
+                    class="text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </button>
+              }
+            </li>
+          }
+          @for (deletion of scheduledOnly(); track deletion.id) {
+            <li>
+              <ng-container
+                [ngTemplateOutlet]="scheduled"
+                [ngTemplateOutletContext]="{
+                  name: deletion.organizationName,
+                  organizationId: deletion.organizationId,
+                  deletion,
+                }"
+              />
             </li>
           }
         </ul>
       }
     </section>
+
+    <ng-template
+      #scheduled
+      let-name="name"
+      let-organizationId="organizationId"
+      let-deletion="deletion"
+    >
+      <div
+        class="flex w-full flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm"
+        [attr.data-testid]="'scheduled-deletion-' + deletion.id"
+      >
+        <span
+          class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground"
+          aria-hidden="true"
+          >{{ initials(name) }}</span
+        >
+        <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span class="truncate leading-5 font-medium">{{ name }}</span>
+          <span
+            class="truncate text-xs text-destructive"
+            i18n="@@auth.organizations.deletion-scheduled"
+            >Deletion scheduled for {{ deletion.deleteAt | date: 'd MMMM' }}</span
+          >
+        </span>
+        <button
+          cwButton
+          type="button"
+          variant="outline"
+          size="sm"
+          [disabled]="deletions.pendingId() !== null"
+          [loading]="deletions.pendingId() === deletion.id"
+          (click)="cancelDeletion(deletion, organizationId, name)"
+          [attr.data-testid]="'cancel-deletion-' + deletion.id"
+          i18n="@@auth.organizations.deletion-cancel"
+        >
+          Cancel deletion
+        </button>
+      </div>
+    </ng-template>
 
     <div class="flex flex-col gap-2 border-t border-border pt-4">
       <a cwButton variant="outline" class="w-full" routerLink="/organizations/new">

@@ -7,7 +7,9 @@ import {
   type MyOrganizationPage,
   type Organization,
   type OrganizationCreated,
+  OrganizationDeletionService,
   OrganizationsService,
+  type OwnedOrganizationDeletionPage,
   ProfileMediaService,
   type ProfileMediaUpload,
   type ReceivedInvitation as ReceivedInvitationDto,
@@ -23,6 +25,7 @@ import type {
   InvitationLinkPreview,
   OrganizationChoice,
   OrganizationDraft,
+  OwnedOrganizationDeletion,
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
@@ -30,6 +33,7 @@ import { withSessionLock } from '../../../services/session-lock/session-lock.ser
 import {
   invitationLinkPreview,
   organizationChoice,
+  ownedOrganizationDeletion,
   receivedInvitation,
   receivedOwnershipTransfer,
 } from '../../adapters/organization/organization.adapter';
@@ -141,7 +145,8 @@ async function retryOn<T>(
  *
  * @description
  * The organization chooser's access to the gateway: the caller's organizations and received
- * invitations, the session's current organization, the creation and its logo upload. A session
+ * invitations, the transfers of ownership and the pending deletions of the organizations they
+ * own, the session's current organization, the creation and its logo upload. A session
  * switch runs under the exclusive session lock.
  */
 @Service()
@@ -191,6 +196,18 @@ export class OrganizationApi {
    * @readonly
    */
   private readonly transfers: OwnershipTransferService = inject(OwnershipTransferService);
+
+  /**
+   * Property deletions
+   *
+   * @description
+   * Generated organization deletion operations: the owner's pending deletions and their
+   * cancellation, both outside any organization.
+   *
+   * @type {OrganizationDeletionService}
+   * @readonly
+   */
+  private readonly deletions: OrganizationDeletionService = inject(OrganizationDeletionService);
 
   /**
    * Property media
@@ -375,6 +392,44 @@ export class OrganizationApi {
    */
   public async declineTransfer(transferId: string): Promise<void> {
     await firstValueFrom(this.transfers.declineOwnershipTransfer(transferId, {}), {
+      defaultValue: undefined,
+    });
+  }
+
+  /**
+   * Method listOwnedDeletions
+   *
+   * @description
+   * Lists the pending deletions of the organizations the caller owns, soonest first, following the
+   * pages. Until organization-service enables the deletion, it answers `503 upstream.unavailable`.
+   *
+   * @returns {Promise<readonly OwnedOrganizationDeletion[]>} The pending deletions.
+   */
+  public async listOwnedDeletions(): Promise<readonly OwnedOrganizationDeletion[]> {
+    const items: OwnedOrganizationDeletion[] = [];
+    let cursor: string | undefined;
+    do {
+      const page: OwnedOrganizationDeletionPage = await firstValueFrom(
+        this.deletions.listOwnedOrganizationDeletions({ cursor, limit: 100 }),
+      );
+      items.push(...page.items.map(ownedOrganizationDeletion));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    return items;
+  }
+
+  /**
+   * Method cancelDeletion
+   *
+   * @description
+   * Cancels a pending deletion of an organization the caller owns: it is back for its members at
+   * once. `404 organization-deletion.not-found` once it was cancelled or carried out.
+   *
+   * @param {string} deletionId - The deletion.
+   * @returns {Promise<void>} Resolves once cancelled.
+   */
+  public async cancelDeletion(deletionId: string): Promise<void> {
+    await firstValueFrom(this.deletions.cancelOrganizationDeletion(deletionId, {}), {
       defaultValue: undefined,
     });
   }
