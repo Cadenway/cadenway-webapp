@@ -1,0 +1,86 @@
+@let state = usage.state();
+@if (state === 'ready') {
+  @if (view(); as current) {
+    <div
+      class="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3"
+      data-testid="api-usage-strip"
+    >
+      <ng-icon name="phosphorPlugsConnectedBold" class="text-muted-foreground" aria-hidden="true" />
+      <p class="min-w-0 flex-1 text-sm">
+        {{ lead() }}
+        <span class="font-medium whitespace-nowrap tabular-nums">{{ current.value }}</span>
+        @if (current.note) {
+          <span class="text-muted-foreground"> {{ current.note }}</span>
+        }
+      </p>
+      @if (current.limit !== null) {
+        <cw-meter
+          class="w-32"
+          size="sm"
+          [showValue]="false"
+          [ariaLabel]="label()"
+          [value]="current.used"
+          [max]="current.limit"
+          [zone]="current.zone"
+          [format]="format(current)"
+        />
+      }
+      <a
+        class="rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+        [routerLink]="quotasLink()"
+        data-testid="api-usage-quotas"
+        i18n="@@organization.api-usage.see-quotas"
+        >See quotas</a
+      >
+    </div>
+  }
+} @else if (state === 'loading') {
+  <div
+    class="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3"
+    aria-busy="true"
+    aria-label="Loading the API usage"
+    i18n-aria-label="@@organization.api-usage.loading"
+    role="status"
+    data-testid="api-usage-loading"
+  >
+    <div cwSkeleton class="h-4 w-4 rounded-sm" aria-hidden="true"></div>
+    <div cwSkeleton class="h-4 min-w-0 flex-1" aria-hidden="true"></div>
+    <div cwSkeleton class="h-1.5 w-32 rounded-full" aria-hidden="true"></div>
+  </div>
+} @else if (state === 'unavailable' || state === 'failed') {
+  <div
+    class="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border px-4 py-3"
+    role="alert"
+    data-testid="api-usage-failed"
+  >
+    <ng-icon
+      size="1rem"
+      class="text-destructive"
+      [name]="state === 'unavailable' ? 'phosphorPlugsBold' : 'phosphorWarningCircleBold'"
+      aria-hidden="true"
+    />
+    <p class="min-w-0 flex-1 text-sm">
+      @if (state === 'unavailable') {
+        <span class="font-medium" i18n="@@organization.api-usage.unavailable"
+          >The API usage is unavailable right now.</span
+        >
+      } @else {
+        <span class="font-medium" i18n="@@organization.api-usage.failed"
+          >The API usage could not be loaded.</span
+        >
+      }
+      <span class="text-muted-foreground"> {{ wait() }}</span>
+    </p>
+    <button
+      cwButton
+      type="button"
+      variant="outline"
+      size="sm"
+      data-testid="api-usage-retry"
+      (click)="usage.retry()"
+      i18n="@@organization.api-usage.retry"
+    >
+      Retry
+    </button>
+  </div>
+}

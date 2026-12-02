@@ -6,7 +6,8 @@ The organization settings and their 7 sections with the least role of each, thei
 navigation (the identity row and `Organization` group of the organization settings, and the
 `Organization · <name>` links of the account settings), and the shell's hints about the organization's plan
 and usage: the `Team plan · 18 / 25 seats` line of the sidebar footer (`organization.plan-summary.label`) and
-the `Storage nearly full` banner (`organization.storage-banner.title`). It also owns which colleagues' status messages are read and kept for the screens that show
+the `Storage nearly full` banner (`organization.storage-banner.title`), and the API usage strip
+Account's `API tokens` renders (`organization.api-usage.*`). It also owns which colleagues' status messages are read and kept for the screens that show
 members (`ColleagueStatusStore`), whose label Account draws. The organizations menu belongs to
 Workspace; billing is served by Billing.
 
@@ -50,13 +51,14 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
 
 ## Public entry points
 
-| Entry point           | Consumers |
-| --------------------- | --------- |
-| `organization.routes` | workspace |
-| `providers`           | workspace |
-| `utils/plan-label`    | workspace |
-| `ports/plan-seats`    | spaces    |
-| `colleague-status`    | spaces    |
+| Entry point                     | Consumers |
+| ------------------------------- | --------- |
+| `organization.routes`           | workspace |
+| `providers`                     | workspace |
+| `utils/plan-label`              | workspace |
+| `ports/plan-seats`              | spaces    |
+| `colleague-status`              | spaces    |
+| `ui/components/api-usage-strip` | account   |
 
 - `providers` publishes `provideOrganizationUsage()` (the shared `SubscriptionStore` and
   `PLAN_SEATS`, on `/:org`),
@@ -69,6 +71,10 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   subscription, as for every role but owner), so other features reuse the one subscription read.
 - `utils/plan-label` publishes `planName(plan)`: `Free`, `Team`, `Enterprise`, or the key
   itself for a later plan.
+- `ui/components/api-usage-strip` publishes `ApiUsageStrip` (`cw-api-usage-strip`), the API usage
+  strip of Account's `API tokens` (`Compte.dc.html` lines 535-540). It provides its own
+  `BillingUsageStore` and needs `WORKSPACE_CONTEXT` and the router; it shows nothing to anyone but
+  an owner (see API usage strip).
 - `colleague-status` publishes `ColleagueStatusStore` (see Colleagues' status messages), its
   models (`ColleagueStatusMessage`, `MemberStatusRead`, `ColleagueStatusFence`). A consumer maps
   the members of its own reads to `MemberStatusRead` in its data access, since DTO adapters stay
@@ -120,8 +126,12 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   `data-access/services/invitation-link-api` (pinned), Core's `AppLinkService` for the address,
   Account's `ports/account-preferences` for the expiry date; `@cadenway/ui` `alert`, `checkbox`,
   `input-group`, `select`, `skeleton`, `switch` and `toast`.
-- Quotas section: the shared `SubscriptionStore` (no request of its own); `@cadenway/ui` `button`,
-  `card`, `empty`, `meter`, `skeleton` and `toast`.
+- Quotas section: the shared `SubscriptionStore`, and `BillingService.getBillingUsage` through
+  `BillingApi.usage` (pinned; `ORGANIZATION_PIN_OPERATIONS` lists it) for the page-scoped
+  `BillingUsageStore`; `@cadenway/ui` `button`, `card`, `empty`, `meter`, `skeleton` and `toast`.
+- API usage strip (`ui/components/api-usage-strip`, rendered by Account's `API tokens`): its own
+  `BillingUsageStore`, Workspace's `ports/workspace-context` and the router; `@cadenway/ui`
+  `button`, `meter` and `skeleton`.
 
 - Billing section: `BillingService` (`listBillingInvoices`, `startBillingCheckout`,
   `listBillingPlans`, `getBillingSubscriptionDetails`, `updateBillingSeats`,
@@ -547,15 +557,70 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
 
 ### Quotas (`quotas`, package O4)
 
-- `QuotasPage` reads the shared `SubscriptionStore` and shows only what `getBillingSubscription`
-  serves: the title, `Export usage (CSV)` and the `<plan> plan limits` card with `Seats`
-  (`<used> / <limit>`, `<n> free seats. Guests do not take a seat.`), `Storage` (attachments only,
-  `<used> GB / <limit> GB` in gigabytes of 10^9 bytes, with the free room, the room left before
-  refusal, or the refusal beyond the limit) and `Guests` (the count and its note, without a gauge:
-  the contract states no guest limit). The cycle dates, the stat tiles, the API calls, automations
-  and webhooks meters (gap B15), the storage split card with `Increase the quota`, and the alerts
-  and overage card are not rendered. The split card's last row (`Organisation.dc.html` lines
-  420-424) stands alone below the limits: a note and `See files`.
+- `QuotasPage` reads the shared `SubscriptionStore` and its page-scoped `BillingUsageStore`, and
+  shows only what `getBillingSubscription` and `getBillingUsage` serve: the title with the cycle
+  line, `Export usage (CSV)` and the `<plan> plan limits` card with, in the mockup's order,
+  `Seats` (`<used> / <limit>`, `<n> free seats. Guests do not take a seat.`), `Storage`
+  (attachments only, `<used> GB / <limit> GB` in gigabytes of 10^9 bytes, with the free room, the
+  room left before refusal, or the refusal beyond the limit), `API calls (month)`,
+  `Automation runs (month)` and `Guests` (the count and its note, without a gauge: the contract
+  states no guest limit). The stat tiles, the webhooks meter, the storage split card with
+  `Increase the quota`, and the alerts and overage card are not served and not rendered. The split
+  card's last row (`Organisation.dc.html` lines 420-424) stands alone below the limits: a note and
+  `See files`.
+- The monthly counters (`GET /v1/billing/usage`, owner only, pinned with `If-Organization-Match`)
+  are a secondary read of the page (`BillingUsageStore`, `state/billing-usage`), keyed by the
+  workspace organization and sent for an owner only. While it runs, the two gauges show their
+  skeletons under their labels; a `503` (Billing cannot read its counters or the plan) puts one
+  alert in their place, `The monthly API calls and automation runs are unavailable right now.`
+  with Billing's `Retry-After` (`Try again in 30 seconds.`) and `Retry`, and any other failure
+  `… could not be loaded.` with `Try again in a moment.` and `Retry`; seats, storage, guests and the
+  export stay. A `403`, `404` or `412` shows nothing (the workspace recovery takes over). An
+  answer off the contract (an unknown allowance kind, a negative count, an empty period) fails
+  like any other read.
+- The counters are read again, by whoever provides the store, when the period shown ends (a
+  timer set from `period.end`, the counters starting over at midnight UTC on the first of the
+  month; cleared when the store goes or the organization changes; a period already over waits a
+  minute before reading again), every 5 minutes after the last read while the tab is visible
+  (stopped while it is hidden, when the store goes and while no counters show), and when the tab
+  is shown again (`visibilitychange`) over counters received 5 minutes ago or more. The store's
+  minute clock (`BillingUsageStore.now`, an interval cleared with the store, also moved at each
+  read and when the tab is shown) dates the cycle line, so a page left open follows the days and
+  the month boundary; the forecast's pace is measured at `observedAt`, when the counters shown
+  were received, so it does not drift while the clock moves.
+- Every read of the counters (first read, switch, period end, the 5-minute reread, the reread
+  when the tab is shown, `retry()`, `refresh()`) takes a rank (a generation) in the order it
+  started. An answer is shown only if no read of the same organization started later has been
+  shown already, so an older answer never replaces newer counters, such as a refresh sent in
+  November answering after the December read of the month boundary. `refresh()` waits for a
+  later read under way before deciding, and resolves `fresh` when the counters shown were read
+  after it started (its own answer or a later one), `failed`, `refused` (a `403` or `404`, which
+  clears the counters shown as a refused first read does) or `dropped` (another organization or
+  role, or a `412`).
+- A `limited` counter shows `<used> / <limit>` in the same zones as seats and storage and, by
+  zone (`High: ` / `Critical: ` before it), the day the limit will be reached at the current pace
+  (`High: at the current pace, the limit will be reached on November 26.`), `the monthly limit is
+reached`, or `<n> left this month.`. The pace is computed client side (`limitReachedAt`,
+  `models/billing-usage`): the units counted since the later of the period's start and
+  `measuredSince`, spread over the time elapsed since then, projected to the limit; no forecast
+  below a day of measure (too short a pace), at or over the limit, or when the projection falls
+  after the period's end. An `unlimited` counter (Free's automation runs) shows its count with
+  `Unlimited.`, a `contract` one (Enterprise) its count with `Set by your contract.`, both without
+  a gauge. A counter measured since after the period's start adds `Counted since <date>.`: its
+  count leaves out the month before it.
+- The cycle line reads `Cycle from November 1 to 30, 2026 · monthly counters reset in <n> days.`
+  (`in 1 day`, `today` once the period has ended), in French the mockup's `Cycle du 1er au
+30 novembre 2026 · remise à zéro des compteurs mensuels dans <n> jours.`: the UTC calendar month
+  the counters measure (`[period.start, period.end)`, the last day being the one before
+  `period.end`), not the billing period of a paid subscription. `cycleBounds`
+  (`models/billing-usage`) takes the order of the ends and the month and year written once from
+  the locale's own range (`Intl.DateTimeFormat.formatRangeToParts`), leaving its separator to the
+  sentence, and writes the first day of a month `1er` in French (also in `Counted since`); without
+  range parts it writes both dates in full. Every usage date is written in UTC with
+  `Intl.DateTimeFormat`, as the period is.
+- The monthly counters do not feed the navigation's `Critical quota` alert:
+  `SubscriptionStore.quotaCritical`, shared on `/:org`, reads the seats and storage only, while
+  the counters are read by the page (a shared read would make every owner's workspace send it).
 - `See files` opens `LargestFilesDialog` (`ui/dialogs/largest-files-dialog`, lines 739-756,
   `lg`), which provides `LargestFilesStore` and reads `GET /v1/attachments/largest` (owner or
   admin, session only) from its first page at each opening. Pages of 20 are followed by their
@@ -586,17 +651,44 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
   `SubscriptionStore.retry()`; a reread keeps the meters shown; a failed refresh keeps them with the
   note `The latest usage could not be loaded. The figures shown may be out of date.` and its own
   `Retry`, which refreshes again. A `403` or `404`, on the first read or on a refresh, shows
-  nothing (the figures go), and the workspace recovery leaves the section.
+  nothing (the figures go), and the workspace recovery leaves the section. A failed refresh of
+  the monthly counters (`BillingUsageStore.refresh()`, not a `403`, `404` or `412`) shows the same
+  note; its `Retry` refreshes the subscription and the counters.
 - The export is built in the browser from the rows shown (`utils/usage-csv`): `Section`, `Metric`,
-  `Value`, `Limit`, `Usage or change`, one row per meter (storage in gigabytes, guests without a
-  limit or share, a share above 100 % written as it is while the gauge stops at its end), with a
-  UTF-8 byte order mark and CRLF rows, as the mockup's file. The figures are refreshed first; when
-  that fails nothing is written and the refresh note shows. Numbers use
+  `Value`, `Limit`, `Usage or change`, one row per meter (storage in gigabytes, guests and an
+  unlimited or contract counter without a limit or share, a share above 100 % written as it is
+  while the gauge stops at its end), with a UTF-8 byte order mark and CRLF rows, as the mockup's
+  file. The subscription and the monthly counters of the organization shown are both refreshed
+  first and awaited (a first read of the counters still under way is replaced by the refresh),
+  and the file holds the counters shown once the counters' refresh is `fresh`: its own answer, or
+  newer counters read after the export started (never an older period). When either refresh
+  fails nothing is written and the refresh note shows with `Retry`; when Billing refuses the
+  counters (`403`, `404`) they are cleared, nothing is written and `Export not possible` toasts
+  `Billing no longer gives you the usage of this organization.`; when the organization changed
+  meanwhile nothing is written and it toasts `The organization changed during the export. Try
+again.`. Numbers use
   the locale's decimal separator without grouping; the cells are separated by `;` where that
   separator is a comma (French) and by `,` otherwise. The file is `<slug>-usage-<yyyy>-<mm>.csv`
   for the current month; `Export ready` with `<file> downloaded.`, or `Export not possible`, toasts
   the outcome.
 - Below 768 px the header wraps the export button under the title.
+
+### API usage strip (Account's `API tokens`)
+
+- `ApiUsageStrip` (`Compte.dc.html` lines 535-540) provides its own `BillingUsageStore`, so it
+  reads `getBillingUsage` for an owner only; anyone else, and a `403`, `404` or `412`, sees
+  nothing. It shows `API calls for <organization> this month: <used> / <limit>`, a small gauge in
+  the quotas zones (high from 80 %, critical from 90 %) named `API calls for <organization> this
+month` with the value `<used> of <limit>, <share>`, and `See quotas`, a link to
+  `/<slug>/organization/quotas`. A count without a limit (`unlimited`, `contract`) shows with
+  `Unlimited.` or `Set by your contract.` and no gauge; a count measured since after the period's
+  start adds `Counted since <date>.`, as the quotas section does. The strip's store reads again at
+  the period's end, every 5 minutes while the tab is visible and when it is shown over counters
+  5 minutes old, and never shows an older answer over newer counters (see Quotas). While the
+  read runs a skeleton strip holds
+  its place (`Loading the API usage`); a `503` shows `The API usage is unavailable right now.`
+  with Billing's `Retry-After`, another failure `The API usage could not be loaded.`, both with
+  `Retry`, as an inline alert that leaves the tokens alone.
 
 ### Billing (`billing`, package O3)
 
@@ -859,20 +951,34 @@ Members section, invitation link (`organization.members.link-*`):
 
 Quotas section (`organization.quotas.*`):
 
-| Unit                                                                                                                       | Reason                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `seats-note-one`                                                                                                           | Singular form of the mockup's plural free seats note.                                               |
-| `storage-value`, `storage-note`, `storage-note-high`, `storage-note-critical`                                              | The mockup's texts with the contract's limit in place of its fixed 100 GB.                          |
-| `loading`, `failed-title`, `failed-text`, `retry`                                                                          | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.         |
-| `meter-free`, `meter-unmeasured`, `meter-threshold`                                                                        | Texts of the `cw-meter` brick, never shown here; the French keeps the brick's defaults.             |
-| `refresh-failed`, `refresh-retry`                                                                                          | The mockup draws no failed reread of figures already shown.                                         |
-| `files-note`                                                                                                               | The mockup's note counts the 20 largest files and their exports; the contract serves no such total. |
-| `files-summary`, `files-summary-one`                                                                                       | The mockup's `<n> fichiers · <size> Go, …` over the files read so far, with a singular form.        |
-| `files-private`                                                                                                            | Product decision: a redacted file shows as a private file with its size and date only.              |
-| `files-kind`, `files-detail`                                                                                               | The task key where the mockup writes the list; attachments only, so one kind.                       |
-| `files-kb`, `files-mb`, `files-gb`                                                                                         | Attachments are at most 25 MB; the mockup's sizes are in gigabytes.                                 |
-| `files-empty`, `files-empty-text`, `files-none-yet`                                                                        | The mockup's empty state follows deletions this dialog does not offer.                              |
-| `files-failed`, `files-failed-text`, `files-more-failed`, `files-retry`, `files-more-retry`, `files-loading`, `files-more` | The mockup draws no failed, loading or paged read; `Réessayer` is the mockup's word.                |
+| Unit                                                                          | Reason                                                                                              |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `seats-note-one`                                                              | Singular form of the mockup's plural free seats note.                                               |
+| `storage-value`, `storage-note`, `storage-note-high`, `storage-note-critical` | The mockup's texts with the contract's limit in place of its fixed 100 GB.                          |
+| `loading`, `failed-title`, `failed-text`, `retry`                             | The mockup's section states (`Organisation.dc.html` lines 73-128), with this section's ids.         |
+| `meter-free`, `meter-unmeasured`, `meter-threshold`                           | Texts of the `cw-meter` brick, never shown here; the French keeps the brick's defaults.             |
+| `refresh-failed`, `refresh-retry`                                             | The mockup draws no failed reread of figures already shown.                                         |
+| `files-note`                                                                  | The mockup's note counts the 20 largest files and their exports; the contract serves no such total. |
+| `files-summary`, `files-summary-one`                                          | The mockup's `<n> fichiers · <size> Go, …` over the files read so far, with a singular form.        |
+| `files-private`                                                               | Product decision: a redacted file shows as a private file with its size and date only.              |
+| `files-kind`, `files-detail`                                                  | The task key where the mockup writes the list; attachments only, so one kind.                       |
+| `files-kb`, `files-mb`, `files-gb`                                            | Attachments are at most 25 MB; the mockup's sizes are in gigabytes.                                 |
+| `files-empty`, `files-empty-text`, `files-none-yet`                           | The mockup's empty state follows deletions this dialog does not offer.                              |
+| `cycle`, `cycle-one`, `cycle-today`                                           | The mockup's cycle line with the period's dates and day count; singular and ended forms.            |
+| `export-switched-text`                                                        | The mockup draws no organization switch during an export.                                           |
+| `export-refused-text`                                                         | The mockup draws no usage refused by Billing during an export.                                      |
+| `usage-forecast`, `usage-forecast-critical`                                   | The mockup's `Élevé` forecast note for the normal and critical zones.                               |
+| `usage-left`, `usage-left-high`, `usage-left-critical`, `usage-reached`       | The mockup's API note splits calls by token, which the contract does not serve.                     |
+| `usage-unlimited`, `usage-contract`, `usage-since`                            | The mockup draws only limited counters measured over the whole month.                               |
+| `usage-unavailable`, `usage-failed`, `usage-retry`                            | The mockup draws no failed read of the monthly counters; `Réessayer` is the mockup's word.          |
+
+API usage strip (`organization.api-usage.*`):
+
+| Unit                                                                                                                       | Reason                                                                                     |
+| -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `label`, `lead`                                                                                                            | `de <organization>` rather than the mockup's `d'Atelier Nord`, for any name.               |
+| `loading`, `unavailable`, `failed`, `retry`                                                                                | The mockup draws no loading or failed read of the strip; `Réessayer` is the mockup's word. |
+| `files-failed`, `files-failed-text`, `files-more-failed`, `files-retry`, `files-more-retry`, `files-loading`, `files-more` | The mockup draws no failed, loading or paged read; `Réessayer` is the mockup's word.       |
 
 | Unit                                                                                                                                                                                                          | Reason                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

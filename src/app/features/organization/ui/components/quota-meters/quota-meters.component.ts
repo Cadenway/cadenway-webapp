@@ -1,4 +1,5 @@
-import { Component, input, type InputSignal } from '@angular/core';
+import { Component, input, type InputSignal, output, type OutputEmitterRef } from '@angular/core';
+import { CwButton } from '@cadenway/ui/components/button';
 import {
   CwCard,
   CwCardAction,
@@ -7,6 +8,7 @@ import {
   CwCardTitle,
 } from '@cadenway/ui/components/card';
 import { CwMeter, type CwMeterFormat } from '@cadenway/ui/components/meter';
+import { NgIcon } from '@ng-icons/core';
 
 /**
  * Type QuotaZone
@@ -33,10 +35,10 @@ export interface QuotaMeter {
    * @description
    * Stable key of the row, also its test id suffix.
    *
-   * @type {'seats' | 'storage' | 'guests'}
+   * @type {'seats' | 'storage' | 'api-calls' | 'automation-runs' | 'guests'}
    * @readonly
    */
-  readonly id: 'seats' | 'storage' | 'guests';
+  readonly id: 'seats' | 'storage' | 'api-calls' | 'automation-runs' | 'guests';
 
   /**
    * Property label
@@ -64,8 +66,8 @@ export interface QuotaMeter {
    * Property limit
    *
    * @description
-   * Amount the plan includes, or null when the contract states none (guests): the row then shows
-   * its count and note without a gauge.
+   * Amount the plan includes, or null when the contract states none (guests, a counter unlimited
+   * or set by the Enterprise contract): the row then shows its count and note without a gauge.
    *
    * @type {number | null}
    * @readonly
@@ -104,8 +106,84 @@ export interface QuotaMeter {
    * @readonly
    */
   readonly zone: QuotaZone;
+
+  /**
+   * Property loading
+   *
+   * @description
+   * Whether the amount is still being read: the gauge shows its skeleton under the label.
+   *
+   * @type {boolean | undefined}
+   * @readonly
+   */
+  readonly loading?: boolean;
   // #endregion
 }
+
+/**
+ * Interface QuotaPending
+ *
+ * @description
+ * The place of the monthly counters in the card while their read failed: a message, when to try
+ * again and `Retry`; the other rows stay.
+ */
+export interface QuotaPending {
+  // #region Properties
+  /**
+   * Property id
+   *
+   * @description
+   * Stable key of the row, also its test id suffix.
+   *
+   * @type {'monthly-usage'}
+   * @readonly
+   */
+  readonly id: 'monthly-usage';
+
+  /**
+   * Property unavailable
+   *
+   * @description
+   * Whether Billing answered it cannot read the counters now (`503`), rather than another failure.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly unavailable: boolean;
+
+  /**
+   * Property message
+   *
+   * @description
+   * What happened.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly message: string;
+
+  /**
+   * Property detail
+   *
+   * @description
+   * When to try again.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly detail: string;
+  // #endregion
+}
+
+/**
+ * Type QuotaRow
+ *
+ * @description
+ * A row of the limits card: a quota, or the failed read of the monthly counters.
+ *
+ * @type {QuotaMeter | QuotaPending}
+ */
+export type QuotaRow = QuotaMeter | QuotaPending;
 
 /**
  * Function quotaZone
@@ -134,12 +212,23 @@ export function quotaZone(used: number, limit: number): QuotaZone {
  * quota with a limit, its value at the right of its label, the 80 % alert mark on its track
  * (`marker`, which changes neither the zone nor the value text), its zone forced from
  * `QuotaMeter.zone` (so the 90 % critical zone holds rather than the brick's 95 %) and its note; a
- * quota without a limit shows its label, value and note without a gauge. Presentational: the page
- * writes the texts.
+ * quota without a limit shows its label, value and note without a gauge, and one still being read
+ * its gauge skeleton. A `QuotaPending` row stands for the monthly counters whose read failed: an
+ * alert with its message, when to try again and `Retry`, which emits `retried`. Presentational: the
+ * page writes the texts.
  */
 @Component({
   selector: 'cw-quota-meters',
-  imports: [CwCard, CwCardAction, CwCardContent, CwCardHeader, CwCardTitle, CwMeter],
+  imports: [
+    CwButton,
+    CwCard,
+    CwCardAction,
+    CwCardContent,
+    CwCardHeader,
+    CwCardTitle,
+    CwMeter,
+    NgIcon,
+  ],
   templateUrl: './quota-meters.component.html',
 })
 export class QuotaMeters {
@@ -161,11 +250,21 @@ export class QuotaMeters {
    * @description
    * Rows of the card, in their order.
    *
-   * @type {InputSignal<readonly QuotaMeter[]>}
+   * @type {InputSignal<readonly QuotaRow[]>}
    * @readonly
    */
-  public readonly meters: InputSignal<readonly QuotaMeter[]> =
-    input.required<readonly QuotaMeter[]>();
+  public readonly meters: InputSignal<readonly QuotaRow[]> = input.required<readonly QuotaRow[]>();
+
+  /**
+   * Property retried
+   *
+   * @description
+   * Emits when `Retry` of a failed read of the monthly counters is pressed.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly retried: OutputEmitterRef<void> = output();
   // #endregion
 
   // #region Methods
@@ -180,6 +279,32 @@ export class QuotaMeters {
    */
   protected format(meter: QuotaMeter): CwMeterFormat {
     return (): string => meter.text;
+  }
+
+  /**
+   * Method pendingOf
+   *
+   * @description
+   * The row as a failed read of the monthly counters, or null for a quota.
+   *
+   * @param {QuotaRow} row - The row.
+   * @returns {QuotaPending | null} The failed read.
+   */
+  protected pendingOf(row: QuotaRow): QuotaPending | null {
+    return row.id === 'monthly-usage' ? row : null;
+  }
+
+  /**
+   * Method meterOf
+   *
+   * @description
+   * The row as a quota, or null for a failed read of the monthly counters.
+   *
+   * @param {QuotaRow} row - The row.
+   * @returns {QuotaMeter | null} The quota.
+   */
+  protected meterOf(row: QuotaRow): QuotaMeter | null {
+    return row.id === 'monthly-usage' ? null : row;
   }
   // #endregion
 }

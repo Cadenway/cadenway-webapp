@@ -45,6 +45,7 @@ import { CwToastService } from '@cadenway/ui/components/toast';
 import { NgIcon } from '@ng-icons/core';
 import { take } from 'rxjs';
 
+import { ApiUsageStrip } from '@features/organization/ui/components/api-usage-strip';
 import { type UnsavedChanges, warnBeforeUnload } from '@shared/unsaved-changes';
 
 import type {
@@ -67,8 +68,9 @@ import { TokenCreateDialog } from '../../dialogs/token-create-dialog/token-creat
  * token` with its own `Create a token`. The section skeleton shows during the first read; a failed
  * read reaches the route's error boundary through the template's read of the resource, whose
  * `Retry` runs the route again. Below 768 px the table becomes cards (the mockup's `.cw-cards`
- * rule): no header row, the name on its own line, `Revoke` pushed to the end. The mockup's API
- * usage strip waits for the call counters of billing (gap B15) and is left out. `Create a token`
+ * rule): no header row, the name on its own line, `Revoke` pushed to the end. Under the header,
+ * Organization's `ApiUsageStrip` shows the organization's API calls this month to an owner, and
+ * nothing to anyone else (Billing answers an owner only). `Create a token`
  * opens `TokenCreateDialog`; the store creates through the reauthentication service and the
  * dialog then shows the secret once; the secret step stays on screen while the dialog leaves and
  * the secret is forgotten once it left. `Copy the token` confirms with `Token copied`, or `Copy
@@ -86,6 +88,7 @@ import { TokenCreateDialog } from '../../dialogs/token-create-dialog/token-creat
 @Component({
   selector: 'cw-api-tokens-page',
   imports: [
+    ApiUsageStrip,
     CwAlertDialog,
     CwAlertDialogAction,
     CwAlertDialogCancel,

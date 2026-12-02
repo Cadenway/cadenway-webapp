@@ -64,6 +64,7 @@ import {
 } from '../../../state/sales-request/sales-request.store';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
 import { planName } from '../../../utils/plan-label/plan-label.util';
+import { waitText } from '../../../utils/retry-wait/retry-wait.util';
 import { InvoicesTable } from '../../components/invoices-table/invoices-table.component';
 import { PlanCard } from '../../components/plan-card/plan-card.component';
 import { PlanCatalog } from '../../components/plan-catalog/plan-catalog.component';
@@ -97,24 +98,6 @@ type AreaState = 'ready' | 'loading' | 'unavailable' | 'failed' | 'none';
  * @type {string}
  */
 const CHECKOUT_RETURN: string = 'checkout';
-
-/**
- * Function waitText
- *
- * @description
- * When to try again after a `429` or `503`: in the seconds `Retry-After` named, or in a moment.
- *
- * @param {number | null} seconds - Seconds to wait, or null.
- * @returns {string} The sentence.
- */
-function waitText(seconds: number | null): string {
-  if (seconds === null) {
-    return $localize`:@@organization.billing.try-again-moment:Try again in a moment.`;
-  }
-  return seconds === 1
-    ? $localize`:@@organization.billing.try-again-second:Try again in 1 second.`
-    : $localize`:@@organization.billing.try-again-seconds:Try again in ${seconds}:count: seconds.`;
-}
 
 /**
  * Component BillingPage
