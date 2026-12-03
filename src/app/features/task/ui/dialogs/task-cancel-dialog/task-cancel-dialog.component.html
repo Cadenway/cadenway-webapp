@@ -16,6 +16,7 @@
   </cw-dialog-header>
   <div class="flex flex-col gap-4">
     <cw-radio-group
+      indicatorPosition="end"
       ariaLabel="Cancel reason"
       i18n-ariaLabel="@@task.cancel-dialog.reasons"
       [value]="reason()"
@@ -23,10 +24,17 @@
     >
       @for (key of reasons; track key) {
         <cw-radio-group-item variant="card" [value]="key">
-          <ng-icon [name]="icons[key]" class="text-muted-foreground" aria-hidden="true" />
-          <span class="flex min-w-0 flex-col">
-            <span class="text-sm font-medium">{{ labels[key] }}</span>
-            <span class="text-xs text-muted-foreground">{{ hints[key] }}</span>
+          <span class="flex min-w-0 items-start gap-2.5">
+            <ng-icon
+              [name]="icons[key]"
+              class="mt-0.5 shrink-0 text-muted-foreground"
+              size="1rem"
+              aria-hidden="true"
+            />
+            <span class="flex min-w-0 flex-col">
+              <span class="text-sm font-medium">{{ labels[key] }}</span>
+              <span class="text-xs text-muted-foreground">{{ hints[key] }}</span>
+            </span>
           </span>
         </cw-radio-group-item>
       }
