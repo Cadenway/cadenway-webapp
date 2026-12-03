@@ -27,6 +27,14 @@ import { CwAvatar } from '@cadenway/ui/components/avatar';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwContextMenuTriggerFor } from '@cadenway/ui/components/context-menu';
 import {
+  CwEmpty,
+  CwEmptyContent,
+  CwEmptyDescription,
+  CwEmptyHeader,
+  CwEmptyMedia,
+  CwEmptyTitle,
+} from '@cadenway/ui/components/empty';
+import {
   CwMenu,
   CwMenuItem,
   CwMenuItemRadio,
@@ -124,7 +132,7 @@ const NAME_WIDTH: { readonly wide: number; readonly narrow: number } = { wide: 2
  * Interface ScaleOption
  *
  * @description
- * A scale of the scale radios and of the menu's `Scale`.
+ * A scale of the scale switch and of the menu's `Scale`.
  */
 interface ScaleOption {
   // #region Properties
@@ -156,7 +164,7 @@ interface ScaleOption {
  * Function isScale
  *
  * @description
- * Whether a value picked in the scale radios is a scale.
+ * Whether a value picked in the scale switch is a scale.
  *
  * @param {unknown} value - The value.
  * @returns {boolean} Whether it is `day`, `week` or `month`.
@@ -176,7 +184,8 @@ function isScale(value: unknown): value is CwTimelineScale {
  * after its parent and indented unless the view shows subtasks apart, each with its status, name,
  * key and duration (`Milestone` for a milestone, `—` without a date), its bar filled with its
  * progress (`taskProgress`) and followed by its assignees' avatars (decorative: the name cell
- * also reads `Assigned to …`), and the dated milestones as full-height lines. The toolbar shows the period, the hint, the scale radios, zoom out and in
+ * also reads `Assigned to …`), and the dated milestones as full-height lines. The toolbar shows the period, the hint, the
+ * scale switch (`cw-toggle-group` `segmented`, the `Time scale` radio group), zoom out and in
  * along `GANTT_ZOOM_LADDER` with the scale and zoom, `Fit` (`cw-timeline`'s `fit()`, or
  * `Nothing to fit` without a dated task), `Today` and the previous and next periods; the scale,
  * period and folded groups live in `GanttViewStore`. Moving or resizing a bar, the arrow keys
@@ -187,8 +196,10 @@ function isScale(value: unknown): value is CwTimelineScale {
  * row opens the shared task menu; elsewhere in the chart, the chart's menu (`Go to today`,
  * `Scale`, `New task`). A first read shows the timeline's skeleton; a failed one reaches the
  * route's error boundary, whose `Retry` runs the route again; a failed refresh keeps the chart
- * under an inline error whose `Retry` reads again; a read without a task shows the timeline's
- * empty text; a read stopped at `LIST_TASKS_CAP` says only the first tasks are shown, and `Fit`
+ * under an inline error whose `Retry` reads again; a read without a task leaves the grid
+ * filling the chart's height with the `ganttEmpty` template centred over it (`cw-timeline`'s
+ * `emptyTemplate`): `No task matches the search or the filters.` with `Clear filters` when the
+ * view is narrowed, `No task in this list` with `Create a task` otherwise. A read stopped at `LIST_TASKS_CAP` says only the first tasks are shown, and `Fit`
  * then speaks of the tasks shown. Dependencies are not drawn: they can only be read task by task
  * (G5).
  */
@@ -203,6 +214,12 @@ function isScale(value: unknown): value is CwTimelineScale {
     CwAvatar,
     CwButton,
     CwContextMenuTriggerFor,
+    CwEmpty,
+    CwEmptyContent,
+    CwEmptyDescription,
+    CwEmptyHeader,
+    CwEmptyMedia,
+    CwEmptyTitle,
     CwMenu,
     CwMenuItem,
     CwMenuItemRadio,
@@ -355,6 +372,20 @@ export class GanttViewPage {
   );
 
   /**
+   * Property compact
+   *
+   * @description
+   * Whether the view is under 768 px. The chart is short there (the shell does not scroll), so
+   * the empty state drops its icon to fit the grid under the ruler.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly compact: Signal<boolean> = computed(
+    (): boolean => this.nameWidth() === NAME_WIDTH.narrow,
+  );
+
+  /**
    * Property grouping
    *
    * @description
@@ -481,6 +512,21 @@ export class GanttViewPage {
       ? $localize`:@@spaces.gantt.fit-title-truncated:Fit to the ${count}:count: dated tasks shown`
       : $localize`:@@spaces.gantt.fit-title:Fit to the ${count}:count: dated tasks`;
   });
+
+  /**
+   * Property filtered
+   *
+   * @description
+   * Whether a filter, the search or `Milestones` narrows the tasks, which turns the empty state's
+   * way out from `Create a task` into `Clear filters`.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly filtered: Signal<boolean> = computed(
+    (): boolean =>
+      this.view.filterCount() > 0 || this.view.search().trim() !== '' || this.view.milestonesOnly(),
+  );
 
   /**
    * Property previousLabel
@@ -959,7 +1005,7 @@ export class GanttViewPage {
    * Method pickScale
    *
    * @description
-   * A scale picked in the radios or the chart menu.
+   * A scale picked in the scale switch or the chart menu.
    *
    * @param {unknown} value - The picked value.
    */
@@ -975,6 +1021,19 @@ export class GanttViewPage {
    */
   protected create(): void {
     this.taskCreate.open({ listId: this.listId() });
+  }
+
+  /**
+   * Method clearFilters
+   *
+   * @description
+   * `Clear filters` of the empty chart: empties the search, the filters and `Milestones`, so the
+   * list's tasks show again.
+   */
+  protected clearFilters(): void {
+    if (this.view.search().trim() !== '') this.view.setSearch('');
+    this.view.clearFilters();
+    if (this.view.milestonesOnly()) this.view.toggleMilestones();
   }
 
   /**

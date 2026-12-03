@@ -438,13 +438,26 @@ describe('GanttViewPage', () => {
     expect(avatar?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
-  it('shows the empty text after a read without a task', async () => {
+  it('shows its empty state after a read without a task, with Clear filters once narrowed', async () => {
     page.mockResolvedValue({ items: [], nextCursor: null, total: 0 });
 
     const harness: RouterTestingHarness = await open();
+    const empty: () => HTMLElement | null = (): HTMLElement | null =>
+      hostOf(harness).querySelector<HTMLElement>('[data-testid="gantt-empty"]');
 
-    expect(hostOf(harness).textContent).toContain('No task matches the search or the filters.');
+    expect(empty()?.textContent).toContain('No task in this list');
+    expect(button('Create a task')).toBeDefined();
     expect(hostOf(harness).querySelector('[data-testid="error"]')).toBeNull();
+
+    const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
+    view.setSearch('audit');
+    await settle(harness);
+    expect(empty()?.textContent).toContain('No task matches the search or the filters.');
+
+    button('Clear filters')?.click();
+    await settle(harness);
+    expect(view.search()).toBe('');
+    expect(empty()?.textContent).toContain('No task in this list');
   });
 
   it('renders the route boundary on a failed read, and reads again on Retry', async () => {
@@ -567,8 +580,13 @@ describe('GanttViewPage', () => {
     const harness: RouterTestingHarness = await open();
     const host: HTMLElement = hostOf(harness);
 
+    const scale: HTMLElement | null = host.querySelector('[role="radiogroup"]');
+    expect(scale?.getAttribute('aria-label')).toBe('Time scale');
     button('Week')?.click();
     harness.detectChanges();
+    expect(button('Week')?.getAttribute('role')).toBe('radio');
+    expect(button('Week')?.getAttribute('aria-checked')).toBe('true');
+    expect(scale?.querySelectorAll('[role="radio"][aria-checked="true"]')).toHaveLength(1);
     expect(titleOf(host)).toBe('Nov 9, 2026 – Jan 31, 2027');
     expect(button('Previous period')).toBeDefined();
 
