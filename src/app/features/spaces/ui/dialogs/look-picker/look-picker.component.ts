@@ -37,8 +37,10 @@ const DEFAULT_ICON: string = 'default';
  * The icons span the form's width in two rows of nine (the mockup's `grid-cols-9 gap-1`), each 32 px
  * high choice filling an equal ninth. The spaced group's `flex w-fit` layout is kept and only extended:
  * `min-w-full` outgrows the fit-content width, `flex-wrap` and the children's width of a ninth less
- * the eight 4 px gaps make the columns, so no class conflicts with the brick's own. The swatches wrap
- * across the full width as the mockup's `flex flex-wrap gap-2` row does.
+ * the eight 4 px gaps make the columns, so no class conflicts with the group's own. The one item rule
+ * it overrides is the 32 px minimum width (`*:min-w-0`, a child variant that Tailwind emits after the
+ * item's own utilities), so a phone's narrower form (below about 320 px) keeps two rows of nine. The
+ * swatches wrap across the full width as the mockup's `flex flex-wrap gap-2` row does.
  */
 @Component({
   selector: 'cw-look-picker',
@@ -50,7 +52,7 @@ const DEFAULT_ICON: string = 'default';
       <cw-toggle-group
         type="single"
         spacing="1"
-        class="min-w-full flex-wrap gap-1 *:w-[calc((100%-2rem)/9)]"
+        class="min-w-full flex-wrap gap-1 *:w-[calc((100%-2rem)/9)] *:min-w-0"
         ariaLabel="Icon"
         i18n-ariaLabel="@@spaces.look.icon"
         data-testid="look-icons"
