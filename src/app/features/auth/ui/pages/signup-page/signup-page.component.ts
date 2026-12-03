@@ -23,6 +23,7 @@ import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard } from '@cadenway/ui/components/card';
 import { CwCheckbox } from '@cadenway/ui/components/checkbox';
 import { CwInput } from '@cadenway/ui/components/input';
+import { CwInputGroupInput } from '@cadenway/ui/components/input-group';
 import {
   CwPasswordStrength,
   CwPasswordStrengthLevel,
@@ -34,6 +35,7 @@ import { RuntimeConfigStore } from '@core/config';
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
+import { PasswordField } from '../../components/password-field/password-field.component';
 
 /**
  * Constant PASSWORD_MIN_LENGTH
@@ -115,10 +117,12 @@ interface SignupModel {
     CwCard,
     CwCheckbox,
     CwInput,
+    CwInputGroupInput,
     CwPasswordStrength,
     CwPasswordStrengthLevel,
     FormField,
     NgIcon,
+    PasswordField,
     RouterLink,
   ],
   templateUrl: './signup-page.component.html',
@@ -244,28 +248,6 @@ export class SignupPage {
    * @readonly
    */
   protected readonly showPassword: WritableSignal<boolean> = signal(false);
-
-  /**
-   * Property showLabel
-   *
-   * @description
-   * Name of the eye button while the password is hidden.
-   *
-   * @type {string}
-   * @readonly
-   */
-  protected readonly showLabel: string = $localize`:@@auth.password.show:Show the password`;
-
-  /**
-   * Property hideLabel
-   *
-   * @description
-   * Name of the eye button while the password shows.
-   *
-   * @type {string}
-   * @readonly
-   */
-  protected readonly hideLabel: string = $localize`:@@auth.password.hide:Hide the password`;
 
   /**
    * Property problem

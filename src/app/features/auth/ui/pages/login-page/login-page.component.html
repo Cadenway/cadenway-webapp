@@ -163,11 +163,10 @@
             >Forgot password?</a
           >
         </div>
-        <div class="relative flex items-center">
+        <cw-auth-password-field [(revealed)]="showPassword">
           <input
-            cwInput
+            cwInputGroupInput
             id="login-password"
-            class="pe-9"
             autocomplete="current-password"
             placeholder="Your password"
             i18n-placeholder="@@auth.login.password-placeholder"
@@ -179,22 +178,7 @@
                 : null
             "
           />
-          <button
-            cwButton
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            class="absolute end-1.5 text-muted-foreground"
-            [attr.aria-label]="showPassword() ? hideLabel : showLabel"
-            [attr.aria-pressed]="showPassword()"
-            (click)="showPassword.set(!showPassword())"
-          >
-            <ng-icon
-              [name]="showPassword() ? 'phosphorEyeSlashBold' : 'phosphorEyeBold'"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
+        </cw-auth-password-field>
         @if (loginForm.password().touched() && loginForm.password().invalid()) {
           <p
             id="login-password-help"
