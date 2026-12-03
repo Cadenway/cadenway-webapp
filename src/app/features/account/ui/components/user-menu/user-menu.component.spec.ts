@@ -375,6 +375,7 @@ describe('UserMenu', () => {
 
     expect(setPresence).toHaveBeenCalledExactlyOnceWith('do-not-disturb');
     expect(toasts.show).toHaveBeenCalledWith('Status: Do not disturb', {
+      icon: 'phosphorArrowsLeftRightBold',
       description: 'Notifications paused.',
     });
   });

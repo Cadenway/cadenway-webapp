@@ -819,9 +819,11 @@ describe('OnboardingWizard', () => {
     );
     expect(importApi['start']).toHaveBeenCalledWith('i-1', []);
     expect(show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
       description: '3 lists · Trello import started',
     });
     expect(show).toHaveBeenCalledWith('Import finished', {
+      icon: 'phosphorTrayArrowDownBold',
       description: '12 tasks imported · 1 skipped',
       action: { label: 'Download the report', run: expect.any(Function) as unknown },
     });
@@ -974,6 +976,9 @@ describe('OnboardingWizard', () => {
     await vi.waitFor(() => {
       expect(navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-backlog']);
     });
-    expect(show).toHaveBeenCalledWith('Space “Product” created', { description: '3 lists' });
+    expect(show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
+      description: '3 lists',
+    });
   });
 });

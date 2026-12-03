@@ -29,25 +29,20 @@
     </div>
 
     @if (signOutFailed()) {
-      <cw-alert variant="destructive" class="[&>ng-icon]:text-inherit" role="alert">
+      <cw-alert variant="destructive" role="alert">
         <cw-alert-description i18n="@@auth.organizations.sign-out-failed"
           >The session could not be closed. Try again.</cw-alert-description
         >
       </cw-alert>
     }
     @if (actionMessage(); as message) {
-      <cw-alert variant="destructive" class="[&>ng-icon]:text-inherit" role="alert">
+      <cw-alert variant="destructive" role="alert">
         <cw-alert-description>{{ message }}</cw-alert-description>
       </cw-alert>
     }
 
     @if (store.invitationsProblem() !== null) {
-      <cw-alert
-        variant="destructive"
-        class="[&>ng-icon]:text-inherit"
-        role="alert"
-        data-testid="invitations-error"
-      >
+      <cw-alert variant="destructive" role="alert" data-testid="invitations-error">
         <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
           <span i18n="@@auth.organizations.invitations-failed"
             >This section could not be loaded</span
@@ -123,12 +118,7 @@
     }
 
     @if (transfers.failed() && !transfers.unavailable()) {
-      <cw-alert
-        variant="destructive"
-        class="[&>ng-icon]:text-inherit"
-        role="alert"
-        data-testid="transfers-error"
-      >
+      <cw-alert variant="destructive" role="alert" data-testid="transfers-error">
         <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
           <span i18n="@@auth.organizations.transfers-failed"
             >The transfers of ownership could not be loaded</span
@@ -314,12 +304,7 @@
         </cw-empty>
       } @else {
         @if (deletions.failed() && !deletions.unavailable()) {
-          <cw-alert
-            variant="destructive"
-            class="[&>ng-icon]:text-inherit"
-            role="alert"
-            data-testid="deletions-error"
-          >
+          <cw-alert variant="destructive" role="alert" data-testid="deletions-error">
             <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
               <span i18n="@@auth.organizations.deletions-failed"
                 >The scheduled deletions could not be loaded</span

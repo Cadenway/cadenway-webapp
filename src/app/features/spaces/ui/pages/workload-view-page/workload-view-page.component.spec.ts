@@ -522,6 +522,7 @@ describe('WorkloadViewPage', () => {
       { type: 'unassign', userId: 'u-camille' },
     ]);
     expect(toasts['show']).toHaveBeenCalledWith('CAD-482 reassigned', {
+      icon: 'phosphorUserSwitchBold',
       description: 'From Camille Martin to Inès Robert.',
       undo: expect.any(Function) as unknown,
     });

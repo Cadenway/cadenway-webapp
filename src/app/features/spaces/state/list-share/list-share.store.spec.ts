@@ -450,6 +450,7 @@ describe('ListShareStore', () => {
     ]);
     await expect.poll(() => toasts.show.mock.calls.length).toBe(1);
     expect(toasts.show).toHaveBeenCalledWith('Invitation sent', {
+      icon: 'phosphorEnvelopeSimpleBold',
       description: 'hugo.dubois@ateliernord.fr can now edit the list.',
     });
   });

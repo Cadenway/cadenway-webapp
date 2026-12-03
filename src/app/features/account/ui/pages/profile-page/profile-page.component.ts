@@ -1143,6 +1143,7 @@ export class ProfilePage implements UnsavedChanges {
     };
     this.presence.setPresence(choice.status);
     this.toasts.show($localize`:@@account.profile.status-toast:Status: ${choice.label}:status:`, {
+      icon: 'phosphorArrowsLeftRightBold',
       description: $localize`:@@account.profile.status-toast-text:${choice.hint}:hint:.`,
     });
   }

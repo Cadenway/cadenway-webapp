@@ -532,6 +532,7 @@ export class UserMenu {
     this.pendingPresence = option.status;
     this.presence.setPresence(option.status);
     this.toasts.show($localize`:@@account.user-menu.status-toast:Status: ${option.label}:status:`, {
+      icon: 'phosphorArrowsLeftRightBold',
       description: $localize`:@@account.user-menu.status-toast-text:${option.hint}:hint:.`,
     });
   }

@@ -574,6 +574,7 @@ export class ArchivesPage {
             ? $localize`:@@archives.list.sprint-restored:Sprint restored`
             : $localize`:@@archives.list.list-restored:List restored`,
           {
+            icon: 'phosphorArrowCounterClockwiseBold',
             description:
               space === undefined
                 ? $localize`:@@archives.list.back-in-own-space:${list.name}:name: is back in its space.`
@@ -585,7 +586,7 @@ export class ArchivesPage {
         this.toast(
           'show',
           $localize`:@@archives.list.unconfirmed:The restore of ${list.name}:name: could not be confirmed`,
-          { description: this.unconfirmedDetail() },
+          { icon: 'phosphorQuestionBold', description: this.unconfirmedDetail() },
         );
         return;
       case 'forbidden':
@@ -629,6 +630,7 @@ export class ArchivesPage {
     switch (outcome) {
       case 'restored':
         this.toast('show', $localize`:@@archives.task.restored:${task.key}:key: restored`, {
+          icon: 'phosphorArrowCounterClockwiseBold',
           description: $localize`:@@archives.task.back-in-list:Back in its list.`,
           action: {
             label: $localize`:@@archives.task.open:Open`,
@@ -648,7 +650,7 @@ export class ArchivesPage {
         this.toast(
           'show',
           $localize`:@@archives.task.unconfirmed:The restore of ${task.key}:key: could not be confirmed`,
-          { description: this.unconfirmedDetail() },
+          { icon: 'phosphorQuestionBold', description: this.unconfirmedDetail() },
         );
         return;
       case 'forbidden':

@@ -740,6 +740,7 @@ describe('TaskDetailStore', () => {
     expect(follow).toHaveBeenCalledWith('CAD-482', 'u1', true);
     expect(store.confirmedTask()?.version).toBe(5);
     expect(show).toHaveBeenCalledWith('You follow CAD-482', {
+      icon: 'phosphorEyeBold',
       description: 'Comments and changes will reach your inbox.',
     });
   });
@@ -988,7 +989,10 @@ describe('TaskDetailStore', () => {
 
     expect(setReminder).toHaveBeenCalledWith('CAD-482', at, 'Follow up');
     expect(store.reminder()?.note).toBe('Follow up');
-    expect(show).toHaveBeenCalledWith('Reminder set', { description: 'Tomorrow, 9:00 · CAD-482' });
+    expect(show).toHaveBeenCalledWith('Reminder set', {
+      icon: 'phosphorBellBold',
+      description: 'Tomorrow, 9:00 · CAD-482',
+    });
   });
 
   it('forgets the task when it closes and drops a late answer', async () => {

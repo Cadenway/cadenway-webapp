@@ -90,6 +90,18 @@ export interface WriteToast {
   readonly title: string;
 
   /**
+   * Property icon
+   *
+   * @description
+   * Phosphor Bold icon of the toast, registered by `provideCadenwayIcons()`
+   * (`phosphorTrashBold` for a deletion).
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly icon: string;
+
+  /**
    * Property description
    *
    * @description
@@ -143,6 +155,18 @@ export interface FieldWriteToast {
    * @readonly
    */
   readonly title: string;
+
+  /**
+   * Property icon
+   *
+   * @description
+   * Phosphor Bold icon of the toast, registered by `provideCadenwayIcons()`
+   * (`phosphorCalendarBold` for a new date).
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly icon: string;
 
   /**
    * Property description
@@ -877,6 +901,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
           const undo: (() => void) | null =
             confirmedOf(outcome).length > 0 ? (message.undo ?? null) : null;
           const id: string = toasts.show(message.title, {
+            icon: message.icon,
             description: message.description,
             ...(copy
               ? {
@@ -997,13 +1022,14 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
         }
       };
 
-      const copy: (text: string, title: string) => Promise<void> = async (
+      const copy: (text: string, title: string, icon: string) => Promise<void> = async (
         text: string,
         title: string,
+        icon: string,
       ): Promise<void> => {
         try {
           await store._document.defaultView?.navigator.clipboard.writeText(text);
-          toasts.show(title, { description: text });
+          toasts.show(title, { icon, description: text });
         } catch {
           toasts.error($localize`:@@spaces.rows.copy-failed:Could not copy`, {
             description: text,
@@ -1030,6 +1056,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
           changed,
           { type: all ? 'unassign' : 'assign', userId },
           (done: readonly TaskBulkEntry[], outcome: ViewTaskOutcome) => ({
+            icon: all ? 'phosphorUserMinusBold' : 'phosphorUserPlusBold',
             title: all
               ? $localize`:@@spaces.bulk.unassigned:${name}:name: removed`
               : $localize`:@@spaces.bulk.assigned:${name}:name: assigned`,
@@ -1077,6 +1104,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
             changed,
             { type: 'status', status },
             (done: readonly TaskBulkEntry[], outcome: ViewTaskOutcome) => ({
+              icon: 'phosphorArrowsLeftRightBold',
               title:
                 moved && tasks.length === 1
                   ? droppedTitle(label)
@@ -1110,6 +1138,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
               const count: number = done.length;
               const key: string = done[0]?.taskKey ?? '';
               return {
+                icon: 'phosphorProhibitBold',
                 title:
                   count > 1
                     ? $localize`:@@spaces.rows.cancelled-many:${count}:count: tasks cancelled`
@@ -1136,6 +1165,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
             changed,
             { type: 'priority', priority },
             (done: readonly TaskBulkEntry[], outcome: ViewTaskOutcome) => ({
+              icon: 'phosphorFlagBold',
               title: $localize`:@@spaces.rows.priority-toast:${label}:label: · ${word}:priority: priority`,
               description:
                 tasks.length > 1
@@ -1169,6 +1199,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
             moved,
             { type: 'move', listId },
             (done: readonly TaskBulkEntry[], outcome: ViewTaskOutcome) => ({
+              icon: 'phosphorArrowBendUpRightBold',
               title:
                 bar || tasks.length > 1
                   ? bulkMovedText(done.length)
@@ -1197,6 +1228,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
             open,
             { type: 'status', status: 'done' },
             (done: readonly TaskBulkEntry[], outcome: ViewTaskOutcome) => ({
+              icon: 'phosphorCheckCircleBold',
               title: bulkDoneText(done.length),
               description: $localize`:@@spaces.bulk.done-toast-text:Status: Done.`,
               undo: (): void => {
@@ -1230,6 +1262,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
               ? $localize`:@@spaces.rows.reminded-many:${count}:count: reminders set`
               : $localize`:@@spaces.rows.reminded:Reminder set`,
             {
+              icon: 'phosphorBellBold',
               description: $localize`:@@spaces.rows.reminded-text:${when}:date:, 9 AM · ${keys.join(', ')}:keys:`,
             },
           );
@@ -1241,6 +1274,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
               .filter((key: string | null): key is string => key !== null);
             const count: number = copies.length;
             return {
+              icon: 'phosphorCopyBold',
               title:
                 tasks.length > 1
                   ? $localize`:@@spaces.rows.duplicated-many:${count}:count: tasks duplicated`
@@ -1261,6 +1295,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
             count > 1
               ? $localize`:@@spaces.rows.links-copied:${count}:count: links copied`
               : $localize`:@@spaces.rows.link-copied:Link copied`,
+            'phosphorLinkSimpleBold',
           );
         },
         copyKeys(tasks: readonly TaskSummary[]): void {
@@ -1269,6 +1304,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
             tasks.length > 1
               ? $localize`:@@spaces.rows.keys-copied:Identifiers copied`
               : $localize`:@@spaces.rows.key-copied:Identifier copied`,
+            'phosphorCopyBold',
           );
         },
         askDelete(tasks: readonly TaskSummary[], menu: boolean): void {
@@ -1299,6 +1335,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
                 ),
               ];
               return {
+                icon: 'phosphorTrashBold',
                 title:
                   menu && tasks.length === 1
                     ? $localize`:@@spaces.rows.deleted-one:${key}:key: deleted`
@@ -1339,6 +1376,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
               const before: ConfirmedTask | undefined = applied.before[task.key];
               return {
                 title: toast.title,
+                icon: toast.icon,
                 description: toast.description,
                 undo: before
                   ? (): void => {

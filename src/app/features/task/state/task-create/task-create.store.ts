@@ -467,7 +467,7 @@ interface TaskCreateStoreInstance {
    * bound to the organization pinned when it starts: once another organization is committed (a
    * switch away and back included), a switch begins, or the pin or the dialog's organization no
    * longer match, no upload starts and none goes on to its next stage (reservation, transfer,
-   * completion); once the switch completed, one neutral toast names the files not attached, the
+   * completion); once the switch completed, one information toast names the files not attached, the
    * task and its organization (`2 files were not attached to CAD-495 in Atelier Nord`, `Attach
    * them again from the task.`). Otherwise an upload whose outcome is unknown
    * (`isUnknownWriteOutcome`: a lost completion may have attached its file) is looked for in the
@@ -577,7 +577,7 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
       ) => {
         // Files an organization switch kept from the task they were dropped for: never sent under
         // another organization, but the switch is the person's own action and the task and
-        // files are theirs, so one neutral toast names them once the switch completed.
+        // files are theirs, so one information toast names them once the switch completed.
         // Files never attached (not sent, or refused for certain) and files whose outcome is
         // unknown are told apart: attaching an unknown one again could duplicate it, so it is
         // only said to be maybe missing, to be checked on the task first.
@@ -600,7 +600,7 @@ function createTaskCreateStore(): Type<TaskCreateStoreInstance> {
             if (missing.length > 0) {
               const count: number = missing.length;
               const names: string = namesOf(missing);
-              toasts.show(
+              toasts.info(
                 count === 1
                   ? $localize`:@@task.create.files-left-one:1 file was not attached to ${taskKey}:key: in ${organization}:organization:`
                   : $localize`:@@task.create.files-left-many:${count}:count: files were not attached to ${taskKey}:key: in ${organization}:organization:`,

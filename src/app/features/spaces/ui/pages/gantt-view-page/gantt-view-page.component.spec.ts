@@ -595,7 +595,7 @@ describe('GanttViewPage', () => {
     expect(titleOf(host)).toBe('Dec 7, 2026 – Feb 28, 2027');
 
     button('Fit')?.click();
-    expect(toasts['show']).toHaveBeenCalledWith('Nothing to fit', {
+    expect(toasts['info']).toHaveBeenCalledWith('Nothing to fit', {
       description: 'No dated task in this list.',
     });
   });
@@ -651,7 +651,7 @@ describe('GanttViewPage', () => {
     expect(button('Fit')?.getAttribute('title')).toBe('Fit to the 0 dated tasks shown');
 
     button('Fit')?.click();
-    expect(toasts['show']).toHaveBeenCalledWith('Nothing to fit', {
+    expect(toasts['info']).toHaveBeenCalledWith('Nothing to fit', {
       description: 'No dated task among the tasks shown.',
     });
   });

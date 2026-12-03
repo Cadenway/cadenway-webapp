@@ -395,6 +395,7 @@ describe('BoardViewStore', () => {
     expect(presentation().hiddenBoardStatusKeys).toEqual(['review']);
     expect(store.columns().map((column: BoardColumn) => column.id)).not.toContain('review');
     expect(show).toHaveBeenCalledWith('Column hidden', {
+      icon: 'phosphorEyeSlashBold',
       description: 'In review · show it again from “Columns”.',
       undo: expect.any(Function) as () => void,
     });
@@ -610,6 +611,7 @@ describe('BoardViewStore', () => {
 
       expect(bulk).toHaveBeenCalledTimes(1);
       expect(show).toHaveBeenCalledWith('CAD-461 moved', {
+        icon: 'phosphorArrowsLeftRightBold',
         description: 'Status: In review.',
       });
     });
@@ -737,6 +739,7 @@ describe('BoardViewStore', () => {
 
       expect(refreshCounts).toHaveBeenCalledTimes(1);
       expect(show).toHaveBeenCalledWith('CAD-461 moved', {
+        icon: 'phosphorArrowsLeftRightBold',
         description: 'Status: In review.',
         undo: expect.any(Function) as () => void,
       });

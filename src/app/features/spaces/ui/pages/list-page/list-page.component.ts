@@ -849,7 +849,7 @@ export class ListPage {
       on
         ? $localize`:@@spaces.favorite.added:Added to favorites`
         : $localize`:@@spaces.favorite.removed:Removed from favorites`,
-      { description: list.name },
+      { description: list.name, icon: 'phosphorStarBold' },
     );
   }
 
@@ -871,6 +871,7 @@ export class ListPage {
     const name: string = copy.list.name;
     const count: number = copy.taskCount;
     this.toasts.show($localize`:@@spaces.list.duplicated:List duplicated`, {
+      icon: 'phosphorCopyBold',
       description:
         count === 1
           ? $localize`:@@spaces.list.duplicated-text-one:${name}:name: · 1 task`
@@ -898,6 +899,7 @@ export class ListPage {
     }
     const count: number = csvRecordCount(file.content);
     this.toasts.show($localize`:@@spaces.list.exported:CSV export ready`, {
+      icon: 'phosphorDownloadSimpleBold',
       description: $localize`:@@spaces.list.exported-text:${count}:count: tasks exported.`,
     });
   }
@@ -916,6 +918,7 @@ export class ListPage {
     try {
       await view?.navigator.clipboard.writeText(link);
       this.toasts.show($localize`:@@spaces.list.link-copied:List link copied`, {
+        icon: 'phosphorLinkSimpleBold',
         description: link,
       });
     } catch {
@@ -947,6 +950,7 @@ export class ListPage {
         ? $localize`:@@spaces.list.sprint-archived:Sprint archived`
         : $localize`:@@spaces.list.archived:List archived`,
       {
+        icon: 'phosphorArchiveBold',
         description: $localize`:@@spaces.list.archived-text:${name}:name: no longer shows in the sidebar.`,
         undo: (): void => {
           void this.unarchive(list);
@@ -978,6 +982,7 @@ export class ListPage {
     this.navigation.trashCount.reload();
     const name: string = list.name;
     this.toasts.show($localize`:@@spaces.list.deleted:List “${name}:name:” deleted`, {
+      icon: 'phosphorTrashBold',
       description:
         count > 1
           ? $localize`:@@spaces.list.deleted-text:${count}:count: tasks in the trash, restorable for 30 days.`
@@ -1095,6 +1100,7 @@ export class ListPage {
       this.dialogOpen.set(false);
       if (this.view.savedView()?.id === result.id) this.view.markSaved(result);
       this.toasts.show($localize`:@@spaces.saved.renamed:View renamed`, {
+        icon: 'phosphorPencilSimpleBold',
         description: result.name,
       });
       return;
@@ -1121,6 +1127,7 @@ export class ListPage {
     this.pickSaved(created);
     const name: string = created.name;
     this.toasts.show($localize`:@@spaces.saved.created:View saved`, {
+      icon: 'phosphorFloppyDiskBold',
       description: $localize`:@@spaces.saved.created-text:${name}:name: · ${summary}:summary:.`,
     });
   }
@@ -1142,6 +1149,7 @@ export class ListPage {
     this.view.markSaved(updated);
     const name: string = updated.name;
     this.toasts.show($localize`:@@spaces.saved.created:View saved`, {
+      icon: 'phosphorFloppyDiskBold',
       description: $localize`:@@spaces.saved.updated-text:${name}:name: · settings updated.`,
     });
   }
@@ -1161,6 +1169,7 @@ export class ListPage {
       return;
     }
     this.toasts.show($localize`:@@spaces.saved.duplicated:View duplicated`, {
+      icon: 'phosphorCopyBold',
       description: copy.name,
     });
   }
@@ -1192,6 +1201,7 @@ export class ListPage {
       return;
     }
     this.toasts.show($localize`:@@spaces.saved.deleted:View deleted`, {
+      icon: 'phosphorTrashBold',
       description: saved.name,
       undo: (): void => {
         void this.restoreView(saved, index, applied);

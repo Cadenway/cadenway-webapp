@@ -1094,7 +1094,7 @@ export class SpacesSidebar {
       on
         ? $localize`:@@spaces.favorite.added:Added to favorites`
         : $localize`:@@spaces.favorite.removed:Removed from favorites`,
-      { description: list.name },
+      { description: list.name, icon: 'phosphorStarBold' },
     );
   }
 
@@ -1112,6 +1112,7 @@ export class SpacesSidebar {
     try {
       await view?.navigator.clipboard.writeText(link);
       this.toasts.show($localize`:@@spaces.list.link-copied:List link copied`, {
+        icon: 'phosphorLinkSimpleBold',
         description: link,
       });
     } catch {
@@ -1143,6 +1144,7 @@ export class SpacesSidebar {
         ? $localize`:@@spaces.list.sprint-archived:Sprint archived`
         : $localize`:@@spaces.list.archived:List archived`,
       {
+        icon: 'phosphorArchiveBold',
         description: $localize`:@@spaces.list.archived-text:${name}:name: no longer shows in the sidebar.`,
         undo: (): void => {
           void this.restoreList(list, shown);
@@ -1217,7 +1219,7 @@ export class SpacesSidebar {
       on
         ? $localize`:@@spaces.favorite.space-added:Added to favorite spaces`
         : $localize`:@@spaces.favorite.space-removed:Removed from favorite spaces`,
-      { description: space.name },
+      { description: space.name, icon: 'phosphorStarBold' },
     );
   }
 
@@ -1289,6 +1291,7 @@ export class SpacesSidebar {
       }
       this.dialogOpenChanged(false);
       this.toasts.show($localize`:@@spaces.space.updated:Space updated`, {
+        icon: 'phosphorPencilSimpleBold',
         description: recorded.name,
         undo: (): void => {
           void this.undoSpace(recorded, edited);
@@ -1301,6 +1304,7 @@ export class SpacesSidebar {
       if (this.slug() === slug && created && created !== 'prefix-taken') {
         const name: string = created.space.name;
         this.toasts.show($localize`:@@spaces.space.created:Space created`, {
+          icon: 'phosphorPlusCircleBold',
           description: $localize`:@@spaces.space.created-text:${name}:name: · a first list is ready.`,
         });
       }
@@ -1318,6 +1322,7 @@ export class SpacesSidebar {
     this.dialogOpenChanged(false);
     const name: string = created.space.name;
     this.toasts.show($localize`:@@spaces.space.created:Space created`, {
+      icon: 'phosphorPlusCircleBold',
       description: $localize`:@@spaces.space.created-text:${name}:name: · a first list is ready.`,
     });
     void this.router.navigate(['/', slug, 'l', created.firstList.id]);
@@ -1390,6 +1395,7 @@ export class SpacesSidebar {
           ? $localize`:@@spaces.list.sprint-updated:Sprint updated`
           : $localize`:@@spaces.list.updated:List updated`,
         {
+          icon: 'phosphorPencilSimpleBold',
           description: recorded.name,
           undo: (): void => {
             void this.undoList(recorded, edited);
@@ -1402,7 +1408,7 @@ export class SpacesSidebar {
       recorded.sprint
         ? $localize`:@@spaces.list.sprint-created:Sprint created`
         : $localize`:@@spaces.list.created:List created`,
-      { description: recorded.name },
+      { description: recorded.name, icon: 'phosphorPlusCircleBold' },
     );
     this.openList(recorded);
   }
@@ -1438,6 +1444,7 @@ export class SpacesSidebar {
     this.dialogOpenChanged(false);
     const name: string = space.name;
     this.toasts.show($localize`:@@spaces.space.deleted:Space “${name}:name:” deleted`, {
+      icon: 'phosphorTrashBold',
       description:
         tasks > 1
           ? $localize`:@@spaces.list.deleted-text:${tasks}:count: tasks in the trash, restorable for 30 days.`

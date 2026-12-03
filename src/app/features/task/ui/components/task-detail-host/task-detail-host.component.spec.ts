@@ -329,6 +329,7 @@ describe('TaskDetailHost', () => {
 
     await vi.waitFor(() => {
       expect(show).toHaveBeenCalledWith('Link copied', {
+        icon: 'phosphorLinkSimpleBold',
         description: `${location.origin}/atelier-nord/t/CAD-482`,
       });
     });

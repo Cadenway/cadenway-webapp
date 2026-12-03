@@ -700,6 +700,7 @@ function createTaskTimeStore(): Type<TaskTimeStoreInstance> {
         store._toasts.show(
           $localize`:@@task.properties.time-added:${formatMinutes(entry.minutes)}:duration: added to ${key}:key:`,
           {
+            icon: 'phosphorTimerBold',
             description: estimate
               ? $localize`:@@task.properties.time-total-estimate:Total: ${total}:total: of ${formatMinutes(estimate)}:estimate: estimated`
               : $localize`:@@task.properties.time-total:Total: ${total}:total:`,
@@ -743,6 +744,7 @@ function createTaskTimeStore(): Type<TaskTimeStoreInstance> {
           const removed: boolean = await erase(key, entry);
           if (!removed) return false;
           store._toasts.show($localize`:@@task.properties.entry-deleted:Entry deleted`, {
+            icon: 'phosphorTrashBold',
             description: $localize`:@@task.properties.entry-deleted-text:${formatMinutes(entry.minutes)}:duration: removed from ${key}:key:`,
             undo: (): void => {
               void record(key, { minutes: entry.minutes, note: entry.note }, entry.workDate);

@@ -303,7 +303,11 @@ describe('ViewTaskWritesStore', () => {
     await store.updateFields(
       cad482,
       { dueDate: '2026-12-01' },
-      { title: 'CAD-482 rescheduled', description: 'Due: December 1.' },
+      {
+        title: 'CAD-482 rescheduled',
+        icon: 'phosphorCalendarBold',
+        description: 'Due: December 1.',
+      },
     );
 
     expect(update).toHaveBeenCalledWith(cad482, { dueDate: '2026-12-01' });
@@ -322,7 +326,11 @@ describe('ViewTaskWritesStore', () => {
   });
 
   it('warns instead of undoing a field write the task changed since', async () => {
-    await store.updateFields(cad482Named(), { name: 'Sign-in' }, { title: 't', description: 'd' });
+    await store.updateFields(
+      cad482Named(),
+      { name: 'Sign-in' },
+      { title: 't', icon: 'phosphorPencilSimpleBold', description: 'd' },
+    );
     update.mockResolvedValueOnce({
       ...outcomeOf([]),
       changed: [{ taskKey: 'CAD-482', version: 6 }],
@@ -360,7 +368,11 @@ describe('ViewTaskWritesStore', () => {
     await store.updateFields(
       task('CAD-482'),
       { dueDate: '2026-12-01' },
-      { title: 'CAD-482 rescheduled', description: 'Due: December 1.' },
+      {
+        title: 'CAD-482 rescheduled',
+        icon: 'phosphorCalendarBold',
+        description: 'Due: December 1.',
+      },
     );
     act.mockResolvedValueOnce({ ...outcomeOf([task('CAD-483')]), before: {}, after: {} });
     store.setPriority([task('CAD-483')], 'urgente');
@@ -380,7 +392,11 @@ describe('ViewTaskWritesStore', () => {
     const refused: ViewTaskOutcome = await store.updateFields(
       task('CAD-482'),
       { dueDate: '2026-12-01' },
-      { title: 'CAD-482 rescheduled', description: 'Due: December 1.' },
+      {
+        title: 'CAD-482 rescheduled',
+        icon: 'phosphorCalendarBold',
+        description: 'Due: December 1.',
+      },
     );
 
     expect(refused.failed).toHaveLength(1);
@@ -395,7 +411,12 @@ describe('ViewTaskWritesStore', () => {
     await store.updateFields(
       task('CAD-482'),
       { estimateMinutes: 90 },
-      { title: 't', description: 'd', failed: 'The estimate could not be changed' },
+      {
+        title: 't',
+        icon: 'phosphorTimerBold',
+        description: 'd',
+        failed: 'The estimate could not be changed',
+      },
     );
     expect(toasts['error']).toHaveBeenLastCalledWith('The estimate could not be changed');
   });

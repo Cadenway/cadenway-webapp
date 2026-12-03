@@ -287,7 +287,7 @@ be done`, `Out of scope`, `Obsolete` and optional `Details`; `Keep the task` cha
   stage (`upload`'s `proceed`, asked before the reservation, the transfer and the completion, so
   each request leaves under the pin it checked; a transfer under way is never completed). The
   switch is the person's own action and the task and files are theirs: once it completed, one
-  neutral toast names the files never attached (not sent, or refused for certain: `2 files were
+  information toast names the files never attached (not sent, or refused for certain: `2 files were
 not attached to CAD-495 in Atelier Nord`, `console.log, notes.txt. Attach them again from the
 task.`) and one warning the files whose outcome is unknown, which attaching again could
   duplicate (`1 file may not have been attached to CAD-495 in Atelier Nord`, `capture.png. Check

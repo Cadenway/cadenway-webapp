@@ -680,6 +680,7 @@ function createBoardViewStore(): Type<BoardViewStoreInstance> {
               : null;
         const word: string = statusLabel(move.status, store.statusOptions(), move.task.milestone);
         store._toasts.show(droppedTitle(key), {
+          icon: 'phosphorArrowsLeftRightBold',
           description: droppedText(word),
           ...(back && left !== null
             ? {
@@ -729,6 +730,7 @@ function createBoardViewStore(): Type<BoardViewStoreInstance> {
               ?.label ?? '';
           store._view.setPresentation({ hiddenBoardStatusKeys: [...hidden, column] });
           store._toasts.show($localize`:@@spaces.board.hidden:Column hidden`, {
+            icon: 'phosphorEyeSlashBold',
             description: $localize`:@@spaces.board.hidden-text:${label}:label: · show it again from “Columns”.`,
             undo: (): void => {
               store._view.setPresentation({

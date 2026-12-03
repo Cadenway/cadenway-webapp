@@ -7,7 +7,7 @@
 
     @switch (alert()) {
       @case ('invalid') {
-        <cw-alert variant="destructive" class="[&>ng-icon]:text-inherit" role="alert">
+        <cw-alert variant="destructive" role="alert">
           <cw-alert-title i18n="@@auth.login.invalid-title"
             >Wrong email or password.</cw-alert-title
           >
@@ -28,12 +28,7 @@
         </cw-alert>
       }
       @case ('locked') {
-        <cw-alert
-          variant="destructive"
-          icon="phosphorLockKeyFill"
-          class="[&>ng-icon]:text-inherit"
-          role="alert"
-        >
+        <cw-alert variant="destructive" icon="phosphorLockKeyFill" role="alert">
           <cw-alert-title i18n="@@auth.login.locked-title"
             >Account locked for 15 minutes.</cw-alert-title
           >
@@ -49,14 +44,14 @@
         </cw-alert>
       }
       @case ('unverified') {
-        <cw-alert variant="destructive" class="[&>ng-icon]:text-inherit" role="alert">
+        <cw-alert variant="destructive" role="alert">
           <cw-alert-description i18n="@@auth.login.unverified"
             >Confirm your email address before signing in.</cw-alert-description
           >
         </cw-alert>
       }
       @case ('unavailable') {
-        <cw-alert variant="destructive" class="[&>ng-icon]:text-inherit" role="alert">
+        <cw-alert variant="destructive" role="alert">
           <cw-alert-description i18n="@@auth.login.unavailable"
             >Sign-in is unavailable. Try again in a moment.</cw-alert-description
           >

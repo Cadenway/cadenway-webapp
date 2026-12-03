@@ -1052,12 +1052,12 @@ export class SheetViewPage {
    *
    * @param {SheetRow} row - The row.
    * @param {TaskFieldChanges} changes - The fields.
-   * @param {{ title: string; description: string }} toast - Its toast.
+   * @param {{ title: string; icon: string; description: string }} toast - Its toast.
    */
   private write(
     row: SheetRow,
     changes: TaskFieldChanges,
-    toast: { title: string; description: string },
+    toast: { title: string; icon: string; description: string },
   ): void {
     void this.writes.updateFields(row.task, changes, toast);
   }
@@ -1071,15 +1071,16 @@ export class SheetViewPage {
    * @param {SheetRow} row - The row.
    * @param {string} column - The column name.
    * @param {string | null} value - The new value as shown, null when cleared.
-   * @returns {{ title: string; description: string }} The toast.
+   * @returns {{ title: string; icon: string; description: string }} The toast.
    */
   private toast(
     row: SheetRow,
     column: string,
     value: string | null,
-  ): { title: string; description: string } {
+  ): { title: string; icon: string; description: string } {
     const key: string = row.task.key;
     return {
+      icon: 'phosphorPencilSimpleBold',
       title: $localize`:@@spaces.sheet.updated:${key}:key: updated`,
       description:
         value === null

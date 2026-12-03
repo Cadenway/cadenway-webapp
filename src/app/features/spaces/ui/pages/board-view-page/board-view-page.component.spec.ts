@@ -432,6 +432,7 @@ describe('BoardViewPage', () => {
     );
     expect(columnOf('In progress').textContent).toContain('Redesign the SSO sign-in screen');
     expect(toasts['show']).toHaveBeenCalledWith('CAD-482 moved', {
+      icon: 'phosphorArrowsLeftRightBold',
       description: 'Status: In progress.',
       undo: expect.any(Function) as () => void,
     });
@@ -505,6 +506,7 @@ describe('BoardViewPage', () => {
     );
     await expect.poll(() => toasts['show'].mock.calls.length).toBe(1);
     expect(toasts['show']).toHaveBeenCalledWith('CAD-482 moved', {
+      icon: 'phosphorArrowsLeftRightBold',
       description: 'Status: In progress.',
       undo: expect.any(Function) as () => void,
     });

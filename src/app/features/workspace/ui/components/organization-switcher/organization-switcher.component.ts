@@ -261,6 +261,7 @@ export class OrganizationSwitcher {
     this.toasts.show(
       $localize`:@@workspace.organization-menu.switched:Organization: ${entry.name}:name:`,
       {
+        icon: 'phosphorArrowsLeftRightBold',
         description: $localize`:@@workspace.organization-menu.switched-text:Your spaces and settings follow the chosen organization.`,
       },
     );

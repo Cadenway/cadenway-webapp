@@ -591,6 +591,7 @@ describe('TaskRowActionsStore', () => {
 
     expect(remind).toHaveBeenCalledExactlyOnceWith('CAD-482', new Date(2026, 10, 9, 9));
     expect(show).toHaveBeenCalledWith('Reminder set', {
+      icon: 'phosphorBellBold',
       description: 'Mon, Nov 9, 9 AM · CAD-482',
     });
     remind.mockRejectedValue(new HttpErrorResponse({ status: 503 }));

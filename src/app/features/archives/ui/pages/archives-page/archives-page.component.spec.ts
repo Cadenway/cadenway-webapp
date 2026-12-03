@@ -392,6 +392,7 @@ describe('ArchivesPage', () => {
 
     await expect.poll(() => toasts.show.mock.calls.length).toBe(1);
     expect(toasts.show).toHaveBeenCalledWith('Sprint restored', {
+      icon: 'phosphorArrowCounterClockwiseBold',
       description: 'Sprint 13 is back in Product.',
     });
     expect(navigation.refresh).toHaveBeenCalledOnce();
@@ -409,6 +410,7 @@ describe('ArchivesPage', () => {
 
     await expect.poll(() => toasts.show.mock.calls.length).toBe(1);
     expect(toasts.show).toHaveBeenCalledWith('List restored', {
+      icon: 'phosphorArrowCounterClockwiseBold',
       description: 'Back-to-school campaign is back in its space.',
     });
   });
@@ -465,6 +467,7 @@ describe('ArchivesPage', () => {
 
     await expect.poll(() => toasts.show.mock.calls.length).toBe(1);
     expect(toasts.show).toHaveBeenCalledWith('The restore of CAD-430 could not be confirmed', {
+      icon: 'phosphorQuestionBold',
       description: 'The archives were read again: check whether it is back.',
     });
     expect(toasts.error).not.toHaveBeenCalled();

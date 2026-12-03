@@ -717,6 +717,7 @@ describe('ListViewPage', () => {
     await settle(fixture);
 
     expect(toasts['show']).toHaveBeenCalledWith('2 tasks done', {
+      icon: 'phosphorCheckCircleBold',
       description: 'Status: Done.',
       undo: expect.any(Function) as unknown,
     });
@@ -810,6 +811,7 @@ describe('ListViewPage', () => {
       expect.any(Function),
     );
     expect(toasts['show']).toHaveBeenCalledWith('2 tasks · Done', {
+      icon: 'phosphorArrowsLeftRightBold',
       description: '2 tasks updated.',
       undo: expect.any(Function) as unknown,
     });
@@ -878,6 +880,7 @@ describe('ListViewPage', () => {
       expect.any(Function),
     );
     expect(toasts['show']).toHaveBeenCalledWith('CAD-482 · urgent priority', {
+      icon: 'phosphorFlagBold',
       description: 'Priority changed.',
       undo: expect.any(Function) as unknown,
     });
@@ -958,6 +961,7 @@ describe('ListViewPage', () => {
       expect.any(Function),
     );
     expect(toasts['show']).toHaveBeenCalledWith('CAD-482 deleted', {
+      icon: 'phosphorTrashBold',
       description: 'With 2 subtasks. Kept 30 days in the trash.',
       undo: expect.any(Function) as unknown,
     });
@@ -1020,6 +1024,7 @@ describe('ListViewPage', () => {
       expect.any(Function),
     );
     expect(toasts['show']).toHaveBeenCalledWith('CAD-482 cancelled', {
+      icon: 'phosphorProhibitBold',
       description: 'Reason: Duplicate.',
       undo: expect.any(Function) as unknown,
     });

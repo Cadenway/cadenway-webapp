@@ -699,6 +699,7 @@ function createTaskStatusChanges(): Type<TaskStatusChangesInstance> {
                 ? $localize`:@@task.status-change.cancelled-one:${count}:count: task cancelled`
                 : $localize`:@@task.status-change.cancelled-many:${count}:count: tasks cancelled`,
               {
+                icon: 'phosphorProhibitBold',
                 duration: TOAST_MS,
                 undo: (): void => {
                   for (const [taskId, entry] of batch.snapshots) undo(taskId, entry);
@@ -738,6 +739,7 @@ function createTaskStatusChanges(): Type<TaskStatusChangesInstance> {
               ? $localize`:@@task.status-change.reason:Reason: ${CANCEL_REASON_LABELS[reason]}:reason:.`
               : $localize`:@@task.status-change.from:From ${labelOf(task, from)}:status:.`;
           toasts.show(title, {
+            icon: to === 'cancelled' ? 'phosphorProhibitBold' : 'phosphorArrowsLeftRightBold',
             description,
             duration: TOAST_MS,
             undo: (): void => {

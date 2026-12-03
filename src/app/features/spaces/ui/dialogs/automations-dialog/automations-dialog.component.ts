@@ -899,6 +899,7 @@ export class AutomationsDialog {
     this.adding.set(false);
     this.commentModel.set({ body: '' });
     this.toasts.show($localize`:@@spaces.automations.created:Automation created`, {
+      icon: 'phosphorLightningBold',
       description: this.sentence(created.trigger, created.action),
     });
   }
