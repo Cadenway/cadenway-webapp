@@ -43,35 +43,11 @@
       <span id="save-view-icon-label" class="text-sm font-medium" i18n="@@spaces.save-view.icon"
         >Icon</span
       >
-      <cw-toggle-group
-        type="single"
-        variant="outline"
-        size="sm"
-        class="flex-wrap"
-        ariaLabel="Icon"
-        i18n-ariaLabel="@@spaces.save-view.icon"
-        [value]="icon()"
-        (valueChange)="pickIcon($event)"
-      >
-        <button
-          cwToggleGroupItem
-          value="default"
-          [attr.aria-label]="defaultIconLabel()"
-          [attr.title]="defaultIconLabel()"
-        >
-          <ng-icon [name]="layoutIcon()" aria-hidden="true" />
-        </button>
-        @for (choice of icons; track choice.value) {
-          <button
-            cwToggleGroupItem
-            [value]="choice.value"
-            [attr.aria-label]="choice.label"
-            [attr.title]="choice.label"
-          >
-            <ng-icon [name]="choice.name" aria-hidden="true" />
-          </button>
-        }
-      </cw-toggle-group>
+      <cw-look-icon-picker
+        [defaultLabel]="defaultIconLabel()"
+        [defaultIcon]="layoutIcon()"
+        [(icon)]="icon"
+      />
     </div>
     <cw-dialog-footer>
       <button cwButton cwDialogClose type="button" variant="outline">

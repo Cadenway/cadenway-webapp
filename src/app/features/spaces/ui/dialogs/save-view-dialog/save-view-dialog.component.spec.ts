@@ -64,4 +64,34 @@ describe('SaveViewDialog', () => {
       'Critical bugs',
     );
   });
+
+  it('offers the layout icon and the look icons in the shared square grid, defaulting to the layout icon', async () => {
+    TestBed.configureTestingModule({ providers: [provideCadenwayIcons()] });
+    const fixture: ComponentFixture<SaveViewDialog> = TestBed.createComponent(SaveViewDialog);
+    const submitted: Mock<(draft: SavedViewDraft) => void> = vi.fn();
+    fixture.componentInstance.submitted.subscribe((draft: SavedViewDraft) => {
+      submitted(draft);
+    });
+    fixture.componentRef.setInput('layoutName', 'List');
+    fixture.componentRef.setInput('initialName', 'My view');
+    fixture.componentRef.setInput('open', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const group: HTMLElement | null = document.querySelector<HTMLElement>(
+      '[data-testid="look-icons"]',
+    );
+    expect(group?.getAttribute('aria-label')).toBe('Icon');
+    expect(group?.className).toContain('grid-cols-[repeat(9,minmax(0,3rem))]');
+    expect(group?.querySelectorAll('button')).toHaveLength(18);
+    const layout: HTMLElement | null = document.querySelector<HTMLElement>(
+      '[aria-label="View icon (List)"]',
+    );
+    expect(layout?.getAttribute('aria-checked') ?? layout?.getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+
+    submitButton()?.click();
+    expect(submitted).toHaveBeenCalledWith({ name: 'My view', icon: null });
+  });
 });
