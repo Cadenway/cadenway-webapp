@@ -360,7 +360,7 @@ test('the space dialog spreads its icons and colors across the form, down to a p
     await expect(icons.getByRole('radio')).toHaveCount(18);
 
     // Each group fills its labelled section, the form's full width; the icons sit in two full rows
-    // of nine equal square choices. Retried until the dialog's entrance animation has settled.
+    // of nine equal square choices of 48 px at most. Retried until the dialog's entrance animation has settled.
     await expect
       .poll(async () => {
         const fills = async (group: typeof icons): Promise<boolean> =>
@@ -381,6 +381,7 @@ test('the space dialog spreads its icons and colors across the form, down to a p
             perRow: first.length,
             equal: first.every((box: DOMRect) => Math.abs(box.width - first[0].width) < 0.5),
             square: boxes.every((box: DOMRect) => Math.abs(box.width - box.height) < 0.5),
+            capped: boxes.every((box: DOMRect) => box.width <= 48.5),
             spans:
               first.length > 0 && first[first.length - 1].right - first[0].left > group.width - 1,
           };
@@ -394,6 +395,7 @@ test('the space dialog spreads its icons and colors across the form, down to a p
         perRow: 9,
         equal: true,
         square: true,
+        capped: true,
         spans: true,
       });
     await page.keyboard.press('Escape');
