@@ -54,8 +54,10 @@
           size="1rem"
           aria-hidden="true"
         />
-        <span class="flex-1">{{ preset.label }}</span>
-        <span class="pl-4 text-xs text-muted-foreground tabular-nums">{{ preset.when }}</span>
+        <span class="flex flex-1 items-baseline">
+          <span class="flex-1">{{ preset.label }}</span>
+          <span class="pl-4 text-xs text-muted-foreground tabular-nums">{{ preset.when }}</span>
+        </span>
         <span class="flex w-4 shrink-0 justify-end">
           @if (reminder()?.at === preset.at.toISOString()) {
             <ng-icon name="phosphorCheckBold" class="text-primary" size="1rem" aria-hidden="true" />

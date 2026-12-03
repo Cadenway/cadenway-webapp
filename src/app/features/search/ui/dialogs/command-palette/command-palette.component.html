@@ -35,8 +35,10 @@
         @for (task of recent(); track task.key) {
           <cw-command-item [value]="task.name + ' ' + task.key" (selected)="openTask(task)">
             <cw-status-icon [status]="task.status" />
-            <span class="truncate">{{ task.name }}</span>
-            <span class="ml-auto font-mono text-xs text-muted-foreground">{{ task.key }}</span>
+            <span class="flex min-w-0 flex-1 items-baseline gap-2">
+              <span class="truncate">{{ task.name }}</span>
+              <span class="ml-auto font-mono text-xs text-muted-foreground">{{ task.key }}</span>
+            </span>
           </cw-command-item>
         }
       </cw-command-group>
@@ -76,8 +78,10 @@
         @for (list of localLists(); track list.id) {
           <cw-command-item [value]="list.name" (selected)="openDirectoryList(list)">
             <ng-icon [name]="list.icon" [class]="list.tone" aria-hidden="true" />
-            <span class="truncate">{{ list.name }}</span>
-            <span class="ml-auto text-xs text-muted-foreground">{{ list.spaceName }}</span>
+            <span class="flex min-w-0 flex-1 items-baseline gap-2">
+              <span class="truncate">{{ list.name }}</span>
+              <span class="ml-auto text-xs text-muted-foreground">{{ list.spaceName }}</span>
+            </span>
           </cw-command-item>
         }
         @for (list of serverLists(); track list.listId) {
@@ -91,10 +95,12 @@
               class="text-muted-foreground"
               aria-hidden="true"
             />
-            <span class="truncate">{{ list.name }}</span>
-            @if (list.spaceName) {
-              <span class="ml-auto text-xs text-muted-foreground">{{ list.spaceName }}</span>
-            }
+            <span class="flex min-w-0 flex-1 items-baseline gap-2">
+              <span class="truncate">{{ list.name }}</span>
+              @if (list.spaceName) {
+                <span class="ml-auto text-xs text-muted-foreground">{{ list.spaceName }}</span>
+              }
+            </span>
           </cw-command-item>
         }
       </cw-command-group>
@@ -108,8 +114,10 @@
             (selected)="openTask(task)"
           >
             <cw-status-icon [status]="task.status" />
-            <span class="truncate">{{ task.name }}</span>
-            <span class="ml-auto font-mono text-xs text-muted-foreground">{{ task.key }}</span>
+            <span class="flex min-w-0 flex-1 items-baseline gap-2">
+              <span class="truncate">{{ task.name }}</span>
+              <span class="ml-auto font-mono text-xs text-muted-foreground">{{ task.key }}</span>
+            </span>
           </cw-command-item>
         }
       </cw-command-group>
@@ -121,10 +129,12 @@
         (selected)="go(['account', 'security'])"
       >
         <ng-icon name="phosphorUserCircleBold" class="text-muted-foreground" aria-hidden="true" />
-        <span i18n="@@search.palette.profile">Profile and security</span>
-        <span class="ml-auto text-xs text-muted-foreground" i18n="@@search.palette.account"
-          >Account</span
-        >
+        <span class="flex min-w-0 flex-1 items-baseline gap-2">
+          <span i18n="@@search.palette.profile">Profile and security</span>
+          <span class="ml-auto text-xs text-muted-foreground" i18n="@@search.palette.account"
+            >Account</span
+          >
+        </span>
       </cw-command-item>
       @if (workspace.can('admin')) {
         <cw-command-item
@@ -133,10 +143,12 @@
           (selected)="go(['organization', 'general'])"
         >
           <ng-icon name="phosphorGearSixBold" class="text-muted-foreground" aria-hidden="true" />
-          <span i18n="@@search.palette.organization">Organization settings</span>
-          <span class="ml-auto text-xs text-muted-foreground">{{
-            workspace.organization().name
-          }}</span>
+          <span class="flex min-w-0 flex-1 items-baseline gap-2">
+            <span i18n="@@search.palette.organization">Organization settings</span>
+            <span class="ml-auto text-xs text-muted-foreground">{{
+              workspace.organization().name
+            }}</span>
+          </span>
         </cw-command-item>
       }
       @if (workspace.can('owner')) {
@@ -146,10 +158,12 @@
           (selected)="go(['organization', 'billing'])"
         >
           <ng-icon name="phosphorCreditCardBold" class="text-muted-foreground" aria-hidden="true" />
-          <span i18n="@@search.palette.billing">Billing and quotas</span>
-          <span class="ml-auto text-xs text-muted-foreground">{{
-            workspace.organization().name
-          }}</span>
+          <span class="flex min-w-0 flex-1 items-baseline gap-2">
+            <span i18n="@@search.palette.billing">Billing and quotas</span>
+            <span class="ml-auto text-xs text-muted-foreground">{{
+              workspace.organization().name
+            }}</span>
+          </span>
         </cw-command-item>
       }
       <cw-command-item

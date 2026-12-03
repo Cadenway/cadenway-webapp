@@ -27,20 +27,22 @@ import { listIconName, lookTone } from '../../../utils/look/look.util';
     >
       <span class="flex min-w-0 items-center gap-2">
         <ng-icon [name]="icon()" class="shrink-0" size="1rem" [class]="tone()" aria-hidden="true" />
-        <span class="min-w-0 truncate text-sm font-medium">{{ summary().list.name }}</span>
-        @if (range(); as sprintRange) {
-          <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{{
-            sprintRange
-          }}</span>
-        }
-        <span
-          class="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-          i18n="@@spaces.overview.card-count"
-          >{summary().counts.total, plural,
-            =1 {1 task}
-            other {{{ summary().counts.total }} tasks}
-          }</span
-        >
+        <span class="flex min-w-0 flex-1 items-baseline gap-2">
+          <span class="min-w-0 truncate text-sm font-medium">{{ summary().list.name }}</span>
+          @if (range(); as sprintRange) {
+            <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{{
+              sprintRange
+            }}</span>
+          }
+          <span
+            class="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+            i18n="@@spaces.overview.card-count"
+            >{summary().counts.total, plural,
+              =1 {1 task}
+              other {{{ summary().counts.total }} tasks}
+            }</span
+          >
+        </span>
       </span>
       <span class="flex flex-col gap-1.5">
         <span class="flex justify-between text-xs text-muted-foreground">

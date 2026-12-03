@@ -166,43 +166,45 @@
                 class="flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
               >
                 <cw-status-icon [status]="milestone.status" milestone size="4" />
-                <span class="min-w-0 flex-1 truncate font-medium">{{ milestone.name }}</span>
-                <span class="hidden truncate text-xs text-muted-foreground sm:inline">{{
-                  listName(overview, milestone)
-                }}</span>
-                <span
-                  class="w-16 shrink-0 text-right text-xs whitespace-nowrap tabular-nums"
-                  [class]="isLate(milestone) ? 'text-grenat-text' : 'text-muted-foreground'"
-                  >{{ milestoneDate(milestone) }}</span
-                >
-                <span
-                  class="w-16 shrink-0 text-right text-xs whitespace-nowrap"
-                  [class]="
-                    isLate(milestone)
-                      ? 'text-grenat-text'
-                      : milestone.status === 'done'
-                        ? 'text-jade-text'
-                        : 'text-muted-foreground'
-                  "
-                >
-                  @if (isLate(milestone)) {
-                    <ng-container i18n="@@spaces.milestone.late">Late</ng-container>
-                  } @else {
-                    @switch (milestone.status) {
-                      @case ('blocked') {
-                        <ng-container i18n="@@spaces.milestone.at-risk">At risk</ng-container>
-                      }
-                      @case ('done') {
-                        <ng-container i18n="@@spaces.milestone.reached">Reached</ng-container>
-                      }
-                      @case ('cancelled') {
-                        <ng-container i18n="@@spaces.milestone.cancelled">Cancelled</ng-container>
-                      }
-                      @default {
-                        <ng-container i18n="@@spaces.milestone.upcoming">Upcoming</ng-container>
+                <span class="flex min-w-0 flex-1 items-baseline gap-3">
+                  <span class="min-w-0 flex-1 truncate font-medium">{{ milestone.name }}</span>
+                  <span class="hidden truncate text-xs text-muted-foreground sm:inline">{{
+                    listName(overview, milestone)
+                  }}</span>
+                  <span
+                    class="w-16 shrink-0 text-right text-xs whitespace-nowrap tabular-nums"
+                    [class]="isLate(milestone) ? 'text-grenat-text' : 'text-muted-foreground'"
+                    >{{ milestoneDate(milestone) }}</span
+                  >
+                  <span
+                    class="w-16 shrink-0 text-right text-xs whitespace-nowrap"
+                    [class]="
+                      isLate(milestone)
+                        ? 'text-grenat-text'
+                        : milestone.status === 'done'
+                          ? 'text-jade-text'
+                          : 'text-muted-foreground'
+                    "
+                  >
+                    @if (isLate(milestone)) {
+                      <ng-container i18n="@@spaces.milestone.late">Late</ng-container>
+                    } @else {
+                      @switch (milestone.status) {
+                        @case ('blocked') {
+                          <ng-container i18n="@@spaces.milestone.at-risk">At risk</ng-container>
+                        }
+                        @case ('done') {
+                          <ng-container i18n="@@spaces.milestone.reached">Reached</ng-container>
+                        }
+                        @case ('cancelled') {
+                          <ng-container i18n="@@spaces.milestone.cancelled">Cancelled</ng-container>
+                        }
+                        @default {
+                          <ng-container i18n="@@spaces.milestone.upcoming">Upcoming</ng-container>
+                        }
                       }
                     }
-                  }
+                  </span>
                 </span>
               </a>
             </li>

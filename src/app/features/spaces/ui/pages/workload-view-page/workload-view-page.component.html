@@ -5,10 +5,12 @@
   data-testid="workload-view"
 >
   <div class="flex flex-wrap items-center gap-2">
-    <h2 class="text-base font-semibold whitespace-nowrap tabular-nums">{{ rangeLabel() }}</h2>
-    <p class="hidden text-xs text-muted-foreground xl:block" i18n="@@spaces.workload.hint">
-      Capacity of 6 h a day per person. Drag a task onto another row to reassign it.
-    </p>
+    <div class="flex items-baseline gap-2">
+      <h2 class="text-base font-semibold whitespace-nowrap tabular-nums">{{ rangeLabel() }}</h2>
+      <p class="hidden text-xs text-muted-foreground xl:block" i18n="@@spaces.workload.hint">
+        Capacity of 6 h a day per person. Drag a task onto another row to reassign it.
+      </p>
+    </div>
     <div class="ml-auto flex items-center gap-3">
       <ul
         class="hidden items-center gap-3 text-xs text-muted-foreground lg:flex"
@@ -113,11 +115,15 @@
           (click)="open(entry)"
         >
           <cw-status-icon [status]="entry.status" [milestone]="entry.milestone" size="4" />
-          <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
-          <span class="shrink-0 font-mono text-xs text-muted-foreground">{{ entry.taskKey }}</span>
-          <span class="shrink-0 text-xs whitespace-nowrap tabular-nums">{{
-            hours(entry.minutes / 60)
-          }}</span>
+          <span class="flex min-w-0 flex-1 items-baseline gap-2">
+            <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
+            <span class="shrink-0 font-mono text-xs text-muted-foreground">{{
+              entry.taskKey
+            }}</span>
+            <span class="shrink-0 text-xs whitespace-nowrap tabular-nums">{{
+              hours(entry.minutes / 60)
+            }}</span>
+          </span>
         </button>
       }
     </ng-template>

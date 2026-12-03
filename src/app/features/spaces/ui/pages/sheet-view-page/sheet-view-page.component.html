@@ -6,14 +6,19 @@
   data-testid="sheet-view"
 >
   <div class="flex flex-wrap items-center gap-2">
-    @if (tasks.hasCurrentSnapshot() || snapshot) {
-      <h2 class="text-base font-semibold whitespace-nowrap tabular-nums" data-testid="sheet-title">
-        {{ title() }}
-      </h2>
-    }
-    <p class="hidden text-xs text-muted-foreground xl:block" i18n="@@spaces.sheet.hint">
-      Click a cell to edit it · arrows to move · Enter validates, Esc cancels.
-    </p>
+    <div class="flex items-baseline gap-2">
+      @if (tasks.hasCurrentSnapshot() || snapshot) {
+        <h2
+          class="text-base font-semibold whitespace-nowrap tabular-nums"
+          data-testid="sheet-title"
+        >
+          {{ title() }}
+        </h2>
+      }
+      <p class="hidden text-xs text-muted-foreground xl:block" i18n="@@spaces.sheet.hint">
+        Click a cell to edit it · arrows to move · Enter validates, Esc cancels.
+      </p>
+    </div>
     <button
       cwButton
       type="button"

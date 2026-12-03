@@ -289,10 +289,12 @@ export interface DependencyLink {
                   [milestone]="candidate.milestone"
                   size="3.5"
                 />
-                <span class="min-w-0 flex-1 truncate">{{ candidate.name }}</span>
-                <span class="shrink-0 font-mono text-xs text-muted-foreground">{{
-                  candidate.key
-                }}</span>
+                <span class="flex min-w-0 flex-1 items-baseline gap-2">
+                  <span class="min-w-0 flex-1 truncate">{{ candidate.name }}</span>
+                  <span class="shrink-0 font-mono text-xs text-muted-foreground">{{
+                    candidate.key
+                  }}</span>
+                </span>
               </button>
             } @empty {
               @if (!candidatesLoading()) {
