@@ -34,13 +34,14 @@ const DEFAULT_ICON: string = 'default';
  * `App.dc.html`): a single choice among the default (the space's initial, or the list's default
  * icon) and the seventeen icons, then among the thirteen colors (a `swatch` toggle group of 32 px
  * circles), each named for assistive technologies. Presentational: `icon` and `color` are two-way models.
- * The icons span the form's width in two rows of nine (the mockup's `grid-cols-9 gap-1`), each a square
- * choice (`aspect-square` with the item's fixed height released) filling an equal ninth, its 20 px icon
- * sized through the icon's `size` input. The spaced group's `flex w-fit` layout is kept and only extended:
- * `min-w-full` outgrows the fit-content width, `flex-wrap` and the children's width of a ninth less
- * the eight 4 px gaps make the columns, so no class conflicts with the group's own. The one item rule
- * it overrides is the 32 px minimum width (`*:min-w-0`, a child variant that Tailwind emits after the
- * item's own utilities), so a phone's narrower form (below about 320 px) keeps two rows of nine. The
+ * The icons span the form's width in two rows of nine, each a square choice (`aspect-square` with the
+ * item's fixed height released) of up to 48 px, its 20 px icon sized through the icon's `size` input.
+ * The group becomes a grid (`grid!` wins over the group's own `flex w-fit`, `min-w-full` outgrows its
+ * fit-content width) of nine `minmax(0, 3rem)` tracks: below about 624 px of form width they share it
+ * equally (the mockup's `grid-cols-9 gap-1`); above, they stop at 48 px and `justify-between` spreads
+ * them edge to edge, so the wide `lg` dialogs keep a full row without oversized cells. The one item
+ * rule it overrides is the 32 px minimum width (`*:min-w-0`, a child variant that Tailwind emits after
+ * the item's own utilities), so a phone's narrower form (below about 320 px) keeps two rows of nine. The
  * swatches wrap across the full width as the mockup's `flex flex-wrap gap-2` row does.
  */
 @Component({
@@ -53,7 +54,7 @@ const DEFAULT_ICON: string = 'default';
       <cw-toggle-group
         type="single"
         spacing="1"
-        class="min-w-full flex-wrap gap-1 *:aspect-square *:h-auto *:w-[calc((100%-2rem)/9)] *:min-w-0 *:px-0"
+        class="grid! min-w-full grid-cols-[repeat(9,minmax(0,3rem))] justify-between gap-1 *:aspect-square *:h-auto *:w-full *:min-w-0 *:px-0"
         ariaLabel="Icon"
         i18n-ariaLabel="@@spaces.look.icon"
         data-testid="look-icons"
