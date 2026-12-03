@@ -485,32 +485,40 @@ describe('SheetViewPage', () => {
     expect(textOf(fixture)).toContain('Σ 3 h');
   });
 
-  it('groups the rows by the view grouping with Cancelled folded by default', async () => {
+  it('shows a flat grid edited on a click, whatever the view grouping, without selection', async () => {
     const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
     view.setGroupBy('status');
     const fixture: ComponentFixture<SheetViewPage> = await render();
     const grid: CwDataTable<SheetRow> = table(fixture);
-    expect(grid.groupBy()).toBe('group');
-    expect(grid.groups().map((group) => [group.value, group.count])).toEqual([
-      ['todo', 1],
-      ['done', 1],
-    ]);
-    expect(grid.collapsed()).toEqual(['cancelled']);
-    expect(textOf(fixture)).toContain('To do');
+    expect(grid.groupBy()).toBeNull();
+    expect(grid.selectable()).toBe(false);
+    expect(grid.editOn()).toBe('click');
+    expect(grid.data().map((item: SheetRow) => item.id)).toEqual(['CAD-482', 'CAD-479']);
+    expect(textOf(fixture)).toContain(
+      'Click a cell to edit it · arrows to move · Enter validates, Esc cancels.',
+    );
+    expect(button('Mark done')).toBeUndefined();
   });
 
-  it('acts on the ticked rows from the selection bar', async () => {
+  it('names the status in the name cell for the phone grid and when the column is hidden', async () => {
     const fixture: ComponentFixture<SheetViewPage> = await render();
-    const first: SheetRow = table(fixture).data()[0];
-    expect(first.task.key).toBe('CAD-482');
-    table(fixture).selection.set([first.id]);
+    const host: HTMLElement = fixture.nativeElement as HTMLElement;
+    const nameStatus: () => Element | null | undefined = () =>
+      [...host.querySelectorAll('[role="gridcell"]')]
+        .find((cell: Element) => cell.textContent.includes('Redesign the SSO sign-in screen'))
+        ?.querySelector('[data-testid="sheet-name-status"]');
+    expect(nameStatus()?.textContent.trim()).toBe('To do');
+    TestBed.inject(ListViewStore).setPresentation({ hiddenSheetColumns: ['status'] });
     await settle(fixture);
-    button('Mark done')?.click();
+    expect(nameStatus()?.querySelector('cw-status-icon')).not.toBeNull();
+    expect(nameStatus()?.textContent.trim()).toBe('To do');
+  });
+
+  it("opens the task menu from a row's actions button", async () => {
+    const fixture: ComponentFixture<SheetViewPage> = await render();
+    button('Actions on CAD-482')?.click();
     await settle(fixture);
-    expect(bulk).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(bulk.mock.calls[0])).toContain('CAD-482');
-    expect(JSON.stringify(bulk.mock.calls[0])).not.toContain('CAD-479');
-    expect(table(fixture).selection()).toEqual([]);
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
   });
 
   /**
