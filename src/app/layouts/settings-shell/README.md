@@ -26,7 +26,7 @@ Without a label, the navigation has no `aria-label`.
 | `settingsNavigation` | `SETTINGS_SHELL_SETTINGS_NAVIGATION_SLOT` | The settings `nav` (back link, account and organization groups)              |
 | `overlays`           | `SETTINGS_SHELL_OVERLAYS_SLOT`            | After the panel (command palette, shortcuts dialog, reauthentication dialog) |
 
-The shell renders one `cw-toaster` after the overlays, where the settings sections show their toasts (with Undo) through `CwToastService`; its texts use the `@@layouts.settings-shell.toast-*` ids. The rail's `Search` opens the command palette of the `overlays` slot, as in `Compte.dc.html` (lines 41-44).
+The shell renders one `cw-toaster` after the overlays, where the settings sections show their toasts (with Undo) through `CwToastService`; its texts come from `provideCadenwayToastLabels()` in the root providers (`@@core.ui-labels.toast.*` ids). The rail's `Search` opens the command palette of the `overlays` slot, as in `Compte.dc.html` (lines 41-44).
 
 - Contributions render in ascending `order` through `NgComponentOutlet` with their `inputs`.
 - An empty slot renders nothing: without contributions there is no settings navigation landmark.
@@ -50,4 +50,4 @@ The provider-only entry keeps the component behind the route's dynamic import. T
 
 ## Rules
 
-The layout provides `provideCwLocale(() => inject(LOCALE_ID))`, `provideCwPhoneSheets()` and the toaster's English texts to its subtree, so `@cadenway/ui/core` stays out of the initial bundle. Its copy uses the `@@layouts.settings-shell.*` ids. It never calls the API or reads a feature store.
+The layout provides `provideCwLocale(() => inject(LOCALE_ID))` and `provideCwPhoneSheets()` to its subtree, so `@cadenway/ui/core` stays out of the initial bundle. Its copy uses the `@@layouts.settings-shell.*` ids. It never calls the API or reads a feature store.

@@ -3,7 +3,7 @@ import { Component, inject, LOCALE_ID, type Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, type Data, RouterOutlet } from '@angular/router';
 import { CwAppRail, CwAppRailFooter } from '@cadenway/ui/components/app-rail';
-import { CwToaster, provideCwToastLabels } from '@cadenway/ui/components/toast';
+import { CwToaster } from '@cadenway/ui/components/toast';
 import { provideCwLocale, provideCwPhoneSheets } from '@cadenway/ui/core';
 import { injectSlot, type SlotContribution } from '@shared/layout-slot';
 import { map } from 'rxjs';
@@ -31,23 +31,13 @@ import {
  * navigation landmark included. The `overlays` render after the panel, then the one `cw-toaster`
  * of the shell, where `CwToastService` shows the settings sections' toasts (with Undo), above the
  * tab bar below 768 px. The layout
- * provides the `@cadenway/ui` locale from `LOCALE_ID`, the phone sheets and the toaster's English
- * texts to its subtree.
+ * provides the `@cadenway/ui` locale from `LOCALE_ID` and the phone sheets to its subtree; the
+ * toaster's texts come from the root providers (`provideCadenwayToastLabels()`).
  */
 @Component({
   selector: 'cw-settings-shell',
   imports: [CwAppRail, CwAppRailFooter, CwToaster, NgComponentOutlet, RouterOutlet],
-  providers: [
-    provideCwLocale(() => inject(LOCALE_ID)),
-    provideCwPhoneSheets(),
-    provideCwToastLabels(() => ({
-      undo: $localize`:@@layouts.settings-shell.toast-undo:Undo`,
-      close: $localize`:@@layouts.settings-shell.toast-close:Close the notification`,
-      ariaLabel: $localize`:@@layouts.settings-shell.toast-region:Notifications (F8)`,
-      older: (count: number): string =>
-        $localize`:@@layouts.settings-shell.toast-older:+${count}:count: older`,
-    })),
-  ],
+  providers: [provideCwLocale(() => inject(LOCALE_ID)), provideCwPhoneSheets()],
   templateUrl: './settings-shell.component.html',
 })
 export class SettingsShell {
