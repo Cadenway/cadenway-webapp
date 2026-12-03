@@ -40,7 +40,7 @@
         [cwPopoverTrigger]="filterPopover"
         data-testid="view-filter"
       >
-        <ng-icon name="phosphorFunnelSimpleBold" aria-hidden="true" />
+        <ng-icon name="phosphorFunnelSimpleBold" class="-translate-y-[0.5px]" aria-hidden="true" />
         <ng-container i18n="@@spaces.tools.filter">Filter</ng-container>
         @if (filterCount() > 0) {
           <span
@@ -65,6 +65,7 @@
               ? 'phosphorSortAscendingBold'
               : 'phosphorSortDescendingBold'
           "
+          class="-translate-y-[0.5px]"
           aria-hidden="true"
         />
         {{ sortLabel() }}
@@ -149,14 +150,16 @@
         data-testid="view-chip"
       >
         <span class="flex items-center gap-1.5 px-2 text-muted-foreground">
-          <ng-icon [name]="chip.icon" size="0.875rem" aria-hidden="true" />{{ chip.name }}
+          <ng-icon [name]="chip.icon" size="0.875rem" aria-hidden="true" /><span
+            class="translate-y-[0.4px]"
+            >{{ chip.name }}</span
+          >
         </span>
-        <span class="flex items-center border-l border-input px-2 text-muted-foreground">{{
-          chip.operator
-        }}</span>
-        <span
-          class="flex max-w-48 items-center gap-1.5 truncate border-l border-input px-2 font-medium"
-          >{{ chip.values }}</span
+        <span class="flex items-center border-l border-input px-2 text-muted-foreground"
+          ><span class="translate-y-[0.4px]">{{ chip.operator }}</span></span
+        >
+        <span class="flex max-w-48 items-center gap-1.5 border-l border-input px-2 font-medium"
+          ><span class="translate-y-[0.4px] truncate">{{ chip.values }}</span></span
         >
         <button
           type="button"

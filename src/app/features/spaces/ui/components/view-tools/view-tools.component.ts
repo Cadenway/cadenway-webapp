@@ -139,6 +139,12 @@ const FIELDS: readonly FilterField[] = ['status', 'priority', 'assignee', 'label
  * checkbox per status column) replaces `Group by` (`App.dc.html` lines 424-433, 9217-9218).
  * Presentational: it renders the configuration it receives and emits each change;
  * `taskCreated` is left for the task feature's creation dialog.
+ *
+ * Optical nudges, measured: the layout centres every box exactly, but the Phosphor funnel and
+ * sort artwork sits 0.5 px low in its viewBox (lifted by `-translate-y-[0.5px]`), and Chrome
+ * rounds Inter's 12 px ascent up, so the chips' text sits 0.36 px high (lowered by
+ * `translate-y-[0.4px]`; 0.5 px would snap to a whole pixel at scale 1 and overshoot). A
+ * transform leaves the layout untouched.
  */
 @Component({
   selector: 'cw-view-tools',
