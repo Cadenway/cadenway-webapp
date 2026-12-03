@@ -436,7 +436,7 @@ describe('OrganizationsPage', () => {
       expect(notice).not.toContain('Try again');
     });
 
-    it('says the transfers are unavailable on a 503, with Retry', async () => {
+    it('shows nothing while organization-service has not enabled the transfers', async () => {
       const transfers: Record<string, unknown> = receivedTransfers([]);
       transfers['failed'] = signal(true);
       transfers['unavailable'] = signal(true);
@@ -446,9 +446,25 @@ describe('OrganizationsPage', () => {
         transfers,
       );
 
+      expect(host.querySelector('[data-testid="transfers-error"]')).toBeNull();
+      expect(host.querySelector('[aria-labelledby="org-transfers"]')).toBeNull();
+      expect(host.textContent).not.toContain('transfers of ownership');
+    });
+
+    it('says another failed read of the transfers could not load them, with Retry', async () => {
+      const transfers: Record<string, unknown> = receivedTransfers([]);
+      transfers['failed'] = signal(true);
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        transfers,
+      );
+
       const error: Element | null = host.querySelector('[data-testid="transfers-error"]');
-      expect(error?.textContent).toContain('The transfers of ownership are unavailable right now');
-      expect(error?.querySelector('button')?.textContent.trim()).toBe('Retry');
+      expect(error?.textContent).toContain('The transfers of ownership could not be loaded');
+      error?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(transfers['reload']).toHaveBeenCalledTimes(1);
     });
   });
 

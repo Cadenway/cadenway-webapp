@@ -105,5 +105,11 @@
   @for (overlay of overlays; track overlay.id) {
     <ng-container *ngComponentOutlet="overlay.component; inputs: overlay.inputs" />
   }
-  <cw-toaster />
+  <div
+    class="fixed inset-x-0 bottom-[max(var(--toast-base),var(--toast-lift,0px))] z-50 h-0 transform-gpu transition-[bottom] duration-300 ease-snap [--toast-base:0px] motion-reduce:transition-none max-md:[--toast-base:3.5rem]"
+    [style.--toast-lift.px]="toastLift()"
+    data-testid="app-shell-toasts"
+  >
+    <cw-toaster />
+  </div>
 </div>

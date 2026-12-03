@@ -4,7 +4,7 @@
 
 The settings frame of mockups `Compte.dc.html` and `Organisation.dc.html`. The simplified 56 px applications rail (`nav[cwAppRail]`) comes first, then a rounded panel with the 240 px settings navigation and the `main` landmark holding the routed section.
 
-- **Below 768 px**, the navigation stacks above the content and the whole panel scrolls.
+- **Below 768 px**, the panel fills the screen above the tab bar (`max-md:m-0 max-md:mb-14`, no border or radius, as in the application shell), the navigation stacks above the content and the whole panel scrolls.
 - **From 768 px**, the panel stops wrapping (`md:flex-nowrap`), so the main area shrinks beside the navigation and each column scrolls on its own.
 
 ## Navigation name
@@ -37,7 +37,7 @@ The shell renders one `cw-toaster` after the overlays, where the settings sectio
 
 ## Phones
 
-As in `Compte.dc.html`, the rail stays a 56 px column on every width (`phoneLayout="column"`).
+Below 768 px the rail is the same 56 px bottom tab bar as the application shell's (the brick's default `phoneLayout`), so the settings pages keep the application's phone navigation. `Compte.dc.html` keeps the rail a column on every width; the product chose the tab bar on phones. Desktop-only items leave the bar: the organization square (its settings navigation keeps `Back to the application`), the theme item and the favorite spaces. The toaster sits in a zero-height frame fixed to the bottom of the viewport (`data-testid="settings-shell-toasts"`) that rises above the tab bar, as the toasts of `App.dc.html` do (`max-md:bottom-[4.5rem]`).
 
 ## Public entries
 

@@ -780,7 +780,6 @@
     "auth.organization-create.use-other": "Autre",
     "auth.organization-create.use-product": "Produit et ingénierie",
     "auth.organizations.accept": "Accepter",
-    "auth.organizations.transfers-unavailable": "Les transferts de propriété sont indisponibles pour le moment",
     "auth.organizations.transfers-failed": "Impossible de charger les transferts de propriété",
     "auth.organizations.transfer-pending": "Transfert de propriété",
     "auth.organizations.transfer-expires": "Vous gérerez la facturation · expire le {$INTERPOLATION}",

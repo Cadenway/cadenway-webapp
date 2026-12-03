@@ -2,6 +2,7 @@ import { NgComponentOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
+  computed,
   DOCUMENT,
   effect,
   ElementRef,
@@ -24,7 +25,12 @@ import { CwSidebar, CwSidebarFooter, CwSidebarHeader } from '@cadenway/ui/compon
 import { CwToaster, provideCwToastLabels } from '@cadenway/ui/components/toast';
 import { provideCwLocale, provideCwPhoneSheets } from '@cadenway/ui/core';
 import { NgIcon } from '@ng-icons/core';
-import { injectSlot, SHELL_SIDEBAR, type SlotContribution } from '@shared/layout-slot';
+import {
+  injectSlot,
+  SHELL_SIDEBAR,
+  ShellBottomInset,
+  type SlotContribution,
+} from '@shared/layout-slot';
 
 import { AppShellSidebar } from './services/app-shell-sidebar/app-shell-sidebar.service';
 import {
@@ -48,6 +54,27 @@ import {
  */
 const FOCUSABLE: string =
   'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Constant TOAST_OFFSET
+ *
+ * @description
+ * Distance in CSS pixels between the bottom of the toaster's frame and its toasts
+ * (`cw-toaster`'s `bottom-4`).
+ *
+ * @type {number}
+ */
+const TOAST_OFFSET: number = 16;
+
+/**
+ * Constant TOAST_GAP
+ *
+ * @description
+ * Space in CSS pixels left between the toasts and the floating panel below them.
+ *
+ * @type {number}
+ */
+const TOAST_GAP: number = 8;
 
 /**
  * Component AppShell
@@ -198,6 +225,34 @@ export class AppShell {
    * @readonly
    */
   protected readonly overlays: readonly SlotContribution[] = injectSlot(APP_SHELL_OVERLAYS_SLOT);
+
+  /**
+   * Property bottomInset
+   *
+   * @description
+   * Height of the bottom-right corner the shell overlays' floating panels hold.
+   *
+   * @type {ShellBottomInset}
+   * @readonly
+   */
+  private readonly bottomInset: ShellBottomInset = inject(ShellBottomInset);
+
+  /**
+   * Property toastLift
+   *
+   * @description
+   * How far, in CSS pixels, the toaster's frame rises so its toasts stay 8 px above the floating
+   * panel that claims the bottom-right corner through `ShellBottomInset`; 0 without one. Below
+   * 768 px the frame rises at least above the tab bar (`max-md:` in the template), whichever is
+   * higher.
+   *
+   * @type {Signal<number>}
+   * @readonly
+   */
+  protected readonly toastLift: Signal<number> = computed((): number => {
+    const occupied: number = this.bottomInset.occupied();
+    return occupied > 0 ? Math.max(0, occupied - TOAST_OFFSET + TOAST_GAP) : 0;
+  });
 
   /**
    * Property sidebarState

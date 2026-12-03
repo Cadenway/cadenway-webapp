@@ -69,12 +69,13 @@ describe('ReceivedTransfersStore', () => {
     };
   });
 
-  it('shows a 503 as unavailable with Retry, never as an empty list', async () => {
+  it('tells a 503 upstream.unavailable (the transfers not enabled) from other failures', async () => {
     api.listReceivedTransfers.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
     const store: ReceivedTransfersStoreInstance = await create();
 
     expect(store.failed()).toBe(true);
     expect(store.unavailable()).toBe(true);
+    expect(store.pending()).toEqual([]);
 
     store.reload();
     await TestBed.inject(ApplicationRef).whenStable();
@@ -83,11 +84,20 @@ describe('ReceivedTransfersStore', () => {
     expect(store.pending()).toEqual([TRANSFER]);
   });
 
+  it('reports another 503 as a failure, not as the transfers not enabled', async () => {
+    api.listReceivedTransfers.mockRejectedValueOnce(problem(503, 'service.unavailable'));
+    const store: ReceivedTransfersStoreInstance = await create();
+
+    expect(store.failed()).toBe(true);
+    expect(store.unavailable()).toBe(false);
+  });
+
   it('tells another failed list from an empty one', async () => {
     api.listReceivedTransfers.mockRejectedValueOnce(new HttpErrorResponse({ status: 500 }));
     const store: ReceivedTransfersStoreInstance = await create();
 
     expect(store.failed()).toBe(true);
+    expect(store.unavailable()).toBe(false);
     store.reload();
     await TestBed.inject(ApplicationRef).whenStable();
     expect(store.pending()).toEqual([TRANSFER]);

@@ -976,6 +976,12 @@ text file to the browser's download through a temporary object URL (false when t
 
 ## Invariants
 
+- The view tabs (`ViewTabs`) stay on one row at every width: the row of tabs, saved views, the
+  applied view's options and `View` scrolls sideways when it does not fit (a phone, a 1024 px
+  window with the sidebar open) instead of wrapping (the mockup wraps it below 768 px) or letting
+  `View` overlap the last tabs; it has no scrollbar below 768 px and the thin one of the tokens
+  from 768 px, and scrolls the active tab into view whenever it changes. The tab list keeps the
+  `cw-tabs` brick's roles, roving focus and arrow keys.
 - Stores and scopes:
   - `SpacesNavigationStore`, route-scoped on `/:org` (`provideSpacesNavigation()`): the spaces,
     one overview per space read at most four at a time, each page given 10 s (a failed one

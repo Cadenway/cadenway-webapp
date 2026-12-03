@@ -1,10 +1,5 @@
 <div class="flex h-screen overflow-hidden bg-canvas font-sans text-sm text-foreground antialiased">
-  <nav
-    cwAppRail
-    phoneLayout="column"
-    ariaLabel="Applications"
-    i18n-ariaLabel="@@layouts.settings-shell.rail"
-  >
+  <nav cwAppRail ariaLabel="Applications" i18n-ariaLabel="@@layouts.settings-shell.rail">
     @for (group of railNavigation; track group.id) {
       <ng-container *ngComponentOutlet="group.component; inputs: group.inputs" />
     }
@@ -18,7 +13,7 @@
   </nav>
 
   <div
-    class="mt-2 mr-2 mb-2 flex min-w-0 flex-1 flex-wrap content-start overflow-y-auto rounded-xl border border-border bg-background md:flex-nowrap md:content-stretch md:overflow-hidden"
+    class="mt-2 mr-2 mb-2 flex min-w-0 flex-1 flex-wrap content-start overflow-y-auto rounded-xl border border-border bg-background max-md:m-0 max-md:mb-14 max-md:rounded-none max-md:border-0 md:flex-nowrap md:content-stretch md:overflow-hidden"
   >
     @if (settingsNavigation.length > 0) {
       <nav
@@ -39,5 +34,10 @@
   @for (overlay of overlays; track overlay.id) {
     <ng-container *ngComponentOutlet="overlay.component; inputs: overlay.inputs" />
   }
-  <cw-toaster />
+  <div
+    class="fixed inset-x-0 bottom-(--toast-base) z-50 h-0 transform-gpu [--toast-base:0px] max-md:[--toast-base:3.5rem]"
+    data-testid="settings-shell-toasts"
+  >
+    <cw-toaster />
+  </div>
 </div>

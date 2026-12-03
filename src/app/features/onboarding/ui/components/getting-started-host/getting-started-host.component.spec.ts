@@ -1,10 +1,15 @@
+import { BreakpointObserver, type BreakpointState } from '@angular/cdk/layout';
 import { signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { ShellBottomInset } from '@shared/layout-slot';
+import { of } from 'rxjs';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { GettingStartedItem } from '../../../models/getting-started/getting-started-item.interface';
 import { GettingStartedStore } from '../../../state/getting-started/getting-started.store';
+import { GettingStartedPanel } from '../getting-started-panel/getting-started-panel.component';
 import { GettingStartedHost } from './getting-started-host.component';
 
 /**
@@ -158,11 +163,13 @@ describe('GettingStartedHost', () => {
    * Function render
    *
    * @description
-   * Renders the host over the fake store.
+   * Renders the host over the fake store, on a phone-wide viewport when asked.
    *
+   * @param {boolean} phone - Whether the viewport is narrower than 768 px.
    * @returns {Promise<ComponentFixture<GettingStartedHost>>} The host.
    */
-  async function render(): Promise<ComponentFixture<GettingStartedHost>> {
+  async function render(phone: boolean = false): Promise<ComponentFixture<GettingStartedHost>> {
+    const state: BreakpointState = { matches: phone, breakpoints: {} };
     store = {
       visible: signal(false),
       expanded: signal(true),
@@ -182,7 +189,13 @@ describe('GettingStartedHost', () => {
     };
     TestBed.configureTestingModule({
       imports: [GettingStartedHost],
-      providers: [provideCadenwayIcons()],
+      providers: [
+        provideCadenwayIcons(),
+        {
+          provide: BreakpointObserver,
+          useValue: { observe: () => of(state) },
+        },
+      ],
     });
     TestBed.overrideComponent(GettingStartedHost, {
       set: { providers: [{ provide: GettingStartedStore, useValue: store }] },
@@ -254,6 +267,38 @@ describe('GettingStartedHost', () => {
     await fixture.whenStable();
 
     expect(find('getting-started-panel')).toBeNull();
+  });
+
+  it('shows the header alone on a phone and opens the list for the visit without saving it', async () => {
+    const fixture: ComponentFixture<GettingStartedHost> = await render(true);
+    store.visible.set(true);
+    await fixture.whenStable();
+    await fixture.whenStable();
+
+    expect(find('getting-started-item-task')).toBeNull();
+    expect(find('getting-started-toggle')?.getAttribute('aria-expanded')).toBe('false');
+    find('getting-started-toggle')?.click();
+    await fixture.whenStable();
+
+    expect(find('getting-started-item-task')).not.toBeNull();
+    expect(store.toggle).not.toHaveBeenCalled();
+  });
+
+  it('claims the corner the panel holds for the toasts and releases it once the panel is gone', async () => {
+    const fixture: ComponentFixture<GettingStartedHost> = await render();
+    const inset: ShellBottomInset = TestBed.inject(ShellBottomInset);
+    store.visible.set(true);
+    await fixture.whenStable();
+    await fixture.whenStable();
+
+    const panel: GettingStartedPanel = fixture.debugElement.query(By.directive(GettingStartedPanel))
+      .componentInstance as GettingStartedPanel;
+    panel.insetChanged.emit(216);
+    expect(inset.occupied()).toBe(216);
+
+    store.visible.set(false);
+    await fixture.whenStable();
+    expect(inset.occupied()).toBe(0);
   });
 
   it('opens the invite dialog and sends its addresses through the store', async () => {

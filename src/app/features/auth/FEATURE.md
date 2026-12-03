@@ -189,10 +189,12 @@ was scheduled, whose session the gateway already ended.
   the chooser, next to the invitations: the mockup has no page for the proposed owner, and
   notification-service tells them of it. This is the minimal place proposed for it, to confirm
   with design. `ReceivedTransfersStore` (provided by the page) reads every page of
-  `listReceivedOwnershipTransfers`. A failed read shows an inline error with `Retry`, never an
-  empty list; a `503` says `The transfers of ownership are unavailable right now`: the gateway
-  answers a route organization-service does not serve yet (`upstream.unavailable` with
-  `details.service`) exactly as an outage, so the two are not told apart. Each row reads, as the
+  `listReceivedOwnershipTransfers`. A read answered `503 upstream.unavailable` means
+  organization-service has the transfers switched off (`organizations.yaml`, Rollout of the
+  transfer: the gateway answers that `503` and the web application keeps the action
+  unavailable): it shows nothing, as for the scheduled deletions below. Any other failed read
+  (another status, another `503`, no answer) shows an inline error with `Retry`, never an empty
+  list (`The transfers of ownership could not be loaded`). Each row reads, as the
   contract words it, `<owner> offers you to become the owner of <organization>`, with its expiry,
   `Decline` and `Accept`; one answer runs at a time. An acceptance reads the organizations again,
   which then show the person as owner, and says `You are now the owner of <organization>.`; a

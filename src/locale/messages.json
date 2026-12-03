@@ -901,7 +901,6 @@
     "auth.organizations.invited-by": "{$INTERPOLATION} invites you as {$INTERPOLATION_1} · expires on {$INTERPOLATION_2}",
     "auth.organizations.refuse": " Refuse ",
     "auth.organizations.accept": " Accept ",
-    "auth.organizations.transfers-unavailable": "The transfers of ownership are unavailable right now",
     "auth.organizations.transfers-failed": "The transfers of ownership could not be loaded",
     "auth.organizations.transfer-pending": " Transfer of ownership ",
     "auth.organizations.transfer-expires": "You will manage the billing · expires on {$INTERPOLATION}",

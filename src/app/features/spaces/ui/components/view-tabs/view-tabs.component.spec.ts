@@ -1,6 +1,6 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { SavedView, ViewLayout } from '../../../models/saved-view/saved-view.interface';
 import { DEFAULT_VIEW_CONFIG } from '../../../utils/list-view-query/list-view-query.util';
@@ -38,6 +38,33 @@ function tabs(fixture: ComponentFixture<ViewTabs>): HTMLElement[] {
 }
 
 describe('ViewTabs', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the tabs on one row whose scroll brings the active tab into view', async () => {
+    TestBed.configureTestingModule({ providers: [provideCadenwayIcons()] });
+    const fixture: ComponentFixture<ViewTabs> = TestBed.createComponent(ViewTabs);
+    fixture.componentRef.setInput('layouts', ['list', 'board', 'calendar', 'gantt', 'timesheet']);
+    fixture.componentRef.setInput('layout', 'timesheet');
+    const host: HTMLElement = fixture.nativeElement as HTMLElement;
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ): DOMRect {
+      return this.getAttribute('aria-selected') === 'true'
+        ? DOMRect.fromRect({ x: 500, y: 0, width: 80, height: 36 })
+        : DOMRect.fromRect({ x: 0, y: 0, width: 300, height: 37 });
+    });
+    await fixture.whenStable();
+
+    const row: HTMLElement | null = host.querySelector('[data-testid="view-tabs-row"]');
+    expect(row?.contains(host.querySelector('[role="tablist"]'))).toBe(true);
+    expect(row?.className).not.toContain('flex-wrap');
+    expect(host.querySelector('[role="tablist"]')?.className).not.toContain('flex-wrap');
+    expect(row?.scrollLeft).toBe(280);
+  });
   it('shows a tab per given layout and emits the layout picked', async () => {
     TestBed.configureTestingModule({ providers: [provideCadenwayIcons()] });
     const fixture: ComponentFixture<ViewTabs> = TestBed.createComponent(ViewTabs);

@@ -29,7 +29,7 @@ The application frame of mockup `App.dc.html` (lines 17-300): the banners across
 | `sidebarFooter`        | `APP_SHELL_SIDEBAR_FOOTER_SLOT`        | `cw-sidebar-footer` (sprint progress, trash, archives)                 |
 | `overlays`             | `APP_SHELL_OVERLAYS_SLOT`              | After the shell (command palette, shortcuts dialog)                    |
 
-The shell renders one `cw-toaster` after the overlays, where contributions show their toasts through `CwToastService`; its texts use the `@@layouts.app-shell.toast-*` ids.
+The shell renders one `cw-toaster` after the overlays, where contributions show their toasts through `CwToastService`; its texts use the `@@layouts.app-shell.toast-*` ids. The toaster sits in a zero-height frame fixed to the bottom of the viewport (`data-testid="app-shell-toasts"`, `transform-gpu` so the frame holds the fixed toaster), which rises above the 56 px tab bar below 768 px, as the toasts of `App.dc.html` do (`max-md:bottom-[4.5rem]`), and above a floating panel that claims the bottom-right corner through `ShellBottomInset` (the `Getting started` checklist), 8 px apart, whichever is higher, so a toast never covers either.
 
 Contributions render in ascending `order` through `NgComponentOutlet` with their `inputs`. An empty slot renders nothing, its wrapper included. A rail or sidebar contribution gives its host `class: 'contents'`, so its items join the brick's flex layout.
 

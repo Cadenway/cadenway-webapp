@@ -120,8 +120,9 @@ export interface ReceivedTransfersStoreInstance {
    * Property unavailable
    *
    * @description
-   * Whether the failed read answered `503`: organization-service not serving the transfers yet, or
-   * down, which the gateway answers alike.
+   * Whether the failed read answered `503 upstream.unavailable`: organization-service has not
+   * enabled the transfers (the contract's rollout switch), for which the chooser keeps the action
+   * unavailable and reports nothing; any other failure is reported with `Retry`.
    *
    * @type {Signal<boolean>}
    * @readonly
@@ -195,9 +196,10 @@ function isGone(problem: ApiProblem | null): boolean {
  * @description
  * Creates the store of the transfers of ownership proposed to the person, provided by the
  * chooser (`/organizations`): the mockup has no page for the proposed owner, so they answer next
- * to their invitations. The list reads every page. A failed read, `503` included, is a failure
- * with `Retry`: the gateway answers a route organization-service does not serve yet as it answers
- * an outage (`503 upstream.unavailable` with `details.service`), so the two cannot be told apart.
+ * to their invitations. The list reads every page. A read answered `503 upstream.unavailable` is
+ * the transfers not enabled by organization-service (`unavailable`): the gateway answers it while
+ * the rollout switch is off, and the application keeps the action unavailable (`organizations.yaml`,
+ * Rollout of the transfer). Any other failed read is a failure with `Retry`.
  * One answer runs at a time; an answered transfer, or one that no longer stands, leaves the list.
  * An answer of unknown outcome (`isUnknownWriteOutcome`) is never reported as a failure: the list
  * is read again, and only that read settles whether the transfer still stands.
@@ -222,9 +224,13 @@ function createReceivedTransfersStore(): Type<ReceivedTransfersStoreInstance> {
           (transfer: ReceivedOwnershipTransfer) => !store._answered().includes(transfer.id),
         ),
       failed: (): boolean => store.transfers.status() === 'error',
-      unavailable: (): boolean =>
-        store.transfers.status() === 'error' &&
-        readProblem(store.transfers.error()?.cause ?? store.transfers.error())?.status === 503,
+      unavailable: (): boolean => {
+        if (store.transfers.status() !== 'error') return false;
+        const problem: ApiProblem | null = readProblem(
+          store.transfers.error()?.cause ?? store.transfers.error(),
+        );
+        return problem?.status === 503 && problem.code === 'upstream.unavailable';
+      },
     })),
     withMethods((store, destroyRef: DestroyRef = inject(DestroyRef)) => {
       // After an answer of unknown outcome, reads the list again: a transfer still listed is

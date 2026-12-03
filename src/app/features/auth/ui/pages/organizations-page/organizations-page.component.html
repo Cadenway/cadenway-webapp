@@ -122,7 +122,7 @@
       </section>
     }
 
-    @if (transfers.failed()) {
+    @if (transfers.failed() && !transfers.unavailable()) {
       <cw-alert
         variant="destructive"
         class="[&>ng-icon]:text-inherit"
@@ -130,15 +130,9 @@
         data-testid="transfers-error"
       >
         <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
-          @if (transfers.unavailable()) {
-            <span i18n="@@auth.organizations.transfers-unavailable"
-              >The transfers of ownership are unavailable right now</span
-            >
-          } @else {
-            <span i18n="@@auth.organizations.transfers-failed"
-              >The transfers of ownership could not be loaded</span
-            >
-          }
+          <span i18n="@@auth.organizations.transfers-failed"
+            >The transfers of ownership could not be loaded</span
+          >
           <button
             cwButton
             type="button"

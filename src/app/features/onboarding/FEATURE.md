@@ -100,7 +100,10 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   progress again.
 - `@shared/layout-slot` (`SlotContribution`, `SlotFeature`, `ShellOverlay`: the assistant holds
   `onboarding.wizard` while it shows, the invite dialog opens as `onboarding.invite-dialog`, and
-  the checklist hides while `onboarding.wizard` is open).
+  the checklist hides while `onboarding.wizard` is open; `ShellBottomInset`: the checklist claims
+  the bottom-right corner it holds as `getting-started`, so the application shell lifts its toasts
+  above it).
+- `@angular/cdk/layout` (`BreakpointObserver`), for the checklist's phone presentation.
 - `@cadenway/ui` (`button`, `dialog` with `size="screen"` and `closeOnNavigation` false,
   `input`, `logo`, `progress` with `variant="primary"`, `radio-group` cards without indicator,
   repeated with `@for`, `skeleton`, `stepper` with `variant="segments"` and `tone="primary"`,
@@ -458,6 +461,14 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   `Your change to “Getting started” may not have been saved`; a write dropped for a changed
   organization (`OnboardingWriteDroppedError`) shows nothing. None of these toasts is in the mockup. The dismissal is final; once the panel leaves,
   the focus moves to the page's `main` landmark (given `tabindex="-1"` when it has none).
+- Below 768 px the panel sits above the tab bar (`max-md:bottom-[4.5rem]`, as in the mockup) and
+  shows its header alone, whatever the saved presentation, so it never covers half the screen; its
+  toggle opens and closes the list for the visit only and saves nothing. From 768 px it follows the
+  saved presentation. The mockup draws one presentation for every width.
+- While it shows, the panel reports how high it reaches from the bottom of the viewport (`insetChanged`,
+  measured again when it or the viewport resizes), and `GettingStartedHost` claims that height in
+  `ShellBottomInset`; the application shell lifts its toasts 8 px above it, so a toast never covers
+  the panel (the mockup draws the toast over it). The claim is released when the panel leaves.
 - The board watcher records `boardTried` on each `NavigationEnd` (keyed by the navigation, so
   board to board counts) whose address is a list's `Board` view (`/<slug>/l/<id>/board`, any
   list), and for the address shown when the progress arrives, only while the checklist applies
