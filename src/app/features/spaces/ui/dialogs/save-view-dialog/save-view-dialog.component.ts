@@ -24,13 +24,10 @@ import {
   CwDialogTitle,
 } from '@cadenway/ui/components/dialog';
 import { CwInput } from '@cadenway/ui/components/input';
-import { CwToggleGroup, CwToggleGroupItem } from '@cadenway/ui/components/toggle-group';
-import { NgIcon } from '@ng-icons/core';
 
-import { lookIconLabels } from '../../../constants/view-labels/view-labels.constants';
 import type { LookIcon } from '../../../models/look/look.type';
 import type { SavedViewDraft } from '../../../models/saved-view/saved-view.interface';
-import { LOOK_ICON_KEYS, lookIconName } from '../../../utils/look/look.util';
+import { LookIconPicker } from '../look-icon-picker/look-icon-picker.component';
 
 /**
  * Interface SaveViewModel
@@ -51,16 +48,6 @@ interface SaveViewModel {
   name: string;
   // #endregion
 }
-
-/**
- * Constant DEFAULT_ICON
- *
- * @description
- * Toggle value of the layout's own icon.
- *
- * @type {string}
- */
-const DEFAULT_ICON: string = 'default';
 
 /**
  * Component SaveViewDialog
@@ -84,10 +71,8 @@ const DEFAULT_ICON: string = 'default';
     CwDialogHeader,
     CwDialogTitle,
     CwInput,
-    CwToggleGroup,
-    CwToggleGroupItem,
     FormField,
-    NgIcon,
+    LookIconPicker,
   ],
   templateUrl: './save-view-dialog.component.html',
 })
@@ -248,28 +233,12 @@ export class SaveViewDialog {
    * Property icon
    *
    * @description
-   * Chosen icon as a toggle value, `default` for the layout's icon.
+   * Chosen icon, null for the layout's own.
    *
-   * @type {WritableSignal<string>}
+   * @type {WritableSignal<LookIcon>}
    * @readonly
    */
-  protected readonly icon: WritableSignal<string> = signal(DEFAULT_ICON);
-
-  /**
-   * Property icons
-   *
-   * @description
-   * The look icons offered after the layout's.
-   *
-   * @type {readonly { value: string; name: string; label: string }[]}
-   * @readonly
-   */
-  protected readonly icons: readonly { value: string; name: string; label: string }[] =
-    LOOK_ICON_KEYS.map((key: Exclude<LookIcon, null>) => ({
-      value: key,
-      name: lookIconName(key),
-      label: lookIconLabels()[key],
-    }));
+  protected readonly icon: WritableSignal<LookIcon> = signal<LookIcon>(null);
   // #endregion
 
   // #region Constructor
@@ -286,7 +255,7 @@ export class SaveViewDialog {
       if (!this.open()) return;
       untracked((): void => {
         this.model.set({ name: this.initialName() });
-        this.icon.set(this.initialIcon() ?? DEFAULT_ICON);
+        this.icon.set(this.initialIcon());
         this.viewForm().reset();
       });
     });
@@ -294,18 +263,6 @@ export class SaveViewDialog {
   // #endregion
 
   // #region Methods
-  /**
-   * Method pickIcon
-   *
-   * @description
-   * Keeps the icon chosen in the toggle group; a cleared choice goes back to the layout's.
-   *
-   * @param {string | null | readonly string[]} value - Toggle value.
-   */
-  protected pickIcon(value: string | null | readonly string[]): void {
-    this.icon.set(typeof value === 'string' ? value : DEFAULT_ICON);
-  }
-
   /**
    * Method submit
    *
@@ -322,11 +279,7 @@ export class SaveViewDialog {
       field.focus();
       return;
     }
-    const icon: string = this.icon();
-    this.submitted.emit({
-      name,
-      icon: icon === DEFAULT_ICON ? null : (icon as Exclude<LookIcon, null>),
-    });
+    this.submitted.emit({ name, icon: this.icon() });
   }
   // #endregion
 }
