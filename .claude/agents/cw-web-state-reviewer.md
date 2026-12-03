@@ -4,6 +4,7 @@ description: "Use to review NgRx SignalStore state in a cadenway-webapp change: 
 tools: Skill, Read, Grep, Glob, Bash
 model: opus
 effort: high
+color: yellow
 ---
 
 ## Assignment and execution boundaries

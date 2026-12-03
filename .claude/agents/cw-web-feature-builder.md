@@ -4,6 +4,7 @@ description: "Use to create or reshape a feature of cadenway-webapp (spaces, tas
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: opus
 effort: high
+color: blue
 ---
 
 ## Assignment and execution boundaries

@@ -4,6 +4,7 @@ description: "Use to build overlays of cadenway-webapp: menus, selects, popovers
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: high
+color: pink
 ---
 
 ## Assignment and execution boundaries

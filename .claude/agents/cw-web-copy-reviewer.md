@@ -4,6 +4,7 @@ description: "Use to check cadenway-webapp user-facing copy: English source stri
 tools: Skill, Read, Grep, Glob, Bash
 model: sonnet
 effort: medium
+color: yellow
 ---
 
 ## Assignment and execution boundaries

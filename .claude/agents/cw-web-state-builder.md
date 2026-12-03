@@ -4,6 +4,7 @@ description: "Use to build feature state in cadenway-webapp with NgRx SignalStor
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: opus
 effort: high
+color: blue
 ---
 
 ## Assignment and execution boundaries

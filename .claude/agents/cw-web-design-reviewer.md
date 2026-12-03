@@ -4,6 +4,7 @@ description: "Use to critique a cadenway-webapp screen against the mockup and th
 tools: Skill, Read, Grep, Glob, Bash
 model: sonnet
 effort: high
+color: yellow
 ---
 
 ## Assignment and execution boundaries

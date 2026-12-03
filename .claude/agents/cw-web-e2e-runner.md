@@ -4,6 +4,7 @@ description: "Use to write and run Playwright scenarios of cadenway-webapp again
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: high
+color: green
 ---
 
 ## Assignment and execution boundaries
