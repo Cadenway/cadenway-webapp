@@ -16,16 +16,18 @@ import { WORKSPACE_CONTEXT } from '../../../ports/workspace-context/workspace-co
  * The top of the settings rail (mockup `Compte.dc.html` lines 18-22): the filled square with the
  * organization's initials, its name as the tooltip and `<name>, back to the application` as the
  * accessible name, which opens the workspace's home `/<slug>`, then the rail separator. Unlike the
- * application shell's organization switcher it opens no menu, and it stays in the settings rail's
- * phone column. It follows an organization switch in place through the workspace port. Its host
- * is `display: contents`, so its group joins the rail's layout.
+ * application shell's organization switcher it opens no menu. Like that switcher it is desktop-only:
+ * below 768 px it leaves the bottom tab bar, where the settings navigation's `Back to the
+ * application` link already opens the workspace. It follows an organization switch in place
+ * through the workspace port. Its host is `display: contents`, so its group joins the rail's
+ * layout.
  */
 @Component({
   selector: 'cw-organization-home-item',
   imports: [CwAppRailGroup, CwAppRailItem, CwAppRailSeparator, RouterLink],
   host: { class: 'contents' },
   template: `
-    <cw-app-rail-group>
+    <cw-app-rail-group desktopOnly>
       <a
         cwAppRailItem
         variant="primary"

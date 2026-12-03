@@ -189,10 +189,14 @@ was scheduled, whose session the gateway already ended.
   the chooser, next to the invitations: the mockup has no page for the proposed owner, and
   notification-service tells them of it. This is the minimal place proposed for it, to confirm
   with design. `ReceivedTransfersStore` (provided by the page) reads every page of
-  `listReceivedOwnershipTransfers`. A failed read shows an inline error with `Retry`, never an
-  empty list; a `503` says `The transfers of ownership are unavailable right now`: the gateway
-  answers a route organization-service does not serve yet (`upstream.unavailable` with
-  `details.service`) exactly as an outage, so the two are not told apart. Each row reads, as the
+  `listReceivedOwnershipTransfers`. A read answered `503 upstream.unavailable` is read once more at
+  once; answered so again, it means organization-service has the transfers switched off
+  (`organizations.yaml`, Rollout of the transfer: the gateway answers that `503` and the web
+  application keeps the action unavailable) or is down, which cannot be told apart. Since a
+  transfer may then be pending unseen, the chooser never hides it: a muted status line says
+  `Pending ownership transfers could not be checked.` with a ghost `Retry`, without the alert.
+  Any other failed read (another status, another `503`, no answer) shows the inline alert with
+  `Retry`, never an empty list (`The transfers of ownership could not be loaded`). Each row reads, as the
   contract words it, `<owner> offers you to become the owner of <organization>`, with its expiry,
   `Decline` and `Accept`; one answer runs at a time. An acceptance reads the organizations again,
   which then show the person as owner, and says `You are now the owner of <organization>.`; a
@@ -217,9 +221,11 @@ shows as pending.`; no longer listed, it leaves as above, an acceptance adding t
   be opened: its row, not a button, with a muted mark and no role line, says
   `Deletion scheduled for <date>` and offers `Cancel deletion`. A pending deletion of an
   organization the list does not show is added after it. A read of the deletions answered
-  `503 upstream.unavailable` means organization-service has not enabled the deletion yet: it
-  shows no alert; any other failed read (another status, no answer) shows its own inline error
-  with `Retry` (`The scheduled deletions could not be loaded`). Either way the deletions the
+  `503 upstream.unavailable` is read once more at once; answered so again (the deletion switched
+  off or an outage, which cannot be told apart), it shows no alert but a muted status line,
+  `Scheduled deletions could not be checked.`, with a ghost `Retry`; any other failed read
+  (another status, no answer) shows its own inline alert with `Retry`
+  (`The scheduled deletions could not be loaded`). Either way the deletions the
   organizations' own `deletion` knows still show. Nobody else
   sees the organization: the gateway no longer lists it to them. One cancellation runs at a time;
   once cancelled (`Deletion of <organization> cancelled.`), or no longer cancellable

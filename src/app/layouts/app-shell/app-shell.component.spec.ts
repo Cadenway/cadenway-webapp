@@ -10,7 +10,12 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
-import { SHELL_SIDEBAR, type ShellSidebar, type SlotContribution } from '@shared/layout-slot';
+import {
+  SHELL_SIDEBAR,
+  ShellBottomInset,
+  type ShellSidebar,
+  type SlotContribution,
+} from '@shared/layout-slot';
 import { describe, expect, it } from 'vitest';
 
 import { AppShell } from './app-shell.component';
@@ -273,6 +278,36 @@ describe('AppShell', () => {
     expect(host.querySelector('cw-app-rail-separator')).toBeNull();
     expect(host.querySelector('cw-app-rail-footer')).toBeNull();
     expect(host.querySelector('cw-sidebar-footer')).toBeNull();
+  });
+
+  it('lifts the toaster 8 px above a floating panel that claims the corner, and back down', async () => {
+    const host: HTMLElement = await render({});
+    const toasts: HTMLElement | null = byTestId(host, 'app-shell-toasts');
+    expect(toasts?.querySelector('cw-toaster')).not.toBeNull();
+    expect(toasts?.style.getPropertyValue('--toast-lift')).toBe('0px');
+
+    const inset: ShellBottomInset = TestBed.inject(ShellBottomInset);
+    inset.claim('checklist', 200);
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(toasts?.style.getPropertyValue('--toast-lift')).toBe('192px');
+
+    inset.release('checklist');
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(toasts?.style.getPropertyValue('--toast-lift')).toBe('0px');
+  });
+
+  it('puts the first header row beside the collapse button and the next rows below it', async () => {
+    const host: HTMLElement = await render({
+      sidebarHeader: [probe('sidebar-search', 2), probe('organization-row', 1)],
+    });
+
+    const collapse: HTMLElement | null = byTestId(host, 'app-shell-sidebar-collapse');
+    const row: HTMLElement | null | undefined = collapse?.parentElement?.parentElement;
+    expect(labels(row ?? null)).toEqual(['organization-row']);
+    expect(labels(host.querySelector('cw-sidebar-header'))).toEqual([
+      'organization-row',
+      'sidebar-search',
+    ]);
   });
 
   it('exposes the rail, the space navigation and an unnamed main landmark around the outlet', async () => {

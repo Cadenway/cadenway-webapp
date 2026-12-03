@@ -436,19 +436,54 @@ describe('OrganizationsPage', () => {
       expect(notice).not.toContain('Try again');
     });
 
-    it('says the transfers are unavailable on a 503, with Retry', async () => {
+    it('says discreetly that the transfers could not be checked on an outage, and Retry recovers a pending one', async () => {
       const transfers: Record<string, unknown> = receivedTransfers([]);
       transfers['failed'] = signal(true);
       transfers['unavailable'] = signal(true);
-      const { host }: Awaited<ReturnType<typeof render>> = await render(
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        transfers,
+      );
+
+      expect(host.querySelector('[data-testid="transfers-error"]')).toBeNull();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      const line: Element | null = host.querySelector('[data-testid="transfers-unchecked"]');
+      expect(line?.getAttribute('role')).toBe('status');
+      expect(line?.textContent).toContain('Pending ownership transfers could not be checked.');
+      const retry: HTMLButtonElement | null | undefined = line?.querySelector('button');
+      expect(retry?.textContent.trim()).toBe('Retry');
+
+      retry?.click();
+      await fixture.whenStable();
+      expect(transfers['reload']).toHaveBeenCalledTimes(1);
+      (transfers['failed'] as WritableSignal<boolean>).set(false);
+      (transfers['unavailable'] as WritableSignal<boolean>).set(false);
+      (transfers['pending'] as WritableSignal<readonly ReceivedOwnershipTransfer[]>).set([
+        TRANSFER,
+      ]);
+      await fixture.whenStable();
+
+      expect(host.querySelector('[data-testid="transfers-unchecked"]')).toBeNull();
+      expect(host.querySelector('[aria-labelledby="org-transfers"]')?.textContent).toContain(
+        'Camille Martin offers you to become the owner of Atelier Nord',
+      );
+    });
+
+    it('says another failed read of the transfers could not load them, with Retry', async () => {
+      const transfers: Record<string, unknown> = receivedTransfers([]);
+      transfers['failed'] = signal(true);
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
         chooser(),
         undefined,
         transfers,
       );
 
       const error: Element | null = host.querySelector('[data-testid="transfers-error"]');
-      expect(error?.textContent).toContain('The transfers of ownership are unavailable right now');
-      expect(error?.querySelector('button')?.textContent.trim()).toBe('Retry');
+      expect(error?.textContent).toContain('The transfers of ownership could not be loaded');
+      error?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(transfers['reload']).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -532,13 +567,13 @@ describe('OrganizationsPage', () => {
       expect(deletions['reload']).toHaveBeenCalledOnce();
     });
 
-    it('shows no alert while the deletion is not enabled yet (503), only the deletions the organizations know', async () => {
+    it('shows a discreet line with Retry instead of the alert on a 503 upstream.unavailable, with the deletions the organizations know', async () => {
       const fake: FakeChooser = chooser();
       (fake.store['choices'] as WritableSignal<readonly OrganizationChoice[]>).set([scheduledNord]);
       const deletions: Record<string, unknown> = ownedDeletions();
       deletions['failed'] = signal(true);
       deletions['unavailable'] = signal(true);
-      const { host }: Awaited<ReturnType<typeof render>> = await render(
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
         fake,
         undefined,
         undefined,
@@ -548,6 +583,11 @@ describe('OrganizationsPage', () => {
       expect(host.querySelector('[data-testid="deletions-error"]')).toBeNull();
       expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(host.querySelector('[data-testid="scheduled-deletion-deletion-nord"]')).not.toBeNull();
+      const line: Element | null = host.querySelector('[data-testid="deletions-unchecked"]');
+      expect(line?.textContent).toContain('Scheduled deletions could not be checked.');
+      line?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(deletions['reload']).toHaveBeenCalledOnce();
     });
 
     it('shows no error while the deletions read is fine', async () => {

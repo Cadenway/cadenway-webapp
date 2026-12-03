@@ -34,7 +34,7 @@ import type { SecurityKey } from '../../../models/two-step/two-step.interface';
               class="shrink-0 text-muted-foreground"
               aria-hidden="true"
             />
-            <div class="flex min-w-0 flex-1 flex-col">
+            <div class="flex min-w-0 flex-[1_1_12rem] flex-col">
               <span class="truncate text-sm leading-5 font-medium">{{ key.name }}</span>
               @let added = key.createdAt | date: 'mediumDate';
               <span class="text-xs text-muted-foreground">

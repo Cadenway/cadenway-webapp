@@ -11,7 +11,7 @@ The application frame of mockup `App.dc.html` (lines 17-300): the banners across
 - From 768 to 1023 px the expanded sidebar floats over the content (`overlayBelow="lg"`, closed by
   default, Escape or an outside click closes it), and its backdrop stays inside the main panel
   (`backdrop="container"`), clear of the phone tab bar.
-- **Toggles.** The first row of the sidebar header ends with the collapse button, so it sits on the organization row (mockup line 196). While the sidebar is collapsed, an expand toggle sits above the routed screen. Neither toggle declares a keyboard shortcut: the mockup keeps Ctrl B for bold in the editors (line 3639). `cw-sidebar` 0.8.0 still binds Ctrl B itself, without an option to turn it off.
+- **Toggles.** The first `sidebarHeader` row (the organization switcher) shares its row with the collapse button, as in the mockup (lines 182-189); the following rows (`Search… Ctrl K`) each take the full width of the header below it (lines 190-195). While the sidebar is collapsed, an expand toggle sits above the routed screen. Neither toggle declares a keyboard shortcut: the mockup keeps Ctrl B for bold in the editors (line 3639). `cw-sidebar` 0.8.0 still binds Ctrl B itself, without an option to turn it off.
 - **Focus.** Opening with a toggle moves focus to the first control of the sidebar. A collapse that leaves focus in the sidebar returns it to the control that opened it, or else to the expand toggle.
 - **Screen toggle.** A screen can render the expand toggle itself through `SHELL_SIDEBAR` and `claimToggle(destroyRef)` (see [the port](../../shared/layout-slot/README.md#shell-sidebar-port)). `AppShellSidebar`, provided by the shell, holds this state.
 - **Icon.** The route provides the `phosphorSidebarSimpleBold` icon through `provideCadenwayIcons()`.
@@ -29,7 +29,7 @@ The application frame of mockup `App.dc.html` (lines 17-300): the banners across
 | `sidebarFooter`        | `APP_SHELL_SIDEBAR_FOOTER_SLOT`        | `cw-sidebar-footer` (sprint progress, trash, archives)                 |
 | `overlays`             | `APP_SHELL_OVERLAYS_SLOT`              | After the shell (command palette, shortcuts dialog)                    |
 
-The shell renders one `cw-toaster` after the overlays, where contributions show their toasts through `CwToastService`; its texts use the `@@layouts.app-shell.toast-*` ids.
+The shell renders one `cw-toaster` after the overlays, where contributions show their toasts through `CwToastService`; its texts use the `@@layouts.app-shell.toast-*` ids. The toaster sits in a zero-height frame fixed to the bottom of the viewport (`data-testid="app-shell-toasts"`, `transform-gpu` so the frame holds the fixed toaster), which rises above the 56 px tab bar below 768 px, as the toasts of `App.dc.html` do (`max-md:bottom-[4.5rem]`), and above a floating panel that claims the bottom-right corner through `ShellBottomInset` (the `Getting started` checklist), 8 px apart, whichever is higher, so a toast never covers either.
 
 Contributions render in ascending `order` through `NgComponentOutlet` with their `inputs`. An empty slot renders nothing, its wrapper included. A rail or sidebar contribution gives its host `class: 'contents'`, so its items join the brick's flex layout.
 

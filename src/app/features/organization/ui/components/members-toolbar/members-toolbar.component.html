@@ -16,11 +16,15 @@
   />
 </cw-input-group>
 
-<div class="max-w-full overflow-x-auto">
+<div
+  class="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto overscroll-x-contain px-4 max-sm:[scrollbar-width:none] sm:mx-0 sm:max-w-full sm:px-0"
+  data-testid="members-role-filter"
+>
   <cw-tabs [value]="role()" (valueChange)="pickRole($event)">
     <cw-tabs-list ariaLabel="Filter by role" i18n-ariaLabel="@@organization.members.filter-role">
       <button
         cwTab
+        class="max-sm:px-2"
         value="all"
         [count]="roleCounts().all"
         [countLabel]="memberCountLabel(roleCounts().all)"
@@ -29,6 +33,7 @@
       </button>
       <button
         cwTab
+        class="max-sm:px-2"
         value="admin"
         [count]="roleCounts().admin"
         [countLabel]="memberCountLabel(roleCounts().admin)"
@@ -37,6 +42,7 @@
       </button>
       <button
         cwTab
+        class="max-sm:px-2"
         value="member"
         [count]="roleCounts().member"
         [countLabel]="memberCountLabel(roleCounts().member)"
@@ -45,6 +51,7 @@
       </button>
       <button
         cwTab
+        class="max-sm:px-2"
         value="guest"
         [count]="roleCounts().guest"
         [countLabel]="memberCountLabel(roleCounts().guest)"

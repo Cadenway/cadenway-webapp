@@ -52,8 +52,10 @@ const PRESENCE_FILTERS: readonly MemberPresenceFilter[] = ['all', 'online', 'off
  * `Search for a member` (full width on a phone, 256 px from `sm`), the role tabs `Filter by role`
  * (`All`, `Administrators` counting the owner, `Members`, `Guests`, each with its count), the
  * presence tabs `Filter by presence` (`All`, `Online` with a jade dot, `Offline`) and
- * `<n> online`, announced politely. It wraps on a narrow screen, and the role tabs, wider than a
- * 390 px phone, scroll sideways inside their own box instead of widening the page. Presentational: the page owns the
+ * `<n> online`, announced politely. It wraps on a narrow screen. Below 640 px the role tabs take
+ * tighter padding (`px-2`), so the English labels fit a 375 px phone, and their row runs to the
+ * screen edges (it cancels the page's 16 px padding) and scrolls sideways without a scrollbar when a
+ * longer translation does not fit, instead of widening the page. Presentational: the page owns the
  * filters and passes them in; each change is emitted.
  */
 @Component({

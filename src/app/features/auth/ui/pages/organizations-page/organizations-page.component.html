@@ -122,7 +122,7 @@
       </section>
     }
 
-    @if (transfers.failed()) {
+    @if (transfers.failed() && !transfers.unavailable()) {
       <cw-alert
         variant="destructive"
         class="[&>ng-icon]:text-inherit"
@@ -130,15 +130,9 @@
         data-testid="transfers-error"
       >
         <cw-alert-description class="flex flex-wrap items-center justify-between gap-2">
-          @if (transfers.unavailable()) {
-            <span i18n="@@auth.organizations.transfers-unavailable"
-              >The transfers of ownership are unavailable right now</span
-            >
-          } @else {
-            <span i18n="@@auth.organizations.transfers-failed"
-              >The transfers of ownership could not be loaded</span
-            >
-          }
+          <span i18n="@@auth.organizations.transfers-failed"
+            >The transfers of ownership could not be loaded</span
+          >
           <button
             cwButton
             type="button"
@@ -151,6 +145,26 @@
           </button>
         </cw-alert-description>
       </cw-alert>
+    } @else if (transfers.unavailable()) {
+      <p
+        class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground"
+        role="status"
+        data-testid="transfers-unchecked"
+      >
+        <span i18n="@@auth.organizations.transfers-unchecked"
+          >Pending ownership transfers could not be checked.</span
+        >
+        <button
+          cwButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          (click)="transfers.reload()"
+          i18n="@@auth.retry"
+        >
+          Retry
+        </button>
+      </p>
     } @else if (transfers.pending().length > 0) {
       <section class="flex flex-col gap-2" aria-labelledby="org-transfers">
         <p
@@ -322,6 +336,26 @@
               </button>
             </cw-alert-description>
           </cw-alert>
+        } @else if (deletions.unavailable()) {
+          <p
+            class="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground"
+            role="status"
+            data-testid="deletions-unchecked"
+          >
+            <span i18n="@@auth.organizations.deletions-unchecked"
+              >Scheduled deletions could not be checked.</span
+            >
+            <button
+              cwButton
+              type="button"
+              variant="ghost"
+              size="sm"
+              (click)="deletions.reload()"
+              i18n="@@auth.retry"
+            >
+              Retry
+            </button>
+          </p>
         }
         @if (deletionNotice(); as notice) {
           <p

@@ -21,14 +21,16 @@ import {
  *
  * @description
  * The settings frame of mockups `Compte.dc.html` and `Organisation.dc.html`: the simplified 56 px
- * applications rail (`railNavigation` groups and `railFooter` items; a bottom tab bar below 768
- * px), then a rounded panel holding the 240 px settings navigation of `settingsNavigation`
- * contributions, named by the route's `SettingsShellRouteData`, and the `main` landmark with the
- * routed section. Below 768 px the navigation stacks above the content and the whole panel scrolls;
- * from 768 px the two columns sit side by side without wrapping and scroll on their own.
+ * applications rail (`railNavigation` groups and `railFooter` items), which below 768 px becomes
+ * the same bottom tab bar as the application shell's, then a rounded panel holding the 240 px
+ * settings navigation of `settingsNavigation` contributions, named by the route's
+ * `SettingsShellRouteData`, and the `main` landmark with the routed section. Below 768 px the panel
+ * fills the screen above the tab bar, the navigation stacks above the content and the whole panel
+ * scrolls; from 768 px the two columns sit side by side without wrapping and scroll on their own.
  * Contributions render in ascending order and an empty slot renders nothing, the settings
  * navigation landmark included. The `overlays` render after the panel, then the one `cw-toaster`
- * of the shell, where `CwToastService` shows the settings sections' toasts (with Undo). The layout
+ * of the shell, where `CwToastService` shows the settings sections' toasts (with Undo), above the
+ * tab bar below 768 px. The layout
  * provides the `@cadenway/ui` locale from `LOCALE_ID`, the phone sheets and the toaster's English
  * texts to its subtree.
  */

@@ -591,6 +591,18 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
   (`Organisation.dc.html` line 1843), then the name once; the avatar is hidden from them.
 - Below 768 px both tables become cards (header hidden, member cell full width, actions right)
   and the remove button stays visible; the search takes the full width and the toolbar wraps.
+  Below 640 px the role tabs take tighter padding so the English labels fit a 375 px phone; their
+  row runs to the screen edges and scrolls sideways, without a scrollbar, when a translation is
+  wider.
+- From 768 px the members table needs 600 px (`Role` 10rem, `Two-step` and `Activity` 8rem each,
+  on one line, actions 3rem, the member cell the rest, its name and email truncated), narrower than the
+  mockup's 720 px grid, so it fits without a horizontal scrollbar from a 1019 px window (a laptop's
+  1024 px included, with the rail and the settings navigation); narrower tablet widths scroll it
+  sideways, as the mockup does.
+- Below 640 px the card headers with an action (the quota limits and their alert threshold) stack
+  the action under the title instead of beside it, and a text that shares its row with an action
+  asks for room before it shrinks (the API usage strip 12rem, the largest files note and the page
+  headers' text 16rem), so the action wraps under it rather than squeezing it.
 
 ### Colleagues' status messages
 

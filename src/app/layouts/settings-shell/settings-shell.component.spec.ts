@@ -208,6 +208,19 @@ describe('SettingsShell', () => {
     });
   });
 
+  it('turns the rail into the application bottom tab bar on phones, the toasts above it', async () => {
+    const host: HTMLElement = await render({ railNavigation: [probe('applications', 1)] });
+
+    const rail: HTMLElement | null = landmark(
+      host,
+      'nav',
+      $localize`:@@layouts.settings-shell.rail:Applications`,
+    );
+    expect(rail?.getAttribute('data-phone-layout')).toBe('tab-bar');
+    const toasts: HTMLElement | null = host.querySelector('[data-testid="settings-shell-toasts"]');
+    expect(toasts?.querySelector('cw-toaster')).not.toBeNull();
+  });
+
   it('exposes an unnamed main landmark around the outlet', async () => {
     const host: HTMLElement = await render({});
 
