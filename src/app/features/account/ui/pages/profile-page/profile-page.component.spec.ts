@@ -818,7 +818,19 @@ describe('ProfilePage', () => {
   it('saves a suggestion for 1 hour from the profile', async () => {
     const harness: RouterTestingHarness = await open();
 
-    buttonNamed(harness, 'In a meeting')?.click();
+    const field: HTMLInputElement | null | undefined = byTestId(
+      harness,
+      'profile-status-message',
+    )?.querySelector<HTMLInputElement>('[role="combobox"]');
+    if (!field) throw new Error('No message combobox');
+    field.value = 'meeting';
+    field.dispatchEvent(new Event('input'));
+    await harness.fixture.whenStable();
+    const option: HTMLElement | null = document.querySelector('[role="option"]');
+    expect(option?.textContent.trim()).toBe('In a meeting');
+    option?.click();
+    await harness.fixture.whenStable();
+    expect(field.value).toBe('In a meeting');
     buttonNamed(harness, '1 h')?.click();
     harness.detectChanges();
     expect(byTestId(harness, 'profile-status-unsaved')?.textContent).toContain('Unsaved message');
@@ -946,7 +958,7 @@ describe('ProfilePage', () => {
     harness.detectChanges();
 
     expect(byTestId(harness, 'status-message-text')).toHaveProperty('disabled', true);
-    expect(buttonNamed(harness, 'In a meeting')).toHaveProperty('disabled', true);
+    expect(byTestId(harness, 'status-message-text')?.getAttribute('role')).toBe('combobox');
     expect(buttonNamed(harness, '1 h')).toHaveProperty('disabled', true);
   });
 

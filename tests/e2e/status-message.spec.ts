@@ -143,8 +143,13 @@ test('sets a status message for 1 hour, shows it in the menu and clears it', asy
   const dialog = page.getByRole('dialog', { name: 'Status message' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText('0 / 80')).toBeVisible();
-  await dialog.getByRole('button', { name: 'In a meeting' }).click();
-  await expect(dialog.getByRole('textbox', { name: 'Message' })).toHaveValue('In a meeting');
+  const field = dialog.getByRole('combobox', { name: 'Message' });
+  await field.fill('meet');
+  const suggestions = page.getByRole('listbox', { name: 'Suggestions' });
+  await expect(suggestions.getByRole('option')).toHaveText(['In a meeting']);
+  await suggestions.getByRole('option', { name: 'In a meeting' }).click();
+  await expect(field).toHaveValue('In a meeting');
+  await expect(suggestions).toBeHidden();
   await expect(dialog.getByText('12 / 80')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Message icon: Meeting. Change' })).toBeVisible();
   await dialog.getByRole('radio', { name: '1 h' }).click();

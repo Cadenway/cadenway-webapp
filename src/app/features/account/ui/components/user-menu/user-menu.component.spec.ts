@@ -463,12 +463,23 @@ describe('UserMenu', () => {
     const dialog: HTMLElement | null = document.querySelector('[role="dialog"]');
     expect(dialog?.textContent).toContain('Status message');
     expect(statusMessage.load).toHaveBeenCalledTimes(2);
-    const suggestion: HTMLButtonElement | undefined = Array.from(
-      dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [],
-    ).find((button: HTMLButtonElement) => button.textContent.trim() === 'In a meeting');
-    suggestion?.click();
+    const field: HTMLInputElement | null | undefined =
+      dialog?.querySelector<HTMLInputElement>('[role="combobox"]');
+    if (!field) throw new Error('No message combobox');
+    field.value = 'MEET';
+    field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
-    expect(suggestion?.getAttribute('aria-pressed')).toBe('true');
+    expect(field.getAttribute('aria-expanded')).toBe('true');
+    expect(optionNames()).toEqual(['In a meeting']);
+    document.querySelector<HTMLElement>('[role="option"]')?.click();
+    await fixture.whenStable();
+    expect(field.value).toBe('In a meeting');
+    expect(field.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      dialog
+        ?.querySelector('[data-testid="status-message-icon"] button[aria-haspopup="listbox"]')
+        ?.getAttribute('aria-label'),
+    ).toBe('Message icon: Meeting. Change');
     const hour: HTMLButtonElement | undefined = Array.from(
       dialog?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [],
     ).find((button: HTMLButtonElement) => button.textContent.trim() === '1 h');
@@ -556,6 +567,20 @@ describe('UserMenu', () => {
     return input;
   }
 
+  /**
+   * Function optionNames
+   *
+   * @description
+   * The texts of the suggestions shown under the message field.
+   *
+   * @returns {string[]} The options' texts, in display order.
+   */
+  function optionNames(): string[] {
+    return Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).map(
+      (option: HTMLElement) => option.textContent.trim(),
+    );
+  }
+
   it('saves a draft with the version it started from after a newer read', async () => {
     const input: HTMLInputElement = await openDialog();
     input.value = 'Back at 2';
@@ -602,10 +627,58 @@ describe('UserMenu', () => {
     await fixture.whenStable();
 
     expect(input.disabled).toBe(true);
-    const suggestion: HTMLButtonElement | undefined = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
-    ).find((button: HTMLButtonElement) => button.textContent.trim() === 'In a meeting');
-    expect(suggestion?.disabled).toBe(true);
+    expect(input.getAttribute('role')).toBe('combobox');
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('suggests every preset on the empty field and picks one from the keyboard', async () => {
+    const input: HTMLInputElement = await openDialog();
+    input.blur();
+    await fixture.whenStable();
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+
+    input.focus();
+    await fixture.whenStable();
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('[role="listbox"]')?.getAttribute('aria-label')).toBe(
+      'Suggestions',
+    );
+    expect(optionNames()).toEqual(['In a meeting', 'Traveling', 'Focusing', 'Sick', 'On vacation']);
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    await fixture.whenStable();
+    const traveling: HTMLElement | undefined = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ).at(1);
+    expect(input.getAttribute('aria-activedescendant')).toBe(traveling?.id);
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(input.value).toBe('Traveling');
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    document.querySelector<HTMLButtonElement>('[data-testid="status-message-save"]')?.click();
+    await fixture.whenStable();
+    expect(statusMessage.save).toHaveBeenCalledExactlyOnceWith(
+      { icon: 'airplane', text: 'Traveling', clearAfter: 'never' },
+      4,
+    );
+  });
+
+  it('keeps a free text when Escape closes the suggestions', async () => {
+    const input: HTMLInputElement = await openDialog();
+    input.focus();
+    input.value = 'in';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(optionNames()).toEqual(['In a meeting', 'Traveling', 'Focusing']);
+
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(input.value).toBe('in');
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
   it('keeps the dialog and its draft when the outcome stays unknown', async () => {
