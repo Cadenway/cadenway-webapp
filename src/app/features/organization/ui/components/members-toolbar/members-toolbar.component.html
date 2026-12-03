@@ -16,84 +16,73 @@
   />
 </cw-input-group>
 
-<div
-  class="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto overscroll-x-contain px-4 max-sm:[scrollbar-width:none] sm:mx-0 sm:max-w-full sm:px-0"
+<cw-button-group
+  ariaLabel="Filter by role"
+  i18n-ariaLabel="@@organization.members.filter-role"
   data-testid="members-role-filter"
 >
-  <cw-tabs [value]="role()" (valueChange)="pickRole($event)">
-    <cw-tabs-list ariaLabel="Filter by role" i18n-ariaLabel="@@organization.members.filter-role">
-      <button
-        cwTab
-        class="max-sm:px-2"
-        value="all"
-        [count]="roleCounts().all"
-        [countLabel]="memberCountLabel(roleCounts().all)"
-      >
-        <ng-container i18n="@@organization.members.filter-all">All</ng-container>
-      </button>
-      <button
-        cwTab
-        class="max-sm:px-2"
-        value="admin"
-        [count]="roleCounts().admin"
-        [countLabel]="memberCountLabel(roleCounts().admin)"
-      >
-        <ng-container i18n="@@organization.members.filter-admins">Administrators</ng-container>
-      </button>
-      <button
-        cwTab
-        class="max-sm:px-2"
-        value="member"
-        [count]="roleCounts().member"
-        [countLabel]="memberCountLabel(roleCounts().member)"
-      >
-        <ng-container i18n="@@organization.members.filter-members">Members</ng-container>
-      </button>
-      <button
-        cwTab
-        class="max-sm:px-2"
-        value="guest"
-        [count]="roleCounts().guest"
-        [countLabel]="memberCountLabel(roleCounts().guest)"
-      >
-        <ng-container i18n="@@organization.members.filter-guests">Guests</ng-container>
-      </button>
-    </cw-tabs-list>
-  </cw-tabs>
-</div>
-
-<cw-tabs [value]="presence()" (valueChange)="pickPresence($event)">
-  <cw-tabs-list
-    ariaLabel="Filter by presence"
-    i18n-ariaLabel="@@organization.members.filter-presence"
+  <button
+    #roleTrigger
+    cwButton
+    type="button"
+    variant="outline"
+    size="sm"
+    [cwMenuTriggerFor]="roleMenu"
+    data-testid="members-role-trigger"
   >
+    <ng-icon name="phosphorUsersBold" aria-hidden="true" />
+    {{ roleTriggerLabel() }}
+    <ng-icon name="phosphorCaretDownBold" class="text-muted-foreground" aria-hidden="true" />
+  </button>
+  @if (role() !== 'all') {
     <button
-      cwTab
-      value="all"
-      [count]="presenceCounts().all"
-      [countLabel]="memberCountLabel(presenceCounts().all)"
+      cwButton
+      type="button"
+      variant="outline"
+      size="icon-sm"
+      aria-label="Clear the role filter"
+      i18n-aria-label="@@organization.members.role-clear"
+      data-testid="members-role-clear"
+      (click)="clearRole()"
     >
-      <ng-container i18n="@@organization.members.filter-all">All</ng-container>
+      <ng-icon name="phosphorXBold" aria-hidden="true" />
     </button>
+  }
+</cw-button-group>
+
+<cw-button-group
+  ariaLabel="Filter by presence"
+  i18n-ariaLabel="@@organization.members.filter-presence"
+  data-testid="members-presence-filter"
+>
+  <button
+    #presenceTrigger
+    cwButton
+    type="button"
+    variant="outline"
+    size="sm"
+    [cwMenuTriggerFor]="presenceMenu"
+    data-testid="members-presence-trigger"
+  >
+    <ng-icon name="phosphorPulseBold" aria-hidden="true" />
+    {{ presenceTriggerLabel() }}
+    <ng-icon name="phosphorCaretDownBold" class="text-muted-foreground" aria-hidden="true" />
+  </button>
+  @if (presence() !== 'all') {
     <button
-      cwTab
-      value="online"
-      [count]="presenceCounts().online"
-      [countLabel]="memberCountLabel(presenceCounts().online)"
+      cwButton
+      type="button"
+      variant="outline"
+      size="icon-sm"
+      aria-label="Clear the presence filter"
+      i18n-aria-label="@@organization.members.presence-clear"
+      data-testid="members-presence-clear"
+      (click)="clearPresence()"
     >
-      <span class="size-2 shrink-0 rounded-full bg-jade" aria-hidden="true"></span>
-      <ng-container i18n="@@organization.members.filter-online">Online</ng-container>
+      <ng-icon name="phosphorXBold" aria-hidden="true" />
     </button>
-    <button
-      cwTab
-      value="offline"
-      [count]="presenceCounts().offline"
-      [countLabel]="memberCountLabel(presenceCounts().offline)"
-    >
-      <ng-container i18n="@@organization.members.filter-offline">Offline</ng-container>
-    </button>
-  </cw-tabs-list>
-</cw-tabs>
+  }
+</cw-button-group>
 
 <p
   class="ml-auto flex items-center gap-1.5 text-sm whitespace-nowrap text-muted-foreground tabular-nums"
@@ -102,3 +91,63 @@
 >
   <span class="size-2 shrink-0 rounded-full bg-jade" aria-hidden="true"></span>{{ onlineSummary() }}
 </p>
+
+<cw-menu
+  #roleMenu
+  minWidth="52"
+  ariaLabel="Filter by role"
+  i18n-ariaLabel="@@organization.members.filter-role"
+>
+  <cw-menu-radio-group [value]="role()" (valueChange)="pickRole($event)">
+    @for (option of roleOptions(); track option.value) {
+      <button
+        cwMenuItemRadio
+        [value]="option.value"
+        [attr.aria-label]="option.spoken"
+        [attr.data-testid]="'members-role-' + option.value"
+        (click)="roleMenu.close()"
+      >
+        {{ option.label }}
+        @if (option.count !== undefined) {
+          <span class="text-muted-foreground tabular-nums" aria-hidden="true">{{
+            option.count
+          }}</span>
+        }
+      </button>
+    }
+  </cw-menu-radio-group>
+</cw-menu>
+
+<cw-menu
+  #presenceMenu
+  minWidth="52"
+  ariaLabel="Filter by presence"
+  i18n-ariaLabel="@@organization.members.filter-presence"
+>
+  <cw-menu-radio-group [value]="presence()" (valueChange)="pickPresence($event)">
+    @for (option of presenceOptions(); track option.value) {
+      <button
+        cwMenuItemRadio
+        [value]="option.value"
+        [attr.aria-label]="option.spoken"
+        [attr.data-testid]="'members-presence-' + option.value"
+        (click)="presenceMenu.close()"
+      >
+        @if (option.value === 'online') {
+          <span class="size-2 shrink-0 rounded-full bg-jade" aria-hidden="true"></span>
+        } @else if (option.value === 'offline') {
+          <span
+            class="size-2 shrink-0 rounded-full border border-muted-foreground"
+            aria-hidden="true"
+          ></span>
+        }
+        {{ option.label }}
+        @if (option.count !== undefined) {
+          <span class="text-muted-foreground tabular-nums" aria-hidden="true">{{
+            option.count
+          }}</span>
+        }
+      </button>
+    }
+  </cw-menu-radio-group>
+</cw-menu>

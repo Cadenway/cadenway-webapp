@@ -405,7 +405,7 @@ to <n> spaces and <n> tasks. Restoration possible for 30 days, then permanent de
   rows shown (see Colleagues' status messages). A member a read after a notice finds gone
   (`404 member.not-found`) is hidden like a removal, counts included, and no later page brings
   them back.
-- Search and the role tabs go to `listMembers` (`Administrators` is `role=owner,admin`), 8 per page
+- Search and the role filter go to `listMembers` (`Administrators` is `role=owner,admin`), 8 per page
   by cursor; the store keeps the cursor of each page reached for `Previous`. The search is sent
   250 ms after the last keystroke; `Clear filters` drops a search still waiting. A presence tab,
   which the API does not offer, reads every member of the role tab once (pages of 100, at most
@@ -591,9 +591,12 @@ for 7 days.`, or `Anyone with the link, …`). An expired link says `Expired on 
   (`Organisation.dc.html` line 1843), then the name once; the avatar is hidden from them.
 - Below 768 px both tables become cards (header hidden, member cell full width, actions right)
   and the remove button stays visible; the search takes the full width and the toolbar wraps.
-  Below 640 px the role tabs take tighter padding so the English labels fit a 375 px phone; their
-  row runs to the screen edges and scrolls sideways, without a scrollbar, when a translation is
-  wider.
+- The mockup's two tab bars (`Filter by role`, `Filter by presence`) are replaced, at the user's
+  request, by two filter buttons on the search row: `Role` and `Presence` open a menu of radio
+  choices with their counts (named `Administrators, 2 members`) and close on a pick; an active
+  filter reads `Role: Administrators` and is followed by a `Clear the role filter` button that
+  resets it to `All` and focuses the filter button. On a phone they wrap below the search and the
+  menus open as the menu brick's bottom sheet.
 - From 768 px the members table needs 600 px (`Role` 10rem, `Two-step` and `Activity` 8rem each,
   on one line, actions 3rem, the member cell the rest, its name and email truncated), narrower than the
   mockup's 720 px grid, so it fits without a horizontal scrollbar from a 1019 px window (a laptop's
@@ -1011,7 +1014,8 @@ Members section (`organization.members.*`):
 | `invite-invalid`, `invite-required`, `invite-too-many`, `invite-no-seats`                                                                                                                               | The mockup disables `Invite`; the forms rule keeps it enabled and shows an error.                               |
 | `invite-seats-one`, `invite-valid-one`, `invite-only-one`, `invite-left-one`, `invite-sent-one`, `summary-member`, `summary-guest`, `summary-seat`, `summary-invitation`, `range-one`, `expires-in-one` | Singular forms of the mockup's `plural()` texts, with the count.                                                |
 | `expires-in`, `expired-on`                                                                                                                                                                              | The mockup's fixed texts with the dates of the contract.                                                        |
-| `tab-count-one`, `tab-count-other`                                                                                                                                                                      | Spoken counts of the role and presence tabs (`cwTab` `countLabel`), which the mockup shows as bare numbers.     |
+| `tab-count-one`, `tab-count-other`, `filter-option`                                                                                                                                                     | Spoken counts of the role and presence choices, which the mockup shows as bare numbers.                         |
+| `role-trigger`, `role-trigger-active`, `role-clear`, `presence-trigger`, `presence-trigger-active`, `presence-clear`                                                                                    | The filter buttons that replace the mockup's tab bars; the mockup has no wording for them.                      |
 | `invitations-failed`                                                                                                                                                                                    | The mockup draws no failed invitations read.                                                                    |
 | `activity-never`                                                                                                                                                                                        | Copy of the contract (`members.yaml`, "Last activity": "Jamais"); every member of the mockup has an activity.   |
 | `activity-months`                                                                                                                                                                                       | Plural of the mockup's `Il y a 1 mois`, with the count.                                                         |
