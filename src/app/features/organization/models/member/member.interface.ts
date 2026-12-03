@@ -38,7 +38,8 @@ export type MemberPresence = 'online' | 'away' | 'do-not-disturb' | 'offline';
  * Type MemberRoleFilter
  *
  * @description
- * The `Filter by role` tab: `all`, `admin` (the owner and the administrators), `member` or `guest`.
+ * The `Filter by role` choice: `all`, `admin` (the owner and the administrators), `member` or
+ * `guest`.
  *
  * @type {'all' | 'admin' | 'member' | 'guest'}
  */
@@ -48,7 +49,7 @@ export type MemberRoleFilter = 'all' | 'admin' | 'member' | 'guest';
  * Type MemberPresenceFilter
  *
  * @description
- * The `Filter by presence` tab: `all`, `online` (online, away or do not disturb) or `offline`.
+ * The `Filter by presence` choice: `all`, `online` (online, away or do not disturb) or `offline`.
  *
  * @type {'all' | 'online' | 'offline'}
  */
@@ -160,7 +161,7 @@ export interface OrganizationMember {
  * Interface MemberRoleCounts
  *
  * @description
- * Members of the organization by role, whatever the filters, for the role tabs and the summary.
+ * Members of the organization by role, whatever the filters, for the role filter and the summary.
  */
 export interface MemberRoleCounts {
   // #region Properties
@@ -207,6 +208,61 @@ export interface MemberRoleCounts {
    * @readonly
    */
   readonly guest: number;
+  // #endregion
+}
+
+/**
+ * Interface MemberFilterOption
+ *
+ * @description
+ * One choice of a members filter menu: its value, its label, its count and what a screen reader
+ * says of it (`Administrators, 2 members`).
+ */
+export interface MemberFilterOption<T extends string> {
+  // #region Properties
+  /**
+   * Property value
+   *
+   * @description
+   * The filter value the choice sets.
+   *
+   * @type {T}
+   * @readonly
+   */
+  readonly value: T;
+
+  /**
+   * Property label
+   *
+   * @description
+   * The visible name of the choice.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly label: string;
+
+  /**
+   * Property count
+   *
+   * @description
+   * Members the choice keeps; undefined while the counts are unknown.
+   *
+   * @type {number | undefined}
+   * @readonly
+   */
+  readonly count: number | undefined;
+
+  /**
+   * Property spoken
+   *
+   * @description
+   * Accessible name of the choice, the label followed by the spoken count when it is known.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly spoken: string;
   // #endregion
 }
 
