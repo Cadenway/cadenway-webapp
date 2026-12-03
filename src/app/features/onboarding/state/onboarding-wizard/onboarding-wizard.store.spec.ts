@@ -2157,22 +2157,80 @@ describe('OnboardingWizardStore', () => {
         expect(fakes.importer.prepare).toHaveBeenCalledTimes(1);
       });
 
-      it('sends a finish the other locale kept under a new key, in the language of this build', async () => {
+      it('replays a finish the other locale kept with its stored body and key', async () => {
+        const kept: OnboardingImportFinish = {
+          ...FINISH,
+          space: { ...FINISH.space, language: 'fr' },
+        };
         const { store, fakes }: Setup = setup(
           progress(4, { step: 'import', name: 'Product', prefix: 'PRO' }),
           (arranged: Fakes): void => {
             unconfirmed(arranged);
-            arranged.importer.restore.mockReturnValue({
-              kind: 'finish',
-              finish: { ...FINISH, space: { ...FINISH.space, language: 'fr' } },
-            });
+            arranged.importer.restore.mockReturnValue({ kind: 'finish', finish: kept });
           },
         );
 
         await store.finish();
 
-        expect(sentSpaces(fakes.finish)).toEqual([{ ...FINISH.space, language: 'en' }]);
-        expect(sentKeys(fakes.finish)).toEqual(['00000000-0000-4000-8000-000000000001']);
+        expect(sentSpaces(fakes.finish)).toEqual([kept.space]);
+        expect(sentKeys(fakes.finish)).toEqual(['k-finish']);
+      });
+
+      it('replays a finish kept before the body carried a language exactly as kept', async () => {
+        const legacy: OnboardingImportFinish = {
+          space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+          key: 'k-finish',
+          rank: 0,
+        };
+        const { store, fakes }: Setup = setup(
+          progress(4, { step: 'import', name: 'Product', prefix: 'PRO' }),
+          (arranged: Fakes): void => {
+            unconfirmed(arranged);
+            arranged.importer.restore.mockReturnValue({ kind: 'finish', finish: legacy });
+          },
+        );
+
+        await store.finish();
+
+        expect(sentSpaces(fakes.finish)).toEqual([legacy.space]);
+        expect(sentSpaces(fakes.finish)[0]).not.toHaveProperty('language');
+        expect(sentKeys(fakes.finish)).toEqual(['k-finish']);
+      });
+
+      it('imports into the space a replay finds provisioned by its first send', async () => {
+        const { store, fakes }: Setup = setup(
+          progress(4, { step: 'import', name: 'Product', prefix: 'PRO' }),
+          unconfirmed,
+        );
+        fakes.finish.mockImplementationOnce(() => {
+          fakes.progress.set(progress(5, {}, true));
+          return rejected(problem(409, 'onboarding.wizard-closed'));
+        });
+
+        await store.finish();
+
+        expect(sentKeys(fakes.finish)).toEqual(['k-finish']);
+        expect(fakes.importer.prepare).toHaveBeenCalledExactlyOnceWith({
+          spaceId: 'sp-product',
+          firstListId: 'l-backlog',
+        });
+        expect(fakes.importer.release).not.toHaveBeenCalledWith(false);
+      });
+
+      it('keeps the import and the finish when a replay is refused but the progress is not read again', async () => {
+        const { store, fakes }: Setup = setup(
+          progress(4, { step: 'import', name: 'Product', prefix: 'PRO' }),
+          unconfirmed,
+        );
+        fakes.importer.release.mockClear();
+        fakes.finish.mockRejectedValueOnce(problem(409, 'onboarding.wizard-closed'));
+
+        await store.finish();
+
+        expect(fakes.importer.release).toHaveBeenCalledExactlyOnceWith(true);
+        expect(fakes.importer.prepare).not.toHaveBeenCalled();
+        expect(store.failure()).toBe('unknown');
+        expect(store.closed()).toBe(false);
       });
 
       it('drops the kept file when the assistant was closed without a space', () => {

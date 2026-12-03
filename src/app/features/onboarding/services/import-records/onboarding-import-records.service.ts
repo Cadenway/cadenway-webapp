@@ -60,8 +60,8 @@ const PRESETS: ReadonlySet<string> = new Set(['dev', 'mkt', 'agency', 'blank']);
  *
  * @description
  * The languages a stored finish may name: the locales the application is built in. A finish kept
- * before the body carried a language names none and reads as corrupt: it cannot be sent again as
- * the same body under its key.
+ * before the body carried a language names none and is kept as stored, so it is sent again as the
+ * same body under its key; any other value reads as corrupt.
  *
  * @type {ReadonlySet<string>}
  */
@@ -116,8 +116,8 @@ function isFinish(value: unknown): value is OnboardingImportFinish {
     isText(space.color) &&
     typeof space.preset === 'string' &&
     PRESETS.has(space.preset) &&
-    typeof space.language === 'string' &&
-    LANGUAGES.has(space.language)
+    (space.language === undefined ||
+      (typeof space.language === 'string' && LANGUAGES.has(space.language)))
   );
 }
 

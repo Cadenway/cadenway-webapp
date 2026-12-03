@@ -240,8 +240,15 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   1. sends `finishOnboarding` with the trimmed name, the derived prefix, the template, the
      color and the build's locale as `language` (`en`, or `fr` under `/fr/`; contracts 0.61.0),
      so the template's lists and example tasks are named in the language the preview shows. The
-     language is part of the body (`OnboardingSpace.language`): a finish kept by the other
-     locale's build (the import record below) is sent with a new key. Rollout: this ships only
+     language goes into the body (`OnboardingSpace.language`) only when a new finish is created:
+     a finish whose outcome is unknown is always sent again with its own body and key, whatever
+     the locale of the build that sends it (one kept by the other build, or before the body
+     carried a language, goes out exactly as kept; the gateway names the content in English
+     without one). A replay with a file to import answered `409 onboarding.wizard-closed`
+     settles the held import from the progress that refusal read again, as a reload does: a
+     provisioned space (its first send did create it) receives the import; a progress that could
+     not be read again keeps the file and the finish as sent, with the unknown-outcome error; only
+     a closed assistant without a space drops the file. Rollout: this ships only
      once the gateway that forwards `language` unchanged (Cadenway/cadenway-api-gateway#78) is
      deployed, since `OnboardingFinish` is a closed body.
      After `409 space.prefix-taken` it tries the first two letters followed by `A` to `Z`,
@@ -312,7 +319,7 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
     on:
     - before each `finishOnboarding` of `Create the space` with a file to import (prefix fallbacks
       included), `finishing` with that finish's body (name, prefix, template, color, language;
-      one kept before the body carried a language reads as corrupt), its
+      one kept before the body carried a language is read and sent again as kept), its
       `Idempotency-Key` and its prefix rank, and the creation's `Idempotency-Key` and time zone,
       minted once there and kept for every later send of that creation;
     - before `createImport`, `creating` with the target space and first list, the creation's key

@@ -349,14 +349,15 @@ export interface OnboardingSpace {
    * Property language
    *
    * @description
-   * The locale of the build that sends the finish (`en`, or `fr` under `/fr/`), in which the
-   * template's lists and example tasks are named. Part of the body, so a finish kept by one build
-   * is never sent again under the same key by the other.
+   * The locale of the build that created the finish (`en`, or `fr` under `/fr/`), in which the
+   * template's lists and example tasks are named. Absent from a finish kept before the body
+   * carried a language: it is sent again exactly as kept, and the gateway then names the content
+   * in English.
    *
-   * @type {AppLocale}
+   * @type {AppLocale | undefined}
    * @readonly
    */
-  readonly language: AppLocale;
+  readonly language?: AppLocale;
   // #endregion
 }
 

@@ -100,6 +100,12 @@ describe('onboarding adapter', () => {
       color: 'azur',
       language: 'fr',
     });
+    expect(toFinish({ name: 'Product', prefix: 'PRO', preset: 'blank', color: 'azur' })).toEqual({
+      name: 'Product',
+      prefix: 'PRO',
+      preset: 'blank',
+      color: 'azur',
+    });
   });
 
   it('counts only invited addresses as sent and lists the unknown outcomes as not sent', () => {
