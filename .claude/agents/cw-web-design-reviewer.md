@@ -26,7 +26,7 @@ Visual fidelity.
 ## What to check
 
 1. Compare with the mockup screen in `docs/maquette/source/` (or the live mockup).
-2. Hover is a plain `bg-muted`; the selected item is violet; menus show a check on the right.
+2. Hover is `bg-accent` and keyboard focus `bg-selected`; the selected item is violet; menus show a check on the right.
 3. No native select or date input; no unwanted line wrap; icons and labels vertically centered.
 4. Every state exists: empty, loading skeleton, error with retry.
 

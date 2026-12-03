@@ -303,7 +303,7 @@
             {{ section.title }}
           </legend>
           @for (option of section.options; track option.value; let index = $index) {
-            <div class="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-muted">
+            <div class="flex items-center gap-2 rounded-md px-1.5 py-1 hover:bg-accent">
               <cw-checkbox
                 [id]="checkboxId(section.field, index)"
                 [checked]="isChecked(section.field, option.value)"

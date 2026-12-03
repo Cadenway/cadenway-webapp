@@ -45,7 +45,7 @@
     @for (preset of presets(); track preset.key) {
       <button
         type="button"
-        class="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none hover:bg-muted focus-visible:bg-muted"
+        class="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none motion-reduce:transition-none hover:bg-accent focus-visible:bg-selected"
         (click)="pick(preset.at)"
       >
         <ng-icon
@@ -68,7 +68,7 @@
     @if (custom() === null) {
       <button
         type="button"
-        class="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none hover:bg-muted focus-visible:bg-muted"
+        class="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none motion-reduce:transition-none hover:bg-accent focus-visible:bg-selected"
         (click)="openCustom()"
       >
         <ng-icon
@@ -94,7 +94,7 @@
             <button
               type="button"
               role="radio"
-              class="h-7 truncate rounded-md border px-1 text-xs whitespace-nowrap transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none border-border aria-checked:border-primary/50 aria-checked:bg-primary/10 aria-checked:text-primary"
+              class="h-7 truncate rounded-md border px-1 text-xs whitespace-nowrap transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none border-border aria-checked:border-primary/50 aria-checked:bg-primary/10 aria-checked:text-primary"
               [attr.aria-checked]="pickedDay() === day.offset"
               (click)="pickedDay.set(day.offset)"
             >
@@ -115,7 +115,7 @@
             <button
               type="button"
               role="radio"
-              class="h-7 rounded-md border text-xs whitespace-nowrap tabular-nums transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none border-border aria-checked:border-primary/50 aria-checked:bg-primary/10 aria-checked:text-primary"
+              class="h-7 rounded-md border text-xs whitespace-nowrap tabular-nums transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none border-border aria-checked:border-primary/50 aria-checked:bg-primary/10 aria-checked:text-primary"
               [attr.aria-checked]="pickedHour() === hour"
               (click)="pickedHour.set(hour)"
             >
@@ -175,7 +175,7 @@
       <div class="-mx-1 my-1 h-px bg-border"></div>
       <button
         type="button"
-        class="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap text-destructive outline-hidden transition-colors select-none hover:bg-muted focus-visible:bg-muted"
+        class="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap text-destructive outline-hidden transition-colors select-none motion-reduce:transition-none hover:bg-accent focus-visible:bg-selected"
         (click)="remove()"
       >
         <ng-icon name="phosphorBellSlashBold" class="shrink-0" size="1rem" aria-hidden="true" />
