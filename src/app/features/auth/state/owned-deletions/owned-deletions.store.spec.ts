@@ -92,8 +92,19 @@ describe('OwnedDeletionsStore', () => {
     expect(store.failed()).toBe(false);
   });
 
-  it('tells a failed read, a 503 apart, and reads it again', async () => {
+  it('reads once more at once after a 503 upstream.unavailable', async () => {
     api.listOwnedDeletions.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+    const store: OwnedDeletionsStoreInstance = await create();
+
+    expect(api.listOwnedDeletions).toHaveBeenCalledTimes(2);
+    expect(store.failed()).toBe(false);
+    expect(store.listed()).toEqual([DELETION]);
+  });
+
+  it('tells a 503 answered twice apart, and reads it again', async () => {
+    api.listOwnedDeletions
+      .mockRejectedValueOnce(problem(503, 'upstream.unavailable'))
+      .mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
     const store: OwnedDeletionsStoreInstance = await create();
 
     expect(store.failed()).toBe(true);

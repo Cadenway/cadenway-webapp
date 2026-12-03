@@ -36,6 +36,11 @@ interface GatewayOptions {
   readonly unavailableOrganizations?: boolean;
   /** The browser already has a session. */
   readonly signedIn?: boolean;
+  /**
+   * The first transfer reads answer `503 upstream.unavailable` this many times, then a transfer
+   * proposed by Nora Robert is listed.
+   */
+  readonly transfersOutage?: number;
 }
 
 interface Gateway {
@@ -56,6 +61,7 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
   let session = options.signedIn ?? false;
   let selected = false;
   let organizationLists = 0;
+  let transferReads = 0;
 
   await page.route('**/config.json', async (route: Route) => {
     const origin = new URL(route.request().url()).origin;
@@ -174,9 +180,35 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
       case 'GET /v1/me/invitations':
         await route.fulfill({ json: { items: [], nextCursor: null } });
         return;
-      // No transfer of ownership is proposed to the person; a 503 would show its unavailable state.
+      // No transfer of ownership is proposed to the person, unless an outage hides a pending one.
       case 'GET /v1/me/ownership-transfers':
-        await route.fulfill({ json: { items: [], nextCursor: null } });
+        transferReads += 1;
+        if (options.transfersOutage === undefined) {
+          await route.fulfill({ json: { items: [], nextCursor: null } });
+          return;
+        }
+        if (transferReads <= options.transfersOutage) {
+          await route.fulfill(
+            problem(503, 'upstream.unavailable', { service: 'organization-service' }),
+          );
+          return;
+        }
+        await route.fulfill({
+          json: {
+            items: [
+              {
+                id: '019a7100-0000-7000-8000-000000000001',
+                organization: { id: organization.id, name: 'Atelier Nord', slug: 'atelier-nord' },
+                requestedBy: {
+                  userId: '019a7000-1a2b-7c3d-8e4f-5a6b7c8d9e02',
+                  name: 'Nora Robert',
+                },
+                expiresAt: '2099-12-15T09:00:00Z',
+              },
+            ],
+            nextCursor: null,
+          },
+        });
         return;
       case 'POST /v1/invitation-links/acceptance':
         await route.fulfill({ json: { ...organization, role: 'member' } });
@@ -288,6 +320,27 @@ test('an unavailable organization list offers Retry', async ({ page }) => {
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('button', { name: /Atelier Nord/ })).toBeVisible();
   expect(gateway.calls.filter((call: string) => call === 'GET /v1/organizations')).toHaveLength(2);
+});
+
+test('an outage of the transfers says discreetly they could not be checked, and Retry shows a pending one', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page, { signedIn: true, transfersOutage: 2 });
+
+  await page.goto('organizations');
+
+  const line = page.getByTestId('transfers-unchecked');
+  await expect(line).toHaveText(/Pending ownership transfers could not be checked\./);
+  await expect(page.getByTestId('transfers-error')).toHaveCount(0);
+  expect(
+    gateway.calls.filter((call: string) => call === 'GET /v1/me/ownership-transfers'),
+  ).toHaveLength(2);
+
+  await line.getByRole('button', { name: 'Retry' }).click();
+  await expect(
+    page.getByText('Nora Robert offers you to become the owner of Atelier Nord'),
+  ).toBeVisible();
+  await expect(line).toBeHidden();
 });
 
 test('a provider sign-in starts at the gateway and continues once on return', async ({

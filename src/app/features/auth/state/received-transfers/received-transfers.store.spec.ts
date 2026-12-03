@@ -69,8 +69,19 @@ describe('ReceivedTransfersStore', () => {
     };
   });
 
-  it('tells a 503 upstream.unavailable (the transfers not enabled) from other failures', async () => {
+  it('reads once more at once after a 503 upstream.unavailable', async () => {
     api.listReceivedTransfers.mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+    const store: ReceivedTransfersStoreInstance = await create();
+
+    expect(api.listReceivedTransfers).toHaveBeenCalledTimes(2);
+    expect(store.failed()).toBe(false);
+    expect(store.pending()).toEqual([TRANSFER]);
+  });
+
+  it('tells a 503 upstream.unavailable answered twice from other failures, and Retry recovers the pending transfer', async () => {
+    api.listReceivedTransfers
+      .mockRejectedValueOnce(problem(503, 'upstream.unavailable'))
+      .mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
     const store: ReceivedTransfersStoreInstance = await create();
 
     expect(store.failed()).toBe(true);
