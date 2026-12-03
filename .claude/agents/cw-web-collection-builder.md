@@ -4,6 +4,7 @@ description: "Use to build the space views of cadenway-webapp: list (groups, sub
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: opus
 effort: high
+color: pink
 ---
 
 ## Assignment and execution boundaries

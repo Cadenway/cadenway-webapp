@@ -4,6 +4,7 @@ description: "Use to compare cadenway-webapp data access with the installed @cad
 tools: Skill, Read, Grep, Glob, Bash
 model: opus
 effort: high
+color: yellow
 ---
 
 ## Assignment and execution boundaries

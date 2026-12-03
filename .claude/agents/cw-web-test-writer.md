@@ -4,6 +4,7 @@ description: "Use to write unit and component tests for cadenway-webapp with Vit
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: high
+color: green
 ---
 
 ## Assignment and execution boundaries

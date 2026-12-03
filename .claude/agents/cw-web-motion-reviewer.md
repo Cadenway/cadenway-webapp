@@ -4,6 +4,7 @@ description: "Use to review cadenway-webapp animations against the guide: menu b
 tools: Skill, Read, Grep, Glob, Bash
 model: sonnet
 effort: medium
+color: yellow
 ---
 
 ## Assignment and execution boundaries

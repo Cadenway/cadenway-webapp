@@ -4,6 +4,7 @@ description: "Use to change routing in cadenway-webapp: lazy feature routes, aut
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: opus
 effort: high
+color: blue
 ---
 
 ## Assignment and execution boundaries

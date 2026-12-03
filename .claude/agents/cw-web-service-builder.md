@@ -4,6 +4,7 @@ description: "Use to build data access in cadenway-webapp: services over the gen
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: high
+color: blue
 ---
 
 ## Assignment and execution boundaries

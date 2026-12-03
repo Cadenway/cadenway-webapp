@@ -4,6 +4,7 @@ description: "Use to audit cadenway-webapp accessibility: ARIA roles of menus, l
 tools: Skill, Read, Grep, Glob, Bash
 model: sonnet
 effort: high
+color: yellow
 ---
 
 ## Assignment and execution boundaries

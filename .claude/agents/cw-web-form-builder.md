@@ -4,6 +4,7 @@ description: "Use to build forms of cadenway-webapp with Signal Forms: task crea
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: high
+color: pink
 ---
 
 ## Assignment and execution boundaries

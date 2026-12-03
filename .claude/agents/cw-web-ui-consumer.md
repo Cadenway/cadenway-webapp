@@ -4,6 +4,7 @@ description: "Use to compose rich screens of cadenway-webapp from @cadenway/ui a
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: high
+color: pink
 ---
 
 ## Assignment and execution boundaries

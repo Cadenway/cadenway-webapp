@@ -4,6 +4,7 @@ description: "Use to review a cadenway-webapp change for feature ownership, impo
 tools: Skill, Read, Grep, Glob, Bash
 model: opus
 effort: xhigh
+color: yellow
 ---
 
 ## Assignment and execution boundaries

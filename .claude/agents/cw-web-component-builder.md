@@ -4,6 +4,7 @@ description: "Use to build pages and ordinary presentational components of caden
 tools: Skill, Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: high
+color: pink
 ---
 
 ## Assignment and execution boundaries
