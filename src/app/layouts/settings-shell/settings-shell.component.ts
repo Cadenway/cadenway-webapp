@@ -29,7 +29,7 @@ import {
  * scrolls; from 768 px the two columns sit side by side without wrapping and scroll on their own.
  * Contributions render in ascending order and an empty slot renders nothing, the settings
  * navigation landmark included. The `overlays` render after the panel, then the one `cw-toaster`
- * of the shell, where `CwToastService` shows the settings sections' toasts (with Undo), above the
+ * of the shell, where `CwToastService` shows the settings sections' toasts (with Undo and a close button on every toast), above the
  * tab bar below 768 px. The layout
  * provides the `@cadenway/ui` locale from `LOCALE_ID` and the phone sheets to its subtree; the
  * toaster's texts come from the root providers (`provideCadenwayToastLabels()`).

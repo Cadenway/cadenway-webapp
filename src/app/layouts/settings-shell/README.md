@@ -26,7 +26,7 @@ Without a label, the navigation has no `aria-label`.
 | `settingsNavigation` | `SETTINGS_SHELL_SETTINGS_NAVIGATION_SLOT` | The settings `nav` (back link, account and organization groups)              |
 | `overlays`           | `SETTINGS_SHELL_OVERLAYS_SLOT`            | After the panel (command palette, shortcuts dialog, reauthentication dialog) |
 
-The shell renders one `cw-toaster` after the overlays, where the settings sections show their toasts (with Undo) through `CwToastService`; its texts come from `provideCadenwayToastLabels()` in the root providers (`@@core.ui-labels.toast.*` ids). The rail's `Search` opens the command palette of the `overlays` slot, as in `Compte.dc.html` (lines 41-44).
+The shell renders one `cw-toaster` after the overlays, where the settings sections show their toasts (with Undo) through `CwToastService`; its texts come from `provideCadenwayToastLabels()` in the root providers (`@@core.ui-labels.toast.*` ids). Every toast carries the close button (`closeButton`, `Close the notification`) as in the mockup's toast, so an error toast, which stays until closed, can always be dismissed. The rail's `Search` opens the command palette of the `overlays` slot, as in `Compte.dc.html` (lines 41-44).
 
 - Contributions render in ascending `order` through `NgComponentOutlet` with their `inputs`.
 - An empty slot renders nothing: without contributions there is no settings navigation landmark.
