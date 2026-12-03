@@ -19,6 +19,7 @@ import {
   OrganizationPin,
   readProblem,
 } from '@core/api';
+import { LocaleService } from '@core/locale';
 import {
   NAVIGATION_REFRESH,
   type NavigationRefreshPort,
@@ -201,7 +202,10 @@ function prefixCandidates(name: string): readonly string[] {
  * Function sameDraft
  *
  * @description
- * Whether two finish bodies are equal, so the idempotency key of the first may be sent again.
+ * Whether the draft shown is still the one of a finish whose outcome is unknown, so that finish is
+ * sent again with its own body and key. The language is left out: a finish kept by the other
+ * locale's build, or before the body carried a language, goes out exactly as it was first sent
+ * until its outcome is settled.
  *
  * @param {OnboardingSpace} left - A body.
  * @param {OnboardingSpace} right - Another body.
@@ -964,6 +968,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         _router: inject(Router),
         _toasts: inject(CwToastService),
         _locale: inject(LOCALE_ID),
+        _language: inject(LocaleService).current,
         _runs: runs,
       };
     }),
@@ -1456,6 +1461,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           prefix: prefixes.at(rank) ?? '',
           preset,
           color,
+          language: store._language,
         });
         const pending: FinishAttempt | null = store._attempt();
         const resumed: FinishAttempt | null =
@@ -1497,6 +1503,26 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
             const problem: ApiProblem | null = readProblem(error);
             const code: string | null = problem?.code ?? null;
             if (code === 'onboarding.wizard-closed') {
+              if (importing && key === resumed?.key) {
+                // A replay: the first send of this body may be the one that provisioned the space,
+                // so the held import is settled from the progress the refusal read again.
+                const read: OnboardingProgress | null = store._onboarding.progress();
+                if (read?.provisioning) {
+                  patchState(store, { _attempt: null });
+                  await complete(organization, space, read, importing);
+                  return;
+                }
+                if (read === null || read.wizard.status === 'in-progress') {
+                  // The progress could not be read again: keep the import and the finish as sent.
+                  store._import.release(true);
+                  patchState(store, {
+                    finishing: false,
+                    failure: 'unknown',
+                    _attempt: { space, key, rank },
+                  });
+                  return;
+                }
+              }
               store._import.release(false);
               openProvisioned(organization.id);
               return;

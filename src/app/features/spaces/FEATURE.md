@@ -965,6 +965,8 @@ text file to the browser's download through a temporary object URL (false when t
   rules.
 - `@core/routing` (`AppLinkService`): the copied list and task addresses and the public form link
   carry the current locale segment (`<origin>/<locale>/<slug>/l/<listId>`).
+- `@core/locale` (`LocaleService.current`): the build's locale `SpacesApi.createSpace` sends as
+  `language`.
 - `@core/api` (problem readers), `@core/realtime` (`watch({ kind: 'list' })`), `@shared/layout-slot`
   (`SlotFeature`, `SHELL_SIDEBAR`) and `@shared/route-errors`.
 - Errors' `.` entry: the `RouteErrorData` type of the `list` route's `data`.
@@ -1012,7 +1014,10 @@ text file to the browser's download through a temporary object URL (false when t
     `openDialog` by the rail, the sidebar, the overview and the list page, rendered by the
     sidebar). Its writes: `updateSpace`, `deleteSpace`, `updateList` and `archiveList` change the
     sidebar at once and restore it when refused (`updateSpace` and `updateList` send the shown
-    version as `If-Match`); `createSpace` (`409 space.prefix-taken` reported to the dialog) and
+    version as `If-Match`); `createSpace` (`409 space.prefix-taken` reported to the dialog; it
+    sends the build's locale as `language`, `en` or `fr` under `/fr/` (contracts 0.61.0), which
+    names the first list "First list" in English; this ships only once the gateway that forwards
+    `language` unchanged, Cadenway/cadenway-api-gateway#78, is deployed) and
     `createList` each keep one idempotency key per organization and draft (and space, for a list),
     reused by a retry and renewed when the dialog closes or the organization changes, and read the
     sidebar again and open the new space; `unarchiveList` and `removeList` serve the undos. The recorded lists and

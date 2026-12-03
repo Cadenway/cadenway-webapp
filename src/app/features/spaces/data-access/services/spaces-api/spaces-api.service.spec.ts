@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { SpacesService } from '@cadenway/api-client';
 import { delay, NEVER, of, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { UnavailableRouteError } from '@shared/route-errors';
 
@@ -63,6 +63,10 @@ describe('SpacesApi', () => {
     };
     TestBed.configureTestingModule({ providers: [{ provide: SpacesService, useValue: spaces }] });
     api = TestBed.inject(SpacesApi);
+  });
+
+  afterEach(() => {
+    $localize.locale = 'en';
   });
 
   it('follows every page of the spaces', async () => {
@@ -129,6 +133,7 @@ describe('SpacesApi', () => {
         icon: null,
         color: 'gris',
         visibility: 'private',
+        language: 'en',
       },
       { headers: { 'Idempotency-Key': 'key-1' } },
     );
@@ -146,5 +151,28 @@ describe('SpacesApi', () => {
     );
     await api.deleteSpace('sp-hr');
     expect(spaces['deleteSpace']).toHaveBeenCalledWith('sp-hr');
+  });
+
+  it('names the first list in French in the French build', async () => {
+    $localize.locale = 'fr';
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: SpacesService, useValue: spaces }] });
+
+    await TestBed.inject(SpacesApi).createSpace(
+      {
+        name: 'HR',
+        prefix: 'HR',
+        description: null,
+        icon: null,
+        color: 'gris',
+        private: false,
+      },
+      'key-2',
+    );
+
+    expect(spaces['createSpace']).toHaveBeenCalledWith(
+      expect.objectContaining({ visibility: 'organization', language: 'fr' }),
+      { headers: { 'Idempotency-Key': 'key-2' } },
+    );
   });
 });

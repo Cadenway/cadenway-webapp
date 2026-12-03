@@ -1,3 +1,4 @@
+import type { AppLocale } from '@core/locale';
 import type { LookColor } from '@features/spaces/utils/space-look';
 
 import type {
@@ -343,6 +344,20 @@ export interface OnboardingSpace {
    * @readonly
    */
   readonly color: LookColor;
+
+  /**
+   * Property language
+   *
+   * @description
+   * The locale of the build that created the finish (`en`, or `fr` under `/fr/`), in which the
+   * template's lists and example tasks are named. Absent from a finish kept before the body
+   * carried a language: it is sent again exactly as kept, and the gateway then names the content
+   * in English.
+   *
+   * @type {AppLocale | undefined}
+   * @readonly
+   */
+  readonly language?: AppLocale;
   // #endregion
 }
 

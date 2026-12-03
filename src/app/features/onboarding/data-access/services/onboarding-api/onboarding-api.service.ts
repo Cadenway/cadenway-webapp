@@ -167,7 +167,8 @@ export class OnboardingApi {
    *
    * @description
    * Provisions the first space with its template's lists and example tasks and finishes the
-   * assistant, in one transaction. The idempotency key replays the original answer for 24 hours:
+   * assistant, in one transaction. The space's `language` (the build's locale) names the lists and
+   * example tasks. The idempotency key replays the original answer for 24 hours:
    * send the same key again after an unknown outcome, and a new key with any other body (a reused
    * key with another body is refused with `422 idempotency.key-reused`).
    *

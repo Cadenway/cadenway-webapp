@@ -1,5 +1,7 @@
 import { DOCUMENT, inject, Service } from '@angular/core';
 
+import { APP_LOCALES } from '@core/locale';
+
 import type { OnboardingSpace } from '../../models/onboarding/onboarding.interface';
 import type {
   OnboardingImportFinish,
@@ -54,6 +56,18 @@ const STEPS: ReadonlySet<string> = new Set([
 const PRESETS: ReadonlySet<string> = new Set(['dev', 'mkt', 'agency', 'blank']);
 
 /**
+ * Constant LANGUAGES
+ *
+ * @description
+ * The languages a stored finish may name: the locales the application is built in. A finish kept
+ * before the body carried a language names none and is kept as stored, so it is sent again as the
+ * same body under its key; any other value reads as corrupt.
+ *
+ * @type {ReadonlySet<string>}
+ */
+const LANGUAGES: ReadonlySet<string> = new Set<string>(APP_LOCALES);
+
+/**
  * Function isText
  *
  * @description
@@ -101,7 +115,9 @@ function isFinish(value: unknown): value is OnboardingImportFinish {
     isText(space.prefix) &&
     isText(space.color) &&
     typeof space.preset === 'string' &&
-    PRESETS.has(space.preset)
+    PRESETS.has(space.preset) &&
+    (space.language === undefined ||
+      (typeof space.language === 'string' && LANGUAGES.has(space.language)))
   );
 }
 

@@ -388,6 +388,16 @@ test('sign-up verifies the address with its code', async ({ page }) => {
   await page.getByRole('button', { name: 'Create my account' }).click();
 
   await expect(page).toHaveURL(/\/signup\/verify$/);
+  // The English build signs up in English: the account and its code email are in `en`.
+  expect(gateway.bodies.get('POST /v1/auth/sign-up')).toEqual([
+    {
+      name: 'Camille Martin',
+      email,
+      password: 'atelier-nord-2026',
+      acceptTerms: true,
+      language: 'en',
+    },
+  ]);
   await expect(page.getByRole('heading', { name: 'Confirm your email address' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Resend the code in 0:/ })).toBeDisabled();
   await typeCode(page, 'Verification code', '654321');

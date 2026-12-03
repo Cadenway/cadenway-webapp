@@ -18,6 +18,7 @@ import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/brow
 import { defer, firstValueFrom, fromEvent, map, type Observable, takeUntil, timeout } from 'rxjs';
 
 import { readProblem } from '@core/api';
+import { LocaleService } from '@core/locale';
 
 import type {
   FederatedProvider,
@@ -179,6 +180,17 @@ export class AuthApi {
    * @readonly
    */
   private readonly securityKey: SecurityKeyService = inject(SecurityKeyService);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * The locale of this build (`en`, or `fr` under `/fr/`), sent as the language of a new account.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
 
   /**
    * Property mutations
@@ -473,6 +485,8 @@ export class AuthApi {
    *
    * @description
    * Creates an unverified account and sends a 6-digit code to its address. Opens no session.
+   * Sends the locale of this build as `language`: it becomes the language of the account and of
+   * the email that carries the code.
    *
    * @param {{ readonly name: string; readonly email: string; readonly password: string }} account -
    * The sign-up form values.
@@ -483,7 +497,9 @@ export class AuthApi {
     readonly email: string;
     readonly password: string;
   }): Promise<void> {
-    await firstValueFrom(this.auth.signUp({ ...account, acceptTerms: true }));
+    await firstValueFrom(
+      this.auth.signUp({ ...account, acceptTerms: true, language: this.locale.current }),
+    );
   }
 
   /**
