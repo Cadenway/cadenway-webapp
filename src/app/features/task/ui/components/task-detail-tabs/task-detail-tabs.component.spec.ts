@@ -269,6 +269,14 @@ describe('TaskDetailTabs', () => {
     expect(takeTab).toHaveBeenCalledWith('CAD-482');
   });
 
+  it('scrolls the tab row around the list, so the active underline never adds a vertical scrollbar', () => {
+    const row: HTMLElement | null = document.querySelector<HTMLElement>(
+      '[data-testid="task-detail-tabs-row"]',
+    );
+    const list: HTMLElement | null = document.querySelector<HTMLElement>('[role="tablist"]');
+    expect(row).not.toBeNull();
+    expect(list?.parentElement).toBe(row);
+  });
   it('opens on the tab the opening asked for and focuses the new-subtask field', async () => {
     fixture.destroy();
     takeTab.mockReturnValue('subtasks');
