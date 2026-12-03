@@ -8,7 +8,7 @@
       class="flex size-11 items-center justify-center rounded-full bg-jade/15"
       aria-hidden="true"
     >
-      <ng-icon name="phosphorCheckCircleFill" class="text-jade" size="1.5rem" />
+      <ng-icon name="phosphorCheckCircleBold" class="text-jade" size="1.5rem" />
     </span>
     <h2 class="text-lg font-semibold" i18n="@@intake.sent.title">Request sent</h2>
     <p class="max-w-sm text-sm text-muted-foreground">{{ sentText() }}</p>
@@ -41,7 +41,7 @@
   <form class="flex flex-col gap-5" novalidate (submit)="send($event)">
     @if (errorSummary(); as summary) {
       <p role="alert" class="flex items-center gap-1.5 text-sm font-medium text-destructive">
-        <ng-icon name="phosphorWarningCircleFill" class="shrink-0" aria-hidden="true" />{{
+        <ng-icon name="phosphorWarningCircleBold" class="shrink-0" aria-hidden="true" />{{
           summary
         }}
       </p>
@@ -65,7 +65,7 @@
           [id]="ids + '-title-error'"
           class="flex items-center gap-1 text-xs font-medium text-destructive"
         >
-          <ng-icon name="phosphorWarningCircleFill" class="shrink-0" aria-hidden="true" />{{
+          <ng-icon name="phosphorWarningCircleBold" class="shrink-0" aria-hidden="true" />{{
             error
           }}
         </p>
@@ -99,7 +99,7 @@
             [id]="ids + '-description-error'"
             class="flex items-center gap-1 text-xs font-medium text-destructive"
           >
-            <ng-icon name="phosphorWarningCircleFill" class="shrink-0" aria-hidden="true" />{{
+            <ng-icon name="phosphorWarningCircleBold" class="shrink-0" aria-hidden="true" />{{
               error
             }}
           </p>
@@ -134,7 +134,7 @@
             </cw-select>
             @if (errorOf(requestForm.priority); as error) {
               <p class="flex items-center gap-1 text-xs font-medium text-destructive">
-                <ng-icon name="phosphorWarningCircleFill" class="shrink-0" aria-hidden="true" />{{
+                <ng-icon name="phosphorWarningCircleBold" class="shrink-0" aria-hidden="true" />{{
                   error
                 }}
               </p>
@@ -162,7 +162,7 @@
             />
             @if (errorOf(requestForm.dueDate); as error) {
               <p class="flex items-center gap-1 text-xs font-medium text-destructive">
-                <ng-icon name="phosphorWarningCircleFill" class="shrink-0" aria-hidden="true" />{{
+                <ng-icon name="phosphorWarningCircleBold" class="shrink-0" aria-hidden="true" />{{
                   error
                 }}
               </p>
@@ -202,7 +202,7 @@
         </p>
         @if (errorOf(requestForm.contactEmail); as error) {
           <p class="flex items-center gap-1 text-xs font-medium text-destructive">
-            <ng-icon name="phosphorWarningCircleFill" class="shrink-0" aria-hidden="true" />{{
+            <ng-icon name="phosphorWarningCircleBold" class="shrink-0" aria-hidden="true" />{{
               error
             }}
           </p>
@@ -261,7 +261,7 @@
         }
         @if (filesError(); as error) {
           <p class="flex items-center gap-1 text-xs font-medium text-destructive">
-            <ng-icon name="phosphorWarningCircleFill" class="shrink-0" aria-hidden="true" />{{
+            <ng-icon name="phosphorWarningCircleBold" class="shrink-0" aria-hidden="true" />{{
               error
             }}
           </p>

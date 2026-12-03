@@ -123,7 +123,7 @@ interface KeyNameModel {
             class="flex items-center gap-1 text-xs font-medium text-destructive"
           >
             <ng-icon
-              name="phosphorWarningCircleFill"
+              name="phosphorWarningCircleBold"
               size="0.875rem"
               class="shrink-0"
               aria-hidden="true"

@@ -101,7 +101,7 @@ import { NgIcon } from '@ng-icons/core';
         data-testid="profile-photo-failed"
       >
         <ng-icon
-          name="phosphorWarningCircleFill"
+          name="phosphorWarningCircleBold"
           size="0.875rem"
           class="shrink-0"
           aria-hidden="true"

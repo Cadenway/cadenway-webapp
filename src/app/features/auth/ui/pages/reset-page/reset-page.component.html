@@ -20,7 +20,7 @@
         <div class="flex flex-col items-center gap-3 text-center">
           <div class="flex size-10 items-center justify-center rounded-lg bg-muted">
             <ng-icon
-              name="phosphorWarningCircleFill"
+              name="phosphorWarningCircleBold"
               size="1.25rem"
               class="text-destructive"
               aria-hidden="true"
@@ -50,7 +50,7 @@
           <div class="flex flex-col items-center gap-3 text-center" aria-live="polite">
             <div class="flex size-10 items-center justify-center rounded-lg bg-muted">
               <ng-icon
-                name="phosphorCheckCircleFill"
+                name="phosphorCheckCircleBold"
                 size="1.25rem"
                 class="text-jade"
                 aria-hidden="true"
@@ -146,7 +146,7 @@
             <cw-password-strength #strength [value]="model().password" [minLength]="12" />
             @if (resetForm.password().touched() && resetForm.password().invalid()) {
               <p role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive">
-                <ng-icon name="phosphorWarningCircleFill" size="0.875rem" aria-hidden="true" />
+                <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
                 {{ resetForm.password().errors()[0]?.message }}
               </p>
             }
@@ -174,7 +174,7 @@
                 id="rp-confirm-help"
                 class="flex items-center gap-1 text-xs font-medium text-destructive"
               >
-                <ng-icon name="phosphorWarningCircleFill" size="0.875rem" aria-hidden="true" />
+                <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
                 {{ resetForm.confirmation().errors()[0]?.message }}
               </p>
             } @else if (model().confirmation !== '') {
@@ -182,7 +182,7 @@
                 id="rp-confirm-help"
                 class="flex items-center gap-1 text-xs font-medium text-jade-text"
               >
-                <ng-icon name="phosphorCheckCircleFill" size="0.875rem" aria-hidden="true" />
+                <ng-icon name="phosphorCheckCircleBold" size="0.875rem" aria-hidden="true" />
                 <span i18n="@@auth.reset.match">The passwords match.</span>
               </p>
             }
