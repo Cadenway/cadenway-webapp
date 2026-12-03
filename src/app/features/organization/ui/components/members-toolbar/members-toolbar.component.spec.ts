@@ -115,6 +115,36 @@ describe('MembersToolbar', () => {
     expect(picked).toEqual(['admin']);
   });
 
+  it('closes either menu when its chosen option is picked again', async () => {
+    const fixture: ComponentFixture<MembersToolbar> = render('all', 'offline');
+    const roles: MemberRoleFilter[] = [];
+    const presences: MemberPresenceFilter[] = [];
+    fixture.componentInstance.roleChanged.subscribe((role: MemberRoleFilter): void => {
+      roles.push(role);
+    });
+    fixture.componentInstance.presenceChanged.subscribe((presence: MemberPresenceFilter): void => {
+      presences.push(presence);
+    });
+
+    for (const [trigger, option] of [
+      ['members-role-trigger', 'members-role-all'],
+      ['members-presence-trigger', 'members-presence-offline'],
+    ] as const) {
+      find(trigger)?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(find(trigger)?.getAttribute('aria-expanded')).toBe('true');
+
+      find(option)?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(find(trigger)?.getAttribute('aria-expanded')).toBe('false');
+    }
+    expect(roles).toEqual([]);
+    expect(presences).toEqual([]);
+  });
+
   it('counts the presence choices', async () => {
     const fixture: ComponentFixture<MembersToolbar> = render();
 

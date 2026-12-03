@@ -98,13 +98,14 @@
   ariaLabel="Filter by role"
   i18n-ariaLabel="@@organization.members.filter-role"
 >
-  <cw-menu-radio-group [value]="role()" (valueChange)="pickRole($event); roleMenu.close()">
+  <cw-menu-radio-group [value]="role()" (valueChange)="pickRole($event)">
     @for (option of roleOptions(); track option.value) {
       <button
         cwMenuItemRadio
         [value]="option.value"
         [attr.aria-label]="option.spoken"
         [attr.data-testid]="'members-role-' + option.value"
+        (click)="roleMenu.close()"
       >
         {{ option.label }}
         @if (option.count !== undefined) {
@@ -123,16 +124,14 @@
   ariaLabel="Filter by presence"
   i18n-ariaLabel="@@organization.members.filter-presence"
 >
-  <cw-menu-radio-group
-    [value]="presence()"
-    (valueChange)="pickPresence($event); presenceMenu.close()"
-  >
+  <cw-menu-radio-group [value]="presence()" (valueChange)="pickPresence($event)">
     @for (option of presenceOptions(); track option.value) {
       <button
         cwMenuItemRadio
         [value]="option.value"
         [attr.aria-label]="option.spoken"
         [attr.data-testid]="'members-presence-' + option.value"
+        (click)="presenceMenu.close()"
       >
         @if (option.value === 'online') {
           <span class="size-2 shrink-0 rounded-full bg-jade" aria-hidden="true"></span>
