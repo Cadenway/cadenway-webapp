@@ -233,18 +233,18 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   the checklist, else 80 % in review and 40 % in progress. The dated milestones are also drawn as
   full-height lines (`milestoneDisplay="lines"`). The off-window chips reveal a bar outside the
   period.
-- Toolbar: the period, the hint (from 1280 px), the `Time scale` switch (`cw-tabs` `segmented`
-  `sm`, the mockup's segmented `Day` / `Week` / `Month`), zoom out and in with
+- Toolbar: the period, the hint (from 1280 px), the `Time scale` switch (`cw-toggle-group`
+  `variant="segmented"`, the mockup's `Day` / `Week` / `Month` radio group), zoom out and in with
   `<scale> · <n>%`, `Fit` (`cw-timeline`'s `fit()`; `Nothing to fit` without a dated task),
   `Today` and the previous and next periods (a week by day, four weeks by week, three months by
   month, a month end staying a month end). Ctrl + wheel, Ctrl +/−, T, J/S/M and Page Up/Down
   come from the brick. The mockup's `Dependencies` toggle is not shown: dependencies are read
   task by task only, so the chart has none to draw.
-- Empty: a read without a task shows the timeline's empty text for now. The `ganttEmpty` template
-  holds the mockup-style `cw-empty` for `cw-timeline`'s `emptyTemplate` input (the next
-  `@cadenway/ui` minor, which also fills the grid to the chart's height): `No task matches the
-search or the filters.` and `Clear filters` (search, filters and `Milestones`) when the view is
-  narrowed, else `No task in this list` and `Create a task`.
+- Empty: a read without a task keeps the grid down to the chart's bottom and centres the
+  `ganttEmpty` template over it (`cw-timeline`'s `emptyTemplate`, a mockup-style `cw-empty`):
+  `No task matches the search or the filters.` and `Clear filters` (search, filters and
+  `Milestones`) when the view is narrowed, else `No task in this list` and `Create a task`. Under
+  768 px the shorter chart drops the empty state's icon so it fits under the ruler.
 - Writes go through `ViewTaskWritesStore.updateFields`, with `<key> rescheduled` /
   `From 3 to 7 November.` and `Undo`, and send only what changed. `updateTask` moves an existing
   start by as many days as a new due date unless the patch sets `startDate` too
