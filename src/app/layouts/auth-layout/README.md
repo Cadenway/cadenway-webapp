@@ -2,7 +2,7 @@
 
 **Reading guide:** [Architecture](../../../../docs/architecture.md#layouts-and-slots) · [Layout slots](../../shared/layout-slot/README.md).
 
-The sign-in frame of mockup `Main.dc.html`, shared by the sign-in, sign-up, verification and password screens. A 56 px header holds the Cadenway lockup (`cw-logo variant="lockup"`, linking to `/`) and the header actions. A column centres the routed screen, and a footer holds the legal and help links.
+The sign-in frame of mockup `Main.dc.html`, shared by the sign-in, sign-up, verification and password screens. A 56 px header holds the Cadenway lockup (`cw-logo variant="lockup"`, linking to `/`) and the header actions. A column centres the routed screen and gives its host the full row, so the screen's own max-w is reached instead of the width of its content; a footer holds the legal and help links.
 
 The layout draws no card and fixes no width. Each screen owns its card and its width: 400 px in `Main`, 420 or 520 px elsewhere. It also owns the line below the card in `Main`, `Inscription` and `MotDePasseOublie`.
 
