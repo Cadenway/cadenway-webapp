@@ -292,11 +292,17 @@ column but the name, the custom fields marked `Custom`, and `Show all`. A virtua
 `cw-data-table` shows one flat row per task, as the mockup's spreadsheet does (no group rows
 whatever the view's grouping, no selection column, no desktop row `…` button): the name (the
 status icon, named for assistive technologies, before it whenever the status column is not
-shown: hidden by the user, `nameStatus` of the mockup, or dropped by the phone grid; the key from
-768 px; an open button),
+shown: hidden by the user, `nameStatus` of the mockup; the key from 768 px; an open button, plus a
+`…` button on phones and touch screens),
 status, priority, assignees, due date, estimate, time spent, labels, list, then the space's custom
 fields in their position order. The contract's `points` and `client` sheet
 columns name the mockup's seed fields: the sheet draws the space's real custom fields instead.
+
+The table takes the brick's sheet options (`@cadenway/ui` 0.21.0): `cellBorders` (a vertical line on
+every cell), `[stickyColumns]="1"` (the name pinned at the left with the header and footer cells),
+`phoneLayout="scroll"` (below 768 px the desktop grid keeps every column at the mockup's width and
+scrolls sideways) and a `cwHeaderCell` template on the custom fields (`#` icon for a number, `T` icon
+for a text).
 
 - `SHEET_VIEW_PROVIDERS` (`state/sheet-view`) provides `TaskStatusChangesStore`,
   `SheetTasksApi` (`data-access/services/sheet-tasks-api`), also in place of `ListTasksApi`, the
@@ -355,14 +361,6 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
     task detail.
   - The due date edits with the browser's date field, without the mockup's `Today` and `Clear`
     popover; emptying it clears the due date.
-  - A custom field header has no type icon.
-  - Under 768 px the table shows its phone grid (the name, with its status icon, open and `…`
-    buttons but not its key, and the estimate) instead of the mockup's horizontal scroll, so the
-    name stays readable at 375 px.
-  - `cw-data-table` (`@cadenway/ui` 0.20.1) draws row lines only: the mockup's vertical cell
-    lines (`border-r border-border` on every header, body and footer cell) and its name column
-    pinned at the left while the grid scrolls sideways (`sticky left-0`) need a generic option of
-    the brick in cadenway-design-system (cell lines and a sticky first column), then a bump here.
   - No realtime notice covers custom field definitions or time entries (G13).
 
 | Unit                                                                                 | Reason                                          |

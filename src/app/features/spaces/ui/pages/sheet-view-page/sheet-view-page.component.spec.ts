@@ -1,10 +1,11 @@
-import { signal } from '@angular/core';
+import { type DebugElement, signal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { CwDataTable } from '@cadenway/ui/components/data-table';
 import { CwToastService } from '@cadenway/ui/components/toast';
+import { NgIcon } from '@ng-icons/core';
 import { of, Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -485,6 +486,23 @@ describe('SheetViewPage', () => {
     expect(textOf(fixture)).toContain('Σ 3 h');
   });
 
+  it('draws cell lines, pins the name, scrolls on phones and types the custom field header', async () => {
+    const fixture: ComponentFixture<SheetViewPage> = await render();
+    const grid: CwDataTable<SheetRow> = table(fixture);
+    expect(grid.cellBorders()).toBe(true);
+    expect(grid.stickyColumns()).toBe(1);
+    expect(grid.phoneLayout()).toBe('scroll');
+    const headerIcons: string[] = fixture.debugElement
+      .queryAll(By.directive(NgIcon))
+      .filter((icon: DebugElement) =>
+        (icon.nativeElement as HTMLElement)
+          .closest('[role="columnheader"]')
+          ?.textContent.includes('Points'),
+      )
+      .map((icon: DebugElement) => (icon.componentInstance as NgIcon).name() as string);
+    expect(headerIcons).toContain('phosphorHashBold');
+  });
+
   it('shows a flat grid edited on a click, whatever the view grouping, without selection', async () => {
     const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
     view.setGroupBy('status');
@@ -500,14 +518,14 @@ describe('SheetViewPage', () => {
     expect(button('Mark done')).toBeUndefined();
   });
 
-  it('names the status in the name cell for the phone grid and when the column is hidden', async () => {
+  it('names the status in the name cell only when the status column is hidden', async () => {
     const fixture: ComponentFixture<SheetViewPage> = await render();
     const host: HTMLElement = fixture.nativeElement as HTMLElement;
     const nameStatus: () => Element | null | undefined = () =>
       [...host.querySelectorAll('[role="gridcell"]')]
         .find((cell: Element) => cell.textContent.includes('Redesign the SSO sign-in screen'))
         ?.querySelector('[data-testid="sheet-name-status"]');
-    expect(nameStatus()?.textContent.trim()).toBe('To do');
+    expect(nameStatus()).toBeNull();
     TestBed.inject(ListViewStore).setPresentation({ hiddenSheetColumns: ['status'] });
     await settle(fixture);
     expect(nameStatus()?.querySelector('cw-status-icon')).not.toBeNull();

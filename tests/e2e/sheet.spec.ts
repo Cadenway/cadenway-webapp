@@ -340,16 +340,18 @@ test('a click edits a cell, Enter validates and Escape cancels', async ({ page }
 });
 
 test.describe('at 375 px', () => {
-  test('the name cell shows the status, opens the task and the task menu', async ({ page }) => {
+  test('the grid scrolls sideways with every column, opens the task and the task menu', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     const gateway = await stubGateway(page);
     await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
     const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
     const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
 
-    await expect(row.getByTestId('sheet-name-status')).toBeVisible();
-    await expect(row.getByTestId('sheet-name-status')).toHaveText('In progress');
-    await expect(grid.getByRole('columnheader', { name: 'Status' })).toBeHidden();
+    await expect(row.getByTestId('sheet-name-status')).toBeHidden();
+    await expect(grid.getByRole('columnheader', { name: 'Status' })).toHaveCount(1);
+    await expect(grid.getByRole('columnheader', { name: 'Client' })).toHaveCount(1);
 
     await row.getByRole('button', { name: 'Actions on CAD-482' }).click();
     await expect(page.getByRole('menu')).toBeVisible();
