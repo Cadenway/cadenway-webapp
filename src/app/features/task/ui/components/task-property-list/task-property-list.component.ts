@@ -32,8 +32,10 @@ import type { TaskListOption } from '../../dialogs/task-list-picker-dialog/task-
       [cwMenuTriggerFor]="menu"
       data-testid="task-property-list"
     >
-      <span class="truncate">{{ listName() }}</span>
-      <span class="truncate text-xs text-muted-foreground">{{ spaceName() }}</span>
+      <span class="flex min-w-0 items-baseline gap-2">
+        <span class="truncate">{{ listName() }}</span>
+        <span class="truncate text-xs text-muted-foreground">{{ spaceName() }}</span>
+      </span>
     </button>
     <cw-menu #menu align="end" ariaLabel="List" i18n-ariaLabel="@@task.properties.list">
       @for (list of lists(); track list.id) {

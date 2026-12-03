@@ -4,15 +4,17 @@
   (click)="opened.emit()"
 >
   <cw-status-icon [status]="shown()" [from]="from()" [milestone]="task().milestone" size="4" />
-  <span
-    class="truncate font-medium"
-    [class.text-muted-foreground]="shown() === 'done' || shown() === 'cancelled'"
-    [class.line-through]="shown() === 'cancelled'"
-    >{{ task().name }}</span
-  >
-  <span class="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{{
-    task().key
-  }}</span>
+  <span class="flex min-w-0 items-baseline gap-2">
+    <span
+      class="truncate font-medium"
+      [class.text-muted-foreground]="shown() === 'done' || shown() === 'cancelled'"
+      [class.line-through]="shown() === 'cancelled'"
+      >{{ task().name }}</span
+    >
+    <span class="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{{
+      task().key
+    }}</span>
+  </span>
   @if (recurrenceTitle()) {
     <ng-icon
       name="phosphorRepeatBold"

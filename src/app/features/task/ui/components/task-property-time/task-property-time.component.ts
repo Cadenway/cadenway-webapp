@@ -342,12 +342,14 @@ interface TimeEntryRow {
                     [title]="row.author.name"
                     >{{ row.author.initials }}</span
                   >
-                  <span class="w-14 shrink-0 font-medium whitespace-nowrap tabular-nums">{{
-                    row.duration
-                  }}</span>
-                  <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{{
-                    row.meta
-                  }}</span>
+                  <span class="flex min-w-0 flex-1 items-baseline">
+                    <span class="w-14 shrink-0 font-medium whitespace-nowrap tabular-nums">{{
+                      row.duration
+                    }}</span>
+                    <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{{
+                      row.meta
+                    }}</span>
+                  </span>
                   @if (row.removable) {
                     <button
                       type="button"

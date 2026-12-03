@@ -55,15 +55,17 @@ const OPEN_OTHER: string = $localize`:@@home.stats.assigned-hint.other:open task
                 class="shrink-0 text-muted-foreground"
                 aria-hidden="true"
               />
-              <span class="truncate">{{ row.name }}</span>
-              @if (row.spaceName) {
+              <span class="flex min-w-0 flex-1 items-baseline gap-2">
+                <span class="truncate">{{ row.name }}</span>
+                @if (row.spaceName) {
+                  <span class="sr-only">, </span>
+                  <span class="truncate text-xs text-muted-foreground">{{ row.spaceName }}</span>
+                }
                 <span class="sr-only">, </span>
-                <span class="truncate text-xs text-muted-foreground">{{ row.spaceName }}</span>
-              }
-              <span class="sr-only">, </span>
-              <span class="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums"
-                >{{ row.open }}<span class="sr-only"> {{ openWord(row.open) }}</span></span
-              >
+                <span class="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+                  >{{ row.open }}<span class="sr-only"> {{ openWord(row.open) }}</span></span
+                >
+              </span>
             </a>
           </li>
         }

@@ -109,12 +109,14 @@
                     size="1rem"
                     aria-hidden="true"
                   />
-                  <ng-container i18n="@@spaces.sprint-report.delivered-title"
-                    >Delivered</ng-container
-                  >
-                  <span class="text-xs font-normal text-muted-foreground tabular-nums">{{
-                    report.delivered.count
-                  }}</span>
+                  <span class="flex items-baseline gap-2">
+                    <ng-container i18n="@@spaces.sprint-report.delivered-title"
+                      >Delivered</ng-container
+                    >
+                    <span class="text-xs font-normal text-muted-foreground tabular-nums">{{
+                      report.delivered.count
+                    }}</span>
+                  </span>
                 </h3>
                 <ul class="flex flex-col">
                   @for (task of report.delivered.tasks; track task.key) {
@@ -124,10 +126,12 @@
                         class="flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
                         (click)="openTask(task)"
                       >
-                        <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
-                        <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{
-                          points(task.points)
-                        }}</span>
+                        <span class="flex min-w-0 flex-1 items-baseline gap-2">
+                          <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
+                          <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{
+                            points(task.points)
+                          }}</span>
+                        </span>
                       </button>
                     </li>
                   }
@@ -144,12 +148,14 @@
                     size="1rem"
                     aria-hidden="true"
                   />
-                  <ng-container i18n="@@spaces.sprint-report.carry-over"
-                    >To carry over</ng-container
-                  >
-                  <span class="text-xs font-normal text-muted-foreground tabular-nums">{{
-                    report.remaining.count
-                  }}</span>
+                  <span class="flex items-baseline gap-2">
+                    <ng-container i18n="@@spaces.sprint-report.carry-over"
+                      >To carry over</ng-container
+                    >
+                    <span class="text-xs font-normal text-muted-foreground tabular-nums">{{
+                      report.remaining.count
+                    }}</span>
+                  </span>
                 </h3>
                 <ul class="flex flex-col">
                   @for (task of report.remaining.tasks; track task.key) {
@@ -160,10 +166,12 @@
                         (click)="openTask(task)"
                       >
                         <cw-status-icon [status]="task.status" size="3.5" />
-                        <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
-                        <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{
-                          points(task.points)
-                        }}</span>
+                        <span class="flex min-w-0 flex-1 items-baseline gap-2">
+                          <span class="min-w-0 flex-1 truncate">{{ task.name }}</span>
+                          <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{
+                            points(task.points)
+                          }}</span>
+                        </span>
                       </button>
                     </li>
                   }

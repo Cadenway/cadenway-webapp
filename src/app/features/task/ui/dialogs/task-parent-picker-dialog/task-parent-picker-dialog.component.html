@@ -50,8 +50,10 @@
             (click)="pick(option)"
           >
             <cw-status-icon [status]="option.status" size="3.5" />
-            <span class="min-w-0 flex-1 truncate">{{ option.name }}</span>
-            <span class="shrink-0 font-mono text-xs text-muted-foreground">{{ option.key }}</span>
+            <span class="flex min-w-0 flex-1 items-baseline gap-2">
+              <span class="min-w-0 flex-1 truncate">{{ option.name }}</span>
+              <span class="shrink-0 font-mono text-xs text-muted-foreground">{{ option.key }}</span>
+            </span>
           </button>
         } @empty {
           <p class="px-2 py-3 text-sm text-muted-foreground" i18n="@@task.detail.parent.none">

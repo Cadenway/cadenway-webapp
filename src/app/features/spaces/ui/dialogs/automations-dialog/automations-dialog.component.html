@@ -362,8 +362,10 @@
                 size="0.875rem"
                 aria-hidden="true"
               />
-              <span class="min-w-0 flex-1 truncate">{{ run.text }}</span>
-              <span class="shrink-0 text-xs text-muted-foreground">{{ run.at }}</span>
+              <span class="flex min-w-0 flex-1 items-baseline gap-2">
+                <span class="min-w-0 flex-1 truncate">{{ run.text }}</span>
+                <span class="shrink-0 text-xs text-muted-foreground">{{ run.at }}</span>
+              </span>
             </li>
           }
         </ul>
