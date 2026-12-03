@@ -29,6 +29,7 @@ import {
   CwDataTableEmpty,
   type CwDataTableTexts,
   CwFooterCellDef,
+  CwHeaderCellDef,
   type CwSort,
 } from '@cadenway/ui/components/data-table';
 import { CwEmpty, CwEmptyHeader, CwEmptyMedia, CwEmptyTitle } from '@cadenway/ui/components/empty';
@@ -191,10 +192,11 @@ function isSheetRow(data: unknown): data is SheetRow {
  * `Columns` menu (`Columns · 2 hidden`) shows or hides each column but the name, custom fields
  * marked `Custom`, and `Show all`, written to the view's presentation. A virtual `cw-data-table`
  * in a bounded height shows one flat row per task read by `ListTasksStore` with the view's query
- * (the mockup's sheet ignores `Group by` and has no selection column): the name (the status icon,
- * named for assistive technologies, before it while the status column is hidden by the user or
- * by the phone grid below 768 px; the key from 768 px; an open button, shown on hover and always
- * on phones and touch screens, where a `…` button also opens the task menu), status, priority,
+ * (the mockup's sheet ignores `Group by` and has no selection column; cell lines, the name pinned
+ * at the left and, below 768 px, the whole grid scrolling sideways, as in the mockup): the name (the
+ * status icon, named for assistive technologies, before it while the user hid the status column; the
+ * key from 768 px; an open button, shown on hover and always on phones and touch screens, where a
+ * `…` button also opens the task menu), status, priority,
  * assignees, due date (late icon), estimate, time spent (read for the rendered rows, gap G6),
  * labels, list and the list's custom fields. Headers sort (ascending, descending, none) into the
  * presentation's `sheetSort` or `customFieldSort`. The grid moves with the arrows; a click, Enter
@@ -229,6 +231,7 @@ function isSheetRow(data: unknown): data is SheetRow {
     CwEmptyMedia,
     CwEmptyTitle,
     CwFooterCellDef,
+    CwHeaderCellDef,
     CwMenu,
     CwMenuItem,
     CwMenuItemCheckbox,
@@ -588,8 +591,8 @@ export class SheetViewPage {
    *
    * @description
    * Whether the user hid the status column: the name cell then shows the status icon before the
-   * name at every width (`nameStatus` of `App.dc.html`), so the status stays visible; otherwise it
-   * shows only below 768 px, where the phone grid drops the status column.
+   * name (`nameStatus` of `App.dc.html`), so the status stays visible. Every column otherwise stays
+   * in the grid, which scrolls sideways on phones.
    *
    * @type {Signal<boolean>}
    * @readonly

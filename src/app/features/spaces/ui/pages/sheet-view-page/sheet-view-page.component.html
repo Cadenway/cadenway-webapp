@@ -40,12 +40,13 @@
     editable
     editOn="click"
     [selectable]="false"
-    phoneLayout="grid"
+    [stickyColumns]="1"
+    cellBorders
+    phoneLayout="scroll"
     density="default"
     [page]="null"
     [data]="sheet.rows()"
     [trackBy]="rowId"
-    [phoneColumns]="['estimate']"
     [filtered]="filtered()"
     [sort]="tableSort()"
     [columnVisibility]="visibility()"
@@ -68,11 +69,6 @@
         <span class="flex w-full min-w-0 items-center gap-1.5">
           @if (statusHidden()) {
             <span class="flex shrink-0" data-testid="sheet-name-status">
-              <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
-              <span class="sr-only">{{ statusText(row) }}</span>
-            </span>
-          } @else {
-            <span class="flex shrink-0 md:hidden" data-testid="sheet-name-status">
               <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
               <span class="sr-only">{{ statusText(row) }}</span>
             </span>
@@ -309,6 +305,14 @@
         [align]="field.type === 'number' ? 'end' : 'start'"
         [width]="field.type === 'number' ? 96 : 172"
       >
+        <ng-template cwHeaderCell let-header>
+          <ng-icon
+            [name]="field.type === 'number' ? 'phosphorHashBold' : 'phosphorTextTBold'"
+            size="0.75rem"
+            aria-hidden="true"
+          />
+          {{ header }}
+        </ng-template>
         <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
           <span
             class="min-w-0 truncate whitespace-nowrap"
