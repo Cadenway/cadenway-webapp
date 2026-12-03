@@ -116,10 +116,16 @@ interface StatusMenuGroup {
  * status and a menu option emits `statusPicked` with the chosen one, so the owner can confirm an
  * advance with a toast and apply a pick silently (`App.dc.html` lines 8645-8651 and 8717). It
  * never changes the shown status itself: the owner passes the displayed status back.
+ *
+ * The picker is a block that fills the width its owner gives it, like the other property values
+ * of the task detail and the create dialog (`App.dc.html` near line 2898, `[&>div>span]:w-full`):
+ * the main part grows and the caret stays at the right end. In a flex row it takes its content
+ * width unless the owner stretches it.
  */
 @Component({
   selector: 'cw-task-status-picker',
   imports: [CwMenu, CwMenuGroup, CwMenuItem, CwMenuLabel, CwSplitButton, CwStatusIcon],
+  host: { class: 'block min-w-0' },
   templateUrl: './task-status-picker.component.html',
 })
 export class TaskStatusPicker {

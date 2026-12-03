@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Request, Route } from '@playwright/test';
+import type { Locator, Page, Request, Route } from '@playwright/test';
 
 import { workspaceRead } from './workspace-reads';
 
@@ -354,6 +354,46 @@ test('files dropped in the create dialog are attached to the created task', asyn
   ]);
   expect(gateway.transfers()).toBe(1);
   await expect(page.getByText('Could not attach capture.png')).toBeHidden();
+});
+
+/**
+ * Asserts that the status split button spans `cell`: the main part starts at its left edge and the
+ * caret ends at its right edge.
+ */
+async function expectFullWidth(cell: Locator): Promise<void> {
+  const box = await cell.boundingBox();
+  const main = await cell.getByRole('button', { name: /^Status: / }).boundingBox();
+  const caret = await cell.getByRole('button', { name: 'Choose a status' }).boundingBox();
+  expect(box).not.toBeNull();
+  expect(main).not.toBeNull();
+  expect(caret).not.toBeNull();
+  if (box === null || main === null || caret === null) return;
+  expect(Math.abs(main.x - box.x)).toBeLessThanOrEqual(2);
+  expect(Math.abs(caret.x + caret.width - (box.x + box.width))).toBeLessThanOrEqual(2);
+  expect(main.width).toBeGreaterThan(caret.width * 4);
+}
+
+test('the status picker spans its property column in the dialog and the detail', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  await page.goto('atelier-nord');
+  await expect(page.getByRole('heading', { name: 'Hello Camille' })).toBeVisible();
+  await page.keyboard.press('n');
+  const dialog = page.getByRole('dialog', { name: 'Create a task' });
+  await expect(dialog.getByTestId('task-create-next-key')).toHaveText('CAD-495');
+
+  const properties = dialog.getByRole('group', { name: 'Task properties' });
+  await expectFullWidth(properties);
+  const priority = await properties.getByRole('button', { name: /Priority: Medium/ }).boundingBox();
+  const column = await properties.boundingBox();
+  expect(priority?.width).toBeCloseTo(column?.width ?? 0, 0);
+
+  await dialog.getByPlaceholder('Task name').fill('Prepare the sprint demo');
+  await dialog.getByRole('button', { name: /Create the task/ }).click();
+  await page.getByRole('button', { name: 'Open' }).click();
+  const detail = page.getByRole('dialog', { name: 'CAD-495' });
+  await expectFullWidth(detail.getByTestId('task-property-status'));
 });
 
 test('Escape closes an open menu first, then the dialog', async ({ page }) => {
