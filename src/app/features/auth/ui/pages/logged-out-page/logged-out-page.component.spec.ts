@@ -57,6 +57,7 @@ describe('LoggedOutPage', () => {
       await render(undefined);
 
     expect(host.querySelector('h1')?.textContent.trim()).toBe('You are signed out');
+    expect(host.querySelector('cw-card .size-10')).toBeNull();
     expect(host.textContent).toContain('See you soon, Camille. Your session');
     host
       .querySelector<HTMLButtonElement>('[aria-label="Sign in with c.martin@lumen.coop"]')

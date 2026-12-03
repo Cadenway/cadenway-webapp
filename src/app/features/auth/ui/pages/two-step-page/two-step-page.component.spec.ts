@@ -144,6 +144,7 @@ describe('TwoStepPage', () => {
     await fixture.whenStable();
 
     expect(host.querySelector('h1')?.textContent.trim()).toBe('Two-step verification');
+    expect(host.querySelector('cw-card .size-10')).toBeNull();
     expect(host.querySelector('cw-alert')?.textContent).toContain(
       'The verification expired. Sign in again.',
     );

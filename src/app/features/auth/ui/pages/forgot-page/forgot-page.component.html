@@ -8,22 +8,15 @@
       </cw-alert>
     }
     @if (sentTo(); as address) {
-      <div class="flex flex-col gap-3" aria-live="polite">
-        <div
-          class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-        >
-          <ng-icon name="phosphorEnvelopeSimpleOpenBold" size="1.25rem" aria-hidden="true" />
-        </div>
-        <div class="flex flex-col gap-1">
-          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.forgot.sent-heading">
-            Check your email
-          </h1>
-          <p class="text-sm text-muted-foreground" i18n="@@auth.forgot.sent-lead">
-            If an account exists for
-            <span class="font-medium text-foreground">{{ address }}</span
-            >, a reset link has just been sent. It stays valid for 30 minutes.
-          </p>
-        </div>
+      <div class="flex flex-col gap-1" aria-live="polite">
+        <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.forgot.sent-heading">
+          Check your email
+        </h1>
+        <p class="text-sm text-muted-foreground" i18n="@@auth.forgot.sent-lead">
+          If an account exists for
+          <span class="font-medium text-foreground">{{ address }}</span
+          >, a reset link has just been sent. It stays valid for 30 minutes.
+        </p>
       </div>
       <ul class="flex flex-col gap-2 rounded-lg bg-muted px-3 py-3 text-xs text-muted-foreground">
         <li class="flex items-start gap-2">
@@ -89,20 +82,13 @@
         </div>
       </div>
     } @else {
-      <div class="flex flex-col gap-3">
-        <div
-          class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-        >
-          <ng-icon name="phosphorKeyBold" size="1.25rem" aria-hidden="true" />
-        </div>
-        <div class="flex flex-col gap-1">
-          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.forgot.heading">
-            Forgot password
-          </h1>
-          <p class="text-sm text-muted-foreground" i18n="@@auth.forgot.lead">
-            Enter the address of your account: we will send you a link to choose a new password.
-          </p>
-        </div>
+      <div class="flex flex-col gap-1">
+        <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.forgot.heading">
+          Forgot password
+        </h1>
+        <p class="text-sm text-muted-foreground" i18n="@@auth.forgot.lead">
+          Enter the address of your account: we will send you a link to choose a new password.
+        </p>
       </div>
       <form class="flex flex-col gap-4" novalidate (submit)="send($event)">
         <div class="flex flex-col gap-2">
