@@ -4,32 +4,37 @@
   [value]="tab()"
   (valueChange)="select($event)"
 >
-  <cw-tabs-list
-    ariaLabel="Task sections"
-    i18n-ariaLabel="@@task.tabs.label"
-    class="shrink-0 overflow-x-auto border-b border-border px-4"
+  <div
+    class="flex shrink-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none]"
+    data-testid="task-detail-tabs-row"
   >
-    <button cwTab value="details" i18n="@@task.tabs.details">Details</button>
-    <button
-      cwTab
-      value="subtasks"
-      [count]="subtaskCount()"
-      [countLabel]="countLabel('subtasks', subtaskCount())"
-      i18n="@@task.tabs.subtasks"
+    <cw-tabs-list
+      ariaLabel="Task sections"
+      i18n-ariaLabel="@@task.tabs.label"
+      class="min-w-max flex-1 border-b border-border px-4"
     >
-      Subtasks
-    </button>
-    <button
-      cwTab
-      value="comments"
-      [count]="commentCount()"
-      [countLabel]="countLabel('comments', commentCount())"
-      i18n="@@task.tabs.comments"
-    >
-      Comments
-    </button>
-    <button cwTab value="activity" i18n="@@task.tabs.activity">Activity</button>
-  </cw-tabs-list>
+      <button cwTab value="details" i18n="@@task.tabs.details">Details</button>
+      <button
+        cwTab
+        value="subtasks"
+        [count]="subtaskCount()"
+        [countLabel]="countLabel('subtasks', subtaskCount())"
+        i18n="@@task.tabs.subtasks"
+      >
+        Subtasks
+      </button>
+      <button
+        cwTab
+        value="comments"
+        [count]="commentCount()"
+        [countLabel]="countLabel('comments', commentCount())"
+        i18n="@@task.tabs.comments"
+      >
+        Comments
+      </button>
+      <button cwTab value="activity" i18n="@@task.tabs.activity">Activity</button>
+    </cw-tabs-list>
+  </div>
 
   <div
     class="min-h-0 flex-1 overflow-y-auto px-4 py-4 max-md:flex-none max-md:overflow-visible"
