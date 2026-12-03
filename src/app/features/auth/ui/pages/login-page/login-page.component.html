@@ -135,7 +135,7 @@
             id="login-email-help"
             class="flex items-center gap-1 text-xs font-medium text-destructive"
           >
-            <ng-icon name="phosphorWarningCircleFill" size="0.875rem" aria-hidden="true" />
+            <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
             {{ loginForm.email().errors()[0]?.message }}
           </p>
         } @else if (flow.prefilled()) {
@@ -200,7 +200,7 @@
             id="login-password-help"
             class="flex items-center gap-1 text-xs font-medium text-destructive"
           >
-            <ng-icon name="phosphorWarningCircleFill" size="0.875rem" aria-hidden="true" />
+            <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
             {{ loginForm.password().errors()[0]?.message }}
           </p>
         }

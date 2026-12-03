@@ -138,7 +138,7 @@ import { IMPORT_MAX_BYTES, importExtension } from '../../../utils/import-file/im
               data-testid="onboarding-import-file-error"
             >
               <ng-icon
-                name="phosphorWarningCircleFill"
+                name="phosphorWarningCircleBold"
                 size="1rem"
                 class="shrink-0"
                 aria-hidden="true"

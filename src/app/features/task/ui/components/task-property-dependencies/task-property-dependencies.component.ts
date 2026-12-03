@@ -202,7 +202,7 @@ export interface DependencyLink {
     @if (conflict(); as text) {
       <p class="flex items-center gap-1.5 px-2 py-0.5 text-xs text-grenat-text">
         <ng-icon
-          name="phosphorWarningCircleFill"
+          name="phosphorWarningCircleBold"
           class="shrink-0"
           size="0.875rem"
           aria-hidden="true"
