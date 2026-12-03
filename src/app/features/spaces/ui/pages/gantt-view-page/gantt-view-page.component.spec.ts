@@ -567,8 +567,11 @@ describe('GanttViewPage', () => {
     const harness: RouterTestingHarness = await open();
     const host: HTMLElement = hostOf(harness);
 
+    expect(host.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Time scale');
     button('Week')?.click();
     harness.detectChanges();
+    expect(button('Week')?.getAttribute('role')).toBe('tab');
+    expect(button('Week')?.getAttribute('aria-selected')).toBe('true');
     expect(titleOf(host)).toBe('Nov 9, 2026 – Jan 31, 2027');
     expect(button('Previous period')).toBeDefined();
 

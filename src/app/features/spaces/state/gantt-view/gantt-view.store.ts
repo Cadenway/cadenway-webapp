@@ -259,7 +259,7 @@ export interface GanttViewStoreInstance {
    * Method pickScale
    *
    * @description
-   * The scale radios and the menu's `Scale`: the scale at its base width, around today.
+   * The scale switch and the menu's `Scale`: the scale at its base width, around today.
    *
    * @param {CwTimelineScale} scale - The scale.
    */

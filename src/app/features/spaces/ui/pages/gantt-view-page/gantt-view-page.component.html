@@ -11,20 +11,13 @@
       Drag a bar to move it, its edges to change the dates.
     </p>
     <div class="ml-auto flex flex-wrap items-center gap-2">
-      <cw-toggle-group
-        type="single"
-        size="sm"
-        ariaLabel="Time scale"
-        i18n-ariaLabel="@@spaces.gantt.scale"
-        [value]="gantt.scale()"
-        (valueChange)="pickScale($event)"
-      >
-        @for (option of scales; track option.value) {
-          <button cwToggleGroupItem type="button" [value]="option.value">
-            {{ option.label }}
-          </button>
-        }
-      </cw-toggle-group>
+      <cw-tabs size="sm" [value]="gantt.scale()" (valueChange)="pickScale($event)">
+        <cw-tabs-list ariaLabel="Time scale" i18n-ariaLabel="@@spaces.gantt.scale">
+          @for (option of scales; track option.value) {
+            <button cwTab type="button" [value]="option.value">{{ option.label }}</button>
+          }
+        </cw-tabs-list>
+      </cw-tabs>
       <div
         role="group"
         aria-label="Zoom"
@@ -214,6 +207,53 @@
         }
       </ng-template>
     </cw-timeline>
+    <ng-template #ganttEmpty>
+      <cw-empty size="sm" role="status" data-testid="gantt-empty">
+        <cw-empty-header>
+          <cw-empty-media>
+            <ng-icon name="phosphorChartBarHorizontalBold" aria-hidden="true" />
+          </cw-empty-media>
+          @if (filtered()) {
+            <cw-empty-title i18n="@@spaces.gantt.empty"
+              >No task matches the search or the filters.</cw-empty-title
+            >
+            <cw-empty-description i18n="@@spaces.gantt.empty-filtered-hint"
+              >Change or clear them to see the tasks of the list again.</cw-empty-description
+            >
+          } @else {
+            <cw-empty-title i18n="@@spaces.gantt.empty-list">No task in this list</cw-empty-title>
+            <cw-empty-description i18n="@@spaces.gantt.empty-list-hint"
+              >Dated tasks show here as bars on the timeline.</cw-empty-description
+            >
+          }
+        </cw-empty-header>
+        <cw-empty-content>
+          @if (filtered()) {
+            <button
+              cwButton
+              type="button"
+              variant="outline"
+              size="sm"
+              i18n="@@spaces.gantt.clear-filters"
+              (click)="clearFilters()"
+            >
+              Clear filters
+            </button>
+          } @else {
+            <button
+              cwButton
+              type="button"
+              variant="outline"
+              size="sm"
+              i18n="@@spaces.gantt.create"
+              (click)="create()"
+            >
+              Create a task
+            </button>
+          }
+        </cw-empty-content>
+      </cw-empty>
+    </ng-template>
   </div>
 </section>
 
