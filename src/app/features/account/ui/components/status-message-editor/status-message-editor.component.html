@@ -13,47 +13,68 @@
       >
     </label>
   }
-  <cw-input-group [size]="card ? 'sm' : 'default'">
-    <cw-input-group-addon>
-      <cw-icon-picker
-        size="icon-xs"
-        columns="6"
-        ariaLabel="Message icon"
-        i18n-ariaLabel="@@account.status-message.icon-list"
-        data-testid="status-message-icon"
-        [options]="icons"
-        [disabled]="readOnly"
-        [value]="fields.icon().value()"
-        (valueChange)="pickIcon($event)"
+  <div #group>
+    <cw-input-group [size]="card ? 'sm' : 'default'">
+      <cw-input-group-addon>
+        <cw-icon-picker
+          size="icon-xs"
+          columns="6"
+          ariaLabel="Message icon"
+          i18n-ariaLabel="@@account.status-message.icon-list"
+          data-testid="status-message-icon"
+          [options]="icons"
+          [disabled]="readOnly"
+          [value]="fields.icon().value()"
+          (valueChange)="pickIcon($event)"
+        />
+      </cw-input-group-addon>
+      @if (!card) {
+        <label
+          [for]="idPrefix() + '-text'"
+          class="sr-only"
+          i18n="@@account.status-message.text-label"
+          >Message</label
+        >
+      }
+      <input
+        cwInputGroupInput
+        type="text"
+        autocomplete="off"
+        cwAutocompleteOpenOnFocus
+        [cwAutocompleteMinLength]="0"
+        [cwAutocompleteOrigin]="group"
+        [cwAutocomplete]="suggestions"
+        placeholder="What are you doing?"
+        i18n-placeholder="@@account.status-message.placeholder"
+        data-testid="status-message-text"
+        [id]="idPrefix() + '-text'"
+        [attr.aria-describedby]="
+          textError() ? idPrefix() + '-count ' + idPrefix() + '-error' : idPrefix() + '-count'
+        "
+        [formField]="fields.text"
+        (keydown.enter)="keepTypedText($event)"
       />
-    </cw-input-group-addon>
-    @if (!card) {
-      <label [for]="idPrefix() + '-text'" class="sr-only" i18n="@@account.status-message.text-label"
-        >Message</label
-      >
+      <cw-input-group-addon align="inline-end">
+        <cw-input-group-text
+          class="text-xs whitespace-nowrap tabular-nums"
+          data-testid="status-message-count"
+          [id]="idPrefix() + '-count'"
+          >{{ count() }}</cw-input-group-text
+        >
+      </cw-input-group-addon>
+    </cw-input-group>
+  </div>
+  <cw-autocomplete #suggestions (optionSelected)="pickPreset($event)">
+    @for (preset of matchingPresets(); track preset.key) {
+      <cw-autocomplete-option [value]="preset.key" [label]="preset.text">
+        <ng-icon class="text-muted-foreground" aria-hidden="true" [name]="iconOf(preset.icon)" />
+        <span class="truncate">{{ preset.text }}</span>
+        @if (isPreset(preset)) {
+          <ng-icon name="phosphorCheckBold" class="ml-auto text-primary" aria-hidden="true" />
+        }
+      </cw-autocomplete-option>
     }
-    <input
-      cwInputGroupInput
-      type="text"
-      autocomplete="off"
-      placeholder="What are you doing?"
-      i18n-placeholder="@@account.status-message.placeholder"
-      data-testid="status-message-text"
-      [id]="idPrefix() + '-text'"
-      [attr.aria-describedby]="
-        textError() ? idPrefix() + '-count ' + idPrefix() + '-error' : idPrefix() + '-count'
-      "
-      [formField]="fields.text"
-    />
-    <cw-input-group-addon align="inline-end">
-      <cw-input-group-text
-        class="text-xs whitespace-nowrap tabular-nums"
-        data-testid="status-message-count"
-        [id]="idPrefix() + '-count'"
-        >{{ count() }}</cw-input-group-text
-      >
-    </cw-input-group-addon>
-  </cw-input-group>
+  </cw-autocomplete>
   @if (textError(); as error) {
     <p
       role="alert"
@@ -69,46 +90,6 @@
       {{ error }}
     </p>
   }
-</div>
-
-<div class="flex flex-col gap-1">
-  <p
-    class="text-xs font-medium text-muted-foreground"
-    [id]="idPrefix() + '-suggestions'"
-    i18n="@@account.status-message.suggestions"
-  >
-    Suggestions
-  </p>
-  <div
-    role="group"
-    [attr.aria-labelledby]="idPrefix() + '-suggestions'"
-    [class]="card ? 'grid grid-cols-1 gap-px sm:grid-cols-2 sm:gap-x-3' : 'flex flex-col gap-px'"
-  >
-    @for (preset of presets; track preset.key) {
-      @let pressed = isPreset(preset);
-      <button
-        cwButton
-        type="button"
-        variant="ghost"
-        size="sm"
-        class="w-full min-w-0 justify-start aria-pressed:bg-primary/5 aria-pressed:text-primary"
-        [attr.aria-pressed]="pressed"
-        [disabled]="readOnly"
-        (click)="pickPreset(preset)"
-      >
-        <ng-icon
-          class="text-muted-foreground"
-          size="1rem"
-          aria-hidden="true"
-          [name]="iconOf(preset.icon)"
-        />
-        <span class="truncate">{{ preset.text }}</span>
-        @if (pressed) {
-          <ng-icon name="phosphorCheckBold" class="ml-auto" size="1rem" aria-hidden="true" />
-        }
-      </button>
-    }
-  </div>
 </div>
 
 <div class="flex flex-col gap-2">

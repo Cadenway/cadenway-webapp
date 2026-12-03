@@ -1,6 +1,11 @@
 import { Component, computed, input, type InputSignal, type Signal } from '@angular/core';
 import { type FieldTree, FormField } from '@angular/forms/signals';
-import { CwButton } from '@cadenway/ui/components/button';
+import {
+  CwAutocomplete,
+  CwAutocompleteOption,
+  CwAutocompleteTrigger,
+  provideCwAutocompleteLabels,
+} from '@cadenway/ui/components/autocomplete';
 import { CwIconPicker, provideCwIconPickerLabels } from '@cadenway/ui/components/icon-picker';
 import {
   CwInputGroup,
@@ -30,9 +35,8 @@ import type {
  * Type StatusMessageEditorLayout
  *
  * @description
- * Where the editor shows: in the status dialog (`dialog`, the suggestions in one column) or in the
- * profile's `Status and availability` card (`card`, a labelled field and two columns of
- * suggestions from 640 px).
+ * Where the editor shows: in the status dialog (`dialog`, the field named by a hidden label) or in
+ * the profile's `Status and availability` card (`card`, a visible label and a smaller field).
  *
  * @type {'dialog' | 'card'}
  */
@@ -52,7 +56,13 @@ export type StatusMessageEditorLayout = 'dialog' | 'card';
  * - The text field (`What are you doing?`) takes 80 UTF-16 code units at most (`maxlength`) and
  *   counts them (`n / 80`, the field's description), `maxlength` coming from the form's rules;
  *   the form's error shows under it once touched.
- * - `Suggestions` set the text and the pictogram; the one whose text is the draft's is pressed.
+ * - The text field is the combobox of a `cw-autocomplete` named `Suggestions`: the presets whose
+ *   text contains the typed one (case-insensitive) show below the whole input group, as wide as
+ *   it, with their pictogram; an empty field shows all of them on focus, click or ↓ and keeps them
+ *   open once cleared; the draft's one is checked; ↓ ↑
+ *   highlight, Enter or a click picks one, which sets the text and the pictogram; Escape, or Enter
+ *   with none highlighted, closes the list keeping the text without submitting, and Enter with the
+ *   list closed submits the form. Free text stays valid; `Clear after` is left as it is.
  * - `Clear after` is a single-choice `cw-toggle-group` of the five choices.
  *
  * The whole editor is read-only while the form disables the draft. It is presentational: it writes the draft through the form's fields and emits
@@ -61,7 +71,9 @@ export type StatusMessageEditorLayout = 'dialog' | 'card';
 @Component({
   selector: 'cw-status-message-editor',
   imports: [
-    CwButton,
+    CwAutocomplete,
+    CwAutocompleteOption,
+    CwAutocompleteTrigger,
     CwInputGroup,
     CwInputGroupAddon,
     CwInputGroupInput,
@@ -79,6 +91,16 @@ export type StatusMessageEditorLayout = 'dialog' | 'card';
       choose: $localize`:@@account.status-message.icon-tooltip:Choose the icon`,
       current: (name: string, option: string): string =>
         $localize`:@@account.status-message.icon-current:${name}:name:: ${option}:icon:. Change`,
+    })),
+    provideCwAutocompleteLabels(() => ({
+      loading: $localize`:@@account.status-message.suggestions-loading:Searching…`,
+      empty: (query: string): string =>
+        $localize`:@@account.status-message.suggestions-empty:No suggestion: Enter keeps “${query}:query:”.`,
+      aria: $localize`:@@account.status-message.suggestions:Suggestions`,
+      results: (count: number): string =>
+        count === 1
+          ? $localize`:@@account.status-message.suggestions-one:1 suggestion`
+          : $localize`:@@account.status-message.suggestions-count:${count}:count: suggestions`,
     })),
   ],
   templateUrl: './status-message-editor.component.html',
@@ -132,15 +154,24 @@ export class StatusMessageEditor {
   protected readonly icons: readonly StatusMessageIconOption[] = STATUS_MESSAGE_ICONS;
 
   /**
-   * Property presets
+   * Property matchingPresets
    *
    * @description
-   * The suggestions.
+   * The suggestions whose text contains the field's text, case-insensitively, in the presets'
+   * order; all of them while the field is empty or blank.
    *
-   * @type {readonly StatusMessagePreset[]}
+   * @type {Signal<readonly StatusMessagePreset[]>}
    * @readonly
    */
-  protected readonly presets: readonly StatusMessagePreset[] = STATUS_MESSAGE_PRESETS;
+  protected readonly matchingPresets: Signal<readonly StatusMessagePreset[]> = computed(
+    (): readonly StatusMessagePreset[] => {
+      const typed: string = this.form().text().value().trim().toLocaleLowerCase();
+      if (typed === '') return STATUS_MESSAGE_PRESETS;
+      return STATUS_MESSAGE_PRESETS.filter((preset: StatusMessagePreset) =>
+        preset.text.toLocaleLowerCase().includes(typed),
+      );
+    },
+  );
 
   /**
    * Property clearAfterOptions
@@ -174,7 +205,7 @@ export class StatusMessageEditor {
    *
    * @description
    * Whether the form made the draft read-only (a write on its way, or no confirmed version yet):
-   * the text field follows its field state, and the icon button, the suggestions and the
+   * the text field (and so its suggestions) follows its field state, and the icon button and the
    * `Clear after` choices are disabled with it.
    *
    * @type {Signal<boolean>}
@@ -215,6 +246,29 @@ export class StatusMessageEditor {
 
   // #region Methods
   /**
+   * Method keepTypedText
+   *
+   * @description
+   * Enter on the text field while its suggestions are open and none is highlighted (the empty
+   * message, or the list before ↓): the autocomplete keeps the text but lets the key through, so the
+   * form would submit. This closes the list instead and keeps the draft; with the list closed,
+   * Enter submits as usual, and a highlighted suggestion is still chosen by the autocomplete. It
+   * reads the field's combobox state as it was before this key, so the order of the key listeners
+   * does not matter, and closes the list through the field's own Escape key, which the
+   * autocomplete handles without letting it reach the dialog.
+   *
+   * @param {Event} event - The Enter keydown on the text field.
+   */
+  protected keepTypedText(event: Event): void {
+    const field: EventTarget | null = event.currentTarget;
+    if (!(field instanceof HTMLInputElement)) return;
+    if (field.getAttribute('aria-expanded') !== 'true') return;
+    if (field.hasAttribute('aria-activedescendant')) return;
+    event.preventDefault();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  }
+
+  /**
    * Method pickIcon
    *
    * @description
@@ -234,12 +288,16 @@ export class StatusMessageEditor {
    * Method pickPreset
    *
    * @description
-   * Sets a suggestion's text and pictogram.
+   * Sets the text and the pictogram of the suggestion picked in the field's list.
    *
-   * @param {StatusMessagePreset} preset - The suggestion.
+   * @param {unknown} key - The picked suggestion's key.
    */
-  protected pickPreset(preset: StatusMessagePreset): void {
+  protected pickPreset(key: unknown): void {
     if (this.locked()) return;
+    const preset: StatusMessagePreset | undefined = STATUS_MESSAGE_PRESETS.find(
+      (candidate: StatusMessagePreset) => candidate.key === key,
+    );
+    if (preset === undefined) return;
     this.form().text().value.set(preset.text);
     this.form().icon().value.set(preset.icon);
     this.form().text().markAsTouched();
@@ -270,7 +328,7 @@ export class StatusMessageEditor {
    * Whether a suggestion is the draft's text.
    *
    * @param {StatusMessagePreset} preset - The suggestion.
-   * @returns {boolean} True when pressed.
+   * @returns {boolean} True when checked in the list.
    */
   protected isPreset(preset: StatusMessagePreset): boolean {
     return this.form().text().value() === preset.text;
