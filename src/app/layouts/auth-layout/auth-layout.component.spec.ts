@@ -121,4 +121,10 @@ describe('AuthLayout', () => {
     expect(main?.hasAttribute('aria-label')).toBe(false);
     expect(main?.querySelector(':scope > router-outlet')).not.toBeNull();
   });
+
+  it('gives the routed screen host the full row so its max width is reached', async () => {
+    const host: HTMLElement = await render({});
+
+    expect(host.querySelector('main')?.className).toContain('[&>:not(router-outlet)]:w-full');
+  });
 });
