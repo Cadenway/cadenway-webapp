@@ -90,7 +90,8 @@ const TOAST_GAP: number = 8;
  * Opening with either toggle moves focus to the first control of the sidebar; any collapse that
  * leaves focus in the sidebar or on the page body returns it to the opener, or else to the expand
  * toggle. The `overlays` render last, then the one `cw-toaster` of the shell, where
- * `CwToastService` shows the contributions' toasts, with the texts of the root providers. Contributions render in ascending order and an empty slot
+ * `CwToastService` shows the contributions' toasts, with the texts of the root providers and a close button on
+ * every toast, so an error toast, which stays until closed, can be dismissed. Contributions render in ascending order and an empty slot
  * renders nothing. The route provides the `phosphorSidebarSimpleBold` icon through
  * `provideCadenwayIcons()`. The layout provides the `@cadenway/ui` locale from `LOCALE_ID`, the
  * phone sheets and `AppShellSidebar` to its subtree.

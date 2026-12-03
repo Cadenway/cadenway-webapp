@@ -10,13 +10,15 @@ import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { CwToastService } from '@cadenway/ui/components/toast';
+import { provideCadenwayToastLabels } from '@core/ui-labels';
 import {
   SHELL_SIDEBAR,
   ShellBottomInset,
   type ShellSidebar,
   type SlotContribution,
 } from '@shared/layout-slot';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { AppShell } from './app-shell.component';
 import { provideAppShellSlots, type AppShellSlots } from './providers';
@@ -136,7 +138,12 @@ function probe(id: string, order: number): { useFactory: () => SlotContribution 
 async function render(slots: AppShellSlots): Promise<HTMLElement> {
   TestBed.configureTestingModule({
     imports: [AppShell],
-    providers: [provideRouter([]), provideCadenwayIcons(), provideAppShellSlots(slots)],
+    providers: [
+      provideRouter([]),
+      provideCadenwayIcons(),
+      provideCadenwayToastLabels(),
+      provideAppShellSlots(slots),
+    ],
   });
   const fixture: ComponentFixture<AppShell> = TestBed.createComponent(AppShell);
   await fixture.whenStable();
@@ -296,6 +303,33 @@ describe('AppShell', () => {
     expect(toasts?.style.getPropertyValue('--toast-lift')).toBe('0px');
   });
 
+  it('gives every toast a close button, so a failed operation can be dismissed', async () => {
+    const host: HTMLElement = await render({});
+    const toasts: CwToastService = TestBed.inject(CwToastService);
+    toasts.success('Profile saved');
+    toasts.error('The task could not be moved');
+    const region: HTMLElement | null = byTestId(host, 'app-shell-toasts');
+
+    let closes: HTMLButtonElement[] = [];
+    await vi.waitFor(() => {
+      closes = Array.from(region?.querySelectorAll('button') ?? []).filter(
+        (button: HTMLButtonElement): boolean =>
+          button.getAttribute('aria-label') === 'Close the notification',
+      );
+      expect(closes).toHaveLength(2);
+    });
+
+    const errorClose: HTMLButtonElement | undefined = closes.find(
+      (button: HTMLButtonElement): boolean =>
+        button.closest('li')?.textContent.includes('The task could not be moved') ?? false,
+    );
+    errorClose?.click();
+    await vi.waitFor(() => {
+      expect(
+        toasts.toasts().some((toast: { title: string }): boolean => toast.title.includes('moved')),
+      ).toBe(false);
+    });
+  });
   it('puts the first header row beside the collapse button and the next rows below it', async () => {
     const host: HTMLElement = await render({
       sidebarHeader: [probe('sidebar-search', 2), probe('organization-row', 1)],

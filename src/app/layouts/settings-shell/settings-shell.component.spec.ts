@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { provideCadenwayToastLabels } from '@core/ui-labels';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import type { SlotContribution } from '@shared/layout-slot';
 import { describe, expect, it, vi } from 'vitest';
@@ -91,6 +92,7 @@ async function render(
   TestBed.configureTestingModule({
     providers: [
       provideCadenwayIcons(),
+      provideCadenwayToastLabels(),
       provideRouter([
         {
           path: '',
@@ -208,6 +210,35 @@ describe('SettingsShell', () => {
     });
   });
 
+  it('gives every toast a close button, so a failed operation can be dismissed', async () => {
+    const host: HTMLElement = await render({});
+    const toasts: CwToastService = TestBed.inject(CwToastService);
+    toasts.success('Profile saved');
+    toasts.error('The task could not be moved');
+    const region: HTMLElement | null = host.querySelector<HTMLElement>(
+      '[data-testid="settings-shell-toasts"]',
+    );
+
+    let closes: HTMLButtonElement[] = [];
+    await vi.waitFor(() => {
+      closes = Array.from(region?.querySelectorAll('button') ?? []).filter(
+        (button: HTMLButtonElement): boolean =>
+          button.getAttribute('aria-label') === 'Close the notification',
+      );
+      expect(closes).toHaveLength(2);
+    });
+
+    const errorClose: HTMLButtonElement | undefined = closes.find(
+      (button: HTMLButtonElement): boolean =>
+        button.closest('li')?.textContent.includes('The task could not be moved') ?? false,
+    );
+    errorClose?.click();
+    await vi.waitFor(() => {
+      expect(
+        toasts.toasts().some((toast: { title: string }): boolean => toast.title.includes('moved')),
+      ).toBe(false);
+    });
+  });
   it('turns the rail into the application bottom tab bar on phones, the toasts above it', async () => {
     const host: HTMLElement = await render({ railNavigation: [probe('applications', 1)] });
 
