@@ -34,8 +34,8 @@ import { PRIORITY_LABELS } from '../../../constants/task-copy/task-copy.constant
       cwButton
       type="button"
       variant="outline"
-      size="xs"
-      class="h-7 w-full justify-start"
+      size="sm"
+      class="w-full justify-start px-2 font-normal"
       [disabled]="disabled()"
       [cwMenuTriggerFor]="menu"
       [attr.aria-label]="ariaLabel()"
