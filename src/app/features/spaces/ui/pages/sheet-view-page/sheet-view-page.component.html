@@ -83,7 +83,6 @@
           }}</span>
           <button
             type="button"
-            tabindex="-1"
             class="relative isolate ml-auto inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
             [attr.aria-label]="openLabel(row)"
             [title]="openLabel(row)"
@@ -95,7 +94,6 @@
           <button
             #actions
             type="button"
-            tabindex="-1"
             class="relative isolate hidden size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground transition-all hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:inline-flex pointer-coarse:inline-flex motion-reduce:transition-none"
             aria-haspopup="menu"
             [attr.aria-label]="actionsLabel(row)"

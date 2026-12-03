@@ -326,8 +326,10 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
   answered before the write already reached it). Their `Undo` puts back the confirmed value the
   write replaced, read once the earlier edits of the task settle (never a pending or refused
   edit). An unchanged value writes nothing. The name's open button (shown on hover, always below
-  768 px and on touch screens, `pointer: coarse`; reached with Tab from the name cell) opens the
-  task; a click on the name text edits it.
+  768 px and on touch screens, `pointer: coarse`) opens the task; a click on the name text edits
+  it. Keyboard users open a task without the pointer: Tab from the name cell reaches its open
+  button (the table manages its tab order; it carries no `tabindex` of its own), or Shift + F10
+  opens the task menu, whose `Open` item opens it.
 - A right click, a long press or Shift + F10 opens `cw-task-menu` (`rowContextMenu`): status,
   priority, assignees, `Move to`, reminder, copies, deletion. Below 768 px and on touch screens a
   `…` button in the name cell (`Actions on CAD-482`) opens the same menu; the desktop keeps the
@@ -1294,7 +1296,7 @@ gateway checks them and `ORGANIZATION_PIN_OPERATIONS` lists them.
   refresh its counts; the notice contract needs to include that context.
 - The sheet edits on a click, Enter or F2 (`editOn="click"`), as the mockup's hint says; Enter on
   the name edits it, and the task opens from the name's open button, reached with Tab from the
-  name cell.
+  name cell, or from `Open` in the task menu (Shift + F10).
 - The filter dialog counts the visible tasks (`n of m tasks`, `ViewTools.visibleCount`), hides
   `Subtasks: …` without subtasks (`hasSubtasks`) and offers the signed-in member once as `Me`
   (`userId`). The mockup's `listHasKids` looks at every task of the list; `hasSubtasks` looks at the

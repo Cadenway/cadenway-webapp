@@ -380,3 +380,37 @@ test('at 1440 px the status icon stays in its column and the row button is absen
   await expect(row.getByTestId('sheet-actions')).toBeHidden();
   await expect(grid.getByRole('columnheader', { name: 'Status' })).toBeVisible();
 });
+
+test('the keyboard alone opens a task: Tab to its open button, or Shift + F10 then Open', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  await expect(grid.getByText('Redesign the SSO sign-in screen')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Columns' }).focus();
+  await page.keyboard.press('Tab');
+  const nameCell = grid
+    .getByRole('gridcell')
+    .filter({ hasText: 'Redesign the SSO sign-in screen' });
+  await expect(nameCell).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(grid.getByRole('button', { name: 'Open CAD-482' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/task=CAD-482/u);
+
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  await expect(grid.getByText('Redesign the SSO sign-in screen')).toBeVisible();
+  await page.getByRole('button', { name: 'Columns' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(nameCell).toBeFocused();
+  await page.keyboard.press('Shift+F10');
+  const open = page.getByRole('menu').getByRole('menuitem', { name: /^Open/u });
+  await expect(page.getByRole('menuitem', { name: 'Status' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(open).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/task=CAD-482/u);
+  expect(gateway.writes).toEqual([]);
+});
