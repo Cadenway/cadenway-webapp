@@ -123,7 +123,6 @@
           id="login-email"
           type="email"
           autocomplete="email"
-          placeholder="camille.martin@ateliernord.fr"
           [formField]="loginForm.email"
           (change)="typedEmail()"
           [attr.aria-describedby]="
@@ -133,14 +132,24 @@
         @if (loginForm.email().touched() && loginForm.email().invalid()) {
           <p
             id="login-email-help"
-            class="flex items-center gap-1 text-xs font-medium text-destructive"
+            class="flex items-start gap-1 text-xs font-medium text-destructive"
           >
-            <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+            <ng-icon
+              name="phosphorWarningCircleBold"
+              class="mt-px shrink-0"
+              size="0.875rem"
+              aria-hidden="true"
+            />
             {{ loginForm.email().errors()[0]?.message }}
           </p>
         } @else if (flow.prefilled()) {
-          <p class="flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
-            <ng-icon name="phosphorUserSwitchBold" size="0.875rem" aria-hidden="true" />
+          <p class="flex items-start gap-1.5 text-xs text-muted-foreground" aria-live="polite">
+            <ng-icon
+              name="phosphorUserSwitchBold"
+              class="mt-px shrink-0"
+              size="0.875rem"
+              aria-hidden="true"
+            />
             <span i18n="@@auth.login.prefilled"
               >Account remembered on this device: enter its password.</span
             >
@@ -198,9 +207,14 @@
         @if (loginForm.password().touched() && loginForm.password().invalid()) {
           <p
             id="login-password-help"
-            class="flex items-center gap-1 text-xs font-medium text-destructive"
+            class="flex items-start gap-1 text-xs font-medium text-destructive"
           >
-            <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+            <ng-icon
+              name="phosphorWarningCircleBold"
+              class="mt-px shrink-0"
+              size="0.875rem"
+              aria-hidden="true"
+            />
             {{ loginForm.password().errors()[0]?.message }}
           </p>
         }

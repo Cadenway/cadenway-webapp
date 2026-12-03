@@ -84,14 +84,14 @@
     </cw-input-group>
     @if (expiredText(); as notice) {
       <p
-        class="flex items-center gap-1 text-xs font-medium text-destructive"
+        class="flex items-start gap-1 text-xs font-medium text-destructive"
         role="status"
         data-testid="invitation-link-expired"
       >
         <ng-icon
           name="phosphorWarningCircleBold"
           size="0.875rem"
-          class="shrink-0"
+          class="mt-px shrink-0"
           aria-hidden="true"
         />
         {{ notice }}
@@ -170,11 +170,11 @@
     </cw-alert>
   } @else if (unsettled()) {
     <p
-      class="flex items-center gap-1 text-xs text-muted-foreground"
+      class="flex items-start gap-1 text-xs text-muted-foreground"
       role="status"
       data-testid="invitation-link-unsettled"
     >
-      <ng-icon name="phosphorInfoBold" size="0.875rem" class="shrink-0" aria-hidden="true" />
+      <ng-icon name="phosphorInfoBold" size="0.875rem" class="mt-px shrink-0" aria-hidden="true" />
       <ng-container i18n="@@organization.members.link-unsettled"
         >The last change of the link is being confirmed: Copy is available once it is.</ng-container
       >

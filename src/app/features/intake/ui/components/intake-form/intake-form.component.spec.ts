@@ -113,9 +113,7 @@ describe('IntakeForm', () => {
       '2 fields to fix before sending.',
     );
     expect(host.textContent).toContain('Enter a title.');
-    expect(host.textContent).toContain(
-      'Invalid email address, for example firstname.lastname@example.com.',
-    );
+    expect(host.textContent).toContain('Invalid email address.');
     expect(document.activeElement).toBe(fieldOf(host, 'Title'));
     expect(submitted).toEqual([]);
   });

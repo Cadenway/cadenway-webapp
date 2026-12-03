@@ -20,13 +20,13 @@
         <p
           id="organization-name-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="organization-name-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().name().errors()[0]?.message }}
@@ -61,13 +61,13 @@
         <p
           id="organization-slug-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="organization-slug-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().slug().errors()[0]?.message }}
@@ -101,13 +101,13 @@
         <p
           id="organization-description-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="organization-description-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().description().errors()[0]?.message }}
@@ -146,13 +146,13 @@
         <p
           id="organization-website-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="organization-website-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().website().errors()[0]?.message }}
@@ -185,13 +185,13 @@
       @if (shown(form().defaultLanguage)) {
         <p
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="organization-language-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().defaultLanguage().errors()[0]?.message }}

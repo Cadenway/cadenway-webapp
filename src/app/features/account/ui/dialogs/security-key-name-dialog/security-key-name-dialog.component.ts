@@ -120,12 +120,12 @@ interface KeyNameModel {
           <p
             id="key-name-error"
             role="alert"
-            class="flex items-center gap-1 text-xs font-medium text-destructive"
+            class="flex items-start gap-1 text-xs font-medium text-destructive"
           >
             <ng-icon
               name="phosphorWarningCircleBold"
               size="0.875rem"
-              class="shrink-0"
+              class="mt-px shrink-0"
               aria-hidden="true"
             />
             {{ error }}

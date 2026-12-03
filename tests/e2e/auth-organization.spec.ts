@@ -266,11 +266,7 @@ test('sign-in with two-step verification, then the organization choice opens its
   // An empty form stays submittable: it shows its errors and focuses the first field.
   await submit.click();
   await expect(page.getByLabel('Email address')).toBeFocused();
-  await expect(
-    page.getByText(
-      'Enter the email address of your account, for example camille.martin@ateliernord.fr.',
-    ),
-  ).toBeVisible();
+  await expect(page.getByText('Enter the email address of your account.')).toBeVisible();
   await expect(page.getByText('Enter your password.')).toBeVisible();
   expect(gateway.calls).not.toContain('POST /v1/auth/sign-in');
   await page.getByLabel('Email address').fill(email);

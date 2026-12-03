@@ -126,7 +126,7 @@ describe('OnboardingInviteField', () => {
     TestBed.resetTestingModule();
   });
 
-  it('labels the field, keeps the example placeholder and asks for an email keyboard', async () => {
+  it('labels the field, proposes no example address and asks for an email keyboard', async () => {
     await render();
 
     const label: HTMLLabelElement | null = document.querySelector<HTMLLabelElement>(
@@ -134,7 +134,7 @@ describe('OnboardingInviteField', () => {
     );
     expect(label?.textContent.trim()).toBe('Email address');
     expect(field().getAttribute('inputmode')).toBe('email');
-    expect(field().placeholder).toBe('ines.robert@ateliernord.fr');
+    expect(field().hasAttribute('placeholder')).toBe(false);
     expect(find('onboarding-invite-add')?.textContent.trim()).toBe('Add');
     expect(find('onboarding-invite-list')).toBeNull();
   });
@@ -175,9 +175,7 @@ describe('OnboardingInviteField', () => {
     await add(fixture);
 
     const error: HTMLElement | null = find('onboarding-invite-error');
-    expect(error?.textContent.trim()).toBe(
-      'Enter a full address, for example ines.robert@ateliernord.fr.',
-    );
+    expect(error?.textContent.trim()).toBe('Enter a full email address.');
     expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(field().getAttribute('aria-describedby')).toBe(error?.id);
     expect(document.activeElement).toBe(field());
@@ -198,9 +196,7 @@ describe('OnboardingInviteField', () => {
     await fixture.whenStable();
 
     const error: HTMLElement | null = find('onboarding-invite-error');
-    expect(error?.textContent.trim()).toBe(
-      'Enter a full address, for example ines.robert@ateliernord.fr.',
-    );
+    expect(error?.textContent.trim()).toBe('Enter a full email address.');
     expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(field().getAttribute('aria-describedby')).toBe(error?.id);
   });
@@ -234,9 +230,7 @@ describe('OnboardingInviteField', () => {
     await add(fixture);
 
     expect(fixture.componentInstance.emails()).toEqual([]);
-    expect(find('onboarding-invite-error')?.textContent.trim()).toBe(
-      'Enter a full address, for example ines.robert@ateliernord.fr.',
-    );
+    expect(find('onboarding-invite-error')?.textContent.trim()).toBe('Enter a full email address.');
     expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(field());
   });
@@ -336,7 +330,7 @@ describe('OnboardingInviteField', () => {
 
       expect(fixture.componentInstance.emails()).toEqual([]);
       expect(find('onboarding-invite-error')?.textContent.trim()).toBe(
-        'Enter a full address, for example ines.robert@ateliernord.fr.',
+        'Enter a full email address.',
       );
       expect(field().getAttribute('aria-invalid')).toBe('true');
       expect(document.activeElement).toBe(field());

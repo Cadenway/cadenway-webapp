@@ -74,8 +74,13 @@
           <p class="text-sm" data-testid="join-link-description">{{ organization.description }}</p>
         }
         @if (domainNote(); as note) {
-          <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <ng-icon name="phosphorEnvelopeSimpleBold" size="0.875rem" aria-hidden="true" />
+          <p class="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <ng-icon
+              name="phosphorEnvelopeSimpleBold"
+              class="mt-px shrink-0"
+              size="0.875rem"
+              aria-hidden="true"
+            />
             {{ note }}
           </p>
         }

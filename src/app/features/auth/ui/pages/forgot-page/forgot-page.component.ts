@@ -133,7 +133,7 @@ export class ForgotPage {
    * @readonly
    */
   protected readonly forgotForm: FieldTree<{ email: string }> = form(this.model, (path) => {
-    const message: string = $localize`:@@auth.login.email-invalid:Enter the email address of your account, for example camille.martin@ateliernord.fr.`;
+    const message: string = $localize`:@@auth.login.email-invalid:Enter the email address of your account.`;
     required(path.email, { message });
     email(path.email, { message });
   });

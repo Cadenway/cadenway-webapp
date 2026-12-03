@@ -1352,7 +1352,6 @@ gateway checks them and `ORGANIZATION_PIN_OPERATIONS` lists them.
 | `spaces.share.not-member`                                                                                                      | The contract's `access.grantee-invalid` title (G10).                       |
 | `spaces.share.already-owner`                                                                                                   | The mockup does not draw the owner's address.                              |
 | `spaces.share.remove-inherited`                                                                                                | The mockup has no wording for access kept through the organization.        |
-| `spaces.share.email-placeholder`                                                                                               | The mockup's address names its own organization.                           |
 | `spaces.share.guests-one`                                                                                                      | Singular form the mockup builds in its script.                             |
 | `spaces.share.access-of`, `spaces.share.remove-label`                                                                          | Accessible names, from the mockup's `aria-label`s.                         |
 

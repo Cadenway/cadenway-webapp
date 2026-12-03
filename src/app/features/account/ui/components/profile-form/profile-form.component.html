@@ -20,13 +20,13 @@
         <p
           id="profile-name-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="profile-name-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().name().errors()[0]?.message }}
@@ -66,13 +66,13 @@
         <p
           id="profile-display-name-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="profile-display-name-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().displayName().errors()[0]?.message }}
@@ -140,13 +140,13 @@
         <p
           id="profile-job-title-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="profile-job-title-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().jobTitle().errors()[0]?.message }}
@@ -173,13 +173,13 @@
       @if (shown(form().timeZone)) {
         <p
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="profile-time-zone-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ form().timeZone().errors()[0]?.message }}

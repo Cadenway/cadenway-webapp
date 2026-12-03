@@ -385,7 +385,7 @@ export class EmailChangeDialog {
     readonly code: string;
     readonly wrongCode: string;
   } = {
-    invalid: $localize`:@@account.profile.email-invalid:Invalid address: check the format, for example firstname.lastname@example.com.`,
+    invalid: $localize`:@@account.profile.email-invalid:Invalid address: check the format.`,
     unchanged: $localize`:@@account.profile.email-unchanged:This is already your current address: enter the new one.`,
     taken: $localize`:@@account.profile.email-taken:An account already uses this address.`,
     throttled: $localize`:@@account.profile.email-throttled:A code was just sent: wait before asking for a new one.`,

@@ -145,8 +145,13 @@
             </div>
             <cw-password-strength #strength [value]="model().password" [minLength]="12" />
             @if (resetForm.password().touched() && resetForm.password().invalid()) {
-              <p role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive">
-                <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+              <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
+                <ng-icon
+                  name="phosphorWarningCircleBold"
+                  class="mt-px shrink-0"
+                  size="0.875rem"
+                  aria-hidden="true"
+                />
                 {{ resetForm.password().errors()[0]?.message }}
               </p>
             }
@@ -172,17 +177,27 @@
             ) {
               <p
                 id="rp-confirm-help"
-                class="flex items-center gap-1 text-xs font-medium text-destructive"
+                class="flex items-start gap-1 text-xs font-medium text-destructive"
               >
-                <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+                <ng-icon
+                  name="phosphorWarningCircleBold"
+                  class="mt-px shrink-0"
+                  size="0.875rem"
+                  aria-hidden="true"
+                />
                 {{ resetForm.confirmation().errors()[0]?.message }}
               </p>
             } @else if (model().confirmation !== '') {
               <p
                 id="rp-confirm-help"
-                class="flex items-center gap-1 text-xs font-medium text-jade-text"
+                class="flex items-start gap-1 text-xs font-medium text-jade-text"
               >
-                <ng-icon name="phosphorCheckCircleBold" size="0.875rem" aria-hidden="true" />
+                <ng-icon
+                  name="phosphorCheckCircleBold"
+                  class="mt-px shrink-0"
+                  size="0.875rem"
+                  aria-hidden="true"
+                />
                 <span i18n="@@auth.reset.match">The passwords match.</span>
               </p>
             }
