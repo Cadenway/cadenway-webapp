@@ -81,7 +81,8 @@ constants belong to the lead):
   are published, they ignore the ids of retired fields. The sheet's column names are
   `sheetColumnLabels()`.
 - `LAYOUT_TOOLS` gives the tools of each layout: all of them with `Columns` instead of `Group by`
-  on the board (which shows `Columns shown`, writing `hiddenBoardStatusKeys`); none on `form` and
+  on the board (which shows `Columns shown`, writing `hiddenBoardStatusKeys`); all of them but
+  `Group by` on the sheet, which is always flat (see `Sheet view`); none on `form` and
   `activity`, which hides the toolbar (`App.dc.html` line 7811); `Filter`, `Search`,
   `Create a task` and `Save the view` on `timesheet`, whose rows have no milestone, order, group or
   subtask level (see `Timesheet view`); all of them elsewhere.
@@ -289,8 +290,10 @@ their estimates in hours and, when the space has a sprint points field, its poin
 (`12 tasks · 18 h · 34 points`); the `Columns` menu (`Columns · 2 hidden`) shows or hides every
 column but the name, the custom fields marked `Custom`, and `Show all`. A virtual
 `cw-data-table` shows one flat row per task, as the mockup's spreadsheet does (no group rows
-whatever `Group by` says, no selection column, no row `…` button): the name (the status icon
-before it while the status column is hidden, `nameStatus` of the mockup; the key; an open button),
+whatever the view's grouping, no selection column, no desktop row `…` button): the name (the
+status icon, named for assistive technologies, before it whenever the status column is not
+shown: hidden by the user, `nameStatus` of the mockup, or dropped by the phone grid; the key from
+768 px; an open button),
 status, priority, assignees, due date, estimate, time spent, labels, list, then the space's custom
 fields in their position order. The contract's `points` and `client` sheet
 columns name the mockup's seed fields: the sheet draws the space's real custom fields instead.
@@ -309,9 +312,11 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
   cells last; a header cycles ascending, descending, none; `Time spent` does not sort, and a saved
   `sheetSort` on it shows the read order) and the footer's totals, and writes the sort and the
   hidden columns to the presentation (`setPresentation`).
-- The sheet ignores `Group by` (`App.dc.html` builds `tblRows` from the visible tasks without
-  grouping): one row per task, its id the task key. The rows are not selectable: the mockup's sheet
-  has no checkbox column and no selection bar.
+- The sheet is always flat (`App.dc.html` builds `tblRows` from the visible tasks without
+  grouping): one row per task, its id the task key. Its toolbar has no `Group by`
+  (`LAYOUT_TOOLS.table`), and a grouping kept in the view's configuration, a saved view's
+  included, is ignored there without error (it still applies on the other layouts). The rows are
+  not selectable: the mockup's sheet has no checkbox column and no selection bar.
 - Inline edits (`editOn="click"`, the mockup's `Click a cell to edit it`): a click, Enter or F2 on
   the name, due date, estimate (a bare number is hours, `parseDuration`) and custom fields (`Points` refuses a negative number and stays open
   with `aria-invalid`); Enter validates, Escape cancels, Tab goes to the next editable cell. Each
@@ -320,10 +325,13 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
   custom fields until a read reaches the version the write returned (dropped at once when a read
   answered before the write already reached it). Their `Undo` puts back the confirmed value the
   write replaced, read once the earlier edits of the task settle (never a pending or refused
-  edit). An unchanged value writes nothing. The name's open button (shown on hover, reached with
-  Tab from the name cell) opens the task.
+  edit). An unchanged value writes nothing. The name's open button (shown on hover, always below
+  768 px and on touch screens, `pointer: coarse`; reached with Tab from the name cell) opens the
+  task; a click on the name text edits it.
 - A right click, a long press or Shift + F10 opens `cw-task-menu` (`rowContextMenu`): status,
-  priority, assignees, `Move to`, reminder, copies, deletion.
+  priority, assignees, `Move to`, reminder, copies, deletion. Below 768 px and on touch screens a
+  `…` button in the name cell (`Actions on CAD-482`) opens the same menu; the desktop keeps the
+  mockup's context menu only.
 - The footer counts the tasks and those done, and sums the estimates, the numeric custom fields
   and the time spent once every row's is read; until then the time spent's footer stays blank and
   tells assistive technologies `Total once every row is read`.
@@ -346,9 +354,9 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
   - The due date edits with the browser's date field, without the mockup's `Today` and `Clear`
     popover; emptying it clears the due date.
   - A custom field header has no type icon.
-  - Under 768 px the table shows its phone grid (name and estimate, the name's open button
-    hidden: no hover on touch, the long press menu opens the task) instead of the mockup's
-    horizontal scroll, so the name stays readable at 375 px.
+  - Under 768 px the table shows its phone grid (the name, with its status icon, open and `…`
+    buttons but not its key, and the estimate) instead of the mockup's horizontal scroll, so the
+    name stays readable at 375 px.
   - `cw-data-table` (`@cadenway/ui` 0.20.1) draws row lines only: the mockup's vertical cell
     lines (`border-r border-border` on every header, body and footer cell) and its name column
     pinned at the left while the grid scrolls sideways (`sticky left-0`) need a generic option of

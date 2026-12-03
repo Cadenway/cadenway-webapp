@@ -645,7 +645,7 @@ describe('ListPage', () => {
       ['calendar', 'calendar-view', ['view-group', 'view-filter']],
       ['gantt', 'gantt-view', ['view-group', 'view-filter']],
       ['workload', 'workload-view', ['view-group', 'view-filter']],
-      ['sheet', 'sheet-view', ['view-group', 'view-filter']],
+      ['sheet', 'sheet-view', ['view-sort', 'view-filter']],
       ['activity', 'activity-view', []],
       ['timesheet', 'timesheet-view', ['view-filter', 'view-search', 'view-create-task']],
     ];
@@ -660,6 +660,7 @@ describe('ListPage', () => {
         .toBe(`/atelier-nord/l/l-bugs/${segment}`);
       expect(find('list-description')).not.toBeNull();
       for (const tool of tools) expect(find(tool), `${segment}: ${tool}`).not.toBeNull();
+      if (segment === 'sheet') expect(find('view-group'), 'sheet: no Group by').toBeNull();
     }
     expect(find('view-tools')).not.toBeNull();
     expect(find('view-columns')).toBeNull();

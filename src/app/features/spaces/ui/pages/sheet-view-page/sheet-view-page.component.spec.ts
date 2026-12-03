@@ -498,20 +498,27 @@ describe('SheetViewPage', () => {
       'Click a cell to edit it · arrows to move · Enter validates, Esc cancels.',
     );
     expect(button('Mark done')).toBeUndefined();
-    expect(button('Actions on CAD-482')).toBeUndefined();
   });
 
-  it('shows the status icon before the name only while the status column is hidden', async () => {
+  it('names the status in the name cell for the phone grid and when the column is hidden', async () => {
     const fixture: ComponentFixture<SheetViewPage> = await render();
     const host: HTMLElement = fixture.nativeElement as HTMLElement;
-    const nameCell: () => Element | undefined = () =>
-      [...host.querySelectorAll('[role="gridcell"]')].find((cell: Element) =>
-        cell.textContent.includes('Redesign the SSO sign-in screen'),
-      );
-    expect(nameCell()?.querySelector('cw-status-icon')).toBeNull();
+    const nameStatus: () => Element | null | undefined = () =>
+      [...host.querySelectorAll('[role="gridcell"]')]
+        .find((cell: Element) => cell.textContent.includes('Redesign the SSO sign-in screen'))
+        ?.querySelector('[data-testid="sheet-name-status"]');
+    expect(nameStatus()?.textContent.trim()).toBe('To do');
     TestBed.inject(ListViewStore).setPresentation({ hiddenSheetColumns: ['status'] });
     await settle(fixture);
-    expect(nameCell()?.querySelector('cw-status-icon')).not.toBeNull();
+    expect(nameStatus()?.querySelector('cw-status-icon')).not.toBeNull();
+    expect(nameStatus()?.textContent.trim()).toBe('To do');
+  });
+
+  it("opens the task menu from a row's actions button", async () => {
+    const fixture: ComponentFixture<SheetViewPage> = await render();
+    button('Actions on CAD-482')?.click();
+    await settle(fixture);
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
   });
 
   /**

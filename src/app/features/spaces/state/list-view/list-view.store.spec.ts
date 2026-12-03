@@ -125,6 +125,11 @@ describe('ListViewStore', () => {
     expect(store.tools()).not.toContain('group');
     expect(store.rows()).toEqual({ visibleCount: null, hasSubtasks: null });
 
+    store.showLayout('table');
+    TestBed.tick();
+    expect(store.tools()).not.toContain('group');
+    expect(store.tools()).toContain('sort');
+
     store.showLayout('timesheet');
     TestBed.tick();
     expect(store.tools()).toEqual(LAYOUT_TOOLS.timesheet);

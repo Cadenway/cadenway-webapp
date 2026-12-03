@@ -191,8 +191,10 @@ function isSheetRow(data: unknown): data is SheetRow {
  * `Columns` menu (`Columns · 2 hidden`) shows or hides each column but the name, custom fields
  * marked `Custom`, and `Show all`, written to the view's presentation. A virtual `cw-data-table`
  * in a bounded height shows one flat row per task read by `ListTasksStore` with the view's query
- * (the mockup's sheet ignores `Group by` and has no selection column): the name (the status icon
- * before it while the status column is hidden, the key, an open button), status, priority,
+ * (the mockup's sheet ignores `Group by` and has no selection column): the name (the status icon,
+ * named for assistive technologies, before it while the status column is hidden by the user or
+ * by the phone grid below 768 px; the key from 768 px; an open button, shown on hover and always
+ * on phones and touch screens, where a `…` button also opens the task menu), status, priority,
  * assignees, due date (late icon), estimate, time spent (read for the rendered rows, gap G6),
  * labels, list and the list's custom fields. Headers sort (ascending, descending, none) into the
  * presentation's `sheetSort` or `customFieldSort`. The grid moves with the arrows; a click, Enter
@@ -201,8 +203,8 @@ function isSheetRow(data: unknown): data is SheetRow {
  * Tab goes to the next editable cell. Each edit goes through the shared writes
  * (`ViewTaskWritesStore.updateFields`, `If-Match`) with a toast and `Undo`; the estimate and custom
  * fields show at once through `SheetViewStore.editFacts`, whose `Undo` puts back the confirmed
- * value the write replaced. A right click or Shift + F10 opens the shared task menu. The sticky
- * footer counts the tasks and those done and sums the estimates, the time spent (once every row's
+ * value the write replaced. A right click, a long press, Shift + F10 or, on phones and touch
+ * screens, the row's `…` button opens the shared task menu. The sticky footer counts the tasks and those done and sums the estimates, the time spent (once every row's
  * is read) and the numeric fields. A failed first read reaches the route's error boundary; a
  * failed refresh and failed custom fields show inline with `Retry`; an empty result shows the
  * mockup's filter text. The name's open button (reached with Tab from the name cell) opens the
@@ -585,8 +587,9 @@ export class SheetViewPage {
    * Property statusHidden
    *
    * @description
-   * Whether the status column is hidden: the name cell then shows the status icon before the name
-   * (`nameStatus` of `App.dc.html`), so the status stays visible.
+   * Whether the user hid the status column: the name cell then shows the status icon before the
+   * name at every width (`nameStatus` of `App.dc.html`), so the status stays visible; otherwise it
+   * shows only below 768 px, where the phone grid drops the status column.
    *
    * @type {Signal<boolean>}
    * @readonly
@@ -843,6 +846,20 @@ export class SheetViewPage {
   }
 
   /**
+   * Method actionsLabel
+   *
+   * @description
+   * Name of the row's `…` button (`Actions on CAD-482`), shown below 768 px and on touch screens.
+   *
+   * @param {SheetRow} row - The row.
+   * @returns {string} The name.
+   */
+  protected actionsLabel(row: SheetRow): string {
+    const key: string = row.task.key;
+    return $localize`:@@spaces.rows.actions:Actions on ${key}:key:`;
+  }
+
+  /**
    * Method countText
    *
    * @description
@@ -920,6 +937,20 @@ export class SheetViewPage {
    */
   protected open(row: SheetRow): void {
     this.writes.open(row.task.key, row.task);
+  }
+
+  /**
+   * Method openMenu
+   *
+   * @description
+   * The row's `…` button (phones and touch screens, where the desktop's right click and
+   * Shift + F10 are out of reach): opens the shared task menu on the row.
+   *
+   * @param {HTMLElement} trigger - The button.
+   * @param {SheetRow} row - The row.
+   */
+  protected openMenu(trigger: HTMLElement, row: SheetRow): void {
+    this.taskMenu()?.menu().open({ origin: trigger, trigger, data: row });
   }
 
   /**

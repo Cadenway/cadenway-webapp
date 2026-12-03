@@ -305,6 +305,7 @@ test('the sheet shows a flat grid of Sprint 14 with its hint, custom fields and 
   await expect(grid.getByText('Lumen Cooperative')).toBeVisible();
   // The header, one row per task and the footer: no group row, no selection column.
   await expect(grid.getByRole('row')).toHaveCount(4);
+  await expect(page.getByRole('button', { name: /^Group/ })).toHaveCount(0);
   await expect(grid.getByRole('checkbox')).toHaveCount(0);
   await expect(grid.getByText('1 done')).toBeVisible();
   await expect(grid.getByText('Σ 8')).toBeVisible();
@@ -336,4 +337,46 @@ test('a click edits a cell, Enter validates and Escape cancels', async ({ page }
       key: 'PATCH /v1/tasks/CAD-482',
       body: { name: 'Redesign the SSO screen' },
     });
+});
+
+test.describe('at 375 px', () => {
+  test('the name cell shows the status, opens the task and the task menu', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const gateway = await stubGateway(page);
+    await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+    const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+    const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+
+    await expect(row.getByTestId('sheet-name-status')).toBeVisible();
+    await expect(row.getByTestId('sheet-name-status')).toHaveText('In progress');
+    await expect(grid.getByRole('columnheader', { name: 'Status' })).toBeHidden();
+
+    await row.getByRole('button', { name: 'Actions on CAD-482' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toBeHidden();
+
+    await row.getByText('Redesign the SSO sign-in screen').click();
+    const name = grid.getByRole('textbox', { name: 'Name of CAD-482' });
+    await expect(name).toBeFocused();
+    await name.press('Escape');
+    await expect(name).toBeHidden();
+
+    await row.getByRole('button', { name: 'Open CAD-482' }).click();
+    await expect(page).toHaveURL(/task=CAD-482/u);
+    expect(gateway.writes).toEqual([]);
+  });
+});
+
+test('at 1440 px the status icon stays in its column and the row button is absent', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+  await expect(row.getByText('Redesign the SSO sign-in screen')).toBeVisible();
+  await expect(row.getByTestId('sheet-name-status')).toBeHidden();
+  await expect(row.getByTestId('sheet-actions')).toBeHidden();
+  await expect(grid.getByRole('columnheader', { name: 'Status' })).toBeVisible();
 });

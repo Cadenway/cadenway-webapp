@@ -62,7 +62,15 @@
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="flex w-full min-w-0 items-center gap-1.5">
           @if (statusHidden()) {
-            <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
+            <span class="flex shrink-0" data-testid="sheet-name-status">
+              <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
+              <span class="sr-only">{{ statusText(row) }}</span>
+            </span>
+          } @else {
+            <span class="flex shrink-0 md:hidden" data-testid="sheet-name-status">
+              <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
+              <span class="sr-only">{{ statusText(row) }}</span>
+            </span>
           }
           <span
             class="min-w-0 truncate font-medium"
@@ -70,16 +78,32 @@
             [class.line-through]="row.status === 'cancelled'"
             >{{ row.task.name }}</span
           >
-          <span class="shrink-0 font-mono text-xs text-muted-foreground">{{ row.task.key }}</span>
+          <span class="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{{
+            row.task.key
+          }}</span>
           <button
             type="button"
             tabindex="-1"
-            class="relative isolate ml-auto inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:hidden motion-reduce:transition-none"
+            class="relative isolate ml-auto inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
             [attr.aria-label]="openLabel(row)"
             [title]="openLabel(row)"
+            data-testid="sheet-open"
             (click)="open(row)"
           >
             <ng-icon name="phosphorArrowSquareOutBold" size="0.875rem" aria-hidden="true" />
+          </button>
+          <button
+            #actions
+            type="button"
+            tabindex="-1"
+            class="relative isolate hidden size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground transition-all hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:inline-flex pointer-coarse:inline-flex motion-reduce:transition-none"
+            aria-haspopup="menu"
+            [attr.aria-label]="actionsLabel(row)"
+            [title]="actionsLabel(row)"
+            data-testid="sheet-actions"
+            (click)="openMenu(actions, row)"
+          >
+            <ng-icon name="phosphorDotsThreeBold" size="0.875rem" aria-hidden="true" />
           </button>
         </span>
       </ng-template>
