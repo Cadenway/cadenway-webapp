@@ -186,6 +186,7 @@ const nextFormId: { value: number } = { value: 0 };
     NgIcon,
   ],
   providers: [INTAKE_FORM_BRICK_LABELS],
+  host: { class: 'flex flex-col gap-6' },
   templateUrl: './intake-form.component.html',
 })
 export class IntakeForm {
