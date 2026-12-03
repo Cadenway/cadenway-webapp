@@ -101,7 +101,8 @@ for `Create your first task`, and reads its progress again after each `created`.
   `activity`) opens the column on that tab, kept out of the address, which the tabs take once
   (`takeTab(taskKey)`); `subtasks` also focuses the new-subtask field (a row's `Add a subtask`).
 - Presentational components, inputs and outputs only: `cw-task-status-picker` (`statusChanged`
-  for the split button's advance, `statusPicked` for a menu option),
+  for the split button's advance, `statusPicked` for a menu option; a block whose split button
+  fills the width its owner gives it, caret at the right end, content width in a flex row),
   `cw-task-priority-picker`, `cw-task-people-picker`, `cw-task-label-picker`, `cw-task-due-date`,
   `cw-task-label-chips`, `cw-task-title-cell`, `cw-task-cancel-dialog`, `cw-task-menu` (`TaskMenu`:
   `tasks`, `status`, `statuses`, `people`, `userId`, `lists`; one output per item; the page opens
