@@ -75,9 +75,11 @@ const PROVIDER_BUTTONS: readonly ProviderButton[] = [
  * Component ProviderButtons
  *
  * @description
- * The two-column grid of social providers of `Main.dc.html` (Google, GitHub, Microsoft,
- * GitLab), limited to the `providers` the deployment configures and always in the mockup's
- * order; it renders nothing for none. It emits the chosen provider; the page starts the
+ * The row of social providers of `Main.dc.html` (Google, GitHub, Microsoft, GitLab), limited to
+ * the `providers` the deployment configures and always in the mockup's order; it renders nothing
+ * for none. The buttons share the available width whatever their count: one fills the row, two
+ * take equal halves and more wrap onto rows that each fill the width. It emits the chosen
+ * provider; the page starts the
  * redirect. While `busy`, the buttons are disabled.
  */
 @Component({
@@ -85,12 +87,13 @@ const PROVIDER_BUTTONS: readonly ProviderButton[] = [
   imports: [CwButton, NgIcon],
   template: `
     @if (shown().length > 0) {
-      <div class="grid grid-cols-2 gap-2" data-testid="provider-buttons">
+      <div class="flex w-0 min-w-full flex-wrap gap-2" data-testid="provider-buttons">
         @for (provider of shown(); track provider.id) {
           <button
             cwButton
             type="button"
             variant="outline"
+            class="min-w-0 flex-1 basis-28"
             [disabled]="busy()"
             (click)="selected.emit(provider.id)"
           >

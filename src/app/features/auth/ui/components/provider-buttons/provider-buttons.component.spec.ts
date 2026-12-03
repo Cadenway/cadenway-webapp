@@ -52,6 +52,20 @@ describe('ProviderButtons', () => {
     expect(buttons.every((button: HTMLButtonElement) => button.disabled)).toBe(true);
   });
 
+  it('keeps every button a direct child of the container, whatever the count', async () => {
+    const fixture: ComponentFixture<ProviderButtons> = await render(['github']);
+    const host: HTMLElement = fixture.nativeElement as HTMLElement;
+    const container: HTMLElement | null = host.querySelector('[data-testid="provider-buttons"]');
+    expect(container?.children).toHaveLength(1);
+
+    fixture.componentRef.setInput('providers', ['google', 'github', 'microsoft']);
+    await fixture.whenStable();
+    expect(container?.children).toHaveLength(3);
+    expect(
+      Array.from(container?.children ?? []).every((child: Element) => child.tagName === 'BUTTON'),
+    ).toBe(true);
+  });
+
   it('shows only the configured providers, and nothing for none', async () => {
     const fixture: ComponentFixture<ProviderButtons> = await render(['github']);
     const host: HTMLElement = fixture.nativeElement as HTMLElement;
