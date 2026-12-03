@@ -87,6 +87,7 @@ describe('ForgotPage', () => {
       setTimeout(resolve);
     });
     expect(host.querySelector('h1')?.textContent.trim()).toBe('Forgot password');
+    expect(host.querySelector('cw-card .size-10')).toBeNull();
     const edited: HTMLInputElement | null = host.querySelector('#fp-email');
     expect(document.activeElement).toBe(edited);
     expect(edited?.selectionStart).toBe(0);

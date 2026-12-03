@@ -9,7 +9,6 @@ import {
 import { Router } from '@angular/router';
 import { CwAlert, CwAlertDescription } from '@cadenway/ui/components/alert';
 import { CwCard } from '@cadenway/ui/components/card';
-import { NgIcon } from '@ng-icons/core';
 
 import { RuntimeConfigStore } from '@core/config';
 
@@ -44,7 +43,7 @@ const RESEND_SECONDS: number = 30;
  */
 @Component({
   selector: 'cw-signup-verify-page',
-  imports: [CodeForm, CodeHelp, CwAlert, CwAlertDescription, CwCard, NgIcon],
+  imports: [CodeForm, CodeHelp, CwAlert, CwAlertDescription, CwCard],
   templateUrl: './signup-verify-page.component.html',
 })
 export class SignupVerifyPage implements OnInit {

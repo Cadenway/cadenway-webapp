@@ -1,21 +1,6 @@
 <div class="flex w-full max-w-[400px] flex-col gap-5">
   <cw-card class="gap-6 p-6 sm:p-8">
     <div class="flex flex-col items-center gap-3 text-center" aria-live="polite">
-      <div
-        class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-      >
-        @switch (motive()) {
-          @case ('expired') {
-            <ng-icon name="phosphorClockCountdownBold" size="1.25rem" aria-hidden="true" />
-          }
-          @case ('all-devices') {
-            <ng-icon name="phosphorShieldCheckBold" size="1.25rem" aria-hidden="true" />
-          }
-          @default {
-            <ng-icon name="phosphorSignOutBold" size="1.25rem" aria-hidden="true" />
-          }
-        }
-      </div>
       <div class="flex flex-col gap-1">
         @switch (motive()) {
           @case ('expired') {
