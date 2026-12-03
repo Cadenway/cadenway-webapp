@@ -343,6 +343,55 @@ test('deleting a list needs its typed name', async ({ page }) => {
   expect(gateway.calls).toContain(`DELETE /v1/lists/${sprint14.id}`);
 });
 
+test('the space dialog spreads its icons and colors across the form, down to a phone', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  for (const [width, height] of [
+    [1440, 900],
+    [360, 780],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`atelier-nord/spaces/${product.id}`);
+    await page.getByTestId('space-edit').click();
+    const dialog = page.getByRole('dialog');
+    const icons = dialog.getByRole('radiogroup', { name: 'Icon' });
+    const colors = dialog.getByRole('radiogroup', { name: 'Color' });
+    await expect(icons.getByRole('radio')).toHaveCount(18);
+
+    // Each group fills its labelled section, the form's full width; the icons sit in two full rows
+    // of nine equal choices. Retried until the dialog's entrance animation has settled.
+    await expect
+      .poll(async () => {
+        const fills = async (group: typeof icons): Promise<boolean> =>
+          group.evaluate((element: HTMLElement) => {
+            const own = element.getBoundingClientRect().width;
+            const section = element.parentElement?.getBoundingClientRect().width ?? 0;
+            return own > 0 && Math.abs(own - section) < 1;
+          });
+        const rows = await icons.evaluate((element: HTMLElement) => {
+          const group = element.getBoundingClientRect();
+          const boxes = [...element.querySelectorAll('[role="radio"]')].map((item: Element) =>
+            item.getBoundingClientRect(),
+          );
+          const tops = [...new Set(boxes.map((box: DOMRect) => Math.round(box.top)))];
+          const first = boxes.filter((box: DOMRect) => Math.round(box.top) === tops[0]);
+          return {
+            rows: tops.length,
+            perRow: first.length,
+            equal: first.every((box: DOMRect) => Math.abs(box.width - first[0].width) < 0.5),
+            spans:
+              first.length > 0 && first[first.length - 1].right - first[0].left > group.width - 1,
+          };
+        });
+        return { icons: await fills(icons), colors: await fills(colors), ...rows };
+      })
+      .toEqual({ icons: true, colors: true, rows: 2, perRow: 9, equal: true, spans: true });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+});
+
 test('on a phone the view tabs stay on one row that scrolls sideways, arrow keys unchanged', async ({
   page,
 }) => {
