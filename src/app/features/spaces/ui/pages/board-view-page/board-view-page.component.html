@@ -1,5 +1,5 @@
 @let snapshot = tasks.hasCurrentSnapshot() ? undefined : tasks.primary.value();
-<div class="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-4 sm:px-6" data-testid="board-view">
+<div class="flex min-h-0 flex-1 flex-col gap-2 px-4 pt-2 pb-4 sm:px-6" data-testid="board-view">
   @if (tasks.truncated()) {
     <p class="text-xs text-muted-foreground" role="status">{{ truncatedText }}</p>
   }
