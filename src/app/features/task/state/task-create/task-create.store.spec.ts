@@ -76,7 +76,7 @@ const draft: TaskDraft = {
  * @param {Partial<Record<keyof TaskCreateApi, Mock>>} overrides - Replaced operations.
  * @param {Mock} [upload] - The attachments' upload.
  * @param {Mock} [error] - The failure toast.
- * @param {Mock} [show] - The neutral toast.
+ * @param {Mock} [info] - The information toast.
  * @param {{ readonly listAttachments?: Mock; readonly warning?: Mock }} [extra] - The task's
  *   attachments read and the warning toast.
  * @returns {{ store: InstanceType<typeof TaskCreateStore>; space: Mock<(id: string) => Observable<SpaceSetup>> }} The store and the space read.
@@ -85,7 +85,7 @@ function setup(
   overrides: Partial<Record<keyof TaskCreateApi, Mock>> = {},
   upload: Mock = vi.fn(),
   error: Mock = vi.fn(),
-  show: Mock = vi.fn(),
+  info: Mock = vi.fn(),
   extra: { readonly listAttachments?: Mock; readonly warning?: Mock } = {},
 ): {
   store: InstanceType<typeof TaskCreateStore>;
@@ -98,7 +98,7 @@ function setup(
     providers: [
       TaskCreateStore,
       { provide: TaskSectionsApi, useValue: { upload, listAttachments: extra.listAttachments } },
-      { provide: CwToastService, useValue: { error, show, warning: extra.warning } },
+      { provide: CwToastService, useValue: { error, info, warning: extra.warning } },
       {
         provide: WORKSPACE_CONTEXT,
         useValue: { organization: signal({ id: 'o1', name: 'Atelier Nord' }) },
@@ -311,7 +311,7 @@ describe('TaskCreateStore', () => {
      * @param {Partial<Record<keyof TaskCreateApi, Mock>>} overrides - Replaced operations.
      * @param {Mock} upload - The attachments' upload.
      * @param {Mock} error - The failure toast.
-     * @param {Mock} [show] - The neutral toast.
+     * @param {Mock} [info] - The information toast.
      * @param {{ readonly listAttachments?: Mock; readonly warning?: Mock }} [extra] - The task's
      *   attachments read and the warning toast.
      * @returns {Promise<InstanceType<typeof TaskCreateStore>>} The store.
@@ -320,10 +320,10 @@ describe('TaskCreateStore', () => {
       overrides: Partial<Record<keyof TaskCreateApi, Mock>>,
       upload: Mock,
       error: Mock,
-      show: Mock = vi.fn(),
+      info: Mock = vi.fn(),
       extra: { readonly listAttachments?: Mock; readonly warning?: Mock } = {},
     ): Promise<InstanceType<typeof TaskCreateStore>> {
-      const { store }: ReturnType<typeof setup> = setup(overrides, upload, error, show, extra);
+      const { store }: ReturnType<typeof setup> = setup(overrides, upload, error, info, extra);
       TestBed.inject(OrganizationPin).set('o1');
       store.reset('o1');
       store.activate(null);
@@ -544,12 +544,12 @@ describe('TaskCreateStore', () => {
       const creation: Subject<CreatedTask> = new Subject<CreatedTask>();
       const upload: Mock = vi.fn();
       const error: Mock = vi.fn();
-      const show: Mock = vi.fn();
+      const info: Mock = vi.fn();
       const store: InstanceType<typeof TaskCreateStore> = await opened(
         { create: vi.fn(() => creation) },
         upload,
         error,
-        show,
+        info,
       );
 
       const created: Promise<CreatedTask> = store.create(draft, null, [capture]);
@@ -562,7 +562,7 @@ describe('TaskCreateStore', () => {
 
       expect(upload).not.toHaveBeenCalled();
       expect(error).not.toHaveBeenCalled();
-      expect(show).toHaveBeenCalledExactlyOnceWith(
+      expect(info).toHaveBeenCalledExactlyOnceWith(
         '1 file was not attached to CAD-495 in Atelier Nord',
         { description: 'capture.png. Attach it again from the task.' },
       );
@@ -582,9 +582,9 @@ describe('TaskCreateStore', () => {
             }),
         );
       const error: Mock = vi.fn();
-      const show: Mock = vi.fn();
+      const info: Mock = vi.fn();
       const attached: string[] = [];
-      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, show);
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, info);
       TestBed.inject(TaskCreate).attached.subscribe((key: string) => attached.push(key));
 
       await store.create(draft, null, [capture, log, notes]);
@@ -598,11 +598,11 @@ describe('TaskCreateStore', () => {
       });
       await Promise.resolve();
       await Promise.resolve();
-      expect(show).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalled();
 
       pin.set('o2');
       await vi.waitFor(() => {
-        expect(show).toHaveBeenCalledExactlyOnceWith(
+        expect(info).toHaveBeenCalledExactlyOnceWith(
           '2 files were not attached to CAD-495 in Atelier Nord',
           { description: 'console.log, notes.txt. Attach them again from the task.' },
         );
@@ -623,9 +623,9 @@ describe('TaskCreateStore', () => {
       );
       const listAttachments: Mock = vi.fn();
       const error: Mock = vi.fn();
-      const show: Mock = vi.fn();
+      const info: Mock = vi.fn();
       const warning: Mock = vi.fn();
-      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, show, {
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, info, {
         listAttachments,
         warning,
       });
@@ -648,7 +648,7 @@ describe('TaskCreateStore', () => {
         );
       });
       expect(listAttachments).not.toHaveBeenCalled();
-      expect(show).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalled();
       expect(error).not.toHaveBeenCalled();
     });
 
@@ -679,9 +679,9 @@ describe('TaskCreateStore', () => {
           ),
       );
       const error: Mock = vi.fn();
-      const show: Mock = vi.fn();
+      const info: Mock = vi.fn();
       const warning: Mock = vi.fn();
-      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, show, {
+      const store: InstanceType<typeof TaskCreateStore> = await opened({}, upload, error, info, {
         listAttachments,
         warning,
       });
@@ -703,7 +703,7 @@ describe('TaskCreateStore', () => {
       });
       expect(pages).toBe(1);
       expect(error).not.toHaveBeenCalled();
-      expect(show).not.toHaveBeenCalled();
+      expect(info).not.toHaveBeenCalled();
     });
 
     it('bounds the check of a lost completion and warns when it times out', async () => {

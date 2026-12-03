@@ -507,7 +507,11 @@ export class TaskDetailDialog {
     const key: string | undefined = this.store.header()?.key;
     if (!key) return;
     const link: string = this.links.absolute(`/${this.workspace.organization().slug}/t/${key}`);
-    void this.copy(link, $localize`:@@task.detail.link-copied:Link copied`);
+    void this.copy(
+      link,
+      $localize`:@@task.detail.link-copied:Link copied`,
+      'phosphorLinkSimpleBold',
+    );
   }
 
   /**
@@ -518,7 +522,13 @@ export class TaskDetailDialog {
    */
   protected copyKey(): void {
     const key: string | undefined = this.store.header()?.key;
-    if (key) void this.copy(key, $localize`:@@task.detail.key-copied:Identifier copied`);
+    if (key) {
+      void this.copy(
+        key,
+        $localize`:@@task.detail.key-copied:Identifier copied`,
+        'phosphorCopyBold',
+      );
+    }
   }
 
   /**
@@ -579,12 +589,13 @@ export class TaskDetailDialog {
    *
    * @param {string} text - The text.
    * @param {string} title - The confirmation's title.
+   * @param {string} icon - The confirmation's Phosphor Bold icon.
    * @returns {Promise<void>} Resolves once copied.
    */
-  private async copy(text: string, title: string): Promise<void> {
+  private async copy(text: string, title: string, icon: string): Promise<void> {
     try {
       await this.document.defaultView?.navigator.clipboard.writeText(text);
-      this.toasts.show(title, { description: text });
+      this.toasts.show(title, { icon, description: text });
     } catch {
       this.toasts.error($localize`:@@task.detail.copy-failed:Could not copy`, {
         description: text,

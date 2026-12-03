@@ -1,7 +1,7 @@
 <div class="flex w-full max-w-[400px] flex-col gap-5">
   <cw-card class="gap-6 p-6 sm:p-8">
     @if (unavailable()) {
-      <cw-alert variant="destructive" class="[&>ng-icon]:text-inherit" role="alert">
+      <cw-alert variant="destructive" role="alert">
         <cw-alert-description i18n="@@auth.reset.unavailable"
           >The password could not be changed. Try again in a moment.</cw-alert-description
         >

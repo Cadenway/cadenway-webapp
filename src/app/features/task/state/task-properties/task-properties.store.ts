@@ -1277,6 +1277,7 @@ function createTaskPropertiesStore(): Type<TaskPropertiesStoreInstance> {
           const created: TaskDependency | null = await link(key, task, direction);
           if (!created) return false;
           store._toasts.show($localize`:@@task.properties.dependency-added:Dependency added`, {
+            icon: 'phosphorLinkSimpleBold',
             description: blockText(direction, key, task.key),
             undo: (): void => {
               if (current(key)) void unlink(key, created);
@@ -1295,6 +1296,7 @@ function createTaskPropertiesStore(): Type<TaskPropertiesStoreInstance> {
               ? [dependency.task.key, key]
               : [key, dependency.task.key];
           store._toasts.show($localize`:@@task.properties.dependency-removed:Dependency removed`, {
+            icon: 'phosphorLinkBreakBold',
             description: $localize`:@@task.properties.dependency-unblocks:${blocker}:blocker: no longer blocks ${blocked}:blocked:.`,
             undo: (): void => {
               if (current(key)) void link(key, dependency.task, dependency.direction);

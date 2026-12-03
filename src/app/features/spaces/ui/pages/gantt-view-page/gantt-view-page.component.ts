@@ -994,7 +994,7 @@ export class GanttViewPage {
    */
   protected fit(): void {
     if (this.timeline()?.fit()) return;
-    this.toasts.show($localize`:@@spaces.gantt.nothing-to-fit:Nothing to fit`, {
+    this.toasts.info($localize`:@@spaces.gantt.nothing-to-fit:Nothing to fit`, {
       description: this.tasks.truncated()
         ? $localize`:@@spaces.gantt.nothing-to-fit-truncated:No dated task among the tasks shown.`
         : $localize`:@@spaces.gantt.nothing-to-fit-text:No dated task in this list.`,
@@ -1075,6 +1075,7 @@ export class GanttViewPage {
     }
     const key: string = task.key;
     void this.writes.updateFields(task, changes, {
+      icon: 'phosphorCalendarBold',
       title: $localize`:@@spaces.gantt.rescheduled:${key}:key: rescheduled`,
       description: ganttRescheduledText(start, end, this.locale),
     });

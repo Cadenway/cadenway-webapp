@@ -449,7 +449,10 @@ describe('ShareDialog', () => {
 
     const link: string = `${location.origin}/atelier-nord/l/l-sprint14`;
     expect(writeText).toHaveBeenCalledWith(link);
-    expect(toasts.show).toHaveBeenCalledWith('List link copied', { description: link });
+    expect(toasts.show).toHaveBeenCalledWith('List link copied', {
+      icon: 'phosphorLinkSimpleBold',
+      description: link,
+    });
   });
 
   it('shows the failure toast when the link cannot be copied', async () => {

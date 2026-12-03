@@ -1651,12 +1651,14 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             });
             if (following) {
               store._toasts.show($localize`:@@task.detail.watching:You follow ${key}:key:`, {
+                icon: 'phosphorEyeBold',
                 description: $localize`:@@task.detail.watching-text:Comments and changes will reach your inbox.`,
               });
             } else {
               store._toasts.show(
                 $localize`:@@task.detail.unwatched:You no longer follow ${key}:key:`,
                 {
+                  icon: 'phosphorEyeSlashBold',
                   description: $localize`:@@task.detail.unwatched-text:You will no longer receive its notifications.`,
                 },
               );
@@ -1677,6 +1679,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             if (!current(key)) return true;
             patchState(store, { reminder, reminderPending: false, reminderFailed: false });
             store._toasts.show($localize`:@@task.detail.reminder-set:Reminder set`, {
+              icon: 'phosphorBellBold',
               description: $localize`:@@task.detail.reminder-set-text:${when}:when: · ${key}:key:`,
             });
             return true;
@@ -1728,6 +1731,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             await store._api.deleteReminder(reminder.id);
             if (current(key)) patchState(store, { reminderPending: false });
             store._toasts.show($localize`:@@task.detail.reminder-deleted:Reminder deleted`, {
+              icon: 'phosphorBellSlashBold',
               description: key,
             });
           } catch {
@@ -1760,6 +1764,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
               },
             );
             store._toasts.show($localize`:@@task.detail.duplicated:Task duplicated`, {
+              icon: 'phosphorCopyBold',
               description: $localize`:@@task.detail.duplicated-text:${copy.key}:key: · ${copy.name}:name:`,
               action: {
                 label: $localize`:@@task.detail.open:Open`,
@@ -1795,6 +1800,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
           try {
             await write(key, (version: number): Promise<void> => store._api.archive(key, version));
             store._toasts.show($localize`:@@task.detail.archived:${key}:key: archived`, {
+              icon: 'phosphorArchiveBold',
               description: $localize`:@@task.detail.archived-text:Find it in the Archives, at the bottom of the sidebar.`,
               undo: (): void => {
                 store._api.unarchive(key).then(
@@ -1838,6 +1844,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
                   ? $localize`:@@task.detail.trashed-with-one:With 1 subtask. ${kept}:kept:`
                   : $localize`:@@task.detail.trashed-with-many:With ${entry.subtaskCount}:count: subtasks. ${kept}:kept:`;
             store._toasts.show($localize`:@@task.detail.trashed:${key}:key: deleted`, {
+              icon: 'phosphorTrashBold',
               description,
               undo: (): void => {
                 store._api.restore(entry.id).then(
@@ -1871,6 +1878,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
           try {
             await store._api.saveTemplate(task.spaceId, key);
             store._toasts.show($localize`:@@task.detail.template-saved:Template saved`, {
+              icon: 'phosphorFloppyDiskBold',
               description: $localize`:@@task.detail.template-saved-text:“${task.name}:name:” is offered when creating a task.`,
             });
           } catch {
@@ -1887,6 +1895,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
           const moved: boolean = await send(key, { listId: list.id });
           if (moved) {
             store._toasts.show($localize`:@@task.detail.moved:${key}:key: moved`, {
+              icon: 'phosphorArrowBendUpRightBold',
               description: $localize`:@@task.detail.moved-text:To ${list.name}:list:.`,
             });
           }
@@ -1903,6 +1912,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             store._toasts.show(
               $localize`:@@task.detail.attached:${key}:key: attached to ${parent.key}:parent:`,
               {
+                icon: 'phosphorTreeStructureBold',
                 description: $localize`:@@task.detail.attached-text:It is now a subtask of “${parent.name}:name:”.`,
                 undo: (): void => {
                   void send(key, { parentKey: previous });
@@ -1921,6 +1931,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
           const detached: boolean = await send(key, { parentKey: null });
           if (detached) {
             store._toasts.show($localize`:@@task.detail.detached:${key}:key: detached`, {
+              icon: 'phosphorLinkBreakBold',
               description: $localize`:@@task.detail.detached-text:It is a top-level task again.`,
               undo: (): void => {
                 void send(key, { parentKey: previous });

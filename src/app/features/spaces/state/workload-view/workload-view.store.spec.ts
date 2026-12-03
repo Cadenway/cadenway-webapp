@@ -405,6 +405,7 @@ describe('WorkloadViewStore', () => {
     expect(rowOf(store, 'u-ines')).toEqual(['CAD-482']);
     expect(refreshCounts).toHaveBeenCalled();
     expect(toasts.show).toHaveBeenCalledWith('CAD-482 reassigned', {
+      icon: 'phosphorUserSwitchBold',
       description: 'From Camille Martin to Inès Robert.',
       undo: expect.any(Function) as unknown,
     });
@@ -563,6 +564,7 @@ describe('WorkloadViewStore', () => {
 
     expect(actions()).toEqual([[{ type: 'unassign', userId: 'u-camille' }, undefined]]);
     expect(toasts.show).toHaveBeenCalledWith('CAD-482 reassigned', {
+      icon: 'phosphorUserSwitchBold',
       description: 'From Camille Martin to Unassigned.',
       undo: expect.any(Function) as unknown,
     });

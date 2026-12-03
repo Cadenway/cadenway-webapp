@@ -473,7 +473,10 @@ describe('SpaceOverviewPage', () => {
     harness.detectChanges();
     expect(star?.getAttribute('aria-pressed')).toBe('true');
     await expect.poll(() => show.mock.calls.length).toBe(1);
-    expect(show).toHaveBeenCalledWith('Added to favorite spaces', { description: 'Design' });
+    expect(show).toHaveBeenCalledWith('Added to favorite spaces', {
+      icon: 'phosphorStarBold',
+      description: 'Design',
+    });
   });
 
   it('opens the space dialog and the list dialog from the header buttons', async () => {

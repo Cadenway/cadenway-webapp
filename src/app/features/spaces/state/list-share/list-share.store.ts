@@ -702,6 +702,7 @@ function createListShareStore(): Type<ListShareStoreInstance> {
               view: $localize`:@@spaces.share.invited-view:${entry.email}:email: can now view the list.`,
             }[role];
             store._toasts.show($localize`:@@spaces.share.invited:Invitation sent`, {
+              icon: 'phosphorEnvelopeSimpleBold',
               description,
             });
           });

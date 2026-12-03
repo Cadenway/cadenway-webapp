@@ -87,12 +87,7 @@
       </div>
 
       @if (joinFailure(); as message) {
-        <cw-alert
-          variant="destructive"
-          class="[&>ng-icon]:text-inherit"
-          role="alert"
-          data-testid="join-link-join-failed"
-        >
+        <cw-alert variant="destructive" role="alert" data-testid="join-link-join-failed">
           <cw-alert-description>{{ message }}</cw-alert-description>
         </cw-alert>
       }

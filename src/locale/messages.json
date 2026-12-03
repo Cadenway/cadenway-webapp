@@ -1,6 +1,10 @@
 {
   "locale": "en",
   "translations": {
+    "core.ui-labels.toast.undo": "Undo",
+    "core.ui-labels.toast.close": "Close the notification",
+    "core.ui-labels.toast.region": "Notifications (F8)",
+    "core.ui-labels.toast.older": "+{$count} older",
     "core.ui-labels.kbd.then": "then",
     "core.ui-labels.kbd.control": "Ctrl",
     "core.ui-labels.kbd.control-spoken": "Control",
@@ -4333,15 +4337,7 @@
     "layouts.app-shell.sidebar-close": "Close the sidebar",
     "layouts.app-shell.sidebar-collapse": "Collapse the sidebar",
     "layouts.app-shell.sidebar-expand": "Expand the sidebar",
-    "layouts.app-shell.toast-undo": "Undo",
-    "layouts.app-shell.toast-close": "Close the notification",
-    "layouts.app-shell.toast-region": "Notifications (F8)",
-    "layouts.app-shell.toast-older": "+{$count} older",
     "layouts.auth-layout.home-link": "Cadenway, sign-in page",
-    "layouts.settings-shell.rail": "Applications",
-    "layouts.settings-shell.toast-undo": "Undo",
-    "layouts.settings-shell.toast-close": "Close the notification",
-    "layouts.settings-shell.toast-region": "Notifications (F8)",
-    "layouts.settings-shell.toast-older": "+{$count} older"
+    "layouts.settings-shell.rail": "Applications"
   }
 }

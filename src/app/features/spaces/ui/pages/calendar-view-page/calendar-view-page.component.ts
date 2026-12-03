@@ -707,6 +707,7 @@ export class CalendarViewPage {
     const changes: TaskFieldChanges | null = rescheduleChanges(task, due);
     if (!changes) return;
     void this.writes.updateFields(task, changes, {
+      icon: 'phosphorCalendarBold',
       title: $localize`:@@spaces.calendar.rescheduled:${task.key}:key: rescheduled`,
       description: rescheduledDueText(due, task, this.locale),
     });

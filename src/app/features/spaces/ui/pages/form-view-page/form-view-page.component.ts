@@ -605,6 +605,7 @@ export class FormViewPage {
     try {
       await this.document.defaultView?.navigator.clipboard.writeText(link);
       this.toasts.show($localize`:@@spaces.form.link-copied:Public link copied`, {
+        icon: 'phosphorLinkSimpleBold',
         description: link,
       });
     } catch {
@@ -621,7 +622,7 @@ export class FormViewPage {
    * The preview never sends: a valid request only says so.
    */
   protected previewSubmitted(): void {
-    this.toasts.show(
+    this.toasts.info(
       $localize`:@@spaces.form.preview-only:Preview only: the request was not sent`,
       {
         description: $localize`:@@spaces.form.preview-only-text:Requests are sent from the public page.`,

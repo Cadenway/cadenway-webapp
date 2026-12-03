@@ -753,6 +753,7 @@ export class TaskDetailTabs {
     link.download = attachment.name;
     link.click();
     this.toasts.show($localize`:@@task.attachments.download-started:Download started`, {
+      icon: 'phosphorDownloadSimpleBold',
       description: `${attachment.name} · ${fileSize(attachment.size, this.locale)}`,
     });
   }
@@ -981,7 +982,7 @@ export class TaskDetailTabs {
   private async copy(text: string, title: string): Promise<void> {
     try {
       await this.document.defaultView?.navigator.clipboard.writeText(text);
-      this.toasts.show(title);
+      this.toasts.show(title, { icon: 'phosphorCopyBold' });
     } catch {
       this.toasts.error($localize`:@@task.detail.copy-failed:Could not copy`, {
         description: text,

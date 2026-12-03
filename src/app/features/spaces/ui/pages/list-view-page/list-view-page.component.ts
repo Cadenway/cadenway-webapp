@@ -1089,6 +1089,7 @@ export class ListViewPage {
     }
     const count: number = csvRecordCount(file.content);
     this.toasts.show($localize`:@@spaces.list.exported:CSV export ready`, {
+      icon: 'phosphorDownloadSimpleBold',
       description: $localize`:@@spaces.list.exported-text:${count}:count: tasks exported.`,
     });
   }

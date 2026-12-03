@@ -346,7 +346,7 @@ export class TaskPropertiesPanel {
         milestone
           ? $localize`:@@task.properties.milestone-on:Marked as a milestone`
           : $localize`:@@task.properties.milestone-off:This is no longer a milestone`,
-        { description: `${task.key} · ${task.name}` },
+        { description: `${task.key} · ${task.name}`, icon: 'phosphorDiamondBold' },
       );
     }
   }

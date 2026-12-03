@@ -1217,7 +1217,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         patchState(store, { _announced: true });
         store._toasts.show(
           $localize`:@@onboarding.wizard.toast.created:Space “${space.name}:name:” created`,
-          { description: parts.join(' · ') },
+          { description: parts.join(' · '), icon: 'phosphorPlusCircleBold' },
         );
       };
 
@@ -1239,6 +1239,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           parts.push($localize`:@@onboarding.import.toast.adjusted:${adjusted}:count: adjusted`);
         }
         store._toasts.show($localize`:@@onboarding.import.toast.done:Import finished`, {
+          icon: 'phosphorTrayArrowDownBold',
           description: parts.join(' · '),
           ...(skipped + adjusted > 0
             ? {

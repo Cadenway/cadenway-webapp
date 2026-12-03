@@ -232,6 +232,7 @@ describe('OrganizationSwitcher', () => {
     item('Lumen Cooperative')?.click();
     await vi.waitFor(() => {
       expect(show).toHaveBeenCalledWith('Organization: Lumen Cooperative', {
+        icon: 'phosphorArrowsLeftRightBold',
         description: 'Your spaces and settings follow the chosen organization.',
       });
     });

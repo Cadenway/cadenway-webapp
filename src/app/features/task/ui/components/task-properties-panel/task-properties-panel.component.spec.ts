@@ -232,6 +232,7 @@ describe('TaskPropertiesPanel', () => {
 
     expect(update).toHaveBeenCalledWith({ milestone: true });
     expect(toasts.show).toHaveBeenCalledWith('Marked as a milestone', {
+      icon: 'phosphorDiamondBold',
       description: 'CAD-482 · Redesign the SSO sign-in screen',
     });
   });

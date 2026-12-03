@@ -18,6 +18,7 @@ import { apiClientInterceptor, organizationPinInterceptor } from '@core/api';
 import { RuntimeConfigStore } from '@core/config';
 import { provideAppRouting } from '@core/routing';
 import { provideTheme } from '@core/theme';
+import { provideCadenwayToastLabels } from '@core/ui-labels';
 import { RouteErrorBoundary } from '@features/errors';
 
 import { APP_ROUTES } from './app.routes';
@@ -59,5 +60,8 @@ export const appConfig: ApplicationConfig = {
     ),
     provideTheme(),
     provideAppRouting(),
+    // `CwToastService` is provided in the root injector and reads its labels there, so the toast
+    // texts (Undo above all) must be root providers: a shell or route provision never reaches it.
+    provideCadenwayToastLabels(),
   ],
 };

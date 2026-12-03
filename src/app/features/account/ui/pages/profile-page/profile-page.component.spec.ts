@@ -566,6 +566,7 @@ describe('ProfilePage', () => {
 
     expect(setPresence).toHaveBeenCalledWith('away');
     expect(toasts.show).toHaveBeenCalledWith('Status: Away', {
+      icon: 'phosphorArrowsLeftRightBold',
       description: 'You appear away.',
     });
   });

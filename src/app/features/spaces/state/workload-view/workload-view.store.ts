@@ -811,6 +811,7 @@ function createWorkloadViewStore(): Type<WorkloadViewStoreInstance> {
         if (expected) return;
         keepToast(
           store._toasts.show($localize`:@@spaces.workload.reassigned:${key}:key: reassigned`, {
+            icon: 'phosphorUserSwitchBold',
             description: $localize`:@@spaces.workload.reassigned-text:From ${fromName}:from: to ${toName}:to:.`,
             undo: restore,
           }),

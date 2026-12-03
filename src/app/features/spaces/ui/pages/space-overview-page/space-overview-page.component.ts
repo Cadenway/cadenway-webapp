@@ -339,7 +339,7 @@ export class SpaceOverviewPage {
       on
         ? $localize`:@@spaces.favorite.space-added:Added to favorite spaces`
         : $localize`:@@spaces.favorite.space-removed:Removed from favorite spaces`,
-      { description: space.name },
+      { description: space.name, icon: 'phosphorStarBold' },
     );
   }
 

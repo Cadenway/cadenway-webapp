@@ -1318,6 +1318,7 @@ export class TaskCreateDialog {
       parts.push($localize`:@@task.create.subtask-many:${created.subtasks}:count: subtasks`);
     }
     this.toasts.show($localize`:@@task.create.created:Task ${created.key}:key: created`, {
+      icon: 'phosphorPlusCircleBold',
       description: `${parts.filter(Boolean).join(' · ')}.`,
       duration: 6000,
       action: {

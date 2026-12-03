@@ -980,6 +980,7 @@ describe('OnboardingWizardStore', () => {
     expect(fakes.recordInvitation).toHaveBeenCalledTimes(1);
     expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-backlog']);
     expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
       description: '3 lists · 2 invitations sent',
     });
     expect(order(fakes.invite, fakes.recordInvitation, fakes.finish)).toBe(true);
@@ -1017,6 +1018,7 @@ describe('OnboardingWizardStore', () => {
     expect(fakes.invite).not.toHaveBeenCalled();
     expect(fakes.recordInvitation).not.toHaveBeenCalled();
     expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
       description: '3 lists',
     });
   });
@@ -1080,7 +1082,10 @@ describe('OnboardingWizardStore', () => {
     await store.finish();
 
     expect(fakes.recordInvitation).not.toHaveBeenCalled();
-    expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', { description: '1 list' });
+    expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
+      description: '1 list',
+    });
   });
 
   it('records the invitation marker for an address already invited, without counting it as sent', async () => {
@@ -1093,6 +1098,7 @@ describe('OnboardingWizardStore', () => {
 
     expect(fakes.recordInvitation).toHaveBeenCalledTimes(1);
     expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
       description: '3 lists',
     });
   });
@@ -1135,6 +1141,7 @@ describe('OnboardingWizardStore', () => {
       50, 50, 20,
     ]);
     expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
       description: '3 lists · 120 invitations sent',
     });
   });
@@ -1286,6 +1293,7 @@ describe('OnboardingWizardStore', () => {
 
     expect(fakes.finish).toHaveBeenCalledTimes(1);
     expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
       description: '3 lists',
     });
     expect(fakes.recordInvitation).not.toHaveBeenCalled();
@@ -1444,6 +1452,7 @@ describe('OnboardingWizardStore', () => {
     expect(fakes.recordInvitation).toHaveBeenCalledTimes(2);
     expect(fakes.retryOwedInvitation).toHaveBeenCalledTimes(1);
     expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+      icon: 'phosphorPlusCircleBold',
       description: '3 lists · 50 invitations sent',
     });
   });
@@ -1886,9 +1895,11 @@ describe('OnboardingWizardStore', () => {
       expect(fakes.importer.follow).toHaveBeenCalledTimes(1);
       expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-imported']);
       expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+        icon: 'phosphorPlusCircleBold',
         description: '3 lists · Jira import started',
       });
       expect(fakes.show).toHaveBeenCalledWith('Import finished', {
+        icon: 'phosphorTrayArrowDownBold',
         description: '1 task imported',
       });
       expect(store.importing()).toBe(false);
@@ -1910,6 +1921,7 @@ describe('OnboardingWizardStore', () => {
 
       expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-backlog']);
       expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+        icon: 'phosphorPlusCircleBold',
         description: '3 lists',
       });
       expect(store.closed()).toBe(true);
@@ -2024,6 +2036,7 @@ describe('OnboardingWizardStore', () => {
       expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-imported']);
       expect(fakes.show).toHaveBeenCalledTimes(1);
       expect(fakes.show).toHaveBeenCalledWith('Import finished', {
+        icon: 'phosphorTrayArrowDownBold',
         description: '9 tasks imported',
       });
     });
@@ -2100,6 +2113,7 @@ describe('OnboardingWizardStore', () => {
           firstListId: 'l-backlog',
         });
         expect(fakes.show).toHaveBeenCalledWith('Space “Product” created', {
+          icon: 'phosphorPlusCircleBold',
           description: '3 lists · Trello import started',
         });
       });

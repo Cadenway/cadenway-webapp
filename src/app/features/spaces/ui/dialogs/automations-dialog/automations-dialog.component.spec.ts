@@ -369,6 +369,7 @@ describe('AutomationsDialog', () => {
       action: { type: 'comment', body: 'Welcome aboard' },
     });
     expect(toasts.show).toHaveBeenCalledWith('Automation created', {
+      icon: 'phosphorLightningBold',
       description: 'When a task is created, then comment “Welcome aboard”.',
     });
     fixture.detectChanges();

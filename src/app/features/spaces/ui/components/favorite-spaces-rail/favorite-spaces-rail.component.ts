@@ -370,6 +370,7 @@ export class FavoriteSpacesRail {
       return;
     }
     this.toasts.show($localize`:@@spaces.favorite.space-removed:Removed from favorite spaces`, {
+      icon: 'phosphorStarBold',
       description: space.name,
     });
   }

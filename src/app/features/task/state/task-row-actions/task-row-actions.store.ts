@@ -201,6 +201,18 @@ interface RowToast {
   readonly title: string;
 
   /**
+   * Property icon
+   *
+   * @description
+   * Phosphor Bold icon of the toast, registered by `provideCadenwayIcons()`
+   * (`phosphorTrashBold` for a deletion).
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly icon: string;
+
+  /**
    * Property description
    *
    * @description
@@ -1059,6 +1071,7 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
         const copy: string | null = message.open ?? null;
         const undo: (() => void) | null = message.undo;
         const id: string = toasts.show(message.title, {
+          icon: message.icon,
           description: message.description,
           ...(copy
             ? {
@@ -1282,13 +1295,14 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
         });
       };
 
-      const copy: (text: string, title: string) => Promise<void> = async (
+      const copy: (text: string, title: string, icon: string) => Promise<void> = async (
         text: string,
         title: string,
+        icon: string,
       ): Promise<void> => {
         try {
           await store._document.defaultView?.navigator.clipboard.writeText(text);
-          toasts.show(title, { description: text });
+          toasts.show(title, { icon, description: text });
         } catch {
           toasts.error($localize`:@@task.row-actions.copy-failed:Could not copy`, {
             description: text,
@@ -1393,6 +1407,7 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
             fields: { priority },
             failure,
             toast: (applied: AppliedWrite): RowToast => ({
+              icon: 'phosphorFlagBold',
               title: $localize`:@@task.row-actions.priority-toast:${key}:key: · ${word}:priority: priority`,
               description: $localize`:@@task.row-actions.priority-changed:Priority changed.`,
               undo: applied.undoable
@@ -1430,6 +1445,7 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
             }),
             failure,
             toast: (applied: AppliedWrite): RowToast => ({
+              icon: has ? 'phosphorUserMinusBold' : 'phosphorUserPlusBold',
               title: has
                 ? $localize`:@@task.row-actions.unassigned:${name}:name: removed`
                 : $localize`:@@task.row-actions.assigned:${name}:name: assigned`,
@@ -1457,6 +1473,7 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
             fields: { listId: target.listId },
             failure,
             toast: (applied: AppliedWrite): RowToast => ({
+              icon: 'phosphorArrowBendUpRightBold',
               title: $localize`:@@task.row-actions.moved:${key}:key: moved`,
               description: $localize`:@@task.row-actions.moved-text:To ${name}:name:.`,
               undo: applied.undoable
@@ -1511,6 +1528,7 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
           }).format(at);
           const when: string = `${day.charAt(0).toLocaleUpperCase(store._locale)}${day.slice(1)}`;
           toasts.show($localize`:@@task.row-actions.reminded:Reminder set`, {
+            icon: 'phosphorBellBold',
             description: $localize`:@@task.row-actions.reminded-text:${when}:date:, 9 AM · ${key}:key:`,
           });
         },
@@ -1521,6 +1539,7 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
             fields: {},
             failure,
             toast: (applied: AppliedWrite): RowToast => ({
+              icon: 'phosphorCopyBold',
               title: $localize`:@@task.row-actions.duplicated:Task duplicated`,
               description: applied.entry.newTaskKey ?? '',
               undo: null,
@@ -1533,10 +1552,15 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
           await copy(
             store._links.absolute(`/${slug}/t/${task.key}`),
             $localize`:@@task.row-actions.link-copied:Link copied`,
+            'phosphorLinkSimpleBold',
           );
         },
         async copyKey(task: TaskSummary): Promise<void> {
-          await copy(task.key, $localize`:@@task.row-actions.key-copied:Identifier copied`);
+          await copy(
+            task.key,
+            $localize`:@@task.row-actions.key-copied:Identifier copied`,
+            'phosphorCopyBold',
+          );
         },
         askDelete(task: TaskSummary): void {
           patchState(store, { _deleteTask: task, deleteOpen: true });
@@ -1560,6 +1584,7 @@ function createTaskRowActionsStore(): Type<TaskRowActionsStoreInstance> {
               const kept: string = $localize`:@@task.row-actions.deleted-text:Kept 30 days in the trash.`;
               const entryId: string | null = applied.entry.trashEntryId;
               return {
+                icon: 'phosphorTrashBold',
                 title: $localize`:@@task.row-actions.deleted:${key}:key: deleted`,
                 description:
                   subtasks === 0

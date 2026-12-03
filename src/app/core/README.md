@@ -96,6 +96,11 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
   concern, `@core/ui-labels`, because its brick entry points would add about 330 kB to the shell
   bundle from the root providers. A feature's own labels
   provider below it still wins.
+- `provideCadenwayToastLabels()` gives the toasts' English texts (`@@core.ui-labels.toast.*`: Undo,
+  the close button, the region name, the older count) from the root providers of `app.config.ts`.
+  `CwToastService` is provided in the root injector and reads its labels there, so a shell or route
+  provision never reaches it and its Undo kept the brick's French default. The shells' toasters
+  read the same root labels.
 - The resolved theme is reflected in `data-theme` on the document element.
 - After a path change, focus moves to the innermost route focus target or `main` without scrolling;
   initial and query-only navigation leave focus alone. While an `aria-modal` window holds the focus

@@ -138,7 +138,7 @@ function valueResource<T>(value: T): ResourceRef<T | undefined> {
 describe('FormViewPage', () => {
   let list: WritableSignal<TaskList>;
   let api: { configuration: Mock; update: Mock; publish: Mock; disable: Mock };
-  let toasts: { show: Mock; error: Mock };
+  let toasts: { show: Mock; info: Mock; error: Mock };
   let writeText: Mock;
 
   beforeEach(() => {
@@ -153,7 +153,7 @@ describe('FormViewPage', () => {
       ),
       disable: vi.fn(),
     };
-    toasts = { show: vi.fn(), error: vi.fn() };
+    toasts = { show: vi.fn(), info: vi.fn(), error: vi.fn() };
     writeText = vi.fn(() => Promise.resolve());
     vi.stubGlobal(
       'navigator',
@@ -318,7 +318,7 @@ describe('FormViewPage', () => {
     host.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
     await harness.fixture.whenStable();
 
-    expect(toasts.show).toHaveBeenCalledWith('Preview only: the request was not sent', {
+    expect(toasts.info).toHaveBeenCalledWith('Preview only: the request was not sent', {
       description: 'Requests are sent from the public page.',
     });
   });
@@ -337,7 +337,10 @@ describe('FormViewPage', () => {
     button(harness, 'Copy the public link')?.click();
     await expect.poll(() => toasts.show.mock.calls.length).toBe(1);
     expect(writeText).toHaveBeenCalledWith(link);
-    expect(toasts.show).toHaveBeenCalledWith('Public link copied', { description: link });
+    expect(toasts.show).toHaveBeenCalledWith('Public link copied', {
+      icon: 'phosphorLinkSimpleBold',
+      description: link,
+    });
   });
 
   it('hides the settings in the preview until it is closed', async () => {

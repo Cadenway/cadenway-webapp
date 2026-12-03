@@ -666,6 +666,7 @@ export class ShareDialog {
     try {
       await view?.navigator.clipboard.writeText(link);
       this.toasts.show($localize`:@@spaces.share.link-copied:List link copied`, {
+        icon: 'phosphorLinkSimpleBold',
         description: link,
       });
     } catch {
