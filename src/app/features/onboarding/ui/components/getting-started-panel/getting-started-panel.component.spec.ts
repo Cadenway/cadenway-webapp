@@ -1,6 +1,6 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type {
   GettingStartedItem,
@@ -63,6 +63,10 @@ function find(fixture: ComponentFixture<GettingStartedPanel>, id: string): HTMLE
 }
 
 describe('GettingStartedPanel', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('is a section named Getting started with the progress of its items', () => {
     const fixture: ComponentFixture<GettingStartedPanel> = render();
 
@@ -119,6 +123,27 @@ describe('GettingStartedPanel', () => {
     expect(find(fixture, 'getting-started-all-done')?.textContent.trim()).toBe(
       'All set. You can hide this list.',
     );
+  });
+
+  it('emits how high it reaches from the bottom of the viewport once rendered', async () => {
+    TestBed.configureTestingModule({
+      imports: [GettingStartedPanel],
+      providers: [provideCadenwayIcons()],
+    });
+    const fixture: ComponentFixture<GettingStartedPanel> =
+      TestBed.createComponent(GettingStartedPanel);
+    const insets: number[] = [];
+    fixture.componentInstance.insetChanged.subscribe((inset: number) => {
+      insets.push(inset);
+    });
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(800);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, y: 584, width: 320, height: 200 }),
+    );
+    fixture.componentRef.setInput('items', ITEMS);
+    await fixture.whenStable();
+
+    expect(insets.at(-1)).toBe(216);
   });
 
   it('emits the toggle, the dismissal and the item pressed', () => {

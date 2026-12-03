@@ -9,11 +9,13 @@ import { CommandPalette } from '../../../services/command-palette/command-palett
  *
  * @description
  * The `Search… Ctrl K` field-like button of the sidebar header (mockup `App.dc.html` lines
- * 191-196), opening the command palette. It is a `sidebarHeader` slot contribution.
+ * 191-196), opening the command palette. It is a `sidebarHeader` slot contribution. Its host is a
+ * full-width block, so the button spans whatever row holds it.
  */
 @Component({
   selector: 'cw-search-button',
   imports: [CwKbd, NgIcon],
+  host: { class: 'block w-full' },
   template: `
     <button
       type="button"

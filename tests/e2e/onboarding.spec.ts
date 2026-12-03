@@ -630,14 +630,41 @@ test('the checklist ticks the first task and the Board view as the person tries 
     checklist.getByRole('button', { name: 'Create your first task (done)' }),
   ).toBeVisible();
   await expect(checklist.getByTestId('getting-started-counter')).toHaveText('1 of 3');
-  // The creation toast covers the corner of the checklist until it goes.
-  await expect(page.getByText('Task PRO-4 created')).toBeHidden({ timeout: 15_000 });
+  // The toast stacks above the checklist, never over it, so the checklist stays usable.
+  const toast = page.getByText('Task PRO-4 created');
+  await expect(toast).toBeVisible();
+  await expect
+    .poll(async () => {
+      const toastBox = await toast.boundingBox();
+      const checklistBox = await checklist.boundingBox();
+      return toastBox && checklistBox ? checklistBox.y - (toastBox.y + toastBox.height) : -1;
+    })
+    .toBeGreaterThanOrEqual(0);
 
   await checklist.getByRole('button', { name: 'Try the Board view' }).click();
   await expect(page).toHaveURL(new RegExp(`/atelier-nord/l/${backlog.id}/board$`));
   await expect(checklist.getByRole('button', { name: 'Try the Board view (done)' })).toBeVisible();
   await expect(checklist.getByTestId('getting-started-counter')).toHaveText('2 of 3');
   expect(gateway.bodies.get('PATCH /v1/me/onboarding/checklist')).toEqual([{ boardTried: true }]);
+});
+
+test('on a phone the checklist shows its header above the tab bar and opens without saving', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page, { onboarding: finishedOnboarding() });
+  await page.setViewportSize({ width: 375, height: 812 });
+
+  await page.goto(`atelier-nord/l/${backlog.id}`);
+  const checklist = page.getByRole('region', { name: 'Getting started' });
+  await expect(checklist.getByTestId('getting-started-counter')).toHaveText('0 of 3');
+  await expect(checklist.getByRole('button', { name: 'Create your first task' })).toBeHidden();
+  const tabBar = await page.getByRole('navigation', { name: 'Applications' }).boundingBox();
+  const panel = await checklist.boundingBox();
+  expect((panel?.y ?? 0) + (panel?.height ?? 0)).toBeLessThanOrEqual(tabBar?.y ?? 0);
+
+  await checklist.getByRole('button', { name: 'Collapse the list' }).click();
+  await expect(checklist.getByRole('button', { name: 'Create your first task' })).toBeVisible();
+  expect(gateway.calls).not.toContain('PATCH /v1/me/onboarding/checklist');
 });
 
 test('Set up later closes the assistant for good, with no checklist', async ({ page }) => {

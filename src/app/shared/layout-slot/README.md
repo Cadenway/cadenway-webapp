@@ -32,12 +32,20 @@ than receiving it as an input, so the factories stay `{ id, order, component }`.
 shell overlay contribution open (the command palette, the keyboard shortcuts dialog): `open` is
 refused while another id is open. Each overlay's open-state service goes through it.
 
+## Shell bottom inset
+
+`ShellBottomInset` (`occupied`, `claim(id, height)`, `release(id)`) lets a floating panel of a
+shell overlay (the `Getting started` checklist, bottom right) tell the shell how high it reaches
+from the bottom of the viewport, in CSS pixels. The application shell lifts its toaster above the
+highest claim, 8 px apart, so a toast never covers the panel; a panel releases its claim when it
+leaves.
+
 ## Shell sidebar port
 
 `SHELL_SIDEBAR` (`ShellSidebar`: `expanded`, `toggleClaimed`, `toggle()`, `claimToggle(destroyRef)`) lets a routed screen drive the collapsible sidebar of the shell that hosts it. A screen cannot import a layout, so `AppShell` provides this token with its layout-scoped `AppShellSidebar`. Inject it as optional. A screen that renders the expand toggle itself, in its breadcrumb row for example (`App.dc.html` lines 279-281), calls `claimToggle(inject(DestroyRef))`, and the shell hides its own toggle while the screen lives.
 
 ## Public entry
 
-| Entry point           | Consumers                                                                                                        |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `@shared/layout-slot` | Layouts, feature `providers/` (`SlotFeature`), routed screens (`SHELL_SIDEBAR`), shell overlays (`ShellOverlay`) |
+| Entry point           | Consumers                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `@shared/layout-slot` | Layouts, feature `providers/` (`SlotFeature`), routed screens (`SHELL_SIDEBAR`), shell overlays (`ShellOverlay`, `ShellBottomInset`) |

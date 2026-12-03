@@ -181,6 +181,33 @@ test('the shell renders its rail, sidebar and banner', async ({ page }) => {
   expect(gateway.calls.filter((call) => call === 'GET /v1/billing/subscription')).toHaveLength(1);
 });
 
+for (const width of [1440, 1024]) {
+  test(`the sidebar search spans the sidebar header below the organization row at ${String(width)} px`, async ({
+    page,
+  }) => {
+    await stubGateway(page);
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('atelier-nord');
+
+    const search = page.getByTestId('search-button');
+    await expect(search).toBeVisible();
+    const widths = await search.evaluate((button: HTMLElement) => {
+      const header = button.closest<HTMLElement>('cw-sidebar-header');
+      if (header === null) return { button: 0, content: -1 };
+      const style = getComputedStyle(header);
+      return {
+        button: button.getBoundingClientRect().width,
+        content:
+          header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      };
+    });
+    expect(Math.abs(widths.button - widths.content)).toBeLessThanOrEqual(1);
+    const collapse = await page.getByTestId('app-shell-sidebar-collapse').boundingBox();
+    const box = await search.boundingBox();
+    expect(box?.y ?? 0).toBeGreaterThanOrEqual((collapse?.y ?? 0) + (collapse?.height ?? 0));
+  });
+}
+
 test('Ctrl K opens the palette and a search shows its results', async ({ page }) => {
   const gateway = await stubGateway(page);
   await page.goto('atelier-nord');

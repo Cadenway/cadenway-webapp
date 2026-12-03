@@ -609,7 +609,13 @@ key:`, then the key grouped by 4 with `Copy the key` (copied without spaces). St
   French) with the mockup's header naming the account and the generation date, through a
   temporary object URL revoked a second later.
 - Below 768 px the rows wrap (`flex-wrap`), as the mockup draws them; dialogs take the brick's
-  phone width.
+  phone width. The text column of each row (password, authenticator app, security keys and each
+  key, backup codes, providers, sessions) asks for 12rem before it shrinks (`flex-[1_1_12rem]`), so
+  on a phone the row's action (`Change password`, `Reconfigure`, `Generate new codes`, a
+  session's activity and `Revoke`) wraps under the text instead of squeezing it to a word per line.
+  Below 640 px the card headers with an action (`Two-step verification` with `Turn on` or
+  `Turn off`, `Active sessions` with `Sign out the others`) stack the action under the title and
+  its description. The API tokens header's text asks for 16rem before `Create a token` wraps.
 
 ### Sign-in providers (gap B8, contracts 0.60.0)
 

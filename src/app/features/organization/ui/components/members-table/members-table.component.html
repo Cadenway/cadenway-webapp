@@ -3,16 +3,16 @@
     cwTable
     aria-label="Organization members"
     i18n-aria-label="@@organization.members.table"
-    class="min-w-[720px] max-md:block max-md:min-w-0"
+    class="min-w-[600px] max-md:block max-md:min-w-0"
     [attr.aria-busy]="loading() || null"
     data-testid="members-table"
   >
     <thead cwTableHeader class="max-md:hidden">
       <tr cwTableRow>
         <th cwTableHead i18n="@@organization.members.column-member">Member</th>
-        <th cwTableHead class="w-44" i18n="@@organization.members.column-role">Role</th>
+        <th cwTableHead class="w-40" i18n="@@organization.members.column-role">Role</th>
         @if (showTwoStep()) {
-          <th cwTableHead class="w-36" i18n="@@organization.members.column-two-step">Two-step</th>
+          <th cwTableHead class="w-32" i18n="@@organization.members.column-two-step">Two-step</th>
         }
         @if (showActivity()) {
           <th cwTableHead class="w-32" i18n="@@organization.members.column-activity">Activity</th>
@@ -29,7 +29,10 @@
           class="group/row h-11 max-md:flex max-md:h-auto max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:gap-y-1.5 max-md:p-3"
           data-testid="member-row"
         >
-          <td cwTableCell class="max-md:block max-md:min-w-0 max-md:basis-full max-md:px-0">
+          <td
+            cwTableCell
+            class="max-md:block max-md:min-w-0 max-md:basis-full max-md:px-0 md:w-full md:max-w-0"
+          >
             <span class="flex min-w-0 items-center gap-2.5">
               <span class="inline-flex shrink-0" aria-hidden="true">
                 <cw-avatar [name]="member.name" [presence]="avatarPresence(member)" />
@@ -85,7 +88,7 @@
             }
           </td>
           @if (showTwoStep()) {
-            <td cwTableCell class="max-md:block max-md:px-0">
+            <td cwTableCell class="whitespace-nowrap max-md:block max-md:px-0">
               @if (member.twoStepVerification) {
                 <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <ng-icon
@@ -112,7 +115,7 @@
           @if (showActivity()) {
             <td
               cwTableCell
-              class="text-xs text-muted-foreground max-md:block max-md:px-0"
+              class="text-xs whitespace-nowrap text-muted-foreground max-md:block max-md:px-0"
               data-testid="member-activity"
             >
               {{ activityLabel(member) }}

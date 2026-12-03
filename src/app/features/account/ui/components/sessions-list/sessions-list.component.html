@@ -1,5 +1,5 @@
 <cw-card role="region" aria-labelledby="security-sessions-title" data-testid="sessions-card">
-  <cw-card-header>
+  <cw-card-header class="max-sm:flex max-sm:flex-col">
     <h2
       id="security-sessions-title"
       tabindex="-1"
@@ -9,7 +9,7 @@
     >
       Active sessions
     </h2>
-    <cw-card-action>
+    <cw-card-action class="max-sm:order-last max-sm:mt-1">
       <button
         cwButton
         type="button"
@@ -61,7 +61,7 @@
         <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
           <ng-icon [name]="iconOf(session)" aria-hidden="true" />
         </div>
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div class="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
           <span class="flex flex-wrap items-center gap-2 leading-5 font-medium">
             {{ session.device ?? unknownDevice() }}
             @if (session.current) {

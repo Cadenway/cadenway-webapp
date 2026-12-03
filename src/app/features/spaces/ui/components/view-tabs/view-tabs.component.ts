@@ -1,6 +1,8 @@
 import {
+  afterRenderEffect,
   Component,
   computed,
+  ElementRef,
   inject,
   input,
   type InputSignal,
@@ -9,6 +11,7 @@ import {
   type OutputEmitterRef,
   type Signal,
   signal,
+  viewChild,
   type WritableSignal,
 } from '@angular/core';
 import { CwButton } from '@cadenway/ui/components/button';
@@ -49,6 +52,11 @@ const SAVED_PREFIX: string = 'saved:';
  * applied saved view (`…` and a right click: open, save the changes, revert, rename, duplicate,
  * delete) and the `View` menu with `Save the current view…`. Presentational: picking a
  * tab emits `layoutPicked` or `savedPicked`; the page navigates.
+ *
+ * The tabs, the options and `View` stay on one row that scrolls sideways when it does not fit (a
+ * phone, a laptop with the sidebar open) instead of wrapping or overlapping, without a scrollbar
+ * below 768 px; the row scrolls the active tab into view whenever it changes. The tab list's
+ * keyboard and ARIA behavior are the `cw-tabs` brick's, unchanged.
  */
 @Component({
   selector: 'cw-view-tabs',
@@ -300,9 +308,61 @@ export class ViewTabs {
     (): SavedView | null =>
       this.savedViews().find((view: SavedView): boolean => view.id === this.activeViewId()) ?? null,
   );
+
+  /**
+   * Property scroller
+   *
+   * @description
+   * The row holding the tabs, which scrolls sideways below 768 px.
+   *
+   * @type {Signal<ElementRef<HTMLElement>>}
+   * @readonly
+   */
+  private readonly scroller: Signal<ElementRef<HTMLElement>> =
+    viewChild.required<ElementRef<HTMLElement>>('scroller');
+  // #endregion
+
+  // #region Constructor
+  /**
+   * Constructor
+   *
+   * @description
+   * After each render where the active tab changed, scrolls the row just enough to show it.
+   *
+   * @constructor
+   */
+  public constructor() {
+    afterRenderEffect((): void => {
+      this.value();
+      this.savedViews();
+      this.reveal(this.scroller().nativeElement);
+    });
+  }
   // #endregion
 
   // #region Methods
+  /**
+   * Method reveal
+   *
+   * @description
+   * Scrolls a row that overflows sideways so its active tab is fully visible; a row without
+   * overflow, or whose active tab already shows, does not move. Only the row scrolls, never the
+   * page.
+   *
+   * @param {HTMLElement} row - The scrolling row.
+   */
+  private reveal(row: HTMLElement): void {
+    if (row.scrollWidth <= row.clientWidth) return;
+    const tab: HTMLElement | null = row.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]',
+    );
+    if (tab === null) return;
+    const bounds: DOMRect = row.getBoundingClientRect();
+    const box: DOMRect = tab.getBoundingClientRect();
+    if (box.left < bounds.left) row.scrollLeft -= bounds.left - box.left;
+    else if (box.right > bounds.right) row.scrollLeft += box.right - bounds.right;
+  }
+
   /**
    * Method layoutIcon
    *

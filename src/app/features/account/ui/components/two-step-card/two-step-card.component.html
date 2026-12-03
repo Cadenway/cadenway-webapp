@@ -4,7 +4,7 @@
 @let required = own !== null || others > 0;
 @let anyBusy = busy() !== null;
 <cw-card role="region" aria-labelledby="security-two-step-title" data-testid="two-step-card">
-  <cw-card-header>
+  <cw-card-header class="max-sm:flex max-sm:flex-col">
     <h2
       id="security-two-step-title"
       class="flex items-center gap-2 text-base leading-5 font-semibold"
@@ -30,7 +30,7 @@
         }
       </span>
     </h2>
-    <cw-card-action>
+    <cw-card-action class="max-sm:order-last max-sm:mt-1">
       @if (state.enabled) {
         <button
           cwButton
@@ -109,7 +109,7 @@
         <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
           <ng-icon name="phosphorDeviceMobileBold" aria-hidden="true" />
         </div>
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div class="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
           <span class="leading-5 font-medium" i18n="@@account.security.app-title"
             >Authenticator app</span
           >
@@ -150,7 +150,7 @@
           <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
             <ng-icon name="phosphorFingerprintBold" aria-hidden="true" />
           </div>
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <div class="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
             <span class="leading-5 font-medium" i18n="@@account.security.keys-title"
               >Security keys and biometrics</span
             >
@@ -195,7 +195,7 @@
         <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
           <ng-icon name="phosphorLifebuoyBold" aria-hidden="true" />
         </div>
-        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div class="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
           <span class="leading-5 font-medium" i18n="@@account.security.backup-title"
             >Backup codes</span
           >

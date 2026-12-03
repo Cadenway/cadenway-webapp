@@ -1,7 +1,11 @@
 <cw-tabs variant="bar" [value]="value()" (valueChange)="pick($event)">
-  <div class="flex min-w-0 items-center gap-1 border-b border-border">
+  <div
+    #scroller
+    class="-mt-1 flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain border-b border-border pt-1 max-md:[scrollbar-width:none]"
+    data-testid="view-tabs-row"
+  >
     <cw-tabs-list
-      class="min-w-0 max-md:flex-wrap max-md:gap-x-3"
+      class="shrink-0 max-md:gap-x-3"
       ariaLabel="Views"
       i18n-ariaLabel="@@spaces.views.label"
       data-testid="view-tabs"
@@ -37,6 +41,7 @@
         type="button"
         variant="ghost"
         size="icon-xs"
+        class="shrink-0"
         [cwMenuTriggerFor]="viewMenu"
         [attr.aria-label]="optionsLabel(view)"
         data-testid="saved-view-options"
@@ -50,7 +55,7 @@
       type="button"
       variant="ghost"
       size="xs"
-      class="h-6 gap-1 px-1.5 text-xs text-muted-foreground"
+      class="h-6 shrink-0 gap-1 px-1.5 text-xs text-muted-foreground"
       [cwMenuTriggerFor]="addMenu"
       data-testid="view-menu"
     >

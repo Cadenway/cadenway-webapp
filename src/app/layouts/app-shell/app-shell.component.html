@@ -43,27 +43,32 @@
         i18n-closeLabel="@@layouts.app-shell.sidebar-close"
       >
         <cw-sidebar-header>
-          <div class="flex items-start gap-2">
-            <div class="flex min-w-0 flex-1 flex-col gap-2">
-              @for (row of sidebarHeader; track row.id) {
-                <ng-container *ngComponentOutlet="row.component; inputs: row.inputs" />
-              }
+          <div class="flex flex-col gap-2">
+            <div class="flex items-start gap-2">
+              <div class="min-w-0 flex-1">
+                @if (sidebarHeaderLead; as row) {
+                  <ng-container *ngComponentOutlet="row.component; inputs: row.inputs" />
+                }
+              </div>
+              <div class="flex h-9 shrink-0 items-center">
+                <button
+                  cwButton
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Collapse the sidebar"
+                  i18n-aria-label="@@layouts.app-shell.sidebar-collapse"
+                  aria-expanded="true"
+                  [attr.aria-controls]="sidebarRef.id"
+                  data-testid="app-shell-sidebar-collapse"
+                  (click)="sidebarState.toggle()"
+                >
+                  <ng-icon name="phosphorSidebarSimpleBold" aria-hidden="true" />
+                </button>
+              </div>
             </div>
-            <div class="flex h-9 shrink-0 items-center">
-              <button
-                cwButton
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Collapse the sidebar"
-                i18n-aria-label="@@layouts.app-shell.sidebar-collapse"
-                aria-expanded="true"
-                [attr.aria-controls]="sidebarRef.id"
-                data-testid="app-shell-sidebar-collapse"
-                (click)="sidebarState.toggle()"
-              >
-                <ng-icon name="phosphorSidebarSimpleBold" aria-hidden="true" />
-              </button>
-            </div>
+            @for (row of sidebarHeaderRest; track row.id) {
+              <ng-container *ngComponentOutlet="row.component; inputs: row.inputs" />
+            }
           </div>
         </cw-sidebar-header>
         @for (section of sidebar; track section.id) {
@@ -105,5 +110,11 @@
   @for (overlay of overlays; track overlay.id) {
     <ng-container *ngComponentOutlet="overlay.component; inputs: overlay.inputs" />
   }
-  <cw-toaster />
+  <div
+    class="fixed inset-x-0 bottom-[max(var(--toast-base),var(--toast-lift,0px))] z-50 h-0 transform-gpu transition-[bottom] duration-300 ease-snap [--toast-base:0px] motion-reduce:transition-none max-md:[--toast-base:3.5rem]"
+    [style.--toast-lift.px]="toastLift()"
+    data-testid="app-shell-toasts"
+  >
+    <cw-toaster />
+  </div>
 </div>

@@ -381,6 +381,52 @@ test('the space dialog spreads its icons and colors across the form', async ({ p
   expect(firstRow[8].right - firstRow[0].left).toBeGreaterThan(width - 1);
 });
 
+test('on a phone the view tabs stay on one row that scrolls sideways, arrow keys unchanged', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`atelier-nord/l/${sprint14.id}/list`);
+  await expect(page.getByTestId('list-description')).toBeVisible();
+
+  const tabs = page.getByRole('tablist', { name: 'Views' }).getByRole('tab');
+  expect(await tabs.count()).toBeGreaterThan(3);
+  const tops = await tabs.evaluateAll((elements: Element[]) => [
+    ...new Set(elements.map((element: Element) => Math.round(element.getBoundingClientRect().top))),
+  ]);
+  expect(tops).toHaveLength(1);
+  const row = page.getByTestId('view-tabs-row');
+  expect(
+    await row.evaluate((element: HTMLElement) => element.scrollWidth > element.clientWidth),
+  ).toBe(true);
+
+  const last = tabs.last();
+  await page.getByRole('tab', { name: 'List' }).focus();
+  await page.keyboard.press('End');
+  await expect(last).toHaveAttribute('aria-selected', 'true');
+  await expect
+    .poll(async () => {
+      const tab = await last.boundingBox();
+      const frame = await row.boundingBox();
+      return tab && frame
+        ? tab.x + tab.width <= frame.x + frame.width + 1 && tab.x >= frame.x - 1
+        : false;
+    })
+    .toBe(true);
+});
+
+test('on a phone the settings pages use the application bottom tab bar', async ({ page }) => {
+  await stubGateway(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('atelier-nord/account/profile');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  const rail = await page.getByRole('navigation', { name: 'Applications' }).boundingBox();
+  expect(rail?.width).toBe(375);
+  expect(Math.round((rail?.y ?? 0) + (rail?.height ?? 0))).toBe(812);
+  await expect(page.getByTestId('settings-organization-home')).toBeHidden();
+});
+
 /** How many times the gateway received a request, as `METHOD /path`. */
 function count(gateway: Gateway, key: string): number {
   return gateway.calls.filter((call) => call === key).length;
