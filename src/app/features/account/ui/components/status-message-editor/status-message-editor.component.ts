@@ -60,8 +60,9 @@ export type StatusMessageEditorLayout = 'dialog' | 'card';
  *   text contains the typed one (case-insensitive) show below the whole input group, as wide as
  *   it, with their pictogram; an empty field shows all of them on focus, click or ↓ and keeps them
  *   open once cleared; the draft's one is checked; ↓ ↑
- *   highlight, Enter or a click picks one, which sets the text and the pictogram, and Escape
- *   closes the list keeping the text. Free text stays valid; `Clear after` is left as it is.
+ *   highlight, Enter or a click picks one, which sets the text and the pictogram; Escape, or Enter
+ *   with none highlighted, closes the list keeping the text without submitting, and Enter with the
+ *   list closed submits the form. Free text stays valid; `Clear after` is left as it is.
  * - `Clear after` is a single-choice `cw-toggle-group` of the five choices.
  *
  * The whole editor is read-only while the form disables the draft. It is presentational: it writes the draft through the form's fields and emits
@@ -244,6 +245,29 @@ export class StatusMessageEditor {
   // #endregion
 
   // #region Methods
+  /**
+   * Method keepTypedText
+   *
+   * @description
+   * Enter on the text field while its suggestions are open and none is highlighted (the empty
+   * message, or the list before ↓): the autocomplete keeps the text but lets the key through, so the
+   * form would submit. This closes the list instead and keeps the draft; with the list closed,
+   * Enter submits as usual, and a highlighted suggestion is still chosen by the autocomplete. It
+   * reads the field's combobox state as it was before this key, so the order of the key listeners
+   * does not matter, and closes the list through the field's own Escape key, which the
+   * autocomplete handles without letting it reach the dialog.
+   *
+   * @param {Event} event - The Enter keydown on the text field.
+   */
+  protected keepTypedText(event: Event): void {
+    const field: EventTarget | null = event.currentTarget;
+    if (!(field instanceof HTMLInputElement)) return;
+    if (field.getAttribute('aria-expanded') !== 'true') return;
+    if (field.hasAttribute('aria-activedescendant')) return;
+    event.preventDefault();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  }
+
   /**
    * Method pickIcon
    *

@@ -581,6 +581,25 @@ describe('UserMenu', () => {
     );
   }
 
+  /**
+   * Function pressEnter
+   *
+   * @description
+   * Presses Enter in a text field as a browser does: a cancelable keydown and, unless a listener
+   * cancels it, the implicit submission of the field's form, which the test environment does not
+   * perform on its own.
+   *
+   * @param {HTMLInputElement} field - The focused text field.
+   * @returns {boolean} True when the key went through and submitted the form.
+   */
+  function pressEnter(field: HTMLInputElement): boolean {
+    const passed: boolean = field.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    if (passed) field.form?.requestSubmit();
+    return passed;
+  }
+
   it('saves a draft with the version it started from after a newer read', async () => {
     const input: HTMLInputElement = await openDialog();
     input.value = 'Back at 2';
@@ -661,6 +680,33 @@ describe('UserMenu', () => {
     await fixture.whenStable();
     expect(statusMessage.save).toHaveBeenCalledExactlyOnceWith(
       { icon: 'airplane', text: 'Traveling', clearAfter: 'never' },
+      4,
+    );
+  });
+
+  it('closes the suggestions on a first Enter without a highlighted one and submits on the second', async () => {
+    const input: HTMLInputElement = await openDialog();
+    input.focus();
+    input.value = 'Back at 2';
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(optionNames()).toEqual([]);
+    expect(document.body.textContent).toContain('No suggestion: Enter keeps “Back at 2”.');
+
+    expect(pressEnter(input)).toBe(false);
+    await fixture.whenStable();
+
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+    expect(input.value).toBe('Back at 2');
+    expect(statusMessage.save).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    expect(pressEnter(input)).toBe(true);
+    await fixture.whenStable();
+
+    expect(statusMessage.save).toHaveBeenCalledExactlyOnceWith(
+      { icon: 'chat', text: 'Back at 2', clearAfter: 'never' },
       4,
     );
   });

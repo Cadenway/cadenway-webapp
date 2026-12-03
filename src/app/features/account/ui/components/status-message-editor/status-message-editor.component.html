@@ -52,6 +52,7 @@
           textError() ? idPrefix() + '-count ' + idPrefix() + '-error' : idPrefix() + '-count'
         "
         [formField]="fields.text"
+        (keydown.enter)="keepTypedText($event)"
       />
       <cw-input-group-addon align="inline-end">
         <cw-input-group-text
