@@ -6,7 +6,7 @@
       data-testid="api-usage-strip"
     >
       <ng-icon name="phosphorPlugsConnectedBold" class="text-muted-foreground" aria-hidden="true" />
-      <p class="min-w-0 flex-1 text-sm">
+      <p class="min-w-0 flex-[1_1_12rem] text-sm">
         {{ lead() }}
         <span class="font-medium whitespace-nowrap tabular-nums">{{ current.value }}</span>
         @if (current.note) {
@@ -59,7 +59,7 @@
       [name]="state === 'unavailable' ? 'phosphorPlugsBold' : 'phosphorWarningCircleBold'"
       aria-hidden="true"
     />
-    <p class="min-w-0 flex-1 text-sm">
+    <p class="min-w-0 flex-[1_1_12rem] text-sm">
       @if (state === 'unavailable') {
         <span class="font-medium" i18n="@@organization.api-usage.unavailable"
           >The API usage is unavailable right now.</span

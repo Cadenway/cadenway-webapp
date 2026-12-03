@@ -1,7 +1,7 @@
 <div class="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
   @if (store.current()) {
     <header class="flex flex-wrap items-start gap-4">
-      <div class="flex min-w-0 flex-1 flex-col gap-1">
+      <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
         <h1
           class="text-2xl font-semibold tracking-tight"
           tabindex="-1"
@@ -58,7 +58,7 @@
     >
       <p
         id="quotas-files-note"
-        class="min-w-0 flex-1 text-sm text-muted-foreground"
+        class="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground"
         i18n="@@organization.quotas.files-note"
       >
         The largest attachments of the organization, from the largest to the smallest.

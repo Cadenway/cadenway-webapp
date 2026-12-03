@@ -85,7 +85,7 @@ const TOAST_GAP: number = 8;
  * `organizationSwitcher`, the `railNavigation` groups and the `railFooter` items, and the rounded
  * main panel. The panel holds the off-canvas space sidebar (`sidebarHeader`, `sidebar` and
  * `sidebarFooter`) with the default `cw-sidebar` behavior, and the `main` landmark with the routed
- * screen. The first row of the sidebar header ends with a collapse button; while the sidebar is collapsed, an
+ * screen. The first `sidebarHeader` row shares its row with a collapse button and every following row takes the full width below it; while the sidebar is collapsed, an
  * expand toggle sits above the routed screen unless a screen claimed it through `SHELL_SIDEBAR`.
  * Opening with either toggle moves focus to the first control of the sidebar; any collapse that
  * leaves focus in the sidebar or on the page body returns it to the opener, or else to the expand
@@ -190,6 +190,30 @@ export class AppShell {
   protected readonly sidebarHeader: readonly SlotContribution[] = injectSlot(
     APP_SHELL_SIDEBAR_HEADER_SLOT,
   );
+
+  /**
+   * Property sidebarHeaderLead
+   *
+   * @description
+   * The first header row (the organization switcher), which shares its row with the collapse
+   * button, as in `App.dc.html` lines 182-189; null when the slot is empty.
+   *
+   * @type {SlotContribution | null}
+   * @readonly
+   */
+  protected readonly sidebarHeaderLead: SlotContribution | null = this.sidebarHeader[0] ?? null;
+
+  /**
+   * Property sidebarHeaderRest
+   *
+   * @description
+   * The following header rows (the search button), each on its own full-width row below
+   * (`App.dc.html` lines 190-195).
+   *
+   * @type {readonly SlotContribution[]}
+   * @readonly
+   */
+  protected readonly sidebarHeaderRest: readonly SlotContribution[] = this.sidebarHeader.slice(1);
 
   /**
    * Property sidebar

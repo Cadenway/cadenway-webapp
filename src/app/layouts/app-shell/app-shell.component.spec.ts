@@ -296,6 +296,20 @@ describe('AppShell', () => {
     expect(toasts?.style.getPropertyValue('--toast-lift')).toBe('0px');
   });
 
+  it('puts the first header row beside the collapse button and the next rows below it', async () => {
+    const host: HTMLElement = await render({
+      sidebarHeader: [probe('sidebar-search', 2), probe('organization-row', 1)],
+    });
+
+    const collapse: HTMLElement | null = byTestId(host, 'app-shell-sidebar-collapse');
+    const row: HTMLElement | null | undefined = collapse?.parentElement?.parentElement;
+    expect(labels(row ?? null)).toEqual(['organization-row']);
+    expect(labels(host.querySelector('cw-sidebar-header'))).toEqual([
+      'organization-row',
+      'sidebar-search',
+    ]);
+  });
+
   it('exposes the rail, the space navigation and an unnamed main landmark around the outlet', async () => {
     const host: HTMLElement = await render({});
 
