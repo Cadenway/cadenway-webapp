@@ -8,7 +8,6 @@ import {
   linkedSignal,
   LOCALE_ID,
   type Signal,
-  signal,
   viewChild,
   type WritableSignal,
 } from '@angular/core';
@@ -28,11 +27,8 @@ import {
   CwDataTable,
   CwDataTableColumn,
   CwDataTableEmpty,
-  CwDataTableGroup,
-  type CwDataTableSelection,
   type CwDataTableTexts,
   CwFooterCellDef,
-  type CwGroupDef,
   type CwSort,
 } from '@cadenway/ui/components/data-table';
 import { CwEmpty, CwEmptyHeader, CwEmptyMedia, CwEmptyTitle } from '@cadenway/ui/components/empty';
@@ -50,10 +46,8 @@ import { formatDuration } from '@cadenway/ui/components/time-tracker';
 import { NgIcon } from '@ng-icons/core';
 
 import {
-  initialsOf,
   type Person,
   PRIORITY_LABELS,
-  type StatusOption,
   statusLabel,
   TaskCancelDialog,
   TaskCreate,
@@ -93,8 +87,7 @@ import {
   type ViewTaskWritesStoreInstance,
 } from '../../../state/view-task-writes/view-task-writes.store';
 import { VIEW_TASK_WRITER } from '../../../state/view-task-writes/view-task-writer.token';
-import { fieldColumnKey, fieldIdOf, NO_ASSIGNEE } from '../../../utils/sheet-view/sheet-view.util';
-import { BulkBar, type BulkPerson } from '../../components/bulk-bar/bulk-bar.component';
+import { fieldColumnKey, fieldIdOf } from '../../../utils/sheet-view/sheet-view.util';
 import {
   SheetCellEditor,
   type SheetEditorValue,
@@ -197,22 +190,23 @@ function isSheetRow(data: unknown): data is SheetRow {
  * and, when the list has a sprint points field, its points; the hint tells how to edit; the
  * `Columns` menu (`Columns · 2 hidden`) shows or hides each column but the name, custom fields
  * marked `Custom`, and `Show all`, written to the view's presentation. A virtual `cw-data-table`
- * in a bounded height shows one row per task read by `ListTasksStore` with the view's query: the
- * name (the status icon before it, the key, an open button), status, priority, assignees, due
- * date (late icon), estimate, time spent (read for the rendered rows, gap G6), labels, list and
- * the list's custom fields. Headers sort (ascending, descending, none) into the presentation's
- * `sheetSort` or `customFieldSort`. The grid moves with the arrows; Enter or F2 (double click
- * too) edits the name, the due date, the estimate (a bare number means hours) and the custom
+ * in a bounded height shows one flat row per task read by `ListTasksStore` with the view's query
+ * (the mockup's sheet ignores `Group by` and has no selection column): the name (the status icon
+ * before it while the status column is hidden, the key, an open button), status, priority,
+ * assignees, due date (late icon), estimate, time spent (read for the rendered rows, gap G6),
+ * labels, list and the list's custom fields. Headers sort (ascending, descending, none) into the
+ * presentation's `sheetSort` or `customFieldSort`. The grid moves with the arrows; a click, Enter
+ * or F2 edits the name, the due date, the estimate (a bare number means hours) and the custom
  * fields (`Points` refuses a negative number and stays open); Enter validates, Escape cancels,
  * Tab goes to the next editable cell. Each edit goes through the shared writes
  * (`ViewTaskWritesStore.updateFields`, `If-Match`) with a toast and `Undo`; the estimate and custom
  * fields show at once through `SheetViewStore.editFacts`, whose `Undo` puts back the confirmed
- * value the write replaced. A right click, Shift + F10 or the row's
- * `…` button opens the shared task menu. The sticky footer counts the tasks and those done and sums
- * the estimates, the time spent (once every row's is read) and the numeric fields. A failed first
- * read reaches the route's error boundary; a failed refresh and failed custom fields show inline
- * with `Retry`; an empty result shows the mockup's filter text. Clicking or pressing Enter on the
- * name opens the task.
+ * value the write replaced. A right click or Shift + F10 opens the shared task menu. The sticky
+ * footer counts the tasks and those done and sums the estimates, the time spent (once every row's
+ * is read) and the numeric fields. A failed first read reaches the route's error boundary; a
+ * failed refresh and failed custom fields show inline with `Retry`; an empty result shows the
+ * mockup's filter text. The name's open button (reached with Tab from the name cell) opens the
+ * task.
  */
 @Component({
   selector: 'cw-sheet-view-page',
@@ -222,14 +216,12 @@ function isSheetRow(data: unknown): data is SheetRow {
     CwAlertDialogCancel,
     CwAlertDialogDescription,
     CwAlertDialogTitle,
-    BulkBar,
     CwButton,
     CwCellDef,
     CwCellEditorDef,
     CwDataTable,
     CwDataTableColumn,
     CwDataTableEmpty,
-    CwDataTableGroup,
     CwEmpty,
     CwEmptyHeader,
     CwEmptyMedia,
@@ -436,11 +428,7 @@ export class SheetViewPage {
   protected readonly menuTasks: Signal<readonly TaskSummary[]> = computed(
     (): readonly TaskSummary[] => {
       const row: SheetRow | null = this.menuRow();
-      if (!row) return [];
-      const selected: readonly TaskSummary[] = this.selectedTasks();
-      return selected.length > 1 && selected.some((task: TaskSummary) => task.key === row.task.key)
-        ? selected
-        : [row.task];
+      return row ? [row.task] : [];
     },
   );
 
@@ -475,81 +463,6 @@ export class SheetViewPage {
   });
 
   /**
-   * Property tableSelection
-   *
-   * @description
-   * Row ids ticked in the table, or `all`.
-   *
-   * @type {WritableSignal<CwDataTableSelection>}
-   * @readonly
-   */
-  protected readonly tableSelection: WritableSignal<CwDataTableSelection> =
-    signal<CwDataTableSelection>([]);
-
-  /**
-   * Property selectedTasks
-   *
-   * @description
-   * The ticked tasks, once each (a task has one row per assignee while grouped by assignee).
-   *
-   * @type {Signal<readonly TaskSummary[]>}
-   * @readonly
-   */
-  protected readonly selectedTasks: Signal<readonly TaskSummary[]> = computed(
-    (): readonly TaskSummary[] => {
-      const ticked: CwDataTableSelection = this.tableSelection();
-      const tasks: Map<string, TaskSummary> = new Map<string, TaskSummary>();
-      for (const row of this.sheet.groups().rows) {
-        if (ticked === 'all' || ticked.includes(row.id)) tasks.set(row.task.key, row.task);
-      }
-      return [...tasks.values()];
-    },
-  );
-
-  /**
-   * Property bulkPeople
-   *
-   * @description
-   * The people of the selection bar's `Assign`, ticked when every selected task has them.
-   *
-   * @type {Signal<readonly BulkPerson[]>}
-   * @readonly
-   */
-  protected readonly bulkPeople: Signal<readonly BulkPerson[]> = computed(
-    (): readonly BulkPerson[] => {
-      const selected: readonly TaskSummary[] = this.selectedTasks();
-      return this.writes.people().map((person: Person): BulkPerson => ({
-        id: person.id,
-        name: person.name,
-        initials: person.initials,
-        assigned:
-          selected.length > 0 &&
-          selected.every((task: TaskSummary): boolean => task.assigneeIds.includes(person.id)),
-      }));
-    },
-  );
-
-  /**
-   * Property tableGroups
-   *
-   * @description
-   * The groups the table shows, with their names and row counts.
-   *
-   * @type {Signal<readonly CwGroupDef[]>}
-   * @readonly
-   */
-  protected readonly tableGroups: Signal<readonly CwGroupDef[]> = computed(
-    (): readonly CwGroupDef[] => {
-      const groups: ReturnType<SheetViewStoreInstance['groups']> = this.sheet.groups();
-      return groups.order.map((value: string): CwGroupDef => ({
-        value,
-        label: this.groupLabel(value),
-        count: groups.counts[value] ?? 0,
-      }));
-    },
-  );
-
-  /**
    * Property spentPendingText
    *
    * @description
@@ -560,46 +473,6 @@ export class SheetViewPage {
    * @readonly
    */
   protected readonly spentPendingText: string = $localize`:@@spaces.sheet.spent-pending:Total once every row is read`;
-
-  /**
-   * Property rowLabel
-   *
-   * @description
-   * Short name of a row for its checkbox (`Select CAD-482`).
-   *
-   * @type {(row: SheetRow) => string}
-   * @readonly
-   */
-  protected readonly rowLabel: (row: SheetRow) => string = (row: SheetRow): string => row.task.key;
-
-  /**
-   * Property groupLabel
-   *
-   * @description
-   * The name of a group: the space's name of a status, a priority's word, a member's name or
-   * `Unassigned`.
-   *
-   * @type {(key: string) => string}
-   * @readonly
-   */
-  protected readonly groupLabel: (key: string) => string = (key: string): string => {
-    switch (this.sheet.groupBy()) {
-      case 'status':
-        return (
-          this.writes.statusOptions().find((option: StatusOption): boolean => option.key === key)
-            ?.label ?? key
-        );
-      case 'priority':
-        return PRIORITY_LABELS[key as PriorityKey];
-      case 'assignee':
-        return key === NO_ASSIGNEE
-          ? $localize`:@@spaces.rows.unassigned:Unassigned`
-          : (this.writes.people().find((person: Person): boolean => person.id === key)?.name ??
-              key);
-      case null:
-        return $localize`:@@spaces.rows.all:All tasks`;
-    }
-  };
 
   /**
    * Property list
@@ -709,6 +582,20 @@ export class SheetViewPage {
   );
 
   /**
+   * Property statusHidden
+   *
+   * @description
+   * Whether the status column is hidden: the name cell then shows the status icon before the name
+   * (`nameStatus` of `App.dc.html`), so the status stays visible.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly statusHidden: Signal<boolean> = computed((): boolean =>
+    this.sheet.hiddenColumns().includes('status'),
+  );
+
+  /**
    * Property tableSort
    *
    * @description
@@ -767,14 +654,6 @@ export class SheetViewPage {
     this.sheet.load(this.listId);
     this.view.followRows(this.tasks.summary);
     this.taskCreate.useDefaults(() => ({ listId: this.listId() }), inject(DestroyRef));
-    this.writes.onRefused((taskKeys: readonly string[]): void => {
-      this.tableSelection.set(
-        this.sheet
-          .groups()
-          .rows.filter((row: SheetRow): boolean => taskKeys.includes(row.task.key))
-          .map((row: SheetRow): string => row.id),
-      );
-    });
   }
   // #endregion
 
@@ -790,82 +669,6 @@ export class SheetViewPage {
    */
   protected fieldKey(field: SheetCustomField): string {
     return fieldColumnKey(field.id);
-  }
-
-  /**
-   * Method statusOf
-   *
-   * @description
-   * The status of a status group.
-   *
-   * @param {string} key - The group value.
-   * @returns {StatusKey} The status.
-   */
-  protected statusOf(key: string): StatusKey {
-    return key as StatusKey;
-  }
-
-  /**
-   * Method priorityOf
-   *
-   * @description
-   * The priority of a priority group.
-   *
-   * @param {string} key - The group value.
-   * @returns {PriorityKey} The priority.
-   */
-  protected priorityOf(key: string): PriorityKey {
-    return key as PriorityKey;
-  }
-
-  /**
-   * Method groupInitials
-   *
-   * @description
-   * The initials of an assignee group's avatar.
-   *
-   * @param {string} key - The group value.
-   * @returns {string} The initials, empty for the unassigned.
-   */
-  protected groupInitials(key: string): string {
-    return key === NO_ASSIGNEE ? '' : initialsOf(this.groupLabel(key));
-  }
-
-  /**
-   * Method markDone
-   *
-   * @description
-   * `Mark done` of the selection bar.
-   */
-  protected markDone(): void {
-    const tasks: readonly TaskSummary[] = this.selectedTasks();
-    this.clearSelection();
-    this.writes.markDone(tasks);
-  }
-
-  /**
-   * Method moveSelection
-   *
-   * @description
-   * `Move to` of the selection bar; the tasks leave the view at once.
-   *
-   * @param {string} listId - The destination.
-   */
-  protected moveSelection(listId: string): void {
-    const tasks: readonly TaskSummary[] = this.selectedTasks();
-    if (tasks.every((task: TaskSummary): boolean => task.listId === listId)) return;
-    this.clearSelection();
-    this.writes.moveTo(tasks, listId, true);
-  }
-
-  /**
-   * Method clearSelection
-   *
-   * @description
-   * Empties the selection.
-   */
-  protected clearSelection(): void {
-    this.tableSelection.set([]);
   }
 
   /**
@@ -1040,20 +843,6 @@ export class SheetViewPage {
   }
 
   /**
-   * Method actionsLabel
-   *
-   * @description
-   * Name of the row's `…` button.
-   *
-   * @param {SheetRow} row - The row.
-   * @returns {string} The name.
-   */
-  protected actionsLabel(row: SheetRow): string {
-    const key: string = row.task.key;
-    return $localize`:@@spaces.rows.actions:Actions on ${key}:key:`;
-  }
-
-  /**
    * Method countText
    *
    * @description
@@ -1131,19 +920,6 @@ export class SheetViewPage {
    */
   protected open(row: SheetRow): void {
     this.writes.open(row.task.key, row.task);
-  }
-
-  /**
-   * Method openMenu
-   *
-   * @description
-   * The row's `…` button: opens the task menu on the row.
-   *
-   * @param {HTMLElement} trigger - The button.
-   * @param {SheetRow} row - The row.
-   */
-  protected openMenu(trigger: HTMLElement, row: SheetRow): void {
-    this.taskMenu()?.menu().open({ origin: trigger, trigger, data: row });
   }
 
   /**
