@@ -114,6 +114,25 @@ describe('SignupPage', () => {
     expect(navigate).toHaveBeenCalledWith('/signup/verify');
   });
 
+  it('links the terms and the privacy policy on the public site, in a new tab', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render({
+      ok: true,
+      value: undefined,
+    });
+    const links: HTMLAnchorElement[] = Array.from(
+      host.querySelectorAll<HTMLAnchorElement>('label[for="su-terms"] a'),
+    );
+
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      'https://cadenway.example/terms',
+      'https://cadenway.example/privacy',
+    ]);
+    for (const link of links) {
+      expect(link.target).toBe('_blank');
+      expect(link.rel).toBe('noopener');
+    }
+  });
+
   it('asks for a work address when the address is not valid', async () => {
     const { host, fixture, signUp }: Awaited<ReturnType<typeof render>> = await render({
       ok: true,
