@@ -343,6 +343,44 @@ test('deleting a list needs its typed name', async ({ page }) => {
   expect(gateway.calls).toContain(`DELETE /v1/lists/${sprint14.id}`);
 });
 
+test('the space dialog spreads its icons and colors across the form', async ({ page }) => {
+  await stubGateway(page);
+  await page.goto('atelier-nord');
+
+  await page.getByTestId('sidebar-spaces').getByRole('button', { name: 'Create a space' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create a space' });
+  const icons = dialog.getByRole('radiogroup', { name: 'Icon' });
+  await expect(icons.getByRole('radio')).toHaveCount(18);
+  // Measure the settled layout, once the dialog's entrance animation has ended.
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((animation) => animation.finished)),
+  );
+
+  // Each group fills its labelled section, the form's full width; the icons sit in two rows of nine.
+  for (const group of [icons, dialog.getByRole('radiogroup', { name: 'Color' })]) {
+    const [own, section] = await group.evaluate((element: HTMLElement) => [
+      element.getBoundingClientRect().width,
+      element.parentElement?.getBoundingClientRect().width ?? 0,
+    ]);
+    expect(own).toBeGreaterThan(0);
+    expect(Math.abs(own - section)).toBeLessThan(1);
+  }
+  const boxes = await icons.getByRole('radio').evaluateAll((items: Element[]) =>
+    items.map((item: Element) => {
+      const { top, left, right, width } = item.getBoundingClientRect();
+      return { top: Math.round(top), left, right, width };
+    }),
+  );
+  expect(new Set(boxes.map((box) => box.top)).size).toBe(2);
+  const firstRow = boxes.filter((box) => box.top === boxes[0].top);
+  expect(firstRow).toHaveLength(9);
+  expect(firstRow.every((box) => Math.abs(box.width - firstRow[0].width) < 0.5)).toBe(true);
+  const width = await icons.evaluate(
+    (element: HTMLElement) => element.getBoundingClientRect().width,
+  );
+  expect(firstRow[8].right - firstRow[0].left).toBeGreaterThan(width - 1);
+});
+
 /** How many times the gateway received a request, as `METHOD /path`. */
 function count(gateway: Gateway, key: string): number {
   return gateway.calls.filter((call) => call === key).length;
