@@ -25,6 +25,7 @@ import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard } from '@cadenway/ui/components/card';
 import { CwCheckbox } from '@cadenway/ui/components/checkbox';
 import { CwInput } from '@cadenway/ui/components/input';
+import { CwInputGroupInput } from '@cadenway/ui/components/input-group';
 import { NgIcon } from '@ng-icons/core';
 
 import { LocaleService } from '@core/locale';
@@ -38,6 +39,7 @@ import {
 } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
 import { ProviderButtons } from '../../components/provider-buttons/provider-buttons.component';
+import { PasswordField } from '../../components/password-field/password-field.component';
 import { PROVIDERS_READ_TIMEOUT, PROVIDERS_RETRY_DELAY } from './providers-read.token';
 
 /**
@@ -104,8 +106,10 @@ interface LoginModel {
     CwCard,
     CwCheckbox,
     CwInput,
+    CwInputGroupInput,
     FormField,
     NgIcon,
+    PasswordField,
     ProviderButtons,
     RouterLink,
   ],
@@ -215,28 +219,6 @@ export class LoginPage implements OnInit {
    * @readonly
    */
   protected readonly showPassword: WritableSignal<boolean> = signal(false);
-
-  /**
-   * Property showLabel
-   *
-   * @description
-   * Name of the eye button while the password is hidden.
-   *
-   * @type {string}
-   * @readonly
-   */
-  protected readonly showLabel: string = $localize`:@@auth.password.show:Show the password`;
-
-  /**
-   * Property hideLabel
-   *
-   * @description
-   * Name of the eye button while the password shows.
-   *
-   * @type {string}
-   * @readonly
-   */
-  protected readonly hideLabel: string = $localize`:@@auth.password.hide:Hide the password`;
 
   /**
    * Property problem

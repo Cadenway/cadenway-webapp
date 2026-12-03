@@ -114,11 +114,10 @@
           >
           <cw-password-strength-level [for]="strength" />
         </div>
-        <div class="relative flex items-center">
+        <cw-auth-password-field [(revealed)]="showPassword">
           <input
-            cwInput
+            cwInputGroupInput
             id="su-password"
-            class="pe-9"
             autocomplete="new-password"
             placeholder="12 characters minimum"
             i18n-placeholder="@@auth.signup.password-placeholder"
@@ -126,22 +125,7 @@
             [attr.aria-describedby]="strength.rulesId"
             [formField]="signupForm.password"
           />
-          <button
-            cwButton
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            class="absolute end-1.5 text-muted-foreground"
-            [attr.aria-label]="showPassword() ? hideLabel : showLabel"
-            [attr.aria-pressed]="showPassword()"
-            (click)="showPassword.set(!showPassword())"
-          >
-            <ng-icon
-              [name]="showPassword() ? 'phosphorEyeSlashBold' : 'phosphorEyeBold'"
-              aria-hidden="true"
-            />
-          </button>
-        </div>
+        </cw-auth-password-field>
         <cw-password-strength #strength [value]="model().password" [minLength]="12" />
         @if (signupForm.password().touched() && signupForm.password().invalid()) {
           <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">

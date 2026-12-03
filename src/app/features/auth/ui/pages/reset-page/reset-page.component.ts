@@ -14,6 +14,7 @@ import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard } from '@cadenway/ui/components/card';
 import { CwCheckbox } from '@cadenway/ui/components/checkbox';
 import { CwInput } from '@cadenway/ui/components/input';
+import { CwInputGroupInput } from '@cadenway/ui/components/input-group';
 import {
   CW_PASSWORD_STRENGTH_LABELS,
   type CwPasswordRule,
@@ -30,6 +31,7 @@ import type {
 } from '../../../models/session/session.interface';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
+import { PasswordField } from '../../components/password-field/password-field.component';
 
 /**
  * Interface ResetModel
@@ -111,11 +113,13 @@ const PASSWORD_RULES: readonly CwPasswordRule[] = cwPasswordRules(CW_PASSWORD_ST
     CwCard,
     CwCheckbox,
     CwInput,
+    CwInputGroupInput,
     CwPasswordStrength,
     CwPasswordStrengthLevel,
     CwSkeleton,
     FormField,
     NgIcon,
+    PasswordField,
     RouterLink,
   ],
   templateUrl: './reset-page.component.html',
