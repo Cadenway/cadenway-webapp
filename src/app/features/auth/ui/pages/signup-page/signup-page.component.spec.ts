@@ -145,7 +145,7 @@ describe('SignupPage', () => {
     await acceptAndSubmit(host, fixture);
 
     expect(host.querySelector('#su-email-help')?.textContent).toContain(
-      'Enter your work email address, for example camille.martin@ateliernord.fr.',
+      'Enter a valid work email address.',
     );
     expect(document.activeElement).toBe(input);
     expect(signUp).not.toHaveBeenCalled();

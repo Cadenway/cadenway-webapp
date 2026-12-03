@@ -13,7 +13,6 @@
         inputmode="email"
         autocomplete="off"
         class="min-w-0"
-        placeholder="ines.robert@ateliernord.fr"
         [id]="fieldId"
         [formField]="inviteForm.email"
         [attr.aria-describedby]="error() ? errorId : null"
@@ -33,14 +32,14 @@
     @if (error(); as message) {
       <p
         role="alert"
-        class="flex items-center gap-1 text-xs font-medium text-destructive"
+        class="flex items-start gap-1 text-xs font-medium text-destructive"
         data-testid="onboarding-invite-error"
         [id]="errorId"
       >
         <ng-icon
           name="phosphorWarningCircleBold"
           size="0.875rem"
-          class="shrink-0"
+          class="mt-px shrink-0"
           aria-hidden="true"
         />
         {{ message }}

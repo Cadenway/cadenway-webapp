@@ -666,9 +666,7 @@ describe('OnboardingWizard', () => {
     await click(fixture, next);
 
     expect(title()?.textContent.trim()).toBe('Invite your team');
-    expect(find('onboarding-invite-error')?.textContent.trim()).toBe(
-      'Enter a full address, for example ines.robert@ateliernord.fr.',
-    );
+    expect(find('onboarding-invite-error')?.textContent.trim()).toBe('Enter a full email address.');
     expect(saveDraft).not.toHaveBeenCalled();
   });
 

@@ -101,8 +101,13 @@
             }
           </div>
           @if (logoError()) {
-            <p role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive">
-              <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+            <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
+              <ng-icon
+                name="phosphorWarningCircleBold"
+                class="mt-px shrink-0"
+                size="0.875rem"
+                aria-hidden="true"
+              />
               <span i18n="@@auth.organization-create.logo-error"
                 >This file is not a usable image: choose a PNG or an SVG.</span
               >
@@ -127,8 +132,13 @@
           [formField]="createForm.name"
         />
         @if (createForm.name().invalid() && createForm.name().touched()) {
-          <p role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive">
-            <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+          <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
+            <ng-icon
+              name="phosphorWarningCircleBold"
+              class="mt-px shrink-0"
+              size="0.875rem"
+              aria-hidden="true"
+            />
             {{ createForm.name().errors()[0]?.message }}
           </p>
         }
@@ -245,17 +255,15 @@
             >(optional)</span
           ></label
         >
-        <textarea
-          cwTextarea
-          id="org-invite"
-          rows="2"
-          placeholder="address@example.com, other@example.com"
-          i18n-placeholder="@@auth.organization-create.invite-placeholder"
-          [formField]="createForm.invites"
-        ></textarea>
+        <textarea cwTextarea id="org-invite" rows="2" [formField]="createForm.invites"></textarea>
         @if (createForm.invites().invalid() && createForm.invites().touched()) {
-          <p role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive">
-            <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+          <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
+            <ng-icon
+              name="phosphorWarningCircleBold"
+              class="mt-px shrink-0"
+              size="0.875rem"
+              aria-hidden="true"
+            />
             {{ createForm.invites().errors()[0]?.message }}
           </p>
         } @else {

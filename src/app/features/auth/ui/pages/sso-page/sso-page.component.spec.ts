@@ -26,12 +26,15 @@ describe('SsoPage', () => {
 
     expect(input.getAttribute('aria-describedby')).toBe('sso-email-help');
     expect(host.querySelector('#sso-email-help')?.textContent).toContain(
-      'Enter your work address, for example first.last@ateliernord.fr.',
+      'Enter your work email address.',
     );
     expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
     host.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(host.querySelector('#sso-email-help')?.getAttribute('role')).toBe('alert');
+    expect(host.querySelector('#sso-email-help')?.textContent).toContain(
+      'Enter a valid work email address.',
+    );
     expect(document.activeElement).toBe(input);
     expect(startSso).not.toHaveBeenCalled();
 

@@ -71,7 +71,7 @@ interface InviteFieldModel {
  *
  * The trimmed address must match the mockup's pattern; only a truly empty field is valid, so blank
  * text is invalid, as in the mockup. Once the field is touched (blurred, or submitted with `Add`)
- * an invalid address shows `Enter a full address, for example ines.robert@ateliernord.fr.` under
+ * an invalid address shows `Enter a full email address.` under
  * the field, which it describes, and `CwInput` sets `aria-invalid` from the same field state; the
  * error follows the text until the next valid add. An invalid `Add` keeps the focus in the field,
  * and `Add` on an empty field adds nothing and shows no error. A valid address is added once (a
@@ -167,7 +167,7 @@ export class OnboardingInviteField {
       if (text === '' || INVITE_EMAIL_PATTERN.test(text.trim())) return undefined;
       return {
         kind: 'email',
-        message: $localize`:@@onboarding.invite.invalid:Enter a full address, for example ines.robert@ateliernord.fr.`,
+        message: $localize`:@@onboarding.invite.invalid:Enter a full email address.`,
       };
     });
   });

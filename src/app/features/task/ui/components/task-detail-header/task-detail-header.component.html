@@ -33,8 +33,13 @@
     }
   </div>
   @if (cancelText(); as text) {
-    <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <ng-icon name="phosphorXCircleBold" class="shrink-0" size="0.875rem" aria-hidden="true" />
+    <p class="flex items-start gap-1.5 text-xs text-muted-foreground">
+      <ng-icon
+        name="phosphorXCircleBold"
+        class="mt-px shrink-0"
+        size="0.875rem"
+        aria-hidden="true"
+      />
       <ng-container i18n="@@task.detail.cancelled">Cancelled: {{ text }}</ng-container>
     </p>
   }

@@ -39,7 +39,6 @@
             id="code-email"
             type="email"
             autocomplete="email"
-            placeholder="camille.martin@ateliernord.fr"
             [formField]="emailForm.email"
             [attr.aria-describedby]="
               emailForm.email().touched() && emailForm.email().invalid() ? 'code-email-help' : null
@@ -48,9 +47,14 @@
           @if (emailForm.email().touched() && emailForm.email().invalid()) {
             <p
               id="code-email-help"
-              class="flex items-center gap-1 text-xs font-medium text-destructive"
+              class="flex items-start gap-1 text-xs font-medium text-destructive"
             >
-              <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+              <ng-icon
+                name="phosphorWarningCircleBold"
+                class="mt-px shrink-0"
+                size="0.875rem"
+                aria-hidden="true"
+              />
               {{ emailForm.email().errors()[0]?.message }}
             </p>
           }

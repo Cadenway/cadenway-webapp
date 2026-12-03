@@ -470,7 +470,7 @@ export class IntakeForm {
         ? undefined
         : {
             kind: 'email',
-            message: $localize`:@@intake.form.email-invalid:Invalid email address, for example firstname.lastname@example.com.`,
+            message: $localize`:@@intake.form.email-invalid:Invalid email address.`,
           };
     });
   });

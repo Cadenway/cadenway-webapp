@@ -195,10 +195,10 @@ export class LoginPage implements OnInit {
    */
   protected readonly loginForm: FieldTree<LoginModel> = form(this.model, (path) => {
     required(path.email, {
-      message: $localize`:@@auth.login.email-required:Enter the email address of your account, for example camille.martin@ateliernord.fr.`,
+      message: $localize`:@@auth.login.email-required:Enter the email address of your account.`,
     });
     email(path.email, {
-      message: $localize`:@@auth.login.email-invalid:Enter the email address of your account, for example camille.martin@ateliernord.fr.`,
+      message: $localize`:@@auth.login.email-invalid:Enter the email address of your account.`,
     });
     required(path.password, {
       message: $localize`:@@auth.login.password-required:Enter your password.`,

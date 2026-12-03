@@ -215,9 +215,7 @@ describe('OnboardingInviteDialog', () => {
     await fixture.whenStable();
 
     expect(submitted).not.toHaveBeenCalled();
-    expect(find('onboarding-invite-error')?.textContent.trim()).toBe(
-      'Enter a full address, for example ines.robert@ateliernord.fr.',
-    );
+    expect(find('onboarding-invite-error')?.textContent.trim()).toBe('Enter a full email address.');
     expect(document.activeElement).toBe(find('onboarding-invite-email'));
   });
 });

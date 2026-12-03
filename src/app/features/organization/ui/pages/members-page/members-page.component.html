@@ -100,11 +100,16 @@
     } @else {
       @if (store.truncated()) {
         <p
-          class="flex items-center gap-1.5 text-xs text-muted-foreground"
+          class="flex items-start gap-1.5 text-xs text-muted-foreground"
           role="status"
           data-testid="members-truncated"
         >
-          <ng-icon name="phosphorInfoBold" size="0.875rem" class="shrink-0" aria-hidden="true" />
+          <ng-icon
+            name="phosphorInfoBold"
+            size="0.875rem"
+            class="mt-px shrink-0"
+            aria-hidden="true"
+          />
           <ng-container i18n="@@organization.members.presence-truncated"
             >Only the first 2,000 members are filtered by presence: choose a role to narrow the
             list.</ng-container

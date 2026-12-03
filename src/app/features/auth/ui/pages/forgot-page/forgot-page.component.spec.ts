@@ -51,7 +51,7 @@ describe('ForgotPage', () => {
     host.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
     await fixture.whenStable();
     expect(host.querySelector('#fp-email-help')?.textContent).toContain(
-      'Enter the email address of your account, for example camille.martin@ateliernord.fr.',
+      'Enter the email address of your account.',
     );
     expect(document.activeElement).toBe(input);
     expect(requestPasswordReset).not.toHaveBeenCalled();

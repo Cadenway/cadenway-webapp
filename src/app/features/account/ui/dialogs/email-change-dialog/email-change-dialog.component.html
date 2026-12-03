@@ -54,8 +54,6 @@
         id="email-change-address"
         type="email"
         autocomplete="email"
-        placeholder="firstname.lastname@example.com"
-        i18n-placeholder="@@account.profile.email-placeholder"
         data-testid="email-change-address"
         [formField]="addressForm.email"
         [attr.aria-describedby]="
@@ -75,13 +73,13 @@
         <p
           id="email-change-address-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="email-change-address-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ addressForm.email().errors()[0]?.message }}
@@ -142,13 +140,13 @@
         <p
           id="email-change-code-error"
           role="alert"
-          class="flex items-center gap-1 text-xs font-medium text-destructive"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
           data-testid="email-change-code-error"
         >
           <ng-icon
             name="phosphorWarningCircleBold"
             size="0.875rem"
-            class="shrink-0"
+            class="mt-px shrink-0"
             aria-hidden="true"
           />
           {{ codeForm.code().errors()[0]?.message }}

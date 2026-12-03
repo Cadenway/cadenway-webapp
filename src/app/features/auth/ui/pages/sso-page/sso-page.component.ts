@@ -90,7 +90,7 @@ export class SsoPage {
    * @readonly
    */
   protected readonly ssoForm: FieldTree<{ email: string }> = form(this.model, (path) => {
-    const message: string = $localize`:@@auth.sso.email-invalid:Enter your work address, for example first.last@ateliernord.fr.`;
+    const message: string = $localize`:@@auth.sso.email-invalid:Enter a valid work email address.`;
     required(path.email, { message });
     email(path.email, { message });
   });

@@ -159,7 +159,7 @@ describe('LoginPage', () => {
     await page.fixture.whenStable();
 
     expect(page.host.querySelector('#login-email-help')?.textContent).toContain(
-      'Enter the email address of your account, for example camille.martin@ateliernord.fr.',
+      'Enter the email address of your account.',
     );
     expect(page.host.querySelector('#login-password-help')?.textContent).toContain(
       'Enter your password.',

@@ -26,9 +26,14 @@
       <p
         id="code-help"
         role="alert"
-        class="flex items-center gap-1 text-xs font-medium text-destructive"
+        class="flex items-start gap-1 text-xs font-medium text-destructive"
       >
-        <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+        <ng-icon
+          name="phosphorWarningCircleBold"
+          class="mt-px shrink-0"
+          size="0.875rem"
+          aria-hidden="true"
+        />
         {{ message }}
       </p>
     }
@@ -70,11 +75,11 @@
     >
   </div>
   @if (resent()) {
-    <p role="status" class="flex items-center gap-1.5 text-xs text-muted-foreground">
+    <p role="status" class="flex items-start gap-1.5 text-xs text-muted-foreground">
       <ng-icon
         name="phosphorCheckCircleBold"
         size="0.875rem"
-        class="text-jade"
+        class="mt-px shrink-0 text-jade"
         aria-hidden="true"
       />
       <span i18n="@@auth.code.resent">New code sent; the previous one no longer works.</span>

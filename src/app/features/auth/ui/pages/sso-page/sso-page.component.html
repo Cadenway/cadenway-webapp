@@ -24,8 +24,6 @@
           id="sso-email"
           type="email"
           autocomplete="email"
-          placeholder="first.last@company.com"
-          i18n-placeholder="@@auth.sso.placeholder"
           aria-describedby="sso-email-help"
           [formField]="ssoForm.email"
         />
@@ -33,14 +31,19 @@
           <p
             id="sso-email-help"
             role="alert"
-            class="flex items-center gap-1 text-xs font-medium text-destructive"
+            class="flex items-start gap-1 text-xs font-medium text-destructive"
           >
-            <ng-icon name="phosphorWarningCircleBold" size="0.875rem" aria-hidden="true" />
+            <ng-icon
+              name="phosphorWarningCircleBold"
+              class="mt-px shrink-0"
+              size="0.875rem"
+              aria-hidden="true"
+            />
             {{ ssoForm.email().errors()[0]?.message }}
           </p>
         } @else {
           <p id="sso-email-help" class="text-xs text-muted-foreground" i18n="@@auth.sso.email-hint">
-            Enter your work address, for example first.last@ateliernord.fr.
+            Enter your work email address.
           </p>
         }
       </div>

@@ -131,7 +131,7 @@ describe('CodeSignInPage', () => {
     await fixture.whenStable();
 
     expect(host.querySelector('#code-email-help')?.textContent).toContain(
-      'Enter the email address of your account, for example camille.martin@ateliernord.fr.',
+      'Enter the email address of your account.',
     );
     expect(document.activeElement?.id).toBe('code-email');
     expect(requestSignInCode).not.toHaveBeenCalled();
