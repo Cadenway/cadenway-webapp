@@ -86,6 +86,44 @@ describe('TaskPropertyStatusTimes', () => {
     expect(text).toContain('Longest: In progress (2 d 4 h).');
   });
 
+  it('spaces the bar segments by 2 px and sizes them by flex grow so none is clipped', async () => {
+    fixture.componentRef.setInput('times', TIMES);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement as HTMLElement;
+    const segments: HTMLElement[] = Array.from(
+      host.querySelectorAll<HTMLElement>('[aria-hidden="true"].flex > span'),
+    );
+
+    expect(host.querySelector('[aria-hidden="true"].flex')?.classList).toContain('gap-0.5');
+    expect(segments.map((segment: HTMLElement) => segment.style.flexGrow)).toEqual([
+      '32',
+      '64',
+      '4',
+    ]);
+    expect(segments.every((segment: HTMLElement) => segment.classList.contains('min-w-1'))).toBe(
+      true,
+    );
+    expect(segments.every((segment: HTMLElement) => segment.style.width === '')).toBe(true);
+  });
+
+  it('keeps a tiny status visible with a grow of 2 at least', async () => {
+    fixture.componentRef.setInput('times', {
+      complete: true,
+      durations: [
+        { status: 'todo', milliseconds: 1000 * HOUR, active: false },
+        { status: 'review', milliseconds: HOUR, active: true },
+      ],
+    });
+    await fixture.whenStable();
+    const grows: string[] = Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+        '[aria-hidden="true"].flex > span',
+      ),
+    ).map((segment: HTMLElement) => segment.style.flexGrow);
+
+    expect(grows).toEqual(['100', '2']);
+  });
+
   it('gives no longest status under three and no total for a partial history', async () => {
     fixture.componentRef.setInput('times', {
       complete: false,

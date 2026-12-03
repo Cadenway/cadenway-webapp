@@ -84,15 +84,16 @@ interface StatusTimeRow {
   readonly percent: number;
 
   /**
-   * Property width
+   * Property grow
    *
    * @description
-   * Its segment's width in the bar, 2 % at least.
+   * Its segment's share of the bar's free space (flex grow), 2 at least. The bar grows its
+   * segments from a zero basis, so the gaps between them never push the last one out.
    *
-   * @type {string}
+   * @type {number}
    * @readonly
    */
-  readonly width: string;
+  readonly grow: number;
 
   /**
    * Property tone
@@ -161,12 +162,12 @@ interface StatusTimeRow {
             >
           }
         </div>
-        <div class="flex h-2 w-full gap-px overflow-hidden rounded-full" aria-hidden="true">
+        <div class="flex h-2 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
           @for (row of rows(); track row.status) {
             <span
-              class="h-full"
+              class="h-full min-w-1 basis-0"
               [class]="row.tone"
-              [style.width]="row.width"
+              [style.flex-grow]="row.grow"
               [title]="row.label + ' · ' + row.duration"
             ></span>
           }
@@ -315,7 +316,7 @@ export class TaskPropertyStatusTimes {
         label: statusLabel(time.status, this.statuses(), false),
         duration: formatSpan(time.milliseconds),
         percent: Math.round((time.milliseconds / total) * 100),
-        width: `${String(Math.max(2, Math.round((time.milliseconds / total) * 100)))}%`,
+        grow: Math.max(2, Math.round((time.milliseconds / total) * 100)),
         tone: STATUS_BAR_TONES[time.status],
         active: time.active,
         longest: time.status === longest,
