@@ -75,3 +75,42 @@ test('a provider sign-in comes back to the French build', async ({ page, context
   await page.waitForURL(/\/fr\/auth\/federated\/continue$/);
   expect((await context.cookies()).find((cookie) => cookie.name === 'cw_locale')?.value).toBe('fr');
 });
+
+test('the French build signs up in French', async ({ page }) => {
+  await stubSignedOut(page);
+  const bodies: unknown[] = [];
+  await page.route('**/v1/auth/sign-up', async (route: Route) => {
+    bodies.push(route.request().postDataJSON());
+    await route.fulfill({
+      status: 202,
+      json: {
+        email: 'camille.martin@ateliernord.fr',
+        expiresAt: '2099-12-08T13:07:00Z',
+        resendAvailableAt: '2099-12-08T13:07:00Z',
+      },
+    });
+  });
+
+  await page.goto('signup');
+  await page.getByLabel(french.translations['auth.signup.name'] ?? '').fill('Camille Martin');
+  await page
+    .getByLabel(french.translations['auth.signup.email'] ?? '')
+    .fill('camille.martin@ateliernord.fr');
+  await page
+    .getByLabel(french.translations['auth.signup.password'] ?? '', { exact: true })
+    .fill('atelier-nord-2026');
+  await page.getByRole('checkbox').click();
+  await page.getByRole('button', { name: french.translations['auth.signup.submit'] }).click();
+
+  await expect(page).toHaveURL(/\/fr\/signup\/verify$/);
+  // The account and the email that carries its code are in the language of the build.
+  expect(bodies).toEqual([
+    {
+      name: 'Camille Martin',
+      email: 'camille.martin@ateliernord.fr',
+      password: 'atelier-nord-2026',
+      acceptTerms: true,
+      language: 'fr',
+    },
+  ]);
+});

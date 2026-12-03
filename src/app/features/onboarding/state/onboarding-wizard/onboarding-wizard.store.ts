@@ -19,6 +19,7 @@ import {
   OrganizationPin,
   readProblem,
 } from '@core/api';
+import { LocaleService } from '@core/locale';
 import {
   NAVIGATION_REFRESH,
   type NavigationRefreshPort,
@@ -201,7 +202,8 @@ function prefixCandidates(name: string): readonly string[] {
  * Function sameDraft
  *
  * @description
- * Whether two finish bodies are equal, so the idempotency key of the first may be sent again.
+ * Whether two finish bodies are equal, so the idempotency key of the first may be sent again. The
+ * language counts: a finish kept by the other locale's build is sent with a new key.
  *
  * @param {OnboardingSpace} left - A body.
  * @param {OnboardingSpace} right - Another body.
@@ -212,7 +214,8 @@ function sameDraft(left: OnboardingSpace, right: OnboardingSpace): boolean {
     left.name === right.name &&
     left.prefix === right.prefix &&
     left.preset === right.preset &&
-    left.color === right.color
+    left.color === right.color &&
+    left.language === right.language
   );
 }
 
@@ -964,6 +967,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
         _router: inject(Router),
         _toasts: inject(CwToastService),
         _locale: inject(LOCALE_ID),
+        _language: inject(LocaleService).current,
         _runs: runs,
       };
     }),
@@ -1456,6 +1460,7 @@ function createOnboardingWizardStore(): Type<OnboardingWizardStoreInstance> {
           prefix: prefixes.at(rank) ?? '',
           preset,
           color,
+          language: store._language,
         });
         const pending: FinishAttempt | null = store._attempt();
         const resumed: FinishAttempt | null =

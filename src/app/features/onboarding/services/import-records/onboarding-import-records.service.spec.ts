@@ -37,7 +37,7 @@ const RECORD: OnboardingImportRecord = {
 const FINISHING: OnboardingImportRecord = {
   ...RECORD,
   finish: {
-    space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+    space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet', language: 'en' },
     key: 'k-finish',
     rank: 0,
   },
@@ -94,6 +94,22 @@ describe('OnboardingImportRecords', () => {
     expect(records.read('u-camille', 'o-atelier')).toBeNull();
 
     records.write('u-camille', 'o-atelier', { ...RECORD, source: 'asana' as 'csv' });
+    expect(records.read('u-camille', 'o-atelier')).toBeNull();
+  });
+
+  it('reads a kept finish without a language, from before the body carried one, as none', () => {
+    localStorage.setItem(
+      'cadenway-onboarding-import:u-camille:o-atelier',
+      JSON.stringify({
+        ...FINISHING,
+        finish: {
+          space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+          key: 'k-finish',
+          rank: 0,
+        },
+      }),
+    );
+
     expect(records.read('u-camille', 'o-atelier')).toBeNull();
   });
 

@@ -400,7 +400,7 @@ export interface OnboardingImportFinish {
    * Property space
    *
    * @description
-   * The finish body (name, prefix, template, color).
+   * The finish body (name, prefix, template, color, language).
    *
    * @type {OnboardingSpace}
    * @readonly

@@ -65,7 +65,8 @@ was scheduled, whose session the gateway already ended.
 - `@layouts/auth-layout` and `@layouts/auth-layout/providers` (root route only), `@core/theme`,
   `@core/config` (`siteUrl`), `@core/api` (`readProblem`), `@core/locale`
   (`LocaleService.remember()` before the login and SSO pages hand the browser to a
-  provider, so the return to `/auth/federated/continue` keeps the locale), `@core/ui-labels`
+  provider, so the return to `/auth/federated/continue` keeps the locale; `LocaleService.current`,
+  the build's locale `signUp` sends as `language`), `@core/ui-labels`
   (`provideCadenwayUiLabels`, on the root route), `@shared/initials` (`initialsOf`, the
   organization marks of `/organizations` and `/organizations/new`).
 
@@ -74,6 +75,11 @@ was scheduled, whose session the gateway already ended.
 - The gateway cookie is the only session credential. Passwords stay in page memory, and the
   pending sign-up password in `AuthFlowStore` memory, never in storage; leaving `/signup/verify`
   without verifying forgets it.
+- `signUp` sends the locale of the build as `language` (`en`, or `fr` under `/fr/`; contracts
+  0.61.0): it becomes the language of the account, of the email that carries the code and of
+  the later emails, until the person changes it in Account › Preferences. No other auth call sends
+  it. Rollout: this ships only once the gateway that forwards `language` unchanged
+  (Cadenway/cadenway-api-gateway#78) is deployed.
 - Only a `200` with a session means signed in; a `202` is a two-step challenge. Its token lives in
   the flow store and the tab's `sessionStorage` (read again after a reload), never in a URL.
   Leaving `/login/two-step` without answering drops the challenge; an expired one keeps the

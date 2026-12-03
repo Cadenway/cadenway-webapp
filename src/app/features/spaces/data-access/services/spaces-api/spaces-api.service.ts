@@ -12,6 +12,8 @@ import {
 } from '@cadenway/api-client';
 import { firstValueFrom } from 'rxjs';
 
+import { LocaleService } from '@core/locale';
+
 import type { Favorite, FavoriteKind } from '../../../models/favorite/favorite.interface';
 import type { MilestonePage } from '../../../models/milestone/milestone.interface';
 import type { SpaceDetails, SpaceDraft } from '../../../models/space/space.interface';
@@ -67,6 +69,18 @@ export class SpacesApi {
    * @readonly
    */
   private readonly spacesService: SpacesService = inject(SpacesService);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * The locale of this build (`en`, or `fr` under `/fr/`), sent as the language of the name of a
+   * new space's first list.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
   // #endregion
 
   // #region Methods
@@ -231,8 +245,10 @@ export class SpacesApi {
    * Method createSpace
    *
    * @description
-   * Creates a space owned by the caller with its first list, in one transaction. A retry
-   * of the same draft reuses its idempotency key, so a lost answer creates nothing twice.
+   * Creates a space owned by the caller with its first list, in one transaction. The locale of
+   * this build is sent as `language`, which names the first list ("First list" in English). A
+   * retry of the same draft reuses its idempotency key, so a lost answer creates nothing twice;
+   * each locale is a separate build reached by a full navigation, so a key keeps one language.
    *
    * @param {SpaceDraft} draft - The dialog's values.
    * @param {string} idempotencyKey - Key of this creation.
@@ -251,6 +267,7 @@ export class SpacesApi {
           icon: draft.icon,
           color: draft.color,
           visibility: draft.private ? 'private' : 'organization',
+          language: this.locale.current,
         },
         { headers: { 'Idempotency-Key': idempotencyKey } },
       ),

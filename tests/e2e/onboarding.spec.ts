@@ -597,7 +597,7 @@ test('a new organization opens the assistant, which provisions the space and sho
   await expect(page.getByText('Space “Product” created')).toBeVisible();
   await expect(page.getByText('3 lists · 1 invitation sent')).toBeVisible();
   expect(gateway.bodies.get('POST /v1/me/onboarding/finish')).toEqual([
-    { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+    { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet', language: 'en' },
   ]);
 
   const checklist = page.getByRole('region', { name: 'Getting started' });

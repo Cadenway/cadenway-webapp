@@ -774,7 +774,7 @@ function reloaded(
  * @type {OnboardingImportFinish}
  */
 const FINISH: OnboardingImportFinish = {
-  space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+  space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet', language: 'en' },
   key: 'k-finish',
   rank: 0,
 };
@@ -975,7 +975,7 @@ describe('OnboardingWizardStore', () => {
 
     expect(fakes.invite).toHaveBeenCalledTimes(1);
     expect(sentSpaces(fakes.finish)).toEqual([
-      { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+      { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet', language: 'en' },
     ]);
     expect(fakes.recordInvitation).toHaveBeenCalledTimes(1);
     expect(fakes.navigate).toHaveBeenCalledWith(['/', 'atelier-nord', 'l', 'l-backlog']);
@@ -1035,6 +1035,19 @@ describe('OnboardingWizardStore', () => {
       ['ines.robert@ateliernord.fr'],
       ['marc.roux@ateliernord.fr'],
     ]);
+  });
+
+  it('names the template content in French in the French build', async () => {
+    $localize.locale = 'fr';
+    try {
+      const { store, fakes }: Setup = setup();
+
+      await store.finish();
+
+      expect(sentSpaces(fakes.finish)).toEqual([expect.objectContaining({ language: 'fr' })]);
+    } finally {
+      $localize.locale = 'en';
+    }
   });
 
   it('sends nothing more while a finish runs', async () => {
@@ -1947,14 +1960,26 @@ describe('OnboardingWizardStore', () => {
       expect(fakes.importer.rememberFinish.mock.calls).toEqual([
         [
           {
-            space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+            space: {
+              name: 'Product',
+              prefix: 'PRO',
+              preset: 'dev',
+              color: 'violet',
+              language: 'en',
+            },
             key: '00000000-0000-4000-8000-000000000001',
             rank: 0,
           },
         ],
         [
           {
-            space: { name: 'Product', prefix: 'PRA', preset: 'dev', color: 'violet' },
+            space: {
+              name: 'Product',
+              prefix: 'PRA',
+              preset: 'dev',
+              color: 'violet',
+              language: 'en',
+            },
             key: '00000000-0000-4000-8000-000000000002',
             rank: 1,
           },
@@ -2130,6 +2155,24 @@ describe('OnboardingWizardStore', () => {
         expect(sentSpaces(fakes.finish)).toEqual([FINISH.space]);
         expect(sentKeys(fakes.finish)).toEqual(['k-finish']);
         expect(fakes.importer.prepare).toHaveBeenCalledTimes(1);
+      });
+
+      it('sends a finish the other locale kept under a new key, in the language of this build', async () => {
+        const { store, fakes }: Setup = setup(
+          progress(4, { step: 'import', name: 'Product', prefix: 'PRO' }),
+          (arranged: Fakes): void => {
+            unconfirmed(arranged);
+            arranged.importer.restore.mockReturnValue({
+              kind: 'finish',
+              finish: { ...FINISH, space: { ...FINISH.space, language: 'fr' } },
+            });
+          },
+        );
+
+        await store.finish();
+
+        expect(sentSpaces(fakes.finish)).toEqual([{ ...FINISH.space, language: 'en' }]);
+        expect(sentKeys(fakes.finish)).toEqual(['00000000-0000-4000-8000-000000000001']);
       });
 
       it('drops the kept file when the assistant was closed without a space', () => {
