@@ -714,7 +714,7 @@ describe('OnboardingImportStore', () => {
 
   describe('the record of a Create the space not confirmed yet', () => {
     const FINISH: OnboardingImportFinish = {
-      space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+      space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet', language: 'en' },
       key: 'k-finish',
       rank: 0,
     };

@@ -66,11 +66,12 @@ const ALL_TOOLS: readonly ViewTool[] = [
  *
  * @description
  * The view tools each layout shows. The board's columns are statuses, so `Columns` (its hidden
- * columns) replaces `Group by` (`App.dc.html` line 9217); `Form` and `Activity` hide the tools
- * (line 7811); `Timesheet` keeps only the tools its rows can follow (`Filter`, `Search`, `Create
- * a task`, `Save the view`): its time entries have no milestone, order, group or subtask level;
- * every other layout shows them all, as the mockup does. An empty list hides the toolbar and the
- * `Active filters` row.
+ * columns) replaces `Group by` (`App.dc.html` line 9217); the sheet is always one flat grid (its
+ * `tblRows` never group), so it has no `Group by` and a saved grouping does not apply there;
+ * `Form` and `Activity` hide the tools (line 7811); `Timesheet` keeps only the tools its rows can
+ * follow (`Filter`, `Search`, `Create a task`, `Save the view`): its time entries have no
+ * milestone, order, group or subtask level; every other layout shows them all, as the mockup
+ * does. An empty list hides the toolbar and the `Active filters` row.
  *
  * @type {Readonly<Record<ViewLayout, readonly ViewTool[]>>}
  */
@@ -80,7 +81,7 @@ export const LAYOUT_TOOLS: Readonly<Record<ViewLayout, readonly ViewTool[]>> = {
   calendar: ALL_TOOLS,
   gantt: ALL_TOOLS,
   workload: ALL_TOOLS,
-  table: ALL_TOOLS,
+  table: ALL_TOOLS.filter((tool: ViewTool): boolean => tool !== 'group'),
   form: [],
   activity: [],
   timesheet: ['filter', 'search', 'create', 'save'],

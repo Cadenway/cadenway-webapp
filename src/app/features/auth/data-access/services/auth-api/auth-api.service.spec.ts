@@ -270,6 +270,7 @@ describe('AuthApi', () => {
       email: 'c@a.fr',
       password: 'p',
       acceptTerms: true,
+      language: 'en',
     });
     signUpRequest.flush({ email: 'c@a.fr', expiresAt: '', resendAvailableAt: '' });
     await expect(signUp).resolves.toBeUndefined();
@@ -297,6 +298,28 @@ describe('AuthApi', () => {
     expect(out.request.body).toEqual({});
     out.flush(null, { status: 204, statusText: 'No Content' });
     await expect(signOut).resolves.toBeUndefined();
+  });
+
+  describe('in the French build', () => {
+    beforeEach(() => {
+      $localize.locale = 'fr';
+    });
+
+    afterEach(() => {
+      $localize.locale = 'en';
+    });
+
+    it('signs up in French', async () => {
+      const signUp: Promise<void> = TestBed.inject(AuthApi).signUp({
+        name: 'Camille',
+        email: 'c@a.fr',
+        password: 'p',
+      });
+      const request: TestRequest = http().expectOne('/v1/auth/sign-up');
+      expect(request.request.body).toMatchObject({ acceptTerms: true, language: 'fr' });
+      request.flush({ email: 'c@a.fr', expiresAt: '', resendAvailableAt: '' });
+      await expect(signUp).resolves.toBeUndefined();
+    });
   });
 
   describe('when the gateway never answers a sign-out', () => {

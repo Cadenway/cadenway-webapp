@@ -153,13 +153,21 @@ export function toChecklistPatch(change: OnboardingChecklistChange): OnboardingC
  * Function toFinish
  *
  * @description
- * Maps the space to provision to the gateway body.
+ * Maps the space to provision to the gateway body, with the language of the content the preset
+ * creates (its list and example task names) when the body carries one; a finish kept without one
+ * goes out exactly as it was first sent.
  *
  * @param {OnboardingSpace} space - The space.
  * @returns {OnboardingFinish} The body.
  */
 export function toFinish(space: OnboardingSpace): OnboardingFinish {
-  return { name: space.name, prefix: space.prefix, preset: space.preset, color: space.color };
+  return {
+    name: space.name,
+    prefix: space.prefix,
+    preset: space.preset,
+    color: space.color,
+    ...(space.language === undefined ? {} : { language: space.language }),
+  };
 }
 
 /**

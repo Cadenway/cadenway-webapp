@@ -16,7 +16,10 @@ import type {
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 
 import { OnboardingApi } from '../../data-access/services/onboarding-api/onboarding-api.service';
-import type { OnboardingProgress } from '../../models/onboarding/onboarding.interface';
+import type {
+  OnboardingProgress,
+  OnboardingSpace,
+} from '../../models/onboarding/onboarding.interface';
 import type { OnboardingChecklistPresentation } from '../../models/onboarding/onboarding.type';
 import { OnboardingWriteDroppedError } from './onboarding-write-dropped.error';
 import { OnboardingStore } from './onboarding.store';
@@ -60,13 +63,14 @@ const STUDIO_PIXEL: WorkspaceOrganization = {
  * @description
  * The first space the assistant provisions.
  *
- * @type {{ name: string; prefix: string; preset: 'dev'; color: 'violet' }}
+ * @type {OnboardingSpace}
  */
-const SPACE: { name: string; prefix: string; preset: 'dev'; color: 'violet' } = {
+const SPACE: OnboardingSpace = {
   name: 'Product',
   prefix: 'PRO',
   preset: 'dev',
   color: 'violet',
+  language: 'en',
 };
 
 /**

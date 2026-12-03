@@ -57,8 +57,9 @@ export interface OnboardingPresetChoice {
    * Property lists
    *
    * @description
-   * Preview of the list names, joined with ` · `. The gateway creates the contract's names (French
-   * for every template, contract gap G7); the English source previews them in English.
+   * Preview of the list names, joined with ` · `. The finish sends the build's locale as
+   * `language`, so the gateway creates the contract's names in the language this preview shows
+   * (English, or French under `/fr/`).
    *
    * @type {string}
    * @readonly

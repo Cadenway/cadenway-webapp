@@ -211,10 +211,12 @@
                       (click)="open(task)"
                     >
                       <cw-status-icon [status]="task.status" size="3.5" />
-                      <span class="min-w-0 truncate">{{ task.name }}</span>
-                      <span class="shrink-0 font-mono text-xs text-muted-foreground">{{
-                        task.taskKey
-                      }}</span>
+                      <span class="flex min-w-0 items-baseline gap-2">
+                        <span class="min-w-0 truncate">{{ task.name }}</span>
+                        <span class="shrink-0 font-mono text-xs text-muted-foreground">{{
+                          task.taskKey
+                        }}</span>
+                      </span>
                     </button>
                   </th>
                   @for (cell of task.cells; track cell.date) {
@@ -277,11 +279,13 @@
                     [class]="share.dot"
                     aria-hidden="true"
                   ></span>
-                  <span class="min-w-0 flex-1 truncate">{{ share.name }}</span>
-                  <span class="font-medium tabular-nums">{{ share.total }}</span>
-                  <span class="w-10 text-right text-xs text-muted-foreground tabular-nums">{{
-                    share.percent
-                  }}</span>
+                  <span class="flex min-w-0 flex-1 items-baseline gap-2">
+                    <span class="min-w-0 flex-1 truncate">{{ share.name }}</span>
+                    <span class="font-medium tabular-nums">{{ share.total }}</span>
+                    <span class="w-10 text-right text-xs text-muted-foreground tabular-nums">{{
+                      share.percent
+                    }}</span>
+                  </span>
                 </div>
                 <cw-meter
                   size="sm"

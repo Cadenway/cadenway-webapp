@@ -37,7 +37,7 @@ const RECORD: OnboardingImportRecord = {
 const FINISHING: OnboardingImportRecord = {
   ...RECORD,
   finish: {
-    space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+    space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet', language: 'en' },
     key: 'k-finish',
     rank: 0,
   },
@@ -94,6 +94,42 @@ describe('OnboardingImportRecords', () => {
     expect(records.read('u-camille', 'o-atelier')).toBeNull();
 
     records.write('u-camille', 'o-atelier', { ...RECORD, source: 'asana' as 'csv' });
+    expect(records.read('u-camille', 'o-atelier')).toBeNull();
+  });
+
+  it('keeps a finish without a language, from before the body carried one, exactly as stored', () => {
+    const legacy: OnboardingImportRecord = {
+      ...FINISHING,
+      finish: {
+        space: { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+        key: 'k-finish',
+        rank: 0,
+      },
+    };
+    localStorage.setItem('cadenway-onboarding-import:u-camille:o-atelier', JSON.stringify(legacy));
+
+    const read: OnboardingImportRecord | null = records.read('u-camille', 'o-atelier');
+
+    expect(read).toEqual(legacy);
+    expect(read?.finish?.space).not.toHaveProperty('language');
+  });
+
+  it('reads a kept finish naming a language the application is not built in as none', () => {
+    records.write('u-camille', 'o-atelier', {
+      ...FINISHING,
+      finish: {
+        space: {
+          name: 'Product',
+          prefix: 'PRO',
+          preset: 'dev',
+          color: 'violet',
+          language: 'de' as 'en',
+        },
+        key: 'k-finish',
+        rank: 0,
+      },
+    });
+
     expect(records.read('u-camille', 'o-atelier')).toBeNull();
   });
 

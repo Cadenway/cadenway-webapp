@@ -6,14 +6,19 @@
   data-testid="sheet-view"
 >
   <div class="flex flex-wrap items-center gap-2">
-    @if (tasks.hasCurrentSnapshot() || snapshot) {
-      <h2 class="text-base font-semibold whitespace-nowrap tabular-nums" data-testid="sheet-title">
-        {{ title() }}
-      </h2>
-    }
-    <p class="hidden text-xs text-muted-foreground xl:block" i18n="@@spaces.sheet.hint">
-      Double-click a cell or press Enter to edit it · arrows to move · Enter validates, Esc cancels.
-    </p>
+    <div class="flex items-baseline gap-2">
+      @if (tasks.hasCurrentSnapshot() || snapshot) {
+        <h2
+          class="text-base font-semibold whitespace-nowrap tabular-nums"
+          data-testid="sheet-title"
+        >
+          {{ title() }}
+        </h2>
+      }
+      <p class="hidden text-xs text-muted-foreground xl:block" i18n="@@spaces.sheet.hint">
+        Click a cell to edit it · arrows to move · Enter validates, Esc cancels.
+      </p>
+    </div>
     <button
       cwButton
       type="button"
@@ -33,20 +38,15 @@
     virtual
     manual
     editable
-    selectable
-    phoneLayout="grid"
+    editOn="click"
+    [selectable]="false"
+    [stickyColumns]="1"
+    cellBorders
+    phoneLayout="scroll"
     density="default"
     [page]="null"
-    [data]="sheet.groups().rows"
+    [data]="sheet.rows()"
     [trackBy]="rowId"
-    [rowLabel]="rowLabel"
-    [groupBy]="sheet.groupBy() === null ? null : 'group'"
-    [groupLabel]="groupLabel"
-    [groupOrder]="sheet.groups().order"
-    [groups]="tableGroups()"
-    [collapsed]="sheet.collapsed()"
-    [(selection)]="tableSelection"
-    [phoneColumns]="['due', 'estimate']"
     [filtered]="filtered()"
     [sort]="tableSort()"
     [columnVisibility]="visibility()"
@@ -57,27 +57,7 @@
     (sortChange)="sortChanged($event)"
     (rowOpen)="open($event)"
     (cellEdit)="edited($event)"
-    (collapsedChange)="sheet.setCollapsed($event)"
   >
-    <ng-template cwDataTableGroup let-key>
-      @switch (sheet.groupBy()) {
-        @case ('status') {
-          <cw-status-icon [status]="statusOf(key)" size="4" />
-        }
-        @case ('priority') {
-          <cw-priority-icon [priority]="priorityOf(key)" size="4" />
-        }
-        @case ('assignee') {
-          <span
-            class="flex size-5 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground"
-            aria-hidden="true"
-            >{{ groupInitials(key) }}</span
-          >
-        }
-      }
-      <span class="truncate font-medium">{{ groupLabel(key) }}</span>
-    </ng-template>
-
     <cw-data-table-column
       key="name"
       sortable
@@ -87,23 +67,42 @@
     >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="flex w-full min-w-0 items-center gap-1.5">
-          <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
+          @if (statusHidden()) {
+            <span class="flex shrink-0" data-testid="sheet-name-status">
+              <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
+              <span class="sr-only">{{ statusText(row) }}</span>
+            </span>
+          }
           <span
             class="min-w-0 truncate font-medium"
             [class.text-muted-foreground]="row.status === 'done' || row.status === 'cancelled'"
             [class.line-through]="row.status === 'cancelled'"
             >{{ row.task.name }}</span
           >
-          <span class="shrink-0 font-mono text-xs text-muted-foreground">{{ row.task.key }}</span>
+          <span class="shrink-0 font-mono text-xs text-muted-foreground max-md:hidden">{{
+            row.task.key
+          }}</span>
           <button
             type="button"
-            tabindex="-1"
-            class="relative isolate ml-auto inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+            class="relative isolate ml-auto inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
             [attr.aria-label]="openLabel(row)"
             [title]="openLabel(row)"
+            data-testid="sheet-open"
             (click)="open(row)"
           >
             <ng-icon name="phosphorArrowSquareOutBold" size="0.875rem" aria-hidden="true" />
+          </button>
+          <button
+            #actions
+            type="button"
+            class="relative isolate hidden size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground transition-all hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:inline-flex pointer-coarse:inline-flex motion-reduce:transition-none"
+            aria-haspopup="menu"
+            [attr.aria-label]="actionsLabel(row)"
+            [title]="actionsLabel(row)"
+            data-testid="sheet-actions"
+            (click)="openMenu(actions, row)"
+          >
+            <ng-icon name="phosphorDotsThreeBold" size="0.875rem" aria-hidden="true" />
           </button>
         </span>
       </ng-template>
@@ -306,6 +305,14 @@
         [align]="field.type === 'number' ? 'end' : 'start'"
         [width]="field.type === 'number' ? 96 : 172"
       >
+        <ng-template cwHeaderCell let-header>
+          <ng-icon
+            [name]="field.type === 'number' ? 'phosphorHashBold' : 'phosphorTextTBold'"
+            size="0.75rem"
+            aria-hidden="true"
+          />
+          {{ header }}
+        </ng-template>
         <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
           <span
             class="min-w-0 truncate whitespace-nowrap"
@@ -334,27 +341,6 @@
         <ng-template cwFooterCell>{{ fieldSum(field) }}</ng-template>
       </cw-data-table-column>
     }
-
-    <cw-data-table-column
-      key="actions"
-      header="Actions"
-      i18n-header="@@spaces.rows.actions-header"
-      headerHidden
-      [width]="48"
-    >
-      <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
-        <button
-          #actions
-          type="button"
-          class="relative isolate inline-flex size-7 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none motion-reduce:transition-none"
-          aria-haspopup="menu"
-          [attr.aria-label]="actionsLabel(row)"
-          (click)="openMenu(actions, row)"
-        >
-          <ng-icon name="phosphorDotsThreeBold" aria-hidden="true" />
-        </button>
-      </ng-template>
-    </cw-data-table-column>
 
     <div cwDataTableEmpty>
       @if (tasks.empty()) {
@@ -422,20 +408,6 @@
     <ng-container i18n="@@spaces.sheet.show-all">Show all</ng-container>
   </button>
 </cw-menu>
-
-<div class="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-4">
-  <cw-bulk-bar
-    [count]="selectedTasks().length"
-    [people]="bulkPeople()"
-    [targets]="writes.targets()"
-    [pending]="writes.deleting()"
-    (doneMarked)="markDone()"
-    (assigned)="writes.toggleAssignee(selectedTasks(), $event, true)"
-    (moved)="moveSelection($event)"
-    (deleted)="writes.askDelete(selectedTasks(), false)"
-    (cleared)="clearSelection()"
-  />
-</div>
 
 <cw-task-menu
   [tasks]="menuTasks()"

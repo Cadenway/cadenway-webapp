@@ -81,7 +81,8 @@ constants belong to the lead):
   are published, they ignore the ids of retired fields. The sheet's column names are
   `sheetColumnLabels()`.
 - `LAYOUT_TOOLS` gives the tools of each layout: all of them with `Columns` instead of `Group by`
-  on the board (which shows `Columns shown`, writing `hiddenBoardStatusKeys`); none on `form` and
+  on the board (which shows `Columns shown`, writing `hiddenBoardStatusKeys`); all of them but
+  `Group by` on the sheet, which is always flat (see `Sheet view`); none on `form` and
   `activity`, which hides the toolbar (`App.dc.html` line 7811); `Filter`, `Search`,
   `Create a task` and `Save the view` on `timesheet`, whose rows have no milestone, order, group or
   subtask level (see `Timesheet view`); all of them elsewhere.
@@ -295,10 +296,20 @@ The `Sheet` view (`ui/pages/sheet-view-page`, `App.dc.html` lines 1031-1100, 376
 their estimates in hours and, when the space has a sprint points field, its points
 (`12 tasks · 18 h · 34 points`); the `Columns` menu (`Columns · 2 hidden`) shows or hides every
 column but the name, the custom fields marked `Custom`, and `Show all`. A virtual
-`cw-data-table` shows one row per task: the name (the status icon before it, the key, an open
-button), status, priority, assignees, due date, estimate, time spent, labels, list, then the
-space's custom fields in their position order. The contract's `points` and `client` sheet
+`cw-data-table` shows one flat row per task, as the mockup's spreadsheet does (no group rows
+whatever the view's grouping, no selection column, no desktop row `…` button): the name (the
+status icon, named for assistive technologies, before it whenever the status column is not
+shown: hidden by the user, `nameStatus` of the mockup; the key from 768 px; an open button, plus a
+`…` button on phones and touch screens),
+status, priority, assignees, due date, estimate, time spent, labels, list, then the space's custom
+fields in their position order. The contract's `points` and `client` sheet
 columns name the mockup's seed fields: the sheet draws the space's real custom fields instead.
+
+The table takes the brick's sheet options (`@cadenway/ui` 0.21.0): `cellBorders` (a vertical line on
+every cell), `[stickyColumns]="1"` (the name pinned at the left with the header and footer cells),
+`phoneLayout="scroll"` (below 768 px the desktop grid keeps every column at the mockup's width and
+scrolls sideways) and a `cwHeaderCell` template on the custom fields (`#` icon for a number, `T` icon
+for a text).
 
 - `SHEET_VIEW_PROVIDERS` (`state/sheet-view`) provides `TaskStatusChangesStore`,
   `SheetTasksApi` (`data-access/services/sheet-tasks-api`), also in place of `ListTasksApi`, the
@@ -314,29 +325,28 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
   cells last; a header cycles ascending, descending, none; `Time spent` does not sort, and a saved
   `sheetSort` on it shows the read order) and the footer's totals, and writes the sort and the
   hidden columns to the presentation (`setPresentation`).
-- `Group by` files the sorted rows into the view's groups as the `List` view does
-  (`groupSheetRows`): statuses in workflow order, priorities from urgent, assignees with the most
-  tasks first and `Unassigned` last, a task with several assignees under each of them (row id
-  `<group>/<key>`). `Cancelled` is folded by default under the status grouping; the folded groups
-  of each grouping are kept while the view lives (`setCollapsed`). The `List` view's grouping
-  helpers live in `ListRowsStore` (server group reads), so the sheet has its own in
-  `utils/sheet-view`.
-- Selection: the rows are selectable (`Select CAD-482`); the shared `cw-bulk-bar` acts on the
-  ticked tasks (once each) through `ViewTaskWritesStore` (`Mark done`, `Assign`, `Move to…`,
-  `Delete`), a refused chunk stays ticked (`onRefused`), and the task menu of a ticked row acts on
-  the whole selection.
-- Inline edits: Enter or F2 (double click too) on the name, due date, estimate (a bare number is
-  hours, `parseDuration`) and custom fields (`Points` refuses a negative number and stays open
+- The sheet is always flat (`App.dc.html` builds `tblRows` from the visible tasks without
+  grouping): one row per task, its id the task key. Its toolbar has no `Group by`
+  (`LAYOUT_TOOLS.table`), and a grouping kept in the view's configuration, a saved view's
+  included, is ignored there without error (it still applies on the other layouts). The rows are
+  not selectable: the mockup's sheet has no checkbox column and no selection bar.
+- Inline edits (`editOn="click"`, the mockup's `Click a cell to edit it`): a click, Enter or F2 on
+  the name, due date, estimate (a bare number is hours, `parseDuration`) and custom fields (`Points` refuses a negative number and stays open
   with `aria-invalid`); Enter validates, Escape cancels, Tab goes to the next editable cell. Each
   goes through `ViewTaskWritesStore.updateFields` (`If-Match`) with a toast and `Undo`; the
   reader shows the name and the due date at once, `SheetViewStore.editFacts` the estimate and the
   custom fields until a read reaches the version the write returned (dropped at once when a read
   answered before the write already reached it). Their `Undo` puts back the confirmed value the
   write replaced, read once the earlier edits of the task settle (never a pending or refused
-  edit). An unchanged value writes nothing. A click or
-  Enter on the name opens the task.
-- A right click, Shift + F10 or the row's `…` button opens `cw-task-menu`
-  (`rowContextMenu`): status, priority, assignees, `Move to`, reminder, copies, deletion.
+  edit). An unchanged value writes nothing. The name's open button (shown on hover, always below
+  768 px and on touch screens, `pointer: coarse`) opens the task; a click on the name text edits
+  it. Keyboard users open a task without the pointer: Tab from the name cell reaches its open
+  button (the table manages its tab order; it carries no `tabindex` of its own), or Shift + F10
+  opens the task menu, whose `Open` item opens it.
+- A right click, a long press or Shift + F10 opens `cw-task-menu` (`rowContextMenu`): status,
+  priority, assignees, `Move to`, reminder, copies, deletion. Below 768 px and on touch screens a
+  `…` button in the name cell (`Actions on CAD-482`) opens the same menu; the desktop keeps the
+  mockup's context menu only.
 - The footer counts the tasks and those done, and sums the estimates, the numeric custom fields
   and the time spent once every row's is read; until then the time spent's footer stays blank and
   tells assistive technologies `Total once every row is read`.
@@ -358,18 +368,14 @@ columns name the mockup's seed fields: the sheet draws the space's real custom f
     task detail.
   - The due date edits with the browser's date field, without the mockup's `Today` and `Clear`
     popover; emptying it clears the due date.
-  - A custom field header has no type icon.
-  - Under 768 px the table shows its phone grid (name, due date, estimate) instead of the
-    mockup's horizontal scroll.
   - No realtime notice covers custom field definitions or time entries (G13).
 
-| Unit                                                                                 | Reason                                                   |
-| ------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| `spaces.sheet.hint`                                                                  | The mockup's hint, with the table's double click and F2. |
-| `spaces.sheet.updated`, `spaces.sheet.updated-value`, `spaces.sheet.updated-cleared` | The mockup shows no toast for a sheet edit.              |
-| `spaces.sheet.fields-failed`, `spaces.sheet.truncated`                               | The mockup draws no failed read or capped list.          |
-| `spaces.sheet.spent-pending`                                                         | The mockup reads every time entry (G6).                  |
-| `spaces.sheet.title-no-points`                                                       | The mockup's space always has points.                    |
+| Unit                                                                                 | Reason                                          |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `spaces.sheet.updated`, `spaces.sheet.updated-value`, `spaces.sheet.updated-cleared` | The mockup shows no toast for a sheet edit.     |
+| `spaces.sheet.fields-failed`, `spaces.sheet.truncated`                               | The mockup draws no failed read or capped list. |
+| `spaces.sheet.spent-pending`                                                         | The mockup reads every time entry (G6).         |
+| `spaces.sheet.title-no-points`                                                       | The mockup's space always has points.           |
 
 ## Workload view
 
@@ -964,6 +970,8 @@ text file to the browser's download through a temporary object URL (false when t
   rules.
 - `@core/routing` (`AppLinkService`): the copied list and task addresses and the public form link
   carry the current locale segment (`<origin>/<locale>/<slug>/l/<listId>`).
+- `@core/locale` (`LocaleService.current`): the build's locale `SpacesApi.createSpace` sends as
+  `language`.
 - `@core/api` (problem readers), `@core/realtime` (`watch({ kind: 'list' })`), `@shared/layout-slot`
   (`SlotFeature`, `SHELL_SIDEBAR`) and `@shared/route-errors`.
 - Errors' `.` entry: the `RouteErrorData` type of the `list` route's `data`.
@@ -1011,7 +1019,10 @@ text file to the browser's download through a temporary object URL (false when t
     `openDialog` by the rail, the sidebar, the overview and the list page, rendered by the
     sidebar). Its writes: `updateSpace`, `deleteSpace`, `updateList` and `archiveList` change the
     sidebar at once and restore it when refused (`updateSpace` and `updateList` send the shown
-    version as `If-Match`); `createSpace` (`409 space.prefix-taken` reported to the dialog) and
+    version as `If-Match`); `createSpace` (`409 space.prefix-taken` reported to the dialog; it
+    sends the build's locale as `language`, `en` or `fr` under `/fr/` (contracts 0.61.0), which
+    names the first list "First list" in English; this ships only once the gateway that forwards
+    `language` unchanged, Cadenway/cadenway-api-gateway#78, is deployed) and
     `createList` each keep one idempotency key per organization and draft (and space, for a list),
     reused by a retry and renewed when the dialog closes or the organization changes, and read the
     sidebar again and open the new space; `unarchiveList` and `removeList` serve the undos. The recorded lists and
@@ -1299,9 +1310,9 @@ gateway checks them and `ORGANIZATION_PIN_OPERATIONS` lists them.
   publishes `planName` to Workspace only.
 - Realtime notices without a list or space id cannot be attributed to the open list and do not
   refresh its counts; the notice contract needs to include that context.
-- The sheet edits on a double click, Enter or F2 (the table brick's contract), so its hint says
-  so where the mockup's says a click: with `editOn="click"` Enter would edit the name instead of
-  opening the task, and keyboard users would lose their direct way to open it.
+- The sheet edits on a click, Enter or F2 (`editOn="click"`), as the mockup's hint says; Enter on
+  the name edits it, and the task opens from the name's open button, reached with Tab from the
+  name cell, or from `Open` in the task menu (Shift + F10).
 - The filter dialog counts the visible tasks (`n of m tasks`, `ViewTools.visibleCount`), hides
   `Subtasks: …` without subtasks (`hasSubtasks`) and offers the signed-in member once as `Me`
   (`userId`). The mockup's `listHasKids` looks at every task of the list; `hasSubtasks` looks at the

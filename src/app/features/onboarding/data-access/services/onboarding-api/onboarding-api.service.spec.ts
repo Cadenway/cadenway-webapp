@@ -94,13 +94,17 @@ describe('OnboardingApi', () => {
     );
   });
 
-  it('finishes with the version and the idempotency key', async () => {
+  it('finishes with the language, the version and the idempotency key', async () => {
     await expect(
-      api.finish({ name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' }, 2, 'key-1'),
+      api.finish(
+        { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet', language: 'fr' },
+        2,
+        'key-1',
+      ),
     ).resolves.toMatchObject({ version: 4 });
 
     expect(myTasks['finishOnboarding']).toHaveBeenCalledWith(
-      { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet' },
+      { name: 'Product', prefix: 'PRO', preset: 'dev', color: 'violet', language: 'fr' },
       { headers: { 'If-Match': '"2"', 'Idempotency-Key': 'key-1' } },
     );
   });

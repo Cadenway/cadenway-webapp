@@ -255,19 +255,13 @@ describe('SheetViewStore', () => {
     expect(store.rows()[0].estimateMinutes).toBe(120);
   });
 
-  it('groups the rows by the view grouping and folds Cancelled by default', () => {
+  it('keeps one flat row per task whatever the view grouping', () => {
     items.set([item('CAD-482'), { ...item('CAD-475'), status: 'cancelled' }]);
+    config.set({ groupBy: 'status' });
     const store: SheetViewStoreInstance = setup();
-    expect(store.groups().order).toEqual([]);
-    config.set({ groupBy: 'status' });
-    expect(store.groups().order).toEqual(['todo', 'cancelled']);
-    expect(store.collapsed()).toEqual(['cancelled']);
-    store.setCollapsed([]);
-    expect(store.collapsed()).toEqual([]);
-    config.set({ groupBy: 'priority' });
-    expect(store.collapsed()).toEqual([]);
-    config.set({ groupBy: 'status' });
-    expect(store.collapsed()).toEqual([]);
+    expect(store.rows().map((row: SheetRow) => row.id)).toEqual(['CAD-482', 'CAD-475']);
+    config.set({ groupBy: 'assignee' });
+    expect(store.rows().map((row: SheetRow) => row.id)).toEqual(['CAD-482', 'CAD-475']);
   });
 
   it('puts the read value back when the write is refused', async () => {

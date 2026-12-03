@@ -91,6 +91,15 @@ describe('onboarding adapter', () => {
       prefix: null,
     });
     expect(toChecklistPatch({ boardTried: true })).toEqual({ boardTried: true });
+    expect(
+      toFinish({ name: 'Product', prefix: 'PRO', preset: 'blank', color: 'azur', language: 'fr' }),
+    ).toEqual({
+      name: 'Product',
+      prefix: 'PRO',
+      preset: 'blank',
+      color: 'azur',
+      language: 'fr',
+    });
     expect(toFinish({ name: 'Product', prefix: 'PRO', preset: 'blank', color: 'azur' })).toEqual({
       name: 'Product',
       prefix: 'PRO',

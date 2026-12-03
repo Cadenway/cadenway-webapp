@@ -45,10 +45,12 @@
               size="1rem"
               aria-hidden="true"
             />
-            <span class="min-w-0 flex-1 truncate">{{ list.name }}</span>
-            <span class="shrink-0 truncate text-xs text-muted-foreground">{{
-              list.spaceName
-            }}</span>
+            <span class="flex min-w-0 flex-1 items-baseline gap-2">
+              <span class="min-w-0 flex-1 truncate">{{ list.name }}</span>
+              <span class="shrink-0 truncate text-xs text-muted-foreground">{{
+                list.spaceName
+              }}</span>
+            </span>
             <span class="flex w-4 shrink-0 justify-end">
               @if (list.id === currentListId()) {
                 <ng-icon

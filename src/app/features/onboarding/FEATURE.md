@@ -87,7 +87,9 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
 - `@shared/batch-outcomes` (`matchBatchOutcomes`), with which the adapter matches each address
   sent to its own result of `inviteMembers`.
 - `@core/locale` (`retryMomentOf`, `timeParts`), with which
-  `utils/invite-limit` says when a batch refused by the replay record budget may be sent again.
+  `utils/invite-limit` says when a batch refused by the replay record budget may be sent again,
+  `LocaleService.current`, the build's locale the assistant's finish sends as `language`, and
+  `APP_LOCALES`, the languages a kept finish may name.
 - Workspace's `ports/workspace-context` (the current organization, which fences every write; its
   name in the assistant's welcome; `can('member')` for who sees the assistant; `can('admin')` for
   who may invite from the assistant and shows the checklist's invitation item).
@@ -235,8 +237,21 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
   as for the checklist; the next batch that reaches an address records it again.
 - `Create the space` (`App.dc.html` lines 5276-5298), with `Back` and `Set up later` disabled and a
   second click ignored while it runs:
-  1. sends `finishOnboarding` with the trimmed name, the derived prefix, the template and the
-     color. After `409 space.prefix-taken` it tries the first two letters followed by `A` to `Z`,
+  1. sends `finishOnboarding` with the trimmed name, the derived prefix, the template, the
+     color and the build's locale as `language` (`en`, or `fr` under `/fr/`; contracts 0.61.0),
+     so the template's lists and example tasks are named in the language the preview shows. The
+     language goes into the body (`OnboardingSpace.language`) only when a new finish is created:
+     a finish whose outcome is unknown is always sent again with its own body and key, whatever
+     the locale of the build that sends it (one kept by the other build, or before the body
+     carried a language, goes out exactly as kept; the gateway names the content in English
+     without one). A replay with a file to import answered `409 onboarding.wizard-closed`
+     settles the held import from the progress that refusal read again, as a reload does: a
+     provisioned space (its first send did create it) receives the import; a progress that could
+     not be read again keeps the file and the finish as sent, with the unknown-outcome error; only
+     a closed assistant without a space drops the file. Rollout: this ships only
+     once the gateway that forwards `language` unchanged (Cadenway/cadenway-api-gateway#78) is
+     deployed, since `OnboardingFinish` is a closed body.
+     After `409 space.prefix-taken` it tries the first two letters followed by `A` to `Z`,
      each prefix once (a fallback equal to the base is skipped) and each with a new key, silently,
      then asks for another name. An unknown outcome (`isUnknownWriteOutcome` from `@core/api`) shows an inline
      error whose Retry sends the same body with the same `Idempotency-Key`; a new key is taken
@@ -303,7 +318,8 @@ route), `withGettingStarted()` and `withOnboardingWizard()` (the `overlays` cont
     size, the upload, and the step, written before each write and once an answer moves the import
     on:
     - before each `finishOnboarding` of `Create the space` with a file to import (prefix fallbacks
-      included), `finishing` with that finish's body (name, prefix, template, color), its
+      included), `finishing` with that finish's body (name, prefix, template, color, language;
+      one kept before the body carried a language is read and sent again as kept), its
       `Idempotency-Key` and its prefix rank, and the creation's `Idempotency-Key` and time zone,
       minted once there and kept for every later send of that creation;
     - before `createImport`, `creating` with the target space and first list, the creation's key
@@ -562,7 +578,7 @@ These assistant and checklist units have no mockup wording, pending product appr
 | `onboarding.wizard.toast.not-invited-one`, `onboarding.wizard.toast.not-invited-other`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Addresses a batch answered with an outcome other than invited, already invited or already a member, on the `Team` screen.                                                                        |
 | `onboarding.wizard.toast.skip-failed`, `onboarding.wizard.toast.skip-failed-text`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | A refused or unconfirmed `Set up later`, or one after a failed progress read.                                                                                                                    |
 | `onboarding.wizard.announcement`, `onboarding.wizard.stepper.*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Screen reader text of the step change and of the step bar.                                                                                                                                       |
-| `onboarding.wizard.preset.*.lists` (English)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The gateway creates the contract's French list names for every template (gap G7); the English source previews them in English.                                                                   |
+| `onboarding.wizard.preset.*.lists` (English)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The contract's English template names; `finishOnboarding` sends the build's `language`, so the space gets the names its build previews.                                                          |
 | `onboarding.getting-started.item-done`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Screen reader name of a done item.                                                                                                                                                               |
 | `onboarding.getting-started.toggle-failed`, `onboarding.getting-started.dismiss-failed`, `onboarding.getting-started.presentation-uncertain`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | A refused or unconfirmed collapse, expansion or dismissal of the checklist.                                                                                                                      |
 | `onboarding.getting-started.invite-title`, `onboarding.getting-started.invite-cancel`, `onboarding.getting-started.invite-close`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The invite dialog, which replaces the mockup's list share dialog (`Invite` is the share dialog's word).                                                                                          |

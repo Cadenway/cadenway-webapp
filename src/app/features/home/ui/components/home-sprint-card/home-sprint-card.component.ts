@@ -35,7 +35,7 @@ import { formatSprintRange } from '../../../utils/home-dates/home-dates.util';
       aria-labelledby="home-sprint"
       data-testid="home-sprint"
     >
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex items-baseline justify-between gap-3">
         <h2 id="home-sprint" class="truncate text-base font-semibold">{{ shown.name }}</h2>
         <span class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{{ range() }}</span>
       </div>
