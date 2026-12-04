@@ -148,7 +148,8 @@ export const STATUS_MESSAGE_MAX_LENGTH: number = 80;
  * Constant STATUS_MESSAGE_ICONS
  *
  * @description
- * The pictograms of the picker in the mockup's order (`STATUS_ICONS`, `App.dc.html` line 4144).
+ * The pictograms of the picker, with the original choices in mockup order (`STATUS_ICONS`,
+ * `App.dc.html` line 4144) followed by the additional choices accepted by the contract.
  *
  * @type {readonly StatusMessageIconOption[]}
  */
@@ -242,6 +243,66 @@ export const STATUS_MESSAGE_ICONS: readonly StatusMessageIconOption[] = [
     value: 'moon',
     icon: 'phosphorMoonBold',
     label: $localize`:@@account.status-message.icon-moon:Rest`,
+  },
+  {
+    value: 'buildings',
+    icon: 'phosphorBuildingsBold',
+    label: $localize`:@@account.status-message.icon-buildings:At the office`,
+  },
+  {
+    value: 'desktop',
+    icon: 'phosphorDesktopBold',
+    label: $localize`:@@account.status-message.icon-desktop:At the computer`,
+  },
+  {
+    value: 'calendar-check',
+    icon: 'phosphorCalendarCheckBold',
+    label: $localize`:@@account.status-message.icon-calendar-check:Appointment`,
+  },
+  {
+    value: 'clock-countdown',
+    icon: 'phosphorClockCountdownBold',
+    label: $localize`:@@account.status-message.icon-clock-countdown:Back soon`,
+  },
+  {
+    value: 'bell-slash',
+    icon: 'phosphorBellSlashBold',
+    label: $localize`:@@account.status-message.icon-bell-slash:Notifications muted`,
+  },
+  {
+    value: 'leaf',
+    icon: 'phosphorLeafBold',
+    label: $localize`:@@account.status-message.icon-leaf:Outdoors`,
+  },
+  {
+    value: 'mountains',
+    icon: 'phosphorMountainsBold',
+    label: $localize`:@@account.status-message.icon-mountains:In the mountains`,
+  },
+  {
+    value: 'trophy',
+    icon: 'phosphorTrophyBold',
+    label: $localize`:@@account.status-message.icon-trophy:Celebration`,
+  },
+  {
+    value: 'briefcase',
+    icon: 'phosphorBriefcaseBold',
+    label: $localize`:@@account.status-message.icon-briefcase:Working`,
+  },
+  {
+    value: 'lightning',
+    icon: 'phosphorLightningBold',
+    label: $localize`:@@account.status-message.icon-lightning:Urgent`,
+  },
+  {
+    value: 'shield-check',
+    icon: 'phosphorShieldCheckBold',
+    label: $localize`:@@account.status-message.icon-shield-check:On duty`,
+  },
+  {
+    value: 'flag',
+    icon: 'phosphorFlagBold',
+    label: $localize`:@@account.status-message.icon-flag:Milestone`,
   },
 ];
 

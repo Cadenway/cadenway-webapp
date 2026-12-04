@@ -13,7 +13,7 @@ import { lookColorChoices } from '../../../utils/space-look/space-look.util';
  * @description
  * The `Icon` and `Color` groups of the space and list dialogs (`lookPicker` in
  * `App.dc.html`): a single choice among the default (the space's initial, or the list's default
- * icon) and the seventeen icons (the shared `cw-look-icon-picker` grid), then among the thirteen colors
+ * icon) and the appearance icons (the shared `cw-look-icon-picker` grid), then among the thirteen colors
  * (a `swatch` toggle group of 32 px circles), each named for assistive technologies. Presentational:
  * `icon` and `color` are two-way models. The swatches wrap across the full width as the mockup's
  * `flex flex-wrap gap-2` row does.

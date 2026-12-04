@@ -115,8 +115,14 @@ describe('space adapter', () => {
 
   it('drops unknown look values', () => {
     expect(toLookIcon('dragon')).toBeNull();
+    expect(toLookIcon('constructor')).toBeNull();
     expect(toLookIcon(null)).toBeNull();
     expect(toLookColor(undefined)).toBe('gris');
+  });
+
+  it('keeps chosen appearance icons when reloading spaces and sprints', () => {
+    expect(toSpace({ ...product, icon: 'buildings' }).icon).toBe('buildings');
+    expect(toTaskList({ ...sprint14, icon: 'calendar' }).icon).toBe('calendar');
   });
 
   it('maps milestones and favorites, leaving unknown favorite kinds out', () => {

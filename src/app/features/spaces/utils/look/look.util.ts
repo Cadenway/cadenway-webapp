@@ -29,7 +29,7 @@ export type SidebarSpaceColor =
  * Constant ICON_NAMES
  *
  * @description
- * Bold and Fill icon names of each look icon (`LOOK_ICONS` of `App.dc.html`).
+ * Bold and Fill icon names of each look icon, in picker order.
  *
  * @type {Readonly<Record<Exclude<LookIcon, null>, readonly [string, string]>>}
  */
@@ -51,13 +51,31 @@ const ICON_NAMES: Readonly<Record<Exclude<LookIcon, null>, readonly [string, str
   headset: ['phosphorHeadsetBold', 'phosphorHeadsetFill'],
   globe: ['phosphorGlobeBold', 'phosphorGlobeFill'],
   star: ['phosphorStarBold', 'phosphorStarFill'],
+  buildings: ['phosphorBuildingsBold', 'phosphorBuildingsFill'],
+  calendar: ['phosphorCalendarBlankBold', 'phosphorCalendarBlankFill'],
+  'bar-chart': ['phosphorChartBarBold', 'phosphorChartBarFill'],
+  'check-square': ['phosphorCheckSquareBold', 'phosphorCheckSquareFill'],
+  clipboard: ['phosphorClipboardTextBold', 'phosphorClipboardTextFill'],
+  'credit-card': ['phosphorCreditCardBold', 'phosphorCreditCardFill'],
+  document: ['phosphorFileTextBold', 'phosphorFileTextFill'],
+  gauge: ['phosphorGaugeBold', 'phosphorGaugeFill'],
+  house: ['phosphorHouseBold', 'phosphorHouseFill'],
+  kanban: ['phosphorKanbanBold', 'phosphorKanbanFill'],
+  key: ['phosphorKeyBold', 'phosphorKeyFill'],
+  lifebuoy: ['phosphorLifebuoyBold', 'phosphorLifebuoyFill'],
+  lock: ['phosphorLockKeyBold', 'phosphorLockKeyFill'],
+  plug: ['phosphorPlugsConnectedBold', 'phosphorPlugsConnectedFill'],
+  pulse: ['phosphorPulseBold', 'phosphorPulseFill'],
+  shield: ['phosphorShieldCheckBold', 'phosphorShieldCheckFill'],
+  table: ['phosphorTableBold', 'phosphorTableFill'],
+  'user-circle': ['phosphorUserCircleBold', 'phosphorUserCircleFill'],
 };
 
 /**
  * Constant LOOK_ICON_KEYS
  *
  * @description
- * The icon choices of the `Save the view` dialog, after the layout's own icon.
+ * The choices shared by the appearance and saved view dialogs, after the default.
  *
  * @type {readonly Exclude<LookIcon, null>[]}
  */
@@ -132,6 +150,19 @@ const SIDEBAR_COLORS: Readonly<Record<LookColor, SidebarSpaceColor>> = {
   fuchsia: 'fuchsia',
   ardoise: 'ardoise',
 };
+
+/**
+ * Function isLookIconKey
+ *
+ * @description
+ * Checks whether a value has a glyph in the appearance catalogue.
+ *
+ * @param {unknown} value - The key returned by the API or emitted by the picker.
+ * @returns {value is Exclude<LookIcon, null>} Whether the value is a known icon key.
+ */
+export function isLookIconKey(value: unknown): value is Exclude<LookIcon, null> {
+  return typeof value === 'string' && Object.hasOwn(ICON_NAMES, value);
+}
 
 /**
  * Function lookIconName

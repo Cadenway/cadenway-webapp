@@ -357,9 +357,9 @@ test('the space dialog spreads its icons and colors across the form, down to a p
     const dialog = page.getByRole('dialog');
     const icons = dialog.getByRole('radiogroup', { name: 'Icon' });
     const colors = dialog.getByRole('radiogroup', { name: 'Color' });
-    await expect(icons.getByRole('radio')).toHaveCount(18);
+    await expect(icons.getByRole('radio')).toHaveCount(36);
 
-    // Each group fills its labelled section, the form's full width; the icons sit in two full rows
+    // Each group fills its labelled section, the form's full width; the icons sit in four full rows
     // of nine equal square choices of 48 px at most. Retried until the dialog's entrance animation has settled.
     await expect
       .poll(async () => {
@@ -391,13 +391,16 @@ test('the space dialog spreads its icons and colors across the form, down to a p
       .toEqual({
         icons: true,
         colors: true,
-        rows: 2,
+        rows: 4,
         perRow: 9,
         equal: true,
         square: true,
         capped: true,
         spans: true,
       });
+    const buildings = icons.getByRole('radio', { name: 'Buildings' });
+    await buildings.click();
+    await expect(buildings).toHaveAttribute('aria-checked', 'true');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   }

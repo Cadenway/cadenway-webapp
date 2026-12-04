@@ -21,6 +21,7 @@ import type {
   SpaceOverview,
   TaskList,
 } from '../../../models/task-list/task-list.interface';
+import { isLookIconKey } from '../../../utils/look/look.util';
 
 /**
  * Constant LOOK_COLORS
@@ -47,34 +48,6 @@ const LOOK_COLORS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Constant LOOK_ICONS
- *
- * @description
- * Icons the contract declares; an unknown future value falls back to the default icon.
- *
- * @type {ReadonlySet<string>}
- */
-const LOOK_ICONS: ReadonlySet<string> = new Set([
-  'rocket',
-  'paint',
-  'megaphone',
-  'gear',
-  'code',
-  'bug',
-  'lightning',
-  'target',
-  'flag',
-  'briefcase',
-  'chart',
-  'users',
-  'book',
-  'cube',
-  'headset',
-  'globe',
-  'star',
-]);
-
-/**
  * Function toLookColor
  *
  * @description
@@ -97,7 +70,7 @@ export function toLookColor(value: string | null | undefined): LookColor {
  * @returns {LookIcon} The icon.
  */
 export function toLookIcon(value: string | null | undefined): LookIcon {
-  return value && LOOK_ICONS.has(value) ? (value as Exclude<LookIcon, null>) : null;
+  return isLookIconKey(value) ? value : null;
 }
 
 /**

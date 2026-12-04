@@ -1,4 +1,7 @@
-import type { CurrentStatusMessage as CurrentStatusMessageDto } from '@cadenway/api-client';
+import type {
+  CurrentStatusMessage as CurrentStatusMessageDto,
+  StatusMessageInput as StatusMessageInputDto,
+} from '@cadenway/api-client';
 import { describe, expect, it } from 'vitest';
 
 import type { StatusMessageSnapshot } from '../../../models/status-message/status-message.interface';
@@ -74,10 +77,18 @@ describe('status message adapter', () => {
     expect(snapshot.message?.clearsAt).toBe(Date.parse('2026-11-26T08:00:00Z'));
   });
 
-  it('builds the body of a save', () => {
+  it('preserves the celebration icon when saving and reading a message', () => {
+    const body: StatusMessageInputDto = toStatusMessageInputDto({
+      icon: 'trophy',
+      text: 'Sprint completed',
+      clearAfter: 'never',
+    });
+
+    expect(body).toEqual({ icon: 'trophy', text: 'Sprint completed', clearAfter: 'never' });
     expect(
-      toStatusMessageInputDto({ icon: 'users', text: 'In a meeting', clearAfter: '1-hour' }),
-    ).toEqual({ icon: 'users', text: 'In a meeting', clearAfter: '1-hour' });
+      toStatusMessageSnapshot({ statusMessage: { ...body, clearsAt: null }, version: 5 }).message
+        ?.icon,
+    ).toBe('trophy');
   });
 
   it('reads the version of a strong or weak ETag and nothing else', () => {

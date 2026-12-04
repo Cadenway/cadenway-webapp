@@ -991,6 +991,9 @@ text file to the browser's download through a temporary object URL (false when t
 
 ## Invariants
 
+- Spaces, lists, sprints and saved views share the same appearance icon catalogue and labelled,
+  keyboard-selectable options. Choosing the first option keeps the resource's default icon. On
+  read, values outside the catalogue fall back to that default.
 - The view tabs (`ViewTabs`) stay on one row at every width: the row of tabs, saved views, the
   applied view's options and `View` scrolls sideways when it does not fit (a phone, a 1024 px
   window with the sidebar open) instead of wrapping (the mockup wraps it below 768 px) or letting
