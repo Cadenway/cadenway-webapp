@@ -254,6 +254,7 @@ test('a protected screen sends a signed-out visitor to the sign-in page', async 
 
   await expect(page).toHaveURL(/\/login\?next=%2Forganizations$/);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.locator('cw-auth-layout header')).not.toContainText(new URL(page.url()).host);
 });
 
 test('sign-in with two-step verification, then the organization choice opens its workspace', async ({
@@ -313,6 +314,12 @@ test('an unavailable organization list offers Retry', async ({ page }) => {
   await page.goto('organizations');
 
   await expect(page.getByText('This page could not be loaded')).toBeVisible();
+  await expect(page.locator('cw-auth-layout header')).not.toContainText(new URL(page.url()).host);
+  await expect(
+    page.getByText(
+      'To join an existing organization, ask one of its administrators for an invitation.',
+    ),
+  ).toHaveCSS('text-align', 'start');
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByRole('button', { name: /Atelier Nord/ })).toBeVisible();
   expect(gateway.calls.filter((call: string) => call === 'GET /v1/organizations')).toHaveLength(2);

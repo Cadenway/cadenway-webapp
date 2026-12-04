@@ -16,15 +16,13 @@ describe('TaskCommentsComposer', () => {
     await fixture.whenStable();
   });
 
-  it('names the send button Send the comment, as the mockup does', () => {
-    const names: string[] = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
-    ).map(
-      (button: HTMLButtonElement): string =>
-        button.getAttribute('aria-label') ?? button.textContent.trim(),
-    );
+  it('keeps the send label separate from the shortcut inside the button', () => {
+    const composer: HTMLElement = fixture.nativeElement as HTMLElement;
+    const sendButton: HTMLButtonElement | null = composer.querySelector('button:has(kbd)');
 
-    expect(names).toContain('Send the comment');
-    expect(names).not.toContain('Send');
+    expect(sendButton?.querySelector('span:not([aria-hidden])')?.textContent.trim()).toBe(
+      'Send the comment',
+    );
+    expect(sendButton?.querySelector('kbd')?.closest('[aria-hidden="true"]')).toBeTruthy();
   });
 });

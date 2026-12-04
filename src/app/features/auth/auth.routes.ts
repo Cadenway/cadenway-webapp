@@ -10,7 +10,6 @@ import { provideCadenwayUiLabels } from '@core/ui-labels';
 import { openInvitation } from './http/guards/invitation/invitation.guard';
 import { requireSession } from './http/guards/session/session.guard';
 import {
-  withHostName,
   withLegalLinks,
   withThemeToggle,
 } from './providers/auth-layout-slots/auth-layout-slots.provider';
@@ -21,7 +20,7 @@ import { AuthFlowStore } from './state/auth-flow/auth-flow.store';
  *
  * @description
  * The public entry screens, mounted at `''` by `APP_ROUTES`. The root route loads the sign-in
- * frame (`AuthLayout`), binds its header host name and theme button and its footer legal links, provides the icons,
+ * frame (`AuthLayout`), binds its theme button and footer legal links, and provides the icons,
  * the application-wide brick labels (`provideCadenwayUiLabels`), the English labels of the code
  * and password-strength bricks, and the `AuthFlowStore` the
  * screens share. A path none of the children matches falls through to the next application
@@ -38,7 +37,7 @@ export const AUTH_ROUTES: Routes = [
       provideCadenwayIcons(),
       provideCadenwayUiLabels(),
       provideAuthLayoutSlots({
-        headerActions: [withHostName(), withThemeToggle()],
+        headerActions: [withThemeToggle()],
         footerLinks: [withLegalLinks()],
       }),
       provideCwInputOtpLabels(() => ({
