@@ -152,10 +152,11 @@ test('sets a status message for 1 hour, shows it in the menu and clears it', asy
   await expect(suggestions).toBeHidden();
   await expect(dialog.getByText('12 / 80')).toBeVisible();
   await dialog.getByRole('button', { name: 'Message icon: Meeting. Change' }).click();
-  await page
-    .getByRole('listbox', { name: 'Message icon' })
-    .getByRole('option', { name: 'Celebration' })
-    .click();
+  const icons = page.getByRole('listbox', { name: 'Message icon' });
+  await expect(icons).toHaveCSS('grid-template-columns', '32px 32px 32px 32px 32px 32px 32px');
+  await expect(icons).toHaveCSS('gap', '8px');
+  await expect(icons.getByRole('option')).toHaveCount(30);
+  await icons.getByRole('option', { name: 'Celebration' }).click();
   await expect(
     dialog.getByRole('button', { name: 'Message icon: Celebration. Change' }),
   ).toBeVisible();
@@ -187,4 +188,15 @@ test('sets a status message for 1 hour, shows it in the menu and clears it', asy
   await account.click();
   await expect(page.getByRole('menuitem', { name: 'Set a status message' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'In a meeting' })).toHaveCount(0);
+});
+
+test('the status icon picker fits in the profile on a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await stubGateway(page);
+  await page.goto('atelier-nord/account/profile');
+
+  await page.getByTestId('status-message-icon').getByRole('button').click();
+  const icons = page.getByRole('listbox', { name: 'Message icon' });
+  await expect(icons).toBeInViewport({ ratio: 1 });
+  await expect(icons.getByRole('option')).toHaveCount(30);
 });
