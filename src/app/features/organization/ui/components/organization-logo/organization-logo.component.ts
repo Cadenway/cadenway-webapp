@@ -33,18 +33,20 @@ import { NgIcon } from '@ng-icons/core';
   selector: 'cw-organization-logo',
   imports: [CwButton, CwSpinner, NgIcon],
   template: `
+    @let url = logoUrl();
     <div class="flex flex-wrap items-center gap-4">
       <span
-        class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary text-lg font-semibold text-sidebar-primary-foreground"
+        class="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg text-lg font-semibold"
+        [class]="
+          url
+            ? 'border border-border bg-background'
+            : 'bg-sidebar-primary text-sidebar-primary-foreground'
+        "
         aria-hidden="true"
         data-testid="organization-logo-tile"
       >
-        @if (logoUrl(); as url) {
-          <img
-            [src]="url"
-            alt=""
-            class="size-full rounded-lg border border-border bg-background object-contain"
-          />
+        @if (url) {
+          <img [src]="url" alt="" class="size-full object-contain" />
         } @else {
           {{ initials() }}
         }

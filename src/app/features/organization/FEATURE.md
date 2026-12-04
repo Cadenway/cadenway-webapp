@@ -57,6 +57,7 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
 | `providers`                     | workspace |
 | `utils/plan-label`              | workspace |
 | `ports/plan-seats`              | spaces    |
+| `ports/organization-logo`       | workspace |
 | `colleague-status`              | spaces    |
 | `ui/components/api-usage-strip` | account   |
 
@@ -66,6 +67,9 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   and for the settings shell routes `withOrganizationSettingsNavigation()` (`settingsNavigation`,
   order 10, the organization settings) and `withOrganizationSettingsLinks()`
   (`settingsNavigation`, order 20, the account settings).
+- `provideOrganizationProfile()` shares the profile read within `/:org` between General and the
+  settings navigation. `ports/organization-logo` exposes `ORGANIZATION_LOGO_URL` for Workspace's
+  settings rail. This signal is null whenever the logo is unavailable.
 - `ports/plan-seats` publishes `PLAN_SEATS` (`PlanSeatsPort`: `seats`, a signal of the plan key
   and the free seats, never below zero, or null while the `SubscriptionStore` shows no
   subscription, as for every role but owner), so other features reuse the one subscription read.
@@ -178,8 +182,8 @@ loaded.` with `Retry`; the banner stays hidden until a retry succeeds.
   subscription, so only an owner, who alone sees that item, gets the alert.
 - The identity row reads `<plan> plan · <n> members` with the subscription's used seats, as the
   mockup's `orgSubtitle` does (line 1738), and `<plan> plan` for whoever may not read billing.
-  It shows the initials. The logo shows in the General section only: the identity row needs a
-  logo read shared with it, which no package of steps 7 and 8 brings; it is a follow-up.
+  It shows the organization logo with initials as a fallback. It shares the same image read as
+  General and the settings rail, so a confirmed replacement or removal updates all three.
 - The navigation items and the account settings' links are filtered with `WORKSPACE_CONTEXT.can()`
   and the least role of `ORGANIZATION_SECTIONS`; a group without any section is not rendered, its
   heading included (a guest gets no `Organization · <name>` group).
@@ -227,12 +231,12 @@ loaded.` with `Retry`; the banner stays hidden until a retry succeeds.
   footer with `Cancel` and `Save`, then, for the owner, the `Danger zone` with the transfer of
   ownership and the deletion of the organization (see below). The verified domains card (gap B10)
   is not rendered.
-- The read of the current organization is the primary read, keyed by the workspace
-  organization: a switch reads the next one; its failure reaches the route's error boundary. The
-  logo image is a secondary read keyed by `<organization id>:<logo id>`, so a save that keeps the
-  logo reads no image; a replaced read is aborted and shows nothing. Its object URL is revoked once
-  another is shown, as soon as the organization has no logo, and with the page; without a logo,
-  or when its image cannot be read, the tile shows the initials of the saved name, from
+- The shared profile is General's primary read, keyed by the workspace organization. A switch
+  reads the next one. Its failure reaches General's route error boundary and retry starts a new
+  read. The logo image is keyed by `<organization id>:<logo id>`, so a save that keeps the logo
+  reads no image. A replaced read is aborted, and the object URL is revoked once another is shown,
+  as soon as the organization has no logo, or when the workspace is destroyed. When the image is
+  unavailable, the tile shows the initials of the saved name, from
   `@shared/initials` (the first letters of its first and last words).
 - The draft is kept apart from the saved organization it started from. When a read brings a newer
   organization (the reread after a logo change or after a stale version), each field the person

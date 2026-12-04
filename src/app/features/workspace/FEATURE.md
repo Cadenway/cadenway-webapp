@@ -201,7 +201,8 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
   is never used.
 - The settings shell's organization square (`withOrganizationHomeItem()`, rail order -10) and
   `Back to the application` (`withBackToApp()`, navigation order 0) open `/<slug>`: the mockup
-  opens the spaces screen, which has no index route yet. The square is desktop-only, like the
+  opens the spaces screen, which has no index route yet. The square shows the shared logo from
+  Organization's `ports/organization-logo`, with initials as a fallback. It is desktop-only, like the
   application shell's organization switcher: below 768 px the settings shell's rail is the
   application's bottom tab bar, and `Back to the application` stays the way back.
 - `DiscardChangesDialog` answers false on `Keep editing`, Escape, a new question and its own

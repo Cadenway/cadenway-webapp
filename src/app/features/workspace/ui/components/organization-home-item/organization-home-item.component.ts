@@ -6,6 +6,8 @@ import {
   CwAppRailSeparator,
 } from '@cadenway/ui/components/app-rail';
 
+import { ORGANIZATION_LOGO_URL } from '@features/organization/ports/organization-logo';
+
 import type { WorkspaceContextPort } from '../../../ports/workspace-context/workspace-context-port.interface';
 import { WORKSPACE_CONTEXT } from '../../../ports/workspace-context/workspace-context.token';
 
@@ -13,8 +15,8 @@ import { WORKSPACE_CONTEXT } from '../../../ports/workspace-context/workspace-co
  * Component OrganizationHomeItem
  *
  * @description
- * The top of the settings rail (mockup `Compte.dc.html` lines 18-22): the filled square with the
- * organization's initials, its name as the tooltip and `<name>, back to the application` as the
+ * The top of the settings rail (mockup `Compte.dc.html` lines 18-22): the organization's logo or
+ * initials, its name as the tooltip and `<name>, back to the application` as the
  * accessible name, which opens the workspace's home `/<slug>`, then the rail separator. Unlike the
  * application shell's organization switcher it opens no menu. Like that switcher it is desktop-only:
  * below 768 px it leaves the bottom tab bar, where the settings navigation's `Back to the
@@ -35,7 +37,16 @@ import { WORKSPACE_CONTEXT } from '../../../ports/workspace-context/workspace-co
         [tooltip]="workspace.organization().name"
         data-testid="settings-organization-home"
       >
-        <span cwAppRailItemMedia>{{ workspace.organization().initials }}</span>
+        <span
+          cwAppRailItemMedia
+          class="flex size-full items-center justify-center overflow-hidden rounded-lg"
+        >
+          @if (logoUrl(); as url) {
+            <img [src]="url" alt="" class="size-full bg-background object-contain" />
+          } @else {
+            {{ workspace.organization().initials }}
+          }
+        </span>
         <ng-container i18n="@@workspace.settings.organization-home"
           >{{ workspace.organization().name }}, back to the application</ng-container
         >
@@ -56,6 +67,17 @@ export class OrganizationHomeItem {
    * @readonly
    */
   protected readonly workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
+
+  /**
+   * Property logoUrl
+   *
+   * @description
+   * The current organization's image, or null while it is unavailable.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly logoUrl: Signal<string | null> = inject(ORGANIZATION_LOGO_URL);
 
   /**
    * Property link

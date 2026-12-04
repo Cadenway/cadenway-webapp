@@ -28,7 +28,7 @@ export function withBackToApp(): SlotFeature<SlotContribution> {
  * @description
  * Contributes the organization square back to Home, first in the settings shell's
  * `railNavigation` slot (order -10, before Home's item), with its separator. Bind it on a
- * settings route below `/:org`, whose injector provides `WORKSPACE_CONTEXT`.
+ * settings route below `/:org`, whose injector provides the workspace context and logo signal.
  *
  * @returns {SlotFeature<SlotContribution>} The slot contribution factory.
  */

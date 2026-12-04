@@ -17,6 +17,7 @@ import type {
   OrganizationSaveResult,
 } from '../../models/organization/organization-profile.interface';
 import { OrganizationProfileStore } from './organization-profile.store';
+import { OrganizationProfileReadStore } from './organization-profile-read.store';
 
 /**
  * Constant ATELIER_NORD
@@ -125,6 +126,7 @@ describe('OrganizationProfileStore', () => {
     TestBed.configureTestingModule({
       providers: [
         OrganizationProfileStore,
+        OrganizationProfileReadStore,
         { provide: OrganizationApi, useValue: api },
         { provide: WORKSPACE_CONTEXT, useValue: { organization: shown } },
       ],

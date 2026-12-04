@@ -26,6 +26,7 @@ import {
   withOnboardingWizard,
 } from '@features/onboarding/providers';
 import {
+  provideOrganizationProfile,
   provideOrganizationUsage,
   withOrganizationSettingsLinks,
   withOrganizationSettingsNavigation,
@@ -124,6 +125,7 @@ export const WORKSPACE_ROUTES: Routes = [
       providePresence(),
       provideStatusMessage(),
       provideAccountPreferences(),
+      ...provideOrganizationProfile(),
       provideOrganizationUsage(),
       provideOnboarding(),
       provideSpacesNavigation(),
