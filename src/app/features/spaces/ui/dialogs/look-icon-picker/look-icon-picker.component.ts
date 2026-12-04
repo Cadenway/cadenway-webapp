@@ -31,15 +31,8 @@ const DEFAULT_ICON: string = 'default';
  * The `Icon` group shared by the space and list dialogs and the saved view's dialog: a single choice
  * among a default (a space's initial, a list's or a view's own icon) and the shared look icons,
  * each named for assistive technologies. Presentational: `icon` is a two-way model, null meaning the
- * default. The icons span the form's width in rows of nine, each a square choice (`aspect-square`
- * with the item's fixed height released) of up to 48 px, its 20 px icon sized through the icon's `size`
- * input. The group becomes a grid (`grid!` wins over the group's own `flex w-fit`, `min-w-full`
- * outgrows its fit-content width) of nine `minmax(0, 3rem)` tracks: below about 624 px of form width
- * they share it equally (the mockup's `grid-cols-9 gap-1`); above, they stop at 48 px and
- * `justify-between` spreads them edge to edge, so the wide `lg` dialogs keep a full row without
- * oversized cells. The one item rule it overrides is the 32 px minimum width (`*:min-w-0`, a child
- * variant that Tailwind emits after the item's own utilities), so a phone's narrower form also
- * keeps nine columns.
+ * default. The 32 px choices wrap with the same 8 px gap as the color swatches, adapting the number
+ * of icons per row to the available width.
  */
 @Component({
   selector: 'cw-look-icon-picker',
@@ -49,7 +42,7 @@ const DEFAULT_ICON: string = 'default';
     <cw-toggle-group
       type="single"
       spacing="1"
-      class="grid! min-w-full grid-cols-[repeat(9,minmax(0,3rem))] justify-between gap-1 *:aspect-square *:h-auto *:w-full *:min-w-0 *:px-0"
+      class="min-w-full flex-wrap gap-2 *:w-8 *:shrink-0"
       ariaLabel="Icon"
       i18n-ariaLabel="@@spaces.look.icon"
       data-testid="look-icons"
@@ -65,7 +58,7 @@ const DEFAULT_ICON: string = 'default';
         @if (initial(); as letter) {
           <span class="text-base font-semibold" aria-hidden="true">{{ letter }}</span>
         } @else {
-          <ng-icon [name]="defaultIcon()" size="1.25rem" aria-hidden="true" />
+          <ng-icon [name]="defaultIcon()" size="1rem" aria-hidden="true" />
         }
       </button>
       @for (choice of icons; track choice.value) {
@@ -75,7 +68,7 @@ const DEFAULT_ICON: string = 'default';
           [attr.aria-label]="choice.label"
           [attr.title]="choice.label"
         >
-          <ng-icon [name]="choice.name" size="1.25rem" aria-hidden="true" />
+          <ng-icon [name]="choice.name" size="1rem" aria-hidden="true" />
         </button>
       }
     </cw-toggle-group>
