@@ -254,15 +254,28 @@ describe('ReauthenticationDialog email verification', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  /**
+   * Function typeCode
+   *
+   * @description
+   * Enters a verification code in the selected input.
+   *
+   * @param {string} id - The input's identifier.
+   * @param {string} value - The verification code.
+   */
   function typeCode(id: string, value: string): void {
-    const field = dialog()?.querySelector<HTMLInputElement>(`input#${id}`);
+    const field: HTMLInputElement | null | undefined = dialog()?.querySelector<HTMLInputElement>(
+      `input#${id}`,
+    );
     if (!field) throw new Error(`Missing ${id}`);
     field.value = value;
     field.dispatchEvent(new Event('input'));
   }
 
   it('sends and resends a code, then submits the email code', async () => {
-    await vi.waitFor(() => expect(button('Send code')).toBeDefined());
+    await vi.waitFor(() => {
+      expect(button('Send code')).toBeDefined();
+    });
     expect(dialog()?.querySelector('input[type="password"]')).toBeNull();
     button('Send code')?.click();
     await fixture.whenStable();
@@ -273,7 +286,9 @@ describe('ReauthenticationDialog email verification', () => {
     expect(requestEmailCode).toHaveBeenCalledTimes(2);
     typeCode('reauthentication-email-code', '123456');
     button('Confirm')?.click();
-    await vi.waitFor(() => expect(answer).toHaveBeenCalledWith({ emailCode: '123456' }));
+    await vi.waitFor(() => {
+      expect(answer).toHaveBeenCalledWith({ emailCode: '123456' });
+    });
   });
 
   it('requires both codes when two-step verification is enabled', async () => {
@@ -295,8 +310,8 @@ describe('ReauthenticationDialog email verification', () => {
     expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('Enter the 6 digits');
     typeCode('reauthentication-code', '654321');
     button('Confirm')?.click();
-    await vi.waitFor(() =>
-      expect(answer).toHaveBeenCalledWith({ emailCode: '123456', code: '654321' }),
-    );
+    await vi.waitFor(() => {
+      expect(answer).toHaveBeenCalledWith({ emailCode: '123456', code: '654321' });
+    });
   });
 });

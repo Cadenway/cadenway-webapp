@@ -196,7 +196,15 @@ export class ReauthenticationDialog {
    */
   private readonly codeModel: WritableSignal<CodeModel> = signal({ code: '' });
 
-  /** The verification code sent to the verified email address. */
+  /**
+   * Property emailCodeModel
+   *
+   * @description
+   * The verification code sent to the verified email address.
+   *
+   * @type {WritableSignal<CodeModel>}
+   * @readonly
+   */
   private readonly emailCodeModel: WritableSignal<CodeModel> = signal({ code: '' });
 
   /**
@@ -229,14 +237,30 @@ export class ReauthenticationDialog {
     pattern(path.code, /^\d{6}$/u, { message });
   });
 
-  /** The email code form, validated independently of the authenticator code. */
+  /**
+   * Property emailCodeForm
+   *
+   * @description
+   * The email code form, validated independently of the authenticator code.
+   *
+   * @type {FieldTree<CodeModel>}
+   * @readonly
+   */
   protected readonly emailCodeForm: FieldTree<CodeModel> = form(this.emailCodeModel, (path) => {
     const message: string = $localize`:@@account.reauthentication.code-required:Enter the 6 digits of the code.`;
     required(path.code, { message });
     pattern(path.code, /^\d{6}$/u, { message });
   });
 
-  /** Whether this confirmation requires an email code. */
+  /**
+   * Property needsEmailCode
+   *
+   * @description
+   * Whether this confirmation requires an email code.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
   protected readonly needsEmailCode: Signal<boolean> = computed(
     (): boolean =>
       this.method() === 'email-code' || this.method() === 'email-code-and-authenticator-app',
@@ -317,13 +341,17 @@ export class ReauthenticationDialog {
                   emailCode: this.emailCodeModel().code,
                   code: this.codeModel().code,
                 }),
-              onInvalid: (fields: FieldTree<CodeModel>) => focusFirstError(fields),
+              onInvalid: (fields: FieldTree<CodeModel>) => {
+                focusFirstError(fields);
+              },
             });
             return;
           }
           await this.reauthentication.answer({ emailCode: this.emailCodeModel().code });
         },
-        onInvalid: (fields: FieldTree<CodeModel>) => focusFirstError(fields),
+        onInvalid: (fields: FieldTree<CodeModel>) => {
+          focusFirstError(fields);
+        },
       });
       return;
     }
@@ -344,7 +372,14 @@ export class ReauthenticationDialog {
     });
   }
 
-  /** Requests or resends a verification code to the account's verified address. */
+  /**
+   * Method requestEmailCode
+   *
+   * @description
+   * Requests or resends a verification code to the account's verified address.
+   *
+   * @returns {Promise<void>} Resolves when the request completes.
+   */
   protected async requestEmailCode(): Promise<void> {
     await this.reauthentication.requestEmailCode();
   }
