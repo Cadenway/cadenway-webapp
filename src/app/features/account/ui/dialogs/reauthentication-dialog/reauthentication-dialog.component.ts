@@ -196,6 +196,9 @@ export class ReauthenticationDialog {
    */
   private readonly codeModel: WritableSignal<CodeModel> = signal({ code: '' });
 
+  /** The verification code sent to the verified email address. */
+  private readonly emailCodeModel: WritableSignal<CodeModel> = signal({ code: '' });
+
   /**
    * Property passwordForm
    *
@@ -226,6 +229,19 @@ export class ReauthenticationDialog {
     pattern(path.code, /^\d{6}$/u, { message });
   });
 
+  /** The email code form, validated independently of the authenticator code. */
+  protected readonly emailCodeForm: FieldTree<CodeModel> = form(this.emailCodeModel, (path) => {
+    const message: string = $localize`:@@account.reauthentication.code-required:Enter the 6 digits of the code.`;
+    required(path.code, { message });
+    pattern(path.code, /^\d{6}$/u, { message });
+  });
+
+  /** Whether this confirmation requires an email code. */
+  protected readonly needsEmailCode: Signal<boolean> = computed(
+    (): boolean =>
+      this.method() === 'email-code' || this.method() === 'email-code-and-authenticator-app',
+  );
+
   /**
    * Property injector
    *
@@ -243,8 +259,8 @@ export class ReauthenticationDialog {
    * Constructor
    *
    * @description
-   * Empties both forms when a new question opens or an answer is refused, and once a checked
-   * answer is refused, moves focus back to the field, which may be the other method's.
+   * Resets the proof fields when the question changes. After an email request or a refused
+   * answer, moves focus to the field that needs input.
    *
    * @constructor
    */
@@ -256,15 +272,18 @@ export class ReauthenticationDialog {
         checking = true;
         return;
       }
-      const refused: boolean = checking && prompt !== null;
+      const needsFocus: boolean = checking && prompt !== null;
       checking = false;
       untracked((): void => {
         this.passwordForm().reset({ password: '' });
         this.codeForm().reset({ code: '' });
-        if (!refused) return;
+        this.emailCodeForm().reset({ code: '' });
+        if (!needsFocus) return;
         afterNextRender(
           (): void => {
-            if (this.method() === 'code') this.codeForm.code().focusBoundControl();
+            if (this.method() === 'code' || prompt?.failure === 'code-incorrect') {
+              this.codeForm.code().focusBoundControl();
+            } else if (this.needsEmailCode()) this.emailCodeForm.code().focusBoundControl();
             else this.passwordForm.password().focusBoundControl();
           },
           { injector: this.injector },
@@ -287,6 +306,27 @@ export class ReauthenticationDialog {
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
     if (this.prompt()?.pending === true) return;
+    if (this.needsEmailCode()) {
+      if (this.prompt()?.emailDelivery === null) return;
+      await submit(this.emailCodeForm, {
+        action: async () => {
+          if (this.method() === 'email-code-and-authenticator-app') {
+            await submit(this.codeForm, {
+              action: () =>
+                this.reauthentication.answer({
+                  emailCode: this.emailCodeModel().code,
+                  code: this.codeModel().code,
+                }),
+              onInvalid: (fields: FieldTree<CodeModel>) => focusFirstError(fields),
+            });
+            return;
+          }
+          await this.reauthentication.answer({ emailCode: this.emailCodeModel().code });
+        },
+        onInvalid: (fields: FieldTree<CodeModel>) => focusFirstError(fields),
+      });
+      return;
+    }
     if (this.method() === 'code') {
       await submit(this.codeForm, {
         action: () => this.reauthentication.answer({ code: this.codeModel().code }),
@@ -302,6 +342,11 @@ export class ReauthenticationDialog {
         focusFirstError(fields);
       },
     });
+  }
+
+  /** Requests or resends a verification code to the account's verified address. */
+  protected async requestEmailCode(): Promise<void> {
+    await this.reauthentication.requestEmailCode();
   }
 
   /**

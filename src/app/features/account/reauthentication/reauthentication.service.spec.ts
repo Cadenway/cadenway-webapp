@@ -4,7 +4,10 @@ import { Router } from '@angular/router';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { ReauthenticationApi } from '../data-access/services/reauthentication-api/reauthentication-api.service';
-import type { ReauthenticationAnswer } from '../models/reauthentication/reauthentication.interface';
+import type {
+  ReauthenticationAnswer,
+  ReauthenticationEmailDelivery,
+} from '../models/reauthentication/reauthentication.interface';
 import { ReauthenticationCancelledError } from './reauthentication-cancelled.error';
 import { ReauthenticationService } from './reauthentication.service';
 
@@ -54,17 +57,24 @@ function rejecting(error: unknown): () => Promise<never> {
 }
 
 describe('ReauthenticationService', () => {
+  const delivery: ReauthenticationEmailDelivery = {
+    email: 'camille.martin@ateliernord.fr',
+    expiresAt: '2026-11-09T13:22:00Z',
+    resendAvailableAt: '2026-11-09T13:13:00Z',
+  };
   let reauthenticate: Mock<(answer: ReauthenticationAnswer) => Promise<void>>;
+  let requestEmailCode: Mock<() => Promise<ReauthenticationEmailDelivery>>;
   let navigate: Mock<(commands: readonly unknown[], extras?: unknown) => Promise<boolean>>;
   let service: ReauthenticationService;
 
   beforeEach(() => {
     reauthenticate = vi.fn(() => Promise.resolve());
+    requestEmailCode = vi.fn(() => Promise.resolve(delivery));
     navigate = vi.fn(() => Promise.resolve(true));
     TestBed.configureTestingModule({
       providers: [
         ReauthenticationService,
-        { provide: ReauthenticationApi, useValue: { reauthenticate } },
+        { provide: ReauthenticationApi, useValue: { reauthenticate, requestEmailCode } },
         { provide: Router, useValue: { url: '/atelier-nord/account/api-tokens', navigate } },
       ],
     });
@@ -134,6 +144,7 @@ describe('ReauthenticationService', () => {
       pending: false,
       failure: 'password-incorrect',
       remainingAttempts: 3,
+      emailDelivery: null,
     });
     await service.answer({ password: 'wrong again' });
     expect(service.prompt()?.failure).toBe('locked');
@@ -153,6 +164,7 @@ describe('ReauthenticationService', () => {
       pending: false,
       failure: null,
       remainingAttempts: null,
+      emailDelivery: null,
     });
   });
 
@@ -242,6 +254,7 @@ describe('ReauthenticationService', () => {
       pending: false,
       failure: null,
       remainingAttempts: null,
+      emailDelivery: null,
     });
   });
 
@@ -257,6 +270,7 @@ describe('ReauthenticationService', () => {
       pending: false,
       failure: 'code-incorrect',
       remainingAttempts: 1,
+      emailDelivery: null,
     });
     await service.answer({ code: '111111' });
     expect(service.prompt()?.failure).toBe('locked');
@@ -310,5 +324,93 @@ describe('ReauthenticationService', () => {
     expect(navigate).toHaveBeenCalledWith(['/login'], {
       queryParams: { next: '/atelier-nord/account/api-tokens' },
     });
+  });
+
+  it('lets a passwordless account request an email code before confirming', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    expect(service.prompt()?.method).toBe('email-code');
+    expect(requestEmailCode).not.toHaveBeenCalled();
+
+    await service.requestEmailCode();
+
+    expect(requestEmailCode).toHaveBeenCalledOnce();
+    expect(service.prompt()?.emailDelivery).toEqual(delivery);
+    expect(reauthenticate).not.toHaveBeenCalled();
+
+    await service.answer({ emailCode: '182638' });
+
+    await expect(result).resolves.toBe('ok');
+    expect(reauthenticate).toHaveBeenCalledExactlyOnceWith({ emailCode: '182638' });
+  });
+
+  it('sends both codes for a passwordless account with two-step verification', async () => {
+    const result: Promise<string> = (await opened(['email-code-and-authenticator-app'])).result;
+    expect(service.prompt()?.method).toBe('email-code-and-authenticator-app');
+
+    await service.requestEmailCode();
+    const answer: ReauthenticationAnswer = { emailCode: '182638', code: '675265' };
+    await service.answer(answer);
+
+    await expect(result).resolves.toBe('ok');
+    expect(reauthenticate).toHaveBeenCalledExactlyOnceWith(answer);
+  });
+
+  it('keeps the receipt after an expired code and clears the error after resending', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    reauthenticate.mockRejectedValueOnce(refusal(422, 'auth.code-expired'));
+    const replacement: ReauthenticationEmailDelivery = {
+      ...delivery,
+      expiresAt: '2026-11-09T13:32:00Z',
+      resendAvailableAt: '2026-11-09T13:23:00Z',
+    };
+    requestEmailCode.mockResolvedValueOnce(delivery).mockResolvedValueOnce(replacement);
+    await service.requestEmailCode();
+
+    await service.answer({ emailCode: '182638' });
+
+    expect(service.prompt()?.failure).toBe('email-code-expired');
+    expect(service.prompt()?.emailDelivery).toEqual(delivery);
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBeNull();
+    expect(service.prompt()?.emailDelivery).toEqual(replacement);
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+
+  it('keeps the challenge open when Identity throttles an email code request', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    requestEmailCode.mockRejectedValueOnce(refusal(429, 'auth.code-throttled'));
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBe('email-code-throttled');
+    expect(service.prompt()?.emailDelivery).toBeNull();
+    expect(reauthenticate).not.toHaveBeenCalled();
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+
+  it('waits for the first email code request when another click arrives', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    let respond: (receipt: ReauthenticationEmailDelivery) => void = (): void => undefined;
+    requestEmailCode.mockReturnValueOnce(
+      new Promise<ReauthenticationEmailDelivery>(
+        (resolve: (receipt: ReauthenticationEmailDelivery) => void): void => {
+          respond = resolve;
+        },
+      ),
+    );
+
+    const request: Promise<void> = service.requestEmailCode();
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.pending).toBe(true);
+    expect(requestEmailCode).toHaveBeenCalledOnce();
+    respond(delivery);
+    await request;
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
   });
 });

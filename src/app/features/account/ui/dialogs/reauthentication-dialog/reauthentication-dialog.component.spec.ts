@@ -1,10 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { ReauthenticationApi } from '../../../data-access/services/reauthentication-api/reauthentication-api.service';
-import type { ReauthenticationAnswer } from '../../../models/reauthentication/reauthentication.interface';
+import type {
+  ReauthenticationAnswer,
+  ReauthenticationPrompt,
+} from '../../../models/reauthentication/reauthentication.interface';
 import { ReauthenticationCancelledError } from '../../../reauthentication/reauthentication-cancelled.error';
 import { ReauthenticationService } from '../../../reauthentication/reauthentication.service';
 import { ReauthenticationDialog } from './reauthentication-dialog.component';
@@ -202,5 +206,97 @@ describe('ReauthenticationDialog', () => {
     button('Cancel')?.click();
 
     await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+});
+
+describe('ReauthenticationDialog email verification', () => {
+  let fixture: ComponentFixture<ReauthenticationDialog>;
+  let prompt: WritableSignal<ReauthenticationPrompt | null>;
+  let answer: Mock<(value: ReauthenticationAnswer) => Promise<void>>;
+  let requestEmailCode: Mock<() => Promise<void>>;
+
+  beforeEach(async () => {
+    prompt = signal<ReauthenticationPrompt | null>({
+      method: 'email-code',
+      emailDelivery: null,
+      pending: false,
+      failure: null,
+      remainingAttempts: null,
+    });
+    answer = vi.fn(() => Promise.resolve());
+    requestEmailCode = vi.fn(() => {
+      prompt.update((current) =>
+        current === null
+          ? null
+          : {
+              ...current,
+              emailDelivery: {
+                email: 'example@domain.example',
+                expiresAt: '2026-12-04T20:10:00Z',
+                resendAvailableAt: '2026-12-04T20:01:00Z',
+              },
+            },
+      );
+      return Promise.resolve();
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideCadenwayIcons(),
+        {
+          provide: ReauthenticationService,
+          useValue: { prompt, answer, requestEmailCode, cancel: vi.fn() },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(ReauthenticationDialog);
+    await fixture.whenStable();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  function typeCode(id: string, value: string): void {
+    const field = dialog()?.querySelector<HTMLInputElement>(`input#${id}`);
+    if (!field) throw new Error(`Missing ${id}`);
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+  }
+
+  it('sends and resends a code, then submits the email code', async () => {
+    await vi.waitFor(() => expect(button('Send code')).toBeDefined());
+    expect(dialog()?.querySelector('input[type="password"]')).toBeNull();
+    button('Send code')?.click();
+    await fixture.whenStable();
+    expect(dialog()?.textContent).toContain('example@domain.example');
+    expect(requestEmailCode).toHaveBeenCalledOnce();
+    button('Resend code')?.click();
+    await fixture.whenStable();
+    expect(requestEmailCode).toHaveBeenCalledTimes(2);
+    typeCode('reauthentication-email-code', '123456');
+    button('Confirm')?.click();
+    await vi.waitFor(() => expect(answer).toHaveBeenCalledWith({ emailCode: '123456' }));
+  });
+
+  it('requires both codes when two-step verification is enabled', async () => {
+    prompt.update((current) =>
+      current === null
+        ? null
+        : {
+            ...current,
+            method: 'email-code-and-authenticator-app',
+          },
+    );
+    await fixture.whenStable();
+    button('Send code')?.click();
+    await fixture.whenStable();
+    typeCode('reauthentication-email-code', '123456');
+    button('Confirm')?.click();
+    await fixture.whenStable();
+    expect(answer).not.toHaveBeenCalled();
+    expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain('Enter the 6 digits');
+    typeCode('reauthentication-code', '654321');
+    button('Confirm')?.click();
+    await vi.waitFor(() =>
+      expect(answer).toHaveBeenCalledWith({ emailCode: '123456', code: '654321' }),
+    );
   });
 });

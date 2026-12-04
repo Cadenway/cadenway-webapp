@@ -2,34 +2,87 @@
  * Type ReauthenticationMethod
  *
  * @description
- * How the person proves who they are again: their `password` (account without two-step
- * verification) or the 6-digit `code` of their authenticator app (account with it).
+ * The proof required by Identity: a password, an authenticator code, an email code, or both
+ * codes when two-step verification is enabled on a passwordless account.
  *
- * @type {'password' | 'code'}
+ * @type {'password' | 'code' | 'email-code' | 'email-code-and-authenticator-app'}
  */
-export type ReauthenticationMethod = 'password' | 'code';
+export type ReauthenticationMethod =
+  'password' | 'code' | 'email-code' | 'email-code-and-authenticator-app';
 
 /**
  * Type ReauthenticationAnswer
  *
  * @description
- * What the reauthentication dialog sends: the password or the code, never both.
+ * The proof sent to Identity. The two codes are verified together when both are required.
  *
- * @type {{ readonly password: string } | { readonly code: string }}
+ * @type {{ readonly password: string } | { readonly code: string } | { readonly emailCode: string } | { readonly emailCode: string; readonly code: string }}
  */
-export type ReauthenticationAnswer = { readonly password: string } | { readonly code: string };
+export type ReauthenticationAnswer =
+  | { readonly password: string }
+  | { readonly code: string }
+  | { readonly emailCode: string }
+  | { readonly emailCode: string; readonly code: string };
 
 /**
  * Type ReauthenticationFailure
  *
  * @description
- * Why the last answer was refused: a wrong password, a wrong or used code, a 15-minute lockout,
- * or a gateway that did not answer.
+ * Why the gateway refused the proof or the request to send another email code.
  *
- * @type {'password-incorrect' | 'code-incorrect' | 'locked' | 'unavailable'}
+ * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-throttled' | 'locked' | 'unavailable'}
  */
 export type ReauthenticationFailure =
-  'password-incorrect' | 'code-incorrect' | 'locked' | 'unavailable';
+  | 'password-incorrect'
+  | 'code-incorrect'
+  | 'email-code-incorrect'
+  | 'email-code-expired'
+  | 'email-code-throttled'
+  | 'locked'
+  | 'unavailable';
+
+/**
+ * Interface ReauthenticationEmailDelivery
+ *
+ * @description
+ * The receipt for a request to send a reauthentication code. Identity selects the recipient.
+ */
+export interface ReauthenticationEmailDelivery {
+  // #region Properties
+  /**
+   * Property email
+   *
+   * @description
+   * The verified account address where the code is sent.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly email: string;
+
+  /**
+   * Property expiresAt
+   *
+   * @description
+   * The gateway timestamp after which the current code is invalid.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly expiresAt: string;
+
+  /**
+   * Property resendAvailableAt
+   *
+   * @description
+   * The gateway timestamp from which the person can request another code.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly resendAvailableAt: string;
+  // #endregion
+}
 
 /**
  * Interface ReauthenticationPrompt
@@ -55,7 +108,7 @@ export interface ReauthenticationPrompt {
    * Property pending
    *
    * @description
-   * Whether the answer is being checked.
+   * Whether a code is being requested or the answer is being checked.
    *
    * @type {boolean}
    * @readonly
@@ -66,7 +119,7 @@ export interface ReauthenticationPrompt {
    * Property failure
    *
    * @description
-   * Why the last answer was refused, or null before any refusal.
+   * Why the last request or answer was refused, or null before any refusal.
    *
    * @type {ReauthenticationFailure | null}
    * @readonly
@@ -83,5 +136,16 @@ export interface ReauthenticationPrompt {
    * @readonly
    */
   readonly remainingAttempts: number | null;
+
+  /**
+   * Property emailDelivery
+   *
+   * @description
+   * The receipt for the last requested code of this prompt, when available.
+   *
+   * @type {ReauthenticationEmailDelivery | null}
+   * @readonly
+   */
+  readonly emailDelivery: ReauthenticationEmailDelivery | null;
   // #endregion
 }
