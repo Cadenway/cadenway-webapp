@@ -6,6 +6,7 @@ import {
   input,
   type InputSignal,
   resource,
+  type ResourceLoaderParams,
   type ResourceRef,
   type Signal,
   signal,
@@ -206,15 +207,41 @@ export class SignupPage {
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
-  /** Remembers the build locale for the return from GitHub. */
+  /**
+   * Property locale
+   *
+   * @description
+   * Remembers the build locale for the return from GitHub.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
   private readonly locale: LocaleService = inject(LocaleService);
 
-  /** Moves focus to the terms checkbox when GitHub is selected without acceptance. */
-  private readonly termsCheckbox = viewChild.required(CwCheckbox);
+  /**
+   * Property termsCheckbox
+   *
+   * @description
+   * Moves focus to the terms checkbox when GitHub is selected without acceptance.
+   *
+   * @type {Signal<CwCheckbox>}
+   * @readonly
+   */
+  private readonly termsCheckbox: Signal<CwCheckbox> = viewChild.required(CwCheckbox);
 
-  /** Discovers sign-up support separately from the sign-in providers. */
+  /**
+   * Property providersRead
+   *
+   * @description
+   * Discovers sign-up support separately from the sign-in providers.
+   *
+   * @type {ResourceRef<readonly FederatedProvider[] | undefined>}
+   * @readonly
+   */
   private readonly providersRead: ResourceRef<readonly FederatedProvider[] | undefined> = resource({
-    loader: async ({ abortSignal }): Promise<readonly FederatedProvider[]> => {
+    loader: async ({
+      abortSignal,
+    }: ResourceLoaderParams<unknown>): Promise<readonly FederatedProvider[]> => {
       try {
         return await this.flow.enabledSignUpProviders(
           AbortSignal.any([abortSignal, AbortSignal.timeout(8_000)]),
@@ -225,7 +252,15 @@ export class SignupPage {
     },
   });
 
-  /** Only GitHub currently supports creating an account. */
+  /**
+   * Property providers
+   *
+   * @description
+   * Providers that can create an account from this page.
+   *
+   * @type {Signal<readonly FederatedProvider[]>}
+   * @readonly
+   */
   protected readonly providers: Signal<readonly FederatedProvider[]> = computed(() =>
     this.providersRead.hasValue()
       ? this.providersRead.value().filter((provider) => provider === 'github')
@@ -309,7 +344,15 @@ export class SignupPage {
       .some((error: ValidationError) => error.kind === 'server');
   }
 
-  /** Starts GitHub sign-up once the person has accepted the terms. */
+  /**
+   * Method startProvider
+   *
+   * @description
+   * Starts GitHub sign-up once the person has accepted the terms.
+   *
+   * @param {FederatedProvider} provider - The selected provider.
+   * @returns {Promise<void>} Resolves after processing the start response.
+   */
   protected async startProvider(provider: FederatedProvider): Promise<void> {
     if (provider !== 'github') return;
     this.signupForm.acceptTerms().markAsTouched();

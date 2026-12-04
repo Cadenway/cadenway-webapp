@@ -17,6 +17,7 @@ import { SignupPage } from './signup-page.component';
  *
  * @param {unknown} result - What the flow store's `signUp` resolves to.
  * @param {string | null} [returnUrl] - The path kept for after sign-in.
+ * @param {() => Promise<readonly string[]>} [enabledSignUpProviders] - Providers returned by discovery.
  * @returns {Promise<{ host: HTMLElement; fixture: ComponentFixture<SignupPage>; navigate: Mock; signUp: Mock }>}
  * The page and its fakes.
  */
@@ -258,7 +259,7 @@ describe('SignupPage', () => {
     }
     const button: HTMLButtonElement | undefined = Array.from(
       host.querySelectorAll<HTMLButtonElement>('cw-provider-buttons button'),
-    ).find((element) => element.textContent?.includes('GitHub'));
+    ).find((element) => element.textContent.includes('GitHub'));
     expect(button).toBeDefined();
     expect(host.querySelector('cw-provider-buttons')?.textContent).not.toContain('Google');
     button?.click();
