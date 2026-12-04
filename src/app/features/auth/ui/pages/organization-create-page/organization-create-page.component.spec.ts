@@ -4,6 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationCreateStore } from '../../../state/organization-create/organization-create.store';
 import { OrganizationCreatePage } from './organization-create-page.component';
 
@@ -30,7 +31,14 @@ async function render(
   const create: Mock = vi.fn(() => Promise.resolve(result));
   TestBed.configureTestingModule({
     imports: [OrganizationCreatePage],
-    providers: [provideRouter([]), provideCadenwayIcons()],
+    providers: [
+      provideRouter([]),
+      provideCadenwayIcons(),
+      {
+        provide: AuthFlowStore,
+        useValue: { signOut: () => Promise.resolve({ ok: true, value: undefined }) },
+      },
+    ],
   });
   TestBed.overrideComponent(OrganizationCreatePage, {
     set: {

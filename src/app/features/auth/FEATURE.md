@@ -161,6 +161,10 @@ was scheduled, whose session the gateway already ended.
   refused invitation waits 6 seconds for `Undo` (`auth.undo`) and is sent when the page closes.
 - A failed organization list or invitation list shows its own inline error with `Retry` (`auth.retry`),
   never an empty list.
+- When the initial organization, invitation, transfer and scheduled deletion lists are confirmed
+  empty, `/organizations` replaces the navigation with `/organizations/new?first=true`. The first
+  organization form offers sign-out in place of the link back to the chooser. A highlighted
+  invitation keeps its destination.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header, sits at the top of the
   chooser card: the header slots are bound once by the auth root route, so one screen cannot add
   its own header action.

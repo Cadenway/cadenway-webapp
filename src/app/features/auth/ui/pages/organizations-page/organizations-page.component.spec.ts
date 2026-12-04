@@ -112,7 +112,11 @@ function chooser(): FakeChooser {
     loading,
     loadProblem,
     store: {
-      organizations: { isLoading: loading },
+      organizations: {
+        isLoading: loading,
+        hasValue: (): boolean => !loading() && loadProblem() === null,
+      },
+      invitations: { hasValue: (): boolean => true },
       loadProblem,
       invitationsProblem: signal(null),
       reloadInvitations: vi.fn(),
@@ -142,6 +146,7 @@ function chooser(): FakeChooser {
  */
 function receivedTransfers(pending: readonly ReceivedOwnershipTransfer[]): Record<string, unknown> {
   return {
+    transfers: { hasValue: (): boolean => true },
     pending: signal(pending),
     failed: signal(false),
     unavailable: signal(false),
@@ -167,6 +172,7 @@ function ownedDeletions(
   outcome: DeletionCancellation = 'cancelled',
 ): Record<string, unknown> {
   return {
+    deletions: { hasValue: (): boolean => true },
     listed: signal(listed),
     failed: signal(false),
     unavailable: signal(false),
@@ -222,12 +228,39 @@ async function render(
     .spyOn(TestBed.inject(Router), 'navigateByUrl')
     .mockResolvedValue(true) as Mock;
   const fixture: ComponentFixture<OrganizationsPage> = TestBed.createComponent(OrganizationsPage);
-  fixture.componentRef.setInput('invitation', 'invitation-lumen');
   await fixture.whenStable();
   return { host: fixture.nativeElement as HTMLElement, fixture, navigate };
 }
 
 describe('OrganizationsPage', () => {
+  it('opens first organization creation after a successful empty read', async () => {
+    const fake: FakeChooser = chooser();
+    fake.store['choices'] = signal([]);
+    fake.store['pendingInvitations'] = signal([]);
+    fake.loading.set(true);
+    const { fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(fake);
+    expect(navigate).not.toHaveBeenCalled();
+
+    fake.loading.set(false);
+    fake.loadProblem.set({ status: 503, code: 'upstream.unavailable', remainingAttempts: null });
+    await fixture.whenStable();
+    expect(navigate).not.toHaveBeenCalled();
+
+    fake.loadProblem.set(null);
+    await fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith('/organizations/new?first=true', { replaceUrl: true });
+  });
+
+  it('keeps actionable invitations available for an account without organizations', async () => {
+    const fake: FakeChooser = chooser();
+    fake.store['choices'] = signal([]);
+    const { host, navigate }: Awaited<ReturnType<typeof render>> = await render(fake);
+
+    expect(host.querySelector('[data-testid="invitation-invitation-lumen"]')).not.toBeNull();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('lists the account, the invitation and the organizations, and opens the chosen one', async () => {
     const fake: FakeChooser = chooser();
     const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(fake);

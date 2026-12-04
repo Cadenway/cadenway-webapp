@@ -4,6 +4,8 @@ import {
   computed,
   DestroyRef,
   inject,
+  input,
+  type InputSignal,
   LOCALE_ID,
   type Signal,
   signal,
@@ -31,6 +33,7 @@ import { NgIcon } from '@ng-icons/core';
 import { initialsOf } from '@shared/initials';
 
 import type { PrimaryUse, TeamSize } from '../../../models/organization/organization.interface';
+import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import {
   type CreationResult,
   OrganizationCreateStore,
@@ -176,6 +179,39 @@ interface CreateModel {
 })
 export class OrganizationCreatePage {
   // #region Properties
+  /**
+   * Property first
+   *
+   * @description
+   * The `?first=true` entry used when there is no organization to go back to.
+   *
+   * @type {InputSignal<string | undefined>}
+   * @readonly
+   */
+  public readonly first: InputSignal<string | undefined> = input<string | undefined>();
+
+  /**
+   * Property flow
+   *
+   * @description
+   * Session actions shared by the authentication screens.
+   *
+   * @type {AuthFlowStore}
+   * @readonly
+   */
+  private readonly flow: AuthFlowStore = inject(AuthFlowStore);
+
+  /**
+   * Property signingOut
+   *
+   * @description
+   * Whether the session is being closed.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  protected readonly signingOut: WritableSignal<boolean> = signal(false);
+
   /**
    * Property store
    *
@@ -527,6 +563,7 @@ export class OrganizationCreatePage {
    */
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
+    if (this.signingOut()) return;
     this.unavailable.set(false);
     await submit(this.createForm, {
       action: async (fields: FieldTree<CreateModel>) => {
@@ -583,6 +620,27 @@ export class OrganizationCreatePage {
       },
     });
     if (!this.destroyRef.destroyed) focusFirstError(this.createForm);
+  }
+
+  /**
+   * Method signOut
+   *
+   * @description
+   * Lets the person switch accounts during first organization creation.
+   *
+   * @returns {Promise<void>} Resolves after closing the session or displaying the error.
+   */
+  protected async signOut(): Promise<void> {
+    if (this.signingOut() || this.store.creating()) return;
+    this.signingOut.set(true);
+    this.unavailable.set(false);
+    const result: StepResult = await this.flow.signOut();
+    this.signingOut.set(false);
+    if (result.ok) {
+      await this.open('/logged-out?reason=signed-out');
+    } else {
+      this.unavailable.set(true);
+    }
   }
 
   /**

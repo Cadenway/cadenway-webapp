@@ -1,20 +1,13 @@
 <div class="flex w-full max-w-[520px] flex-col gap-5">
   <cw-card class="gap-6 p-6 sm:p-8">
-    <div class="flex items-start justify-between gap-4">
-      <div class="flex min-w-0 flex-col gap-1">
-        <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.organizations.heading">
-          Choose an organization
-        </h1>
-        @if (flow.account(); as account) {
-          <p
-            class="text-sm break-all text-muted-foreground"
-            i18n="@@auth.organizations.signed-in-as"
-          >
-            Signed in as <span class="font-medium text-foreground">{{ account.email }}</span
-            >.
-          </p>
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1">
+      <h1 class="text-2xl font-semibold tracking-tight">
+        @if (store.choices().length > 0) {
+          <ng-container i18n="@@auth.organizations.heading">Choose an organization</ng-container>
+        } @else {
+          <ng-container i18n="@@auth.organizations.title">Organizations</ng-container>
         }
-      </div>
+      </h1>
       <button
         cwButton
         type="button"
@@ -26,6 +19,15 @@
         <ng-icon name="phosphorSignOutBold" aria-hidden="true" />
         <span i18n="@@auth.organizations.sign-out">Sign out</span>
       </button>
+      @if (flow.account(); as account) {
+        <p
+          class="col-span-full text-sm wrap-anywhere text-muted-foreground"
+          i18n="@@auth.organizations.signed-in-as"
+        >
+          Signed in as <span class="font-medium text-foreground">{{ account.email }}</span
+          >.
+        </p>
+      }
     </div>
 
     @if (signOutFailed()) {

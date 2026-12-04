@@ -136,6 +136,7 @@ interface DeletionNotice {
  * organization` and `Sign out`. Choosing an organization moves the session to it and
  * opens `/<slug>`. An invitation named by `?invitation=` stands out. A failed list shows
  * `This page could not be loaded` with `Retry`; a lost session returns to `/login`.
+ * A confirmed empty chooser opens the first organization form.
  *
  * An organization the person owns whose deletion is scheduled (its `deletion`, or listed by
  * `GET /v1/me/organization-deletions`) cannot be opened: its row says `Deletion scheduled for
@@ -221,6 +222,17 @@ export class OrganizationsPage {
    * @readonly
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+
+  /**
+   * Property checkedFirstOrganization
+   *
+   * @description
+   * Whether the initial lists have been checked for first organization creation. Later actions
+   * keep their feedback on the chooser even if they leave the lists empty.
+   *
+   * @type {boolean}
+   */
+  private checkedFirstOrganization: boolean = false;
 
   /**
    * Property signingOut
@@ -433,7 +445,7 @@ export class OrganizationsPage {
    * Constructor
    *
    * @description
-   * Returns to `/login` when a read or an action finds the session gone.
+   * Returns to `/login` when the session is gone, or opens creation when the chooser is empty.
    *
    * @constructor
    */
@@ -445,6 +457,28 @@ export class OrganizationsPage {
         this.store.failure()?.problem.status === 401
       ) {
         void this.router.navigateByUrl('/login', { replaceUrl: true });
+      }
+    });
+    effect(() => {
+      if (
+        this.checkedFirstOrganization ||
+        !this.store.organizations.hasValue() ||
+        !this.store.invitations.hasValue() ||
+        !this.transfers.transfers.hasValue() ||
+        !this.deletions.deletions.hasValue()
+      ) {
+        return;
+      }
+
+      this.checkedFirstOrganization = true;
+      if (
+        this.invitation() === undefined &&
+        this.store.choices().length === 0 &&
+        this.store.pendingInvitations().length === 0 &&
+        this.transfers.pending().length === 0 &&
+        this.deletions.listed().length === 0
+      ) {
+        void this.router.navigateByUrl('/organizations/new?first=true', { replaceUrl: true });
       }
     });
   }

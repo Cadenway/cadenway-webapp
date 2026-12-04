@@ -1,16 +1,31 @@
 <div class="flex w-full max-w-[520px] flex-col gap-5">
   <cw-card class="gap-6 p-6 sm:p-8">
     <div class="flex flex-col gap-3">
-      <a
-        cwButton
-        variant="ghost"
-        size="sm"
-        class="-ml-2 self-start text-muted-foreground hover:text-foreground"
-        routerLink="/organizations"
-      >
-        <ng-icon name="phosphorArrowLeftBold" aria-hidden="true" />
-        <span i18n="@@auth.organization-create.back">My organizations</span>
-      </a>
+      @if (first() === 'true') {
+        <button
+          cwButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          class="self-end text-muted-foreground hover:text-foreground"
+          [disabled]="signingOut() || store.creating()"
+          (click)="signOut()"
+        >
+          <ng-icon name="phosphorSignOutBold" aria-hidden="true" />
+          <span i18n="@@auth.organizations.sign-out">Sign out</span>
+        </button>
+      } @else {
+        <a
+          cwButton
+          variant="ghost"
+          size="sm"
+          class="-ml-2 self-start text-muted-foreground hover:text-foreground"
+          routerLink="/organizations"
+        >
+          <ng-icon name="phosphorArrowLeftBold" aria-hidden="true" />
+          <span i18n="@@auth.organization-create.back">My organizations</span>
+        </a>
+      }
       <div class="flex flex-col gap-1">
         <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.organization-create.heading">
           Create an organization
@@ -284,7 +299,7 @@
         cwButton
         type="submit"
         class="w-full"
-        [disabled]="createForm().invalid() || store.creating()"
+        [disabled]="createForm().invalid() || store.creating() || signingOut()"
         [loading]="store.creating()"
         i18n="@@auth.organization-create.submit"
       >

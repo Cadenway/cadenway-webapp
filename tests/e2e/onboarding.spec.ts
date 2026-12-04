@@ -274,6 +274,8 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
       case 'GET /v1/organizations':
         return route.fulfill({ json: { items: created ? [atelierNord] : [], nextCursor: null } });
       case 'GET /v1/me/invitations':
+      case 'GET /v1/me/ownership-transfers':
+      case 'GET /v1/me/organization-deletions':
         return route.fulfill({ json: { items: [], nextCursor: null } });
       case 'POST /v1/organizations':
         created = true;
@@ -553,7 +555,11 @@ test('a new organization opens the assistant, which provisions the space and sho
 }) => {
   const gateway = await stubGateway(page, { creating: true, holdFirstDraft: true });
 
-  await page.goto('organizations/new');
+  await page.goto('organizations');
+  await expect(page).toHaveURL(/\/organizations\/new\?first=true$/);
+  await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'My organizations' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await page.getByLabel('Organization name').fill('Atelier Nord');
   await page.getByRole('button', { name: 'Create the organization' }).click();
 
