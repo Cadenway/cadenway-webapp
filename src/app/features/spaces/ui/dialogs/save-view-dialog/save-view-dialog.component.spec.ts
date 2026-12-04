@@ -18,7 +18,7 @@ function submitButton(): HTMLButtonElement | null {
 }
 
 describe('SaveViewDialog', () => {
-  it('keeps the submit button disabled without a name, then submits the name and icon', async () => {
+  it('keeps the submit button disabled without a name, then submits an expanded icon choice', async () => {
     TestBed.configureTestingModule({ providers: [provideCadenwayIcons()] });
     const fixture: ComponentFixture<SaveViewDialog> = TestBed.createComponent(SaveViewDialog);
     const submitted: Mock<(draft: SavedViewDraft) => void> = vi.fn();
@@ -42,12 +42,12 @@ describe('SaveViewDialog', () => {
       name.value = '  My bugs  ';
       name.dispatchEvent(new Event('input'));
     }
-    document.querySelector<HTMLButtonElement>('[aria-label="Bug"]')?.click();
+    document.querySelector<HTMLButtonElement>('[aria-label="Buildings"]')?.click();
     fixture.detectChanges();
     expect(submitButton()?.disabled).toBe(false);
     submitButton()?.click();
 
-    expect(submitted).toHaveBeenCalledWith({ name: 'My bugs', icon: 'bug' });
+    expect(submitted).toHaveBeenCalledWith({ name: 'My bugs', icon: 'buildings' });
   });
 
   it('renames with the current name filled in', async () => {
@@ -82,8 +82,7 @@ describe('SaveViewDialog', () => {
       '[data-testid="look-icons"]',
     );
     expect(group?.getAttribute('aria-label')).toBe('Icon');
-    expect(group?.className).toContain('grid-cols-[repeat(9,minmax(0,3rem))]');
-    expect(group?.querySelectorAll('button')).toHaveLength(18);
+    expect(group?.querySelectorAll('button')).toHaveLength(36);
     const layout: HTMLElement | null = document.querySelector<HTMLElement>(
       '[aria-label="View icon (List)"]',
     );

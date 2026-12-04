@@ -2,10 +2,10 @@
  * Type StatusMessageIcon
  *
  * @description
- * A pictogram of the status message, in the order of the dialog's picker (`STATUS_ICONS` of the
- * mockup, `StatusMessageIcon` of the contract). A read value a later contract adds shows as `chat`.
+ * A pictogram offered by the status message picker and accepted by `StatusMessageIcon` of the
+ * contract. A read value a later contract adds shows as `chat`.
  *
- * @type {'chat' | 'users' | 'airplane' | 'car' | 'train' | 'house' | 'headphones' | 'code' | 'pencil' | 'lightbulb' | 'calendar' | 'coffee' | 'fork-knife' | 'barbell' | 'book' | 'thermometer' | 'sun-horizon' | 'moon'}
+ * @type {'chat' | 'users' | 'airplane' | 'car' | 'train' | 'house' | 'headphones' | 'code' | 'pencil' | 'lightbulb' | 'calendar' | 'coffee' | 'fork-knife' | 'barbell' | 'book' | 'thermometer' | 'sun-horizon' | 'moon' | 'buildings' | 'desktop' | 'calendar-check' | 'clock-countdown' | 'bell-slash' | 'leaf' | 'mountains' | 'trophy' | 'briefcase' | 'lightning' | 'shield-check' | 'flag'}
  */
 export type StatusMessageIcon =
   | 'chat'
@@ -25,7 +25,19 @@ export type StatusMessageIcon =
   | 'book'
   | 'thermometer'
   | 'sun-horizon'
-  | 'moon';
+  | 'moon'
+  | 'buildings'
+  | 'desktop'
+  | 'calendar-check'
+  | 'clock-countdown'
+  | 'bell-slash'
+  | 'leaf'
+  | 'mountains'
+  | 'trophy'
+  | 'briefcase'
+  | 'lightning'
+  | 'shield-check'
+  | 'flag';
 
 /**
  * Type StatusMessageClearAfter

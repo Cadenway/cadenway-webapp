@@ -844,7 +844,7 @@ describe('ProfilePage', () => {
     );
   });
 
-  it('picks the message icon from its picker and saves it', async () => {
+  it('picks the celebration icon for the status message and saves it', async () => {
     const harness: RouterTestingHarness = await open();
     const trigger: HTMLButtonElement | null | undefined = byTestId(
       harness,
@@ -856,19 +856,17 @@ describe('ProfilePage', () => {
     await harness.fixture.whenStable();
     const listbox: HTMLElement | null = document.querySelector('[role="listbox"]');
     expect(listbox?.getAttribute('aria-label')).toBe('Message icon');
-    [...document.querySelectorAll<HTMLElement>('[role="option"]')]
-      .find((option: HTMLElement): boolean => option.getAttribute('aria-label') === 'Meeting')
-      ?.click();
+    listbox?.querySelector<HTMLElement>('[role="option"][aria-label="Celebration"]')?.click();
     await harness.fixture.whenStable();
 
-    expect(trigger?.getAttribute('aria-label')).toBe('Message icon: Meeting. Change');
-    type(harness, 'status-message-text', 'Sprint review');
+    expect(trigger?.getAttribute('aria-label')).toBe('Message icon: Celebration. Change');
+    type(harness, 'status-message-text', 'Sprint completed');
     buttonNamed(harness, '1 h')?.click();
     harness.detectChanges();
     byTestId(harness, 'profile-status-save')?.click();
     await expect.poll(() => statusMessage.save.mock.calls.length).toBe(1);
     expect(statusMessage.save).toHaveBeenCalledWith(
-      expect.objectContaining({ icon: 'users', text: 'Sprint review' }),
+      expect.objectContaining({ icon: 'trophy', text: 'Sprint completed' }),
       4,
     );
   });

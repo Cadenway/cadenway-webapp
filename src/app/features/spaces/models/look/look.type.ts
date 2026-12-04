@@ -26,10 +26,10 @@ export type LookColor =
  * Type LookIcon
  *
  * @description
- * Icon of a space, a list or a saved view: the keys of `LOOK_ICONS` in `App.dc.html`. `null`
- * shows the initial of a space, the bullets of a list or the icon of a saved view's layout.
+ * Icon of a space, a list, a sprint or a saved view. `null` shows the resource's default icon:
+ * the initial of a space, the bullets of a list, the lightning of a sprint or the view's layout.
  *
- * @type {'rocket' | 'paint' | 'megaphone' | 'gear' | 'code' | 'bug' | 'lightning' | 'target' | 'flag' | 'briefcase' | 'chart' | 'users' | 'book' | 'cube' | 'headset' | 'globe' | 'star' | null}
+ * @type {'rocket' | 'paint' | 'megaphone' | 'gear' | 'code' | 'bug' | 'lightning' | 'target' | 'flag' | 'briefcase' | 'chart' | 'users' | 'book' | 'cube' | 'headset' | 'globe' | 'star' | 'buildings' | 'calendar' | 'bar-chart' | 'check-square' | 'clipboard' | 'credit-card' | 'document' | 'gauge' | 'house' | 'kanban' | 'key' | 'lifebuoy' | 'lock' | 'plug' | 'pulse' | 'shield' | 'table' | 'user-circle' | null}
  */
 export type LookIcon =
   | 'rocket'
@@ -49,4 +49,22 @@ export type LookIcon =
   | 'headset'
   | 'globe'
   | 'star'
+  | 'buildings'
+  | 'calendar'
+  | 'bar-chart'
+  | 'check-square'
+  | 'clipboard'
+  | 'credit-card'
+  | 'document'
+  | 'gauge'
+  | 'house'
+  | 'kanban'
+  | 'key'
+  | 'lifebuoy'
+  | 'lock'
+  | 'plug'
+  | 'pulse'
+  | 'shield'
+  | 'table'
+  | 'user-circle'
   | null;

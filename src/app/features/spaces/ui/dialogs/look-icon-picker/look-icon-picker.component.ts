@@ -12,7 +12,7 @@ import { NgIcon } from '@ng-icons/core';
 
 import { lookIconLabels } from '../../../constants/view-labels/view-labels.constants';
 import type { LookIcon } from '../../../models/look/look.type';
-import { LOOK_ICON_KEYS, lookIconName } from '../../../utils/look/look.util';
+import { isLookIconKey, LOOK_ICON_KEYS, lookIconName } from '../../../utils/look/look.util';
 
 /**
  * Constant DEFAULT_ICON
@@ -29,17 +29,17 @@ const DEFAULT_ICON: string = 'default';
  *
  * @description
  * The `Icon` group shared by the space and list dialogs and the saved view's dialog: a single choice
- * among a default (a space's initial, a list's or a view's own icon) and the seventeen look icons,
+ * among a default (a space's initial, a list's or a view's own icon) and the shared look icons,
  * each named for assistive technologies. Presentational: `icon` is a two-way model, null meaning the
- * default. The icons span the form's width in two rows of nine, each a square choice (`aspect-square`
+ * default. The icons span the form's width in rows of nine, each a square choice (`aspect-square`
  * with the item's fixed height released) of up to 48 px, its 20 px icon sized through the icon's `size`
  * input. The group becomes a grid (`grid!` wins over the group's own `flex w-fit`, `min-w-full`
  * outgrows its fit-content width) of nine `minmax(0, 3rem)` tracks: below about 624 px of form width
  * they share it equally (the mockup's `grid-cols-9 gap-1`); above, they stop at 48 px and
  * `justify-between` spreads them edge to edge, so the wide `lg` dialogs keep a full row without
  * oversized cells. The one item rule it overrides is the 32 px minimum width (`*:min-w-0`, a child
- * variant that Tailwind emits after the item's own utilities), so a phone's narrower form (below about
- * 320 px) keeps two rows of nine.
+ * variant that Tailwind emits after the item's own utilities), so a phone's narrower form also
+ * keeps nine columns.
  */
 @Component({
   selector: 'cw-look-icon-picker',
@@ -139,10 +139,21 @@ export class LookIconPicker {
   protected readonly defaultValue: string = DEFAULT_ICON;
 
   /**
+   * Property labels
+   *
+   * @description
+   * Accessible names and tooltips, prepared once for the icon choices.
+   *
+   * @type {Readonly<Record<Exclude<LookIcon, null>, string>>}
+   * @readonly
+   */
+  private readonly labels: Readonly<Record<Exclude<LookIcon, null>, string>> = lookIconLabels();
+
+  /**
    * Property icons
    *
    * @description
-   * The seventeen icons with their Bold glyph and name.
+   * The catalogue in display order, with Bold glyphs and localized names.
    *
    * @type {readonly { value: string; name: string; label: string }[]}
    * @readonly
@@ -151,7 +162,7 @@ export class LookIconPicker {
     LOOK_ICON_KEYS.map((key: Exclude<LookIcon, null>) => ({
       value: key,
       name: lookIconName(key),
-      label: lookIconLabels()[key],
+      label: this.labels[key],
     }));
 
   /**
@@ -178,12 +189,7 @@ export class LookIconPicker {
    * @param {string | null | readonly string[]} value - The group's value.
    */
   protected pickIcon(value: string | null | readonly string[]): void {
-    const key: string | undefined = typeof value === 'string' ? value : undefined;
-    this.icon.set(
-      key !== undefined && (LOOK_ICON_KEYS as readonly string[]).includes(key)
-        ? (key as Exclude<LookIcon, null>)
-        : null,
-    );
+    this.icon.set(isLookIconKey(value) ? value : null);
   }
   // #endregion
 }

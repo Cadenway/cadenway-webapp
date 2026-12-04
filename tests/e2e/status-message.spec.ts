@@ -151,9 +151,21 @@ test('sets a status message for 1 hour, shows it in the menu and clears it', asy
   await expect(field).toHaveValue('In a meeting');
   await expect(suggestions).toBeHidden();
   await expect(dialog.getByText('12 / 80')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Message icon: Meeting. Change' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Message icon: Meeting. Change' }).click();
+  await page
+    .getByRole('listbox', { name: 'Message icon' })
+    .getByRole('option', { name: 'Celebration' })
+    .click();
+  await expect(
+    dialog.getByRole('button', { name: 'Message icon: Celebration. Change' }),
+  ).toBeVisible();
   await dialog.getByRole('radio', { name: '1 h' }).click();
+  const saved = page.waitForRequest(
+    (request) =>
+      request.method() === 'PUT' && new URL(request.url()).pathname === '/v1/me/status-message',
+  );
   await dialog.getByRole('button', { name: 'Save' }).click();
+  expect((await saved).postDataJSON()).toMatchObject({ icon: 'trophy' });
 
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Status message set')).toBeVisible();

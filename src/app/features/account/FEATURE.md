@@ -303,6 +303,8 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
     previous failure toast; when the outcome stays unknown, the next write reads first.
 - Status message (`App.dc.html` lines 97-103 and 3192-3218, `Compte.dc.html` lines 226-258),
   `GET`, `PUT` and `DELETE /v1/me/status-message`:
+  - The profile and account menu use the same icon picker. It keeps the mockup's icons in place
+    and appends the newer choices from the status message contract.
   - `StatusMessageStore` (`state/status-message`) is provided on `/:org` by
     `provideStatusMessage()`, so the account menu of both shells and the profile share one copy
     across organization switches; `withAutoCleanupInjectors()` destroys it with that route when
