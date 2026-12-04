@@ -22,6 +22,7 @@ import type { MemberPage } from '../../../models/member/member.interface';
 import type { OrganizationProfile } from '../../../models/organization/organization-profile.interface';
 import type { OrganizationDeletionImpact } from '../../../models/organization-deletion/organization-deletion.interface';
 import type { PendingOwnershipTransfer } from '../../../models/ownership-transfer/ownership-transfer.interface';
+import { OrganizationProfileReadStore } from '../../../state/organization-profile/organization-profile-read.store';
 import { GeneralPage } from './general-page.component';
 
 /**
@@ -288,6 +289,7 @@ describe('GeneralPage', () => {
     TestBed.configureTestingModule({
       providers: [
         provideCadenwayIcons(),
+        OrganizationProfileReadStore,
         provideRouter(
           [
             {

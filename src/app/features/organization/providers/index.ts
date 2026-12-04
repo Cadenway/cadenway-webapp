@@ -1,3 +1,4 @@
+export { provideOrganizationProfile } from './organization-profile/organization-profile.provider';
 export {
   withOrganizationSettingsLinks,
   withOrganizationSettingsNavigation,

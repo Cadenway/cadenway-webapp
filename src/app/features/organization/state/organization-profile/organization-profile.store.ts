@@ -2,9 +2,6 @@ import {
   computed,
   DestroyRef,
   inject,
-  linkedSignal,
-  resource,
-  type ResourceLoaderParams,
   type ResourceRef,
   type Signal,
   type Type,
@@ -35,6 +32,7 @@ import type {
   OrganizationProfileChange,
   OrganizationSaveResult,
 } from '../../models/organization/organization-profile.interface';
+import { OrganizationProfileReadStore } from './organization-profile-read.store';
 
 /**
  * Constant LOGO_TYPES
@@ -390,41 +388,9 @@ function createOrganizationProfileStore(): Type<OrganizationProfileStoreInstance
       refreshing: false,
     }),
     withProps(() => {
-      const api: OrganizationApi = inject(OrganizationApi);
       const workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
-      const organization: ResourceRef<OrganizationProfile | undefined> = resource({
-        params: (): string => workspace.organization().id,
-        loader: (): Promise<OrganizationProfile> => api.current(),
-      });
-      const logo: ResourceRef<Blob | undefined> = resource<Blob, string | undefined>({
-        params: (): string | undefined => {
-          if (!organization.hasValue()) return undefined;
-          const shown: OrganizationProfile = organization.value();
-          return shown.logoId === null ? undefined : `${shown.id}:${shown.logoId}`;
-        },
-        loader: async ({
-          abortSignal,
-        }: ResourceLoaderParams<string | undefined>): Promise<Blob> => {
-          const image: Blob = await api.logo(abortSignal);
-          abortSignal.throwIfAborted();
-          return image;
-        },
-      });
-      // The image to show: the logo's, only while the organization shown has a logo.
-      const image: Signal<Blob | null> = computed((): Blob | null => {
-        if (!organization.hasValue() || organization.value().logoId === null) return null;
-        return logo.hasValue() ? logo.value() : null;
-      });
-      // The object URL shown, revoked once another replaces it and with the store.
-      let shownUrl: string | null = null;
-      const logoUrl: Signal<string | null> = linkedSignal<Blob | null, string | null>({
-        source: image,
-        computation: (next: Blob | null): string | null => {
-          if (shownUrl !== null) URL.revokeObjectURL(shownUrl);
-          shownUrl = next === null ? null : URL.createObjectURL(next);
-          return shownUrl;
-        },
-      });
+      const { organization, logo, logoUrl }: InstanceType<typeof OrganizationProfileReadStore> =
+        inject(OrganizationProfileReadStore);
       return {
         organization,
         logo,
@@ -435,10 +401,6 @@ function createOrganizationProfileStore(): Type<OrganizationProfileStoreInstance
           const context: WorkspaceOrganization = workspace.organization();
           return shown.id === context.id && shown.slug !== context.slug ? shown.slug : null;
         }),
-        _revokeLogo: (): void => {
-          if (shownUrl !== null) URL.revokeObjectURL(shownUrl);
-          shownUrl = null;
-        },
       };
     }),
     withComputed((store, workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT)) => ({
@@ -663,8 +625,10 @@ function createOrganizationProfileStore(): Type<OrganizationProfileStoreInstance
       },
     ),
     withHooks((store) => ({
-      onDestroy(): void {
-        store._revokeLogo();
+      onInit(): void {
+        // The route boundary retries by remounting the page while these reads stay in the shell.
+        if (store.organization.status() === 'error') store.organization.reload();
+        if (store.logo.status() === 'error') store.logo.reload();
       },
     })),
   );
@@ -674,12 +638,9 @@ function createOrganizationProfileStore(): Type<OrganizationProfileStoreInstance
  * Constant OrganizationProfileStore
  *
  * @description
- * The current organization for the `Organization profile` section, provided by its page. The read
- * is the page's primary read, keyed by the workspace organization, so a page the router reuses for
- * another organization reads that one's. The logo image is a secondary read keyed by
- * `<organization id>:<logo id>`, so a save that keeps the logo reads no image again; its request
- * is aborted when the key changes, and an aborted read shows nothing. The image shows through an
- * object URL revoked once replaced, as soon as the organization has no logo, and with the store.
+ * Owns changes made in the `Organization profile` section and shares the route's confirmed
+ * profile and logo reads with the settings shell. The write lifecycle belongs to the page, which
+ * also retries failed reads when it is mounted again.
  *
  * A save sends only what changed, from the version read (`If-Match`). A logo change reserves an
  * upload, sends the image to its signed destination and publishes it (a transfer that ended

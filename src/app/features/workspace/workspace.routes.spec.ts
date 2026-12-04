@@ -1,4 +1,10 @@
-import { HttpContext, HttpErrorResponse, HttpResponse, HttpRequest } from '@angular/common/http';
+import {
+  HttpContext,
+  HttpErrorResponse,
+  HttpResponse,
+  HttpRequest,
+  provideHttpClient,
+} from '@angular/common/http';
 import {
   DOCUMENT,
   Component,
@@ -31,6 +37,8 @@ import {
   ListsService,
   MembersService,
   MyTasksService,
+  OrganizationsService,
+  ProfileMediaService,
   RealtimeService,
   SpacesService,
   TaskQueriesService,
@@ -243,6 +251,7 @@ const RECONNECT_WAIT: { timeout: number } = { timeout: 10_000 };
 
 describe('WORKSPACE_ROUTES', () => {
   let session: SessionFake;
+  let organizationApi: { current: Mock; logo: Mock };
 
   beforeEach(() => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(true);
@@ -253,6 +262,22 @@ describe('WORKSPACE_ROUTES', () => {
       myOrganizations: vi.fn(() => ok([atelierNord, lumen])),
       switchOrganization: vi.fn(() => ok(undefined)),
       exclusive: vi.fn((operation: () => Observable<unknown>) => operation()),
+    };
+    organizationApi = {
+      current: vi.fn(() =>
+        of({
+          id: atelierNord.id,
+          name: atelierNord.name,
+          slug: atelierNord.slug,
+          description: null,
+          website: null,
+          defaultLanguage: 'fr',
+          logoId: null,
+          initials: atelierNord.initials,
+          version: 1,
+        }),
+      ),
+      logo: vi.fn(() => of(new Blob(['logo'], { type: 'image/png' }))),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -269,6 +294,12 @@ describe('WORKSPACE_ROUTES', () => {
           withErrorBoundaries({ defaultErrorComponent: RouteErrorBoundary }),
         ),
         { provide: WorkspaceSession, useValue: session },
+        provideHttpClient(),
+        {
+          provide: OrganizationsService,
+          useValue: { getCurrentOrganization: organizationApi.current },
+        },
+        { provide: ProfileMediaService, useValue: { getOrganizationLogo: organizationApi.logo } },
         { provide: RuntimeConfigStore, useValue: { config: () => ({}) } },
         { provide: InboxService, useValue: { getInboxUnreadCount: () => of({ unreadCount: 2 }) } },
         {
@@ -1882,6 +1913,83 @@ describe('WORKSPACE_ROUTES', () => {
     expect(
       element.querySelector('[data-testid="account-settings-link"]')?.getAttribute('href'),
     ).toBe('/atelier-nord/account/security');
+  });
+
+  it('shows the organization logo in the settings navigation and home link', async () => {
+    organizationApi.current.mockReturnValue(
+      of({
+        id: atelierNord.id,
+        name: atelierNord.name,
+        slug: atelierNord.slug,
+        description: null,
+        website: null,
+        defaultLanguage: 'fr',
+        logoId: 'logo-1',
+        initials: atelierNord.initials,
+        version: 1,
+      }),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:organization-logo');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const harness: RouterTestingHarness = await open('/atelier-nord/organization/billing');
+    const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
+
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      for (const id of ['organization-identity', 'settings-organization-home']) {
+        const image: HTMLImageElement | null = element.querySelector(`[data-testid="${id}"] img`);
+        expect(image?.getAttribute('src')).toBe('blob:organization-logo');
+        expect(image?.getAttribute('alt')).toBe('');
+      }
+    });
+    expect(organizationApi.logo).toHaveBeenCalledTimes(1);
+
+    await harness.navigateByUrl('/atelier-nord/account/profile');
+    harness.detectChanges();
+    const railLogo: HTMLImageElement | null = element.querySelector(
+      '[data-testid="settings-organization-home"] img',
+    );
+    expect(railLogo?.getAttribute('src')).toBe('blob:organization-logo');
+    expect(organizationApi.logo).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows organization initials in both settings locations when there is no logo', async () => {
+    const harness: RouterTestingHarness = await open('/atelier-nord/organization/billing');
+    const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
+
+    for (const id of ['organization-identity', 'settings-organization-home']) {
+      const location: Element | null = element.querySelector(`[data-testid="${id}"]`);
+      expect(location?.textContent).toContain('AN');
+      expect(location?.querySelector('img')).toBeNull();
+    }
+    expect(organizationApi.logo).not.toHaveBeenCalled();
+  });
+
+  it('keeps organization initials when the logo cannot be read', async () => {
+    organizationApi.current.mockReturnValue(
+      of({
+        id: atelierNord.id,
+        name: atelierNord.name,
+        slug: atelierNord.slug,
+        description: null,
+        website: null,
+        defaultLanguage: 'fr',
+        logoId: 'logo-1',
+        version: 1,
+      }),
+    );
+    organizationApi.logo.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
+    const harness: RouterTestingHarness = await open('/atelier-nord/organization/billing');
+    const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
+
+    await vi.waitFor(() => {
+      expect(organizationApi.logo).toHaveBeenCalledTimes(1);
+    });
+    for (const id of ['organization-identity', 'settings-organization-home']) {
+      const location: Element | null = element.querySelector(`[data-testid="${id}"]`);
+      expect(location?.textContent).toContain('AN');
+      expect(location?.querySelector('img')).toBeNull();
+    }
   });
 
   it('sends a member who opens an owner section to the first section their role allows', async () => {

@@ -12,6 +12,7 @@ import type { OrganizationSection } from '../../../models/organization-section/o
 import type { OrganizationSubscription } from '../../../models/organization-subscription/organization-subscription.interface';
 import { SubscriptionStore } from '../../../state/subscription/subscription.store';
 import { planName } from '../../../utils/plan-label/plan-label.util';
+import { ORGANIZATION_LOGO_URL } from '../../../ports/organization-logo';
 
 /**
  * Interface OrganizationNavigationItem
@@ -50,7 +51,7 @@ interface OrganizationNavigationItem {
  *
  * @description
  * The organization part of the organization settings navigation (mockup `Organisation.dc.html`
- * lines 50-64, logic lines 1617-1647 and 1738): the identity row (initials square, name, then
+ * lines 50-64, logic lines 1617-1647 and 1738): the identity row (logo or initials, name, then
  * `Team plan · 18 members` from the subscription's used seats, or the plan alone for whoever may
  * not read billing), then the `Organization` group with a link per section the person's role may
  * open (`WORKSPACE_CONTEXT.can()`), to `/<slug>/organization/<section>`; without any, the group
@@ -67,10 +68,17 @@ interface OrganizationNavigationItem {
   template: `
     <div class="flex items-center gap-2 px-2" data-testid="organization-identity">
       <span
-        class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md bg-sidebar-primary text-[11px] font-semibold text-sidebar-primary-foreground"
+        class="flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md text-[11px] font-semibold text-sidebar-primary-foreground"
+        [class.bg-sidebar-primary]="!logoUrl()"
+        [class.bg-background]="!!logoUrl()"
         aria-hidden="true"
-        >{{ workspace.organization().initials }}</span
       >
+        @if (logoUrl(); as url) {
+          <img [src]="url" alt="" class="size-full object-contain" />
+        } @else {
+          {{ workspace.organization().initials }}
+        }
+      </span>
       <span class="flex min-w-0 flex-col">
         <span class="truncate leading-4 font-semibold">{{ workspace.organization().name }}</span>
         <span class="truncate text-xs text-muted-foreground tabular-nums">{{ subtitle() }}</span>
@@ -138,6 +146,17 @@ export class OrganizationSettingsNavigation {
    * @readonly
    */
   protected readonly workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
+
+  /**
+   * Property logoUrl
+   *
+   * @description
+   * The current organization's image, or null while it is unavailable.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly logoUrl: Signal<string | null> = inject(ORGANIZATION_LOGO_URL);
 
   /**
    * Property usage
