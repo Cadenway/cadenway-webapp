@@ -44,267 +44,422 @@
       </cw-alert>
     }
 
+    <cw-stepper
+      variant="segments"
+      tone="primary"
+      ariaLabel="Creation steps"
+      i18n-ariaLabel="@@auth.organization-create.steps"
+      [selected]="step()"
+    >
+      @for (label of steps; track label) {
+        <cw-step [label]="label" />
+      }
+    </cw-stepper>
+
     <form class="flex flex-col gap-5" novalidate (submit)="create($event)">
-      <div class="flex items-center gap-4">
-        <span
-          class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg text-base font-semibold text-muted-foreground"
-          [class]="
-            logo() ? 'border border-border bg-background' : 'border border-dashed border-input'
-          "
+      @let pending = store.creating() || signingOut();
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <h2
+          #stepHeading
+          tabindex="-1"
+          class="rounded-sm text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
         >
-          @if (logo(); as chosen) {
-            <img [src]="chosen.url" [alt]="logoAlt(chosen.file)" class="size-full object-cover" />
-          } @else {
-            <span aria-hidden="true">{{ initials(model().name) || 'Aa' }}</span>
-          }
-        </span>
-        <div class="flex min-w-0 flex-col gap-1.5">
-          <span
-            id="org-logo-label"
-            class="flex items-center gap-2 text-sm leading-none font-medium select-none"
-            i18n="@@auth.organization-create.logo"
-            >Logo</span
+          {{ steps[step()] }}
+        </h2>
+        @if (step() === 2) {
+          <span class="text-sm text-muted-foreground" i18n="@@auth.organization-create.optional"
+            >(optional)</span
           >
-          <div class="flex flex-wrap items-center gap-2">
-            <input
-              #logoInput
-              id="org-logo"
-              type="file"
-              accept="image/png,image/svg+xml"
-              class="peer sr-only"
-              aria-labelledby="org-logo-label org-logo-button"
-              aria-describedby="org-logo-help"
-              (change)="pickLogo($event)"
-            />
-            <label
-              id="org-logo-button"
-              for="org-logo"
-              class="relative isolate inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-md border border-input px-2 text-sm font-medium whitespace-nowrap transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background hover:bg-accent"
+        }
+      </div>
+
+      @switch (step()) {
+        @case (0) {
+          <div class="flex items-center gap-4">
+            <span
+              class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg text-base font-semibold text-muted-foreground"
+              [class]="
+                logo() ? 'border border-border bg-background' : 'border border-dashed border-input'
+              "
             >
-              <ng-icon name="phosphorUploadSimpleBold" aria-hidden="true" />
-              @if (logo()) {
-                <span i18n="@@auth.organization-create.logo-replace">Replace</span>
+              @if (logo(); as chosen) {
+                <img
+                  [src]="chosen.url"
+                  [alt]="logoAlt(chosen.file)"
+                  class="size-full object-cover"
+                />
               } @else {
-                <span i18n="@@auth.organization-create.logo-import">Import</span>
+                <span aria-hidden="true">{{ initials(model().name) || 'Aa' }}</span>
               }
-            </label>
-            @if (logo(); as chosen) {
+            </span>
+            <div class="flex min-w-0 flex-col gap-1.5">
+              <span
+                id="org-logo-label"
+                class="flex items-center gap-2 text-sm leading-none font-medium select-none"
+                i18n="@@auth.organization-create.logo"
+                >Logo</span
+              >
+              <div class="flex flex-wrap items-center gap-2">
+                <input
+                  #logoInput
+                  id="org-logo"
+                  type="file"
+                  accept="image/png,image/svg+xml"
+                  class="peer sr-only"
+                  aria-labelledby="org-logo-label org-logo-button"
+                  aria-describedby="org-logo-help"
+                  (change)="pickLogo($event)"
+                />
+                <label
+                  id="org-logo-button"
+                  for="org-logo"
+                  class="relative isolate inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 overflow-hidden rounded-md border border-input px-2 text-sm font-medium whitespace-nowrap transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background hover:bg-accent"
+                >
+                  <ng-icon name="phosphorUploadSimpleBold" aria-hidden="true" />
+                  @if (logo()) {
+                    <span i18n="@@auth.organization-create.logo-replace">Replace</span>
+                  } @else {
+                    <span i18n="@@auth.organization-create.logo-import">Import</span>
+                  }
+                </label>
+                @if (logo(); as chosen) {
+                  <button
+                    cwButton
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    (click)="removeLogo(logoInput)"
+                  >
+                    <ng-icon name="phosphorTrashBold" aria-hidden="true" />
+                    <span i18n="@@auth.organization-create.logo-remove">Remove</span>
+                  </button>
+                  <span
+                    id="org-logo-help"
+                    class="min-w-0 truncate text-xs text-muted-foreground"
+                    aria-live="polite"
+                    i18n="@@auth.organization-create.logo-meta"
+                    >{{ chosen.file.name }} · {{ logoSize(chosen.file) }}</span
+                  >
+                } @else {
+                  <span
+                    id="org-logo-help"
+                    class="text-xs text-muted-foreground"
+                    i18n="@@auth.organization-create.logo-hint"
+                    >Square PNG or SVG, 512 px recommended</span
+                  >
+                }
+              </div>
+              @if (logoError()) {
+                <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
+                  <ng-icon
+                    name="phosphorWarningCircleBold"
+                    class="mt-px shrink-0"
+                    size="0.875rem"
+                    aria-hidden="true"
+                  />
+                  <span i18n="@@auth.organization-create.logo-error"
+                    >This file is not a usable image: choose a PNG or an SVG.</span
+                  >
+                </p>
+              }
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <label
+              for="org-name"
+              class="flex items-center gap-2 text-sm leading-none font-medium select-none"
+              i18n="@@auth.organization-create.name"
+              >Organization name</label
+            >
+            <input
+              cwInput
+              id="org-name"
+              type="text"
+              autocomplete="organization"
+              placeholder="Studio Nord"
+              [formField]="createForm.name"
+            />
+            @if (createForm.name().invalid() && createForm.name().touched()) {
+              <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
+                <ng-icon
+                  name="phosphorWarningCircleBold"
+                  class="mt-px shrink-0"
+                  size="0.875rem"
+                  aria-hidden="true"
+                />
+                {{ createForm.name().errors()[0]?.message }}
+              </p>
+            }
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <label
+              for="org-slug"
+              class="flex items-center gap-2 text-sm leading-none font-medium select-none"
+              i18n="@@auth.organization-create.address"
+              >Address</label
+            >
+            <div
+              class="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-muted/40 text-sm"
+            >
+              <span class="shrink-0 ps-3 text-muted-foreground" aria-hidden="true"
+                >{{ host }}/</span
+              >
+              <input
+                id="org-slug"
+                type="text"
+                readonly
+                class="h-full min-w-0 flex-1 bg-transparent pe-3 font-mono text-xs outline-none"
+                [value]="slug() || placeholderSlug"
+              />
+            </div>
+            <p class="text-xs text-muted-foreground" i18n="@@auth.organization-create.address-hint">
+              Generated from the name; it can be changed later in the settings.
+            </p>
+          </div>
+        }
+        @case (1) {
+          <fieldset class="flex min-w-0 flex-col gap-2">
+            <legend class="mb-2 text-sm font-medium">
+              <span i18n="@@auth.organization-create.size">Team size</span>
+            </legend>
+            <cw-radio-group
+              class="grid grid-cols-2 gap-2 sm:grid-cols-4"
+              indicatorPosition="end"
+              ariaLabel="Team size"
+              i18n-ariaLabel="@@auth.organization-create.size"
+              [formField]="createForm.teamSize"
+            >
+              <cw-radio-group-item variant="card" value="1-5">
+                <span class="flex flex-col gap-1">
+                  <ng-icon [name]="sizes[0].icon" aria-hidden="true" />
+                  <span class="text-sm font-medium"
+                    >{{ sizes[0].label }}
+                    <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
+                      >ppl</span
+                    ></span
+                  >
+                  <span class="text-xs text-muted-foreground">{{ sizes[0].hint }}</span>
+                </span>
+              </cw-radio-group-item>
+              <cw-radio-group-item variant="card" value="6-20">
+                <span class="flex flex-col gap-1">
+                  <ng-icon [name]="sizes[1].icon" aria-hidden="true" />
+                  <span class="text-sm font-medium"
+                    >{{ sizes[1].label }}
+                    <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
+                      >ppl</span
+                    ></span
+                  >
+                  <span class="text-xs text-muted-foreground">{{ sizes[1].hint }}</span>
+                </span>
+              </cw-radio-group-item>
+              <cw-radio-group-item variant="card" value="21-100">
+                <span class="flex flex-col gap-1">
+                  <ng-icon [name]="sizes[2].icon" aria-hidden="true" />
+                  <span class="text-sm font-medium"
+                    >{{ sizes[2].label }}
+                    <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
+                      >ppl</span
+                    ></span
+                  >
+                  <span class="text-xs text-muted-foreground">{{ sizes[2].hint }}</span>
+                </span>
+              </cw-radio-group-item>
+              <cw-radio-group-item variant="card" value="over-100">
+                <span class="flex flex-col gap-1">
+                  <ng-icon [name]="sizes[3].icon" aria-hidden="true" />
+                  <span class="text-sm font-medium"
+                    >{{ sizes[3].label }}
+                    <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
+                      >ppl</span
+                    ></span
+                  >
+                  <span class="text-xs text-muted-foreground">{{ sizes[3].hint }}</span>
+                </span>
+              </cw-radio-group-item>
+            </cw-radio-group>
+          </fieldset>
+
+          <div class="flex flex-col gap-2">
+            <label
+              for="org-use"
+              class="flex items-center gap-2 text-sm leading-none font-medium select-none"
+              i18n="@@auth.organization-create.use"
+              >Main use</label
+            >
+            <cw-select [id]="'org-use'" [formField]="createForm.primaryUse">
+              <cw-select-option value="product-engineering">{{ uses[0].label }}</cw-select-option>
+              <cw-select-option value="agency-client-projects">{{
+                uses[1].label
+              }}</cw-select-option>
+              <cw-select-option value="marketing-content">{{ uses[2].label }}</cw-select-option>
+              <cw-select-option value="operations-support">{{ uses[3].label }}</cw-select-option>
+              <cw-select-option value="other">{{ uses[4].label }}</cw-select-option>
+            </cw-select>
+          </div>
+        }
+        @case (2) {
+          @let error = inviteError();
+          <div class="flex flex-col gap-2">
+            <label
+              for="org-invite"
+              class="text-sm leading-none font-medium select-none"
+              i18n="@@auth.organization-create.invite-email"
+              >Email address</label
+            >
+            <div class="flex items-start gap-2">
+              <input
+                cwInput
+                id="org-invite"
+                type="text"
+                inputmode="email"
+                autocomplete="section-invitations email"
+                spellcheck="false"
+                class="min-w-0 flex-1"
+                placeholder="example@company.example"
+                i18n-placeholder="@@auth.organization-create.invite-placeholder"
+                [formField]="inviteForm.email"
+                [attr.aria-describedby]="
+                  error ? 'org-invite-error org-invite-help' : 'org-invite-help'
+                "
+                [attr.aria-invalid]="error ? 'true' : null"
+                (keydown.enter)="addInviteOnEnter($event)"
+                (paste)="pasteInvites($event)"
+              />
               <button
                 cwButton
                 type="button"
-                variant="ghost"
-                size="sm"
-                (click)="removeLogo(logoInput)"
+                variant="outline"
+                class="shrink-0"
+                [disabled]="pending"
+                (click)="addInvite()"
+                i18n="@@auth.organization-create.invite-add"
               >
-                <ng-icon name="phosphorTrashBold" aria-hidden="true" />
-                <span i18n="@@auth.organization-create.logo-remove">Remove</span>
+                Add
               </button>
-              <span
-                id="org-logo-help"
-                class="min-w-0 truncate text-xs text-muted-foreground"
-                aria-live="polite"
-                i18n="@@auth.organization-create.logo-meta"
-                >{{ chosen.file.name }} · {{ logoSize(chosen.file) }}</span
+            </div>
+
+            @if (error) {
+              <p
+                id="org-invite-error"
+                role="alert"
+                class="flex items-start gap-1 text-xs font-medium text-destructive"
               >
-            } @else {
-              <span
-                id="org-logo-help"
-                class="text-xs text-muted-foreground"
-                i18n="@@auth.organization-create.logo-hint"
-                >Square PNG or SVG, 512 px recommended</span
-              >
+                <ng-icon
+                  name="phosphorWarningCircleBold"
+                  class="mt-px shrink-0"
+                  size="0.875rem"
+                  aria-hidden="true"
+                />
+                {{ error }}
+              </p>
             }
-          </div>
-          @if (logoError()) {
-            <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
-              <ng-icon
-                name="phosphorWarningCircleBold"
-                class="mt-px shrink-0"
-                size="0.875rem"
-                aria-hidden="true"
-              />
-              <span i18n="@@auth.organization-create.logo-error"
-                >This file is not a usable image: choose a PNG or an SVG.</span
+            @if (inviteSuggestion(); as suggestion) {
+              <button
+                cwButton
+                type="button"
+                size="sm"
+                variant="ghost"
+                class="h-auto min-h-7 max-w-full justify-start self-start px-2 py-1 text-left whitespace-normal"
+                [disabled]="pending"
+                (click)="completeInvite(suggestion)"
               >
+                <ng-icon name="phosphorEnvelopeSimpleBold" class="shrink-0" aria-hidden="true" />
+                <span
+                  class="min-w-0 wrap-anywhere"
+                  i18n="@@auth.organization-create.invite-completion"
+                  >Use {{ suggestion }}</span
+                >
+              </button>
+            }
+
+            <p
+              id="org-invite-help"
+              class="text-xs text-muted-foreground"
+              i18n="@@auth.organization-create.invite-hint"
+            >
+              Type or paste email addresses. Invitations are sent at creation with the Member role.
             </p>
+          </div>
+
+          @if (inviteEmails().length) {
+            <ul
+              class="flex max-h-56 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border"
+            >
+              @for (email of inviteEmails(); track email) {
+                <li class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:px-3">
+                  <span class="min-w-0 flex-1 wrap-anywhere text-sm">{{ email }}</span>
+                  <span
+                    cwBadge
+                    variant="secondary"
+                    class="shrink-0"
+                    i18n="@@auth.organization-create.invite-member"
+                    >Member</span
+                  >
+                  <button
+                    cwButton
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    class="shrink-0 text-muted-foreground"
+                    [disabled]="pending"
+                    [attr.aria-label]="removeInviteLabel(email)"
+                    (click)="removeInvite(email)"
+                  >
+                    <ng-icon name="phosphorXBold" aria-hidden="true" />
+                  </button>
+                </li>
+              }
+            </ul>
           }
-        </div>
-      </div>
 
-      <div class="flex flex-col gap-2">
-        <label
-          for="org-name"
-          class="flex items-center gap-2 text-sm leading-none font-medium select-none"
-          i18n="@@auth.organization-create.name"
-          >Organization name</label
-        >
-        <input
-          cwInput
-          id="org-name"
-          type="text"
-          autocomplete="organization"
-          placeholder="Studio Nord"
-          [formField]="createForm.name"
-        />
-        @if (createForm.name().invalid() && createForm.name().touched()) {
-          <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
-            <ng-icon
-              name="phosphorWarningCircleBold"
-              class="mt-px shrink-0"
-              size="0.875rem"
-              aria-hidden="true"
-            />
-            {{ createForm.name().errors()[0]?.message }}
-          </p>
+          <cw-alert variant="info" icon="phosphorInfoBold">
+            <cw-alert-description i18n="@@auth.organization-create.plan">
+              Free plan to start: 5 members and 2 GB of storage. Move to the Team plan at any time
+              from Billing.
+            </cw-alert-description>
+          </cw-alert>
         }
-      </div>
+      }
 
-      <div class="flex flex-col gap-2">
-        <label
-          for="org-slug"
-          class="flex items-center gap-2 text-sm leading-none font-medium select-none"
-          i18n="@@auth.organization-create.address"
-          >Address</label
-        >
-        <div
-          class="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-muted/40 text-sm"
-        >
-          <span class="shrink-0 ps-3 text-muted-foreground" aria-hidden="true">{{ host }}/</span>
-          <input
-            id="org-slug"
-            type="text"
-            readonly
-            class="h-full min-w-0 flex-1 bg-transparent pe-3 font-mono text-xs outline-none"
-            [value]="slug() || placeholderSlug"
-          />
-        </div>
-        <p class="text-xs text-muted-foreground" i18n="@@auth.organization-create.address-hint">
-          Generated from the name; it can be changed later in the settings.
-        </p>
-      </div>
-
-      <fieldset class="flex min-w-0 flex-col gap-2">
-        <legend class="mb-2 text-sm font-medium">
-          <span i18n="@@auth.organization-create.size">Team size</span>
-        </legend>
-        <cw-radio-group
-          class="grid grid-cols-2 gap-2 sm:grid-cols-4"
-          indicatorPosition="end"
-          ariaLabel="Team size"
-          i18n-ariaLabel="@@auth.organization-create.size"
-          [formField]="createForm.teamSize"
-        >
-          <cw-radio-group-item variant="card" value="1-5">
-            <span class="flex flex-col gap-1">
-              <ng-icon [name]="sizes[0].icon" aria-hidden="true" />
-              <span class="text-sm font-medium"
-                >{{ sizes[0].label }}
-                <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
-                  >ppl</span
-                ></span
-              >
-              <span class="text-xs text-muted-foreground">{{ sizes[0].hint }}</span>
-            </span>
-          </cw-radio-group-item>
-          <cw-radio-group-item variant="card" value="6-20">
-            <span class="flex flex-col gap-1">
-              <ng-icon [name]="sizes[1].icon" aria-hidden="true" />
-              <span class="text-sm font-medium"
-                >{{ sizes[1].label }}
-                <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
-                  >ppl</span
-                ></span
-              >
-              <span class="text-xs text-muted-foreground">{{ sizes[1].hint }}</span>
-            </span>
-          </cw-radio-group-item>
-          <cw-radio-group-item variant="card" value="21-100">
-            <span class="flex flex-col gap-1">
-              <ng-icon [name]="sizes[2].icon" aria-hidden="true" />
-              <span class="text-sm font-medium"
-                >{{ sizes[2].label }}
-                <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
-                  >ppl</span
-                ></span
-              >
-              <span class="text-xs text-muted-foreground">{{ sizes[2].hint }}</span>
-            </span>
-          </cw-radio-group-item>
-          <cw-radio-group-item variant="card" value="over-100">
-            <span class="flex flex-col gap-1">
-              <ng-icon [name]="sizes[3].icon" aria-hidden="true" />
-              <span class="text-sm font-medium"
-                >{{ sizes[3].label }}
-                <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
-                  >ppl</span
-                ></span
-              >
-              <span class="text-xs text-muted-foreground">{{ sizes[3].hint }}</span>
-            </span>
-          </cw-radio-group-item>
-        </cw-radio-group>
-      </fieldset>
-
-      <div class="flex flex-col gap-2">
-        <label
-          for="org-use"
-          class="flex items-center gap-2 text-sm leading-none font-medium select-none"
-          i18n="@@auth.organization-create.use"
-          >Main use</label
-        >
-        <cw-select [id]="'org-use'" [formField]="createForm.primaryUse">
-          <cw-select-option value="product-engineering">{{ uses[0].label }}</cw-select-option>
-          <cw-select-option value="agency-client-projects">{{ uses[1].label }}</cw-select-option>
-          <cw-select-option value="marketing-content">{{ uses[2].label }}</cw-select-option>
-          <cw-select-option value="operations-support">{{ uses[3].label }}</cw-select-option>
-          <cw-select-option value="other">{{ uses[4].label }}</cw-select-option>
-        </cw-select>
-      </div>
-
-      <div class="flex flex-col gap-2">
-        <label
-          for="org-invite"
-          class="flex items-center gap-2 text-sm leading-none font-medium select-none"
-          ><span i18n="@@auth.organization-create.invite">Invite colleagues</span>&ngsp;
-          <span class="font-normal text-muted-foreground" i18n="@@auth.organization-create.optional"
-            >(optional)</span
-          ></label
-        >
-        <textarea cwTextarea id="org-invite" rows="2" [formField]="createForm.invites"></textarea>
-        @if (createForm.invites().invalid() && createForm.invites().touched()) {
-          <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive">
-            <ng-icon
-              name="phosphorWarningCircleBold"
-              class="mt-px shrink-0"
-              size="0.875rem"
-              aria-hidden="true"
-            />
-            {{ createForm.invites().errors()[0]?.message }}
-          </p>
+      <div class="flex items-center gap-2">
+        @if (step() > 0) {
+          <button
+            cwButton
+            type="button"
+            variant="outline"
+            [disabled]="pending"
+            (click)="previousStep()"
+            i18n="@@auth.organization-create.previous"
+          >
+            Back
+          </button>
+        }
+        @if (step() < 2) {
+          <button
+            cwButton
+            type="submit"
+            class="min-w-0 flex-1"
+            [disabled]="pending"
+            i18n="@@auth.organization-create.continue"
+          >
+            Continue
+          </button>
         } @else {
-          <p class="text-xs text-muted-foreground" i18n="@@auth.organization-create.invite-hint">
-            They will receive an email; Member role by default.
-          </p>
+          <button
+            cwButton
+            type="submit"
+            class="min-w-0 flex-1"
+            [disabled]="pending"
+            [loading]="store.creating()"
+            i18n="@@auth.organization-create.submit"
+          >
+            Create the organization
+          </button>
         }
       </div>
-
-      <cw-alert variant="info" icon="phosphorInfoBold">
-        <cw-alert-description i18n="@@auth.organization-create.plan">
-          Free plan to start: 5 members and 2 GB of storage. Move to the Team plan at any time from
-          Billing.
-        </cw-alert-description>
-      </cw-alert>
-
-      <button
-        cwButton
-        type="submit"
-        class="w-full"
-        [disabled]="createForm().invalid() || store.creating() || signingOut()"
-        [loading]="store.creating()"
-        i18n="@@auth.organization-create.submit"
-      >
-        Create the organization
-      </button>
     </form>
   </cw-card>
 </div>

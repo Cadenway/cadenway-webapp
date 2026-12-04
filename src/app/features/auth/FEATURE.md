@@ -170,6 +170,10 @@ was scheduled, whose session the gateway already ended.
   its own header action.
 - A sign-up replaced by a newer one (`auth.sign-up-replaced`) returns to
   `/signup?reason=sign-up-replaced`.
+- Organization creation keeps a single draft across Organization, Team and Invitations. The
+  optional invitations are validated and deduplicated as they are added. Domain suggestions use
+  only addresses already in the draft. The last step creates the organization and sends invitations
+  with the Member role. Address conflicts return to the organization name and preserve the draft.
 - A creation opens `/<slug>?onboarding=start`, which asks Onboarding's assistant to open
   (`OrganizationCreateStore` builds it); a reserved slug opens `/organizations` without the
   parameter. A creation whose logo could not be uploaded adds `notice=logo-upload-failed` to the

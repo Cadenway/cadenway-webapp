@@ -80,7 +80,7 @@ function opened(navigate: Mock): [string, unknown] {
  * Function submit
  *
  * @description
- * Submits the creation form.
+ * Submits the current step of the creation form.
  *
  * @param {HTMLElement} host - The page.
  * @param {ComponentFixture<OrganizationCreatePage>} fixture - Its fixture.
@@ -94,6 +94,50 @@ async function submit(
   await fixture.whenStable();
 }
 
+/**
+ * Function openInvitations
+ *
+ * @description
+ * Advances from the organization step to the invitations step.
+ *
+ * @param {HTMLElement} host - The page.
+ * @param {ComponentFixture<OrganizationCreatePage>} fixture - Its fixture.
+ * @returns {Promise<void>} Resolves when the invitation fields are shown.
+ */
+async function openInvitations(
+  host: HTMLElement,
+  fixture: ComponentFixture<OrganizationCreatePage>,
+): Promise<void> {
+  await submit(host, fixture);
+  expect(host.querySelector('h2')?.textContent.trim()).toBe('Team');
+  await submit(host, fixture);
+  expect(host.querySelector('h2')?.textContent.trim()).toBe('Invitations');
+}
+
+/**
+ * Function typeInvite
+ *
+ * @description
+ * Enters an address in the invitation field.
+ *
+ * @param {HTMLElement} host - The page.
+ * @param {ComponentFixture<OrganizationCreatePage>} fixture - Its fixture.
+ * @param {string} address - The typed address.
+ * @returns {Promise<HTMLInputElement>} The invitation input after its validation settles.
+ */
+async function typeInvite(
+  host: HTMLElement,
+  fixture: ComponentFixture<OrganizationCreatePage>,
+  address: string,
+): Promise<HTMLInputElement> {
+  const input: HTMLInputElement | null = host.querySelector('#org-invite');
+  if (input === null) throw new Error('Expected the invitation field.');
+  input.value = address;
+  input.dispatchEvent(new Event('input'));
+  await fixture.whenStable();
+  return input;
+}
+
 describe('OrganizationCreatePage', () => {
   it('previews the address and opens the new workspace', async () => {
     const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
@@ -102,6 +146,8 @@ describe('OrganizationCreatePage', () => {
     );
 
     expect(host.querySelector<HTMLInputElement>('#org-slug')?.value).toBe('studio-nord');
+    await openInvitations(host, fixture);
+    expect(create).not.toHaveBeenCalled();
     await submit(host, fixture);
 
     expect(create).toHaveBeenCalledWith({
@@ -126,6 +172,7 @@ describe('OrganizationCreatePage', () => {
         'Studio Nord',
       );
 
+      await openInvitations(host, fixture);
       await submit(host, fixture);
 
       expect(opened(navigate)).toEqual([address, { replaceUrl: true }]);
@@ -141,9 +188,7 @@ describe('OrganizationCreatePage', () => {
     );
 
     expect(host.textContent).toContain('SN');
-    expect(host.querySelector('label[for="org-invite"]')?.textContent).toContain(
-      'Invite colleagues (optional)',
-    );
+    expect(host.querySelector('#org-invite')).toBeNull();
     const input: HTMLInputElement | null = host.querySelector('#org-logo');
     if (input === null) throw new Error('Expected the logo input.');
     for (const [size, caption] of [
@@ -160,9 +205,19 @@ describe('OrganizationCreatePage', () => {
   });
 
   it('refuses a name without an address before sending', async () => {
-    const { host, create }: Awaited<ReturnType<typeof render>> = await render({ ok: true }, '***');
+    const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
+      { ok: true },
+      '***',
+    );
 
-    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+    await submit(host, fixture);
+
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Organization');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'This name gives no valid address:',
+    );
+    expect(document.activeElement?.id).toBe('org-name');
     expect(create).not.toHaveBeenCalled();
   });
 
@@ -180,8 +235,10 @@ describe('OrganizationCreatePage', () => {
         { ok: false, problem: { status: 422, code, remainingAttempts: null }, created: null },
         'Settings',
       );
+      await openInvitations(host, fixture);
       await submit(host, fixture);
 
+      expect(host.querySelector('h2')?.textContent.trim()).toBe('Organization');
       expect(host.querySelector('[role="alert"]')?.textContent).toContain(message);
       expect(navigate).not.toHaveBeenCalled();
     }
@@ -196,8 +253,76 @@ describe('OrganizationCreatePage', () => {
       },
       'Studio Nord',
     );
+    await openInvitations(host, fixture);
     await submit(host, fixture);
 
     expect(navigate).toHaveBeenCalledWith('/organizations', { replaceUrl: true });
+  });
+
+  it('adds and removes invitations and completes a domain from the current list', async () => {
+    const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
+      { ok: true, destination: '/studio-nord', logoFailed: false },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+
+    const input: HTMLInputElement = await typeInvite(host, fixture, ' lead@example.com ');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    await fixture.whenStable();
+    const lead: HTMLButtonElement | null = host.querySelector(
+      'button[aria-label*="lead@example.com"]',
+    );
+    expect(lead?.closest('li')?.textContent).toContain('Member');
+
+    await typeInvite(host, fixture, 'LEAD@EXAMPLE.COM');
+    const add: HTMLButtonElement | undefined = Array.from(host.querySelectorAll('button')).find(
+      (button: HTMLButtonElement): boolean => button.textContent.trim() === 'Add',
+    );
+    if (add === undefined) throw new Error('Expected the Add button.');
+    add.click();
+    await fixture.whenStable();
+    expect(host.querySelectorAll('button[aria-label*="lead@example.com" i]')).toHaveLength(1);
+
+    await typeInvite(host, fixture, 'team@');
+    const suggestion: HTMLButtonElement | undefined = Array.from(
+      host.querySelectorAll('button'),
+    ).find((button: HTMLButtonElement): boolean => button.textContent.includes('team@example.com'));
+    if (suggestion === undefined) throw new Error('Expected the suggested address.');
+    suggestion.click();
+    await fixture.whenStable();
+    expect(input.value).toBe('team@example.com');
+
+    lead?.click();
+    await fixture.whenStable();
+    expect(host.querySelector('button[aria-label*="lead@example.com"]')).toBeNull();
+    expect(create).not.toHaveBeenCalled();
+    await submit(host, fixture);
+    expect(create).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ inviteEmails: ['team@example.com'] }),
+    );
+  });
+
+  it('blocks an invalid draft and keeps the invitations step on a server limit', async () => {
+    const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        ok: false,
+        problem: { status: 429, code: 'invitation.daily-limit-reached', remainingAttempts: null },
+        created: null,
+      },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+
+    await typeInvite(host, fixture, 'colleague@');
+    await submit(host, fixture);
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(create).not.toHaveBeenCalled();
+
+    await typeInvite(host, fixture, 'colleague@example.com');
+    await submit(host, fixture);
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Invitations');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Too many invitations');
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

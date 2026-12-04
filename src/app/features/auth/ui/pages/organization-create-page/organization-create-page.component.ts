@@ -1,17 +1,22 @@
 import { DOCUMENT, formatNumber } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
+  type ElementRef,
   inject,
+  Injector,
   input,
   type InputSignal,
   LOCALE_ID,
   type Signal,
   signal,
+  viewChild,
   type WritableSignal,
 } from '@angular/core';
 import {
+  disabled,
   type FieldContext,
   type FieldTree,
   form,
@@ -19,15 +24,21 @@ import {
   required,
   submit,
   validate,
+  type ValidationError,
 } from '@angular/forms/signals';
 import { Router, RouterLink, UrlTree } from '@angular/router';
+import {
+  CreateOrganizationBody,
+  createOrganizationBodyInviteEmailsMax,
+} from '@cadenway/contracts/validators/public/organizations';
 import { CwAlert, CwAlertDescription } from '@cadenway/ui/components/alert';
+import { CwBadge } from '@cadenway/ui/components/badge';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard } from '@cadenway/ui/components/card';
 import { CwInput } from '@cadenway/ui/components/input';
 import { CwRadioGroup, CwRadioGroupItem } from '@cadenway/ui/components/radio-group';
 import { CwSelect, CwSelectOption } from '@cadenway/ui/components/select';
-import { CwTextarea } from '@cadenway/ui/components/textarea';
+import { CwStep, CwStepper, provideCwStepperLabels } from '@cadenway/ui/components/stepper';
 import { NgIcon } from '@ng-icons/core';
 
 import { initialsOf } from '@shared/initials';
@@ -38,7 +49,7 @@ import {
   type CreationResult,
   OrganizationCreateStore,
 } from '../../../state/organization-create/organization-create.store';
-import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
+import { serverError } from '../../../utils/form-focus/form-focus.util';
 import { slugFromName } from '../../../utils/slug/slug.util';
 
 /**
@@ -62,36 +73,59 @@ const MAX_LOGO_BYTES: number = 5 * 1024 * 1024;
 const LOGO_TYPES: readonly string[] = ['image/png', 'image/svg+xml'];
 
 /**
- * Constant EMAIL_PATTERN
+ * Type CreationStep
  *
  * @description
- * Shape of one invited address, as loose as the mockup's checks.
+ * The organization, team and invitation steps, in order.
  *
- * @type {RegExp}
+ * @type {0 | 1 | 2}
  */
-const EMAIL_PATTERN: RegExp = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/u;
+type CreationStep = 0 | 1 | 2;
 
 /**
- * Function splitEmails
+ * Function isInviteAddress
  *
  * @description
- * Splits the invitation field on spaces, commas and semicolons and drops repeats, as the contract
- * asks of the web application.
+ * Checks an address against the creation contract, including its length limit.
  *
- * @param {string} value - The field text.
- * @returns {string[]} The distinct addresses, in order.
+ * @param {string} address - The trimmed address.
+ * @returns {boolean} Whether the gateway accepts the address format.
  */
-function splitEmails(value: string): string[] {
-  const seen: Set<string> = new Set<string>();
-  return value
-    .split(/[\s,;]+/u)
-    .filter((item: string) => item !== '')
-    .filter((item: string) => {
-      const key: string = item.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+function isInviteAddress(address: string): boolean {
+  return CreateOrganizationBody.shape.inviteEmails.unwrap().element.safeParse(address).success;
+}
+
+/**
+ * Function splitAddresses
+ *
+ * @description
+ * Reads both a single address and a pasted list of addresses.
+ *
+ * @param {string} text - The invitation field.
+ * @returns {string[]} Addresses in the input order.
+ */
+function splitAddresses(text: string): string[] {
+  return text.split(/[\s,;]+/u).filter((address: string) => address !== '');
+}
+
+/**
+ * Interface InviteModel
+ *
+ * @description
+ * The address being entered before it is added to the invitations.
+ */
+interface InviteModel {
+  // #region Properties
+  /**
+   * Property email
+   *
+   * @description
+   * The current invitation input.
+   *
+   * @type {string}
+   */
+  email: string;
+  // #endregion
 }
 
 /**
@@ -131,16 +165,6 @@ interface CreateModel {
    * @type {PrimaryUse}
    */
   primaryUse: PrimaryUse;
-
-  /**
-   * Property invites
-   *
-   * @description
-   * Addresses to invite, separated by spaces, commas or semicolons.
-   *
-   * @type {string}
-   */
-  invites: string;
   // #endregion
 }
 
@@ -149,7 +173,8 @@ interface CreateModel {
  *
  * @description
  * Organization creation of `Organisations.dc.html` (`/organizations/new`): logo, name with the
- * generated address preview `app.<domain>/<slug>`, team size, main use and invitations. The
+ * generated address preview `app.<domain>/<slug>`, team size, main use and invitations across
+ * three steps. The
  * gateway's address refusals (`organization.slug-invalid`, `organization.slug-reserved`,
  * `organization.slug-taken`) show on the name. Once created, the session moves to the new
  * organization, its logo is uploaded, and `/<slug>?onboarding=start` opens the onboarding
@@ -162,6 +187,7 @@ interface CreateModel {
   imports: [
     CwAlert,
     CwAlertDescription,
+    CwBadge,
     CwButton,
     CwCard,
     CwInput,
@@ -169,12 +195,26 @@ interface CreateModel {
     CwRadioGroupItem,
     CwSelect,
     CwSelectOption,
-    CwTextarea,
+    CwStep,
+    CwStepper,
     FormField,
     NgIcon,
     RouterLink,
   ],
-  providers: [OrganizationCreateStore],
+  providers: [
+    OrganizationCreateStore,
+    provideCwStepperLabels(() => ({
+      step: $localize`:@@onboarding.wizard.stepper.step:step`,
+      done: $localize`:@@onboarding.wizard.stepper.done:done`,
+      current: $localize`:@@onboarding.wizard.stepper.current:current`,
+      todo: $localize`:@@onboarding.wizard.stepper.todo:to come`,
+      error: $localize`:@@onboarding.wizard.stepper.error:failed`,
+      optional: $localize`:@@onboarding.wizard.stepper.optional:(optional)`,
+      position: $localize`:@@onboarding.wizard.stepper.position:Step`,
+      of: $localize`:@@onboarding.wizard.stepper.of:of`,
+      ariaLabel: $localize`:@@onboarding.wizard.steps:Steps`,
+    })),
+  ],
   templateUrl: './organization-create-page.component.html',
 })
 export class OrganizationCreatePage {
@@ -246,6 +286,55 @@ export class OrganizationCreatePage {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
   /**
+   * Property injector
+   *
+   * @description
+   * Render context used to focus the newly opened step.
+   *
+   * @type {Injector}
+   * @readonly
+   */
+  private readonly injector: Injector = inject(Injector);
+
+  /**
+   * Property stepHeading
+   *
+   * @description
+   * The current step heading, focused after moving between steps.
+   *
+   * @type {Signal<ElementRef<HTMLHeadingElement>>}
+   * @readonly
+   */
+  private readonly stepHeading: Signal<ElementRef<HTMLHeadingElement>> =
+    viewChild.required<ElementRef<HTMLHeadingElement>>('stepHeading');
+
+  /**
+   * Property step
+   *
+   * @description
+   * The current step of the draft.
+   *
+   * @type {WritableSignal<CreationStep>}
+   * @readonly
+   */
+  protected readonly step: WritableSignal<CreationStep> = signal(0);
+
+  /**
+   * Property steps
+   *
+   * @description
+   * Localized labels of the three steps, in order.
+   *
+   * @type {readonly [string, string, string]}
+   * @readonly
+   */
+  protected readonly steps: readonly [string, string, string] = [
+    $localize`:@@auth.organization-create.step-organization:Organization`,
+    $localize`:@@auth.organization-create.step-team:Team`,
+    $localize`:@@auth.organization-create.step-invitations:Invitations`,
+  ];
+
+  /**
    * Property initials
    *
    * @description
@@ -313,14 +402,13 @@ export class OrganizationCreatePage {
     name: '',
     teamSize: '6-20',
     primaryUse: 'product-engineering',
-    invites: '',
   });
 
   /**
    * Property createForm
    *
    * @description
-   * Requires a name whose address has 2 characters at least, and valid invited addresses.
+   * Requires a name whose address has at least two characters.
    *
    * @type {FieldTree<CreateModel>}
    * @readonly
@@ -334,14 +422,119 @@ export class OrganizationCreatePage {
         ? { kind: 'slug', message: this.slugInvalidMessage }
         : undefined,
     );
-    validate(path.invites, (context: FieldContext<string>) =>
-      splitEmails(context.value()).some((item: string) => !EMAIL_PATTERN.test(item))
-        ? {
-            kind: 'emails',
-            message: $localize`:@@auth.organization-create.invites-invalid:Check the addresses: one of them is not an email address.`,
-          }
-        : undefined,
-    );
+  });
+
+  /**
+   * Property inviteEmails
+   *
+   * @description
+   * Distinct validated addresses, in the order they were added.
+   *
+   * @type {WritableSignal<readonly string[]>}
+   * @readonly
+   */
+  protected readonly inviteEmails: WritableSignal<readonly string[]> = signal([]);
+
+  /**
+   * Property inviteModel
+   *
+   * @description
+   * The invitation email being typed.
+   *
+   * @type {WritableSignal<InviteModel>}
+   * @readonly
+   */
+  private readonly inviteModel: WritableSignal<InviteModel> = signal({ email: '' });
+
+  /**
+   * Property inviteProblem
+   *
+   * @description
+   * A gateway refusal concerning the invitation list.
+   *
+   * @type {WritableSignal<string | null>}
+   * @readonly
+   */
+  private readonly inviteProblem: WritableSignal<string | null> = signal(null);
+
+  /**
+   * Property inviteForm
+   *
+   * @description
+   * Validates a pending address without requiring an invitation.
+   *
+   * @type {FieldTree<InviteModel>}
+   * @readonly
+   */
+  protected readonly inviteForm: FieldTree<InviteModel> = form(this.inviteModel, (path) => {
+    disabled(path.email, { when: (): boolean => this.store.creating() || this.signingOut() });
+    validate(path.email, (context: FieldContext<string>) => {
+      const addresses: readonly string[] = splitAddresses(context.value());
+      if (addresses.length === 0) return undefined;
+      if (!addresses.every(isInviteAddress)) {
+        return {
+          kind: 'email',
+          message: $localize`:@@auth.organization-create.invites-invalid:Enter a valid email address.`,
+        };
+      }
+      const additions: readonly string[] = this.newInvites(addresses);
+      if (additions.length === 0) {
+        return {
+          kind: 'duplicate',
+          message: $localize`:@@auth.organization-create.invite-duplicate:This email address is already in the list.`,
+        };
+      }
+      if (this.inviteEmails().length + additions.length > createOrganizationBodyInviteEmailsMax) {
+        return {
+          kind: 'capacity',
+          message: $localize`:@@auth.organization-create.invite-maximum:You can add up to ${createOrganizationBodyInviteEmailsMax}:count: email addresses.`,
+        };
+      }
+      return undefined;
+    });
+  });
+
+  /**
+   * Property inviteError
+   *
+   * @description
+   * The refusal to show under the invitation input, if any.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly inviteError: Signal<string | null> = computed(() =>
+    this.inviteForm.email().touched()
+      ? (this.inviteForm.email().errors()[0]?.message ?? this.inviteProblem())
+      : this.inviteProblem(),
+  );
+
+  /**
+   * Property inviteSuggestion
+   *
+   * @description
+   * Completes an unfinished domain using only addresses already added to this draft.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly inviteSuggestion: Signal<string | null> = computed(() => {
+    const email: string = this.inviteModel().email.trim();
+    const separator: number = email.lastIndexOf('@');
+    if (separator <= 0 || isInviteAddress(email)) return null;
+
+    const prefix: string = email.toLowerCase();
+    for (const added of this.inviteEmails()) {
+      const suggestion: string = email.slice(0, separator) + added.slice(added.lastIndexOf('@'));
+      if (
+        suggestion.toLowerCase().startsWith(prefix) &&
+        isInviteAddress(suggestion) &&
+        !this.hasInvite(suggestion)
+      ) {
+        return suggestion;
+      }
+    }
+    return null;
   });
 
   /**
@@ -553,18 +746,136 @@ export class OrganizationCreatePage {
   }
 
   /**
+   * Method previousStep
+   *
+   * @description
+   * Returns to the preceding step without changing the draft.
+   */
+  protected previousStep(): void {
+    const step: CreationStep = this.step();
+    if (step > 0) this.showStep(step === 2 ? 1 : 0);
+  }
+
+  /**
+   * Method completeInvite
+   *
+   * @description
+   * Fills the proposed address so it can be checked before being added.
+   *
+   * @param {string} address - The suggested address.
+   */
+  protected completeInvite(address: string): void {
+    this.inviteModel.set({ email: address });
+    this.inviteForm.email().focusBoundControl();
+  }
+
+  /**
+   * Method addInviteOnEnter
+   *
+   * @description
+   * Lets Enter act on a typed address without submitting the organization.
+   *
+   * @param {Event} event - The key pressed in the invitation field.
+   */
+  protected addInviteOnEnter(event: Event): void {
+    if (event instanceof KeyboardEvent && event.isComposing) return;
+    event.preventDefault();
+    const suggestion: string | null = this.inviteSuggestion();
+    if (suggestion === null) this.addInvite();
+    else this.completeInvite(suggestion);
+  }
+
+  /**
+   * Method addInvite
+   *
+   * @description
+   * Adds the address to the draft and keeps the field ready for the next one.
+   */
+  protected addInvite(): void {
+    this.commitInvite();
+    this.inviteForm.email().focusBoundControl();
+  }
+
+  /**
+   * Method pasteInvites
+   *
+   * @description
+   * Preserves multiline lists pasted into the single-line input.
+   *
+   * @param {Event} event - The paste in the invitation field.
+   */
+  protected pasteInvites(event: Event): void {
+    if (!(event instanceof ClipboardEvent)) return;
+    const text: string = event.clipboardData?.getData('text/plain') ?? '';
+    const field: EventTarget | null = event.currentTarget;
+    if (!(field instanceof HTMLInputElement) || !/[\r\n]/u.test(text)) return;
+    event.preventDefault();
+    field.setRangeText(
+      splitAddresses(text).join(', '),
+      field.selectionStart ?? field.value.length,
+      field.selectionEnd ?? field.value.length,
+      'end',
+    );
+    this.inviteModel.set({ email: field.value });
+  }
+
+  /**
+   * Method removeInvite
+   *
+   * @description
+   * Removes a pending invitation from the draft.
+   *
+   * @param {string} address - The address to remove.
+   */
+  protected removeInvite(address: string): void {
+    this.inviteEmails.update((addresses: readonly string[]) =>
+      addresses.filter((email: string) => email !== address),
+    );
+    this.inviteProblem.set(null);
+    this.inviteForm.email().focusBoundControl();
+  }
+
+  /**
+   * Method removeInviteLabel
+   *
+   * @description
+   * Names the remove button after its invitation address.
+   *
+   * @param {string} email - The address in the draft.
+   * @returns {string} The accessible name.
+   */
+  protected removeInviteLabel(email: string): string {
+    return $localize`:@@onboarding.invite.remove:Remove ${email}:email:`;
+  }
+
+  /**
    * Method create
    *
    * @description
-   * Creates the organization and opens its workspace.
+   * Advances the draft, then creates the organization on the last step only.
    *
    * @param {Event} event - The submit event.
    * @returns {Promise<void>} Resolves once handled.
    */
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.signingOut()) return;
+    if (this.signingOut() || this.store.creating()) return;
     this.unavailable.set(false);
+    const step: CreationStep = this.step();
+    if (step === 0) {
+      const name: ReturnType<FieldTree<string>> = this.createForm.name();
+      name.markAsTouched();
+      if (name.invalid()) name.focusBoundControl();
+      else this.showStep(1);
+      return;
+    }
+    if (step === 1) {
+      this.showStep(2);
+      return;
+    }
+    if (!this.commitInvite()) return;
+    this.inviteProblem.set(null);
+
     await submit(this.createForm, {
       action: async (fields: FieldTree<CreateModel>) => {
         const value: CreateModel = this.model();
@@ -572,7 +883,7 @@ export class OrganizationCreatePage {
           name: value.name.trim(),
           teamSize: value.teamSize,
           primaryUse: value.primaryUse,
-          inviteEmails: splitEmails(value.invites),
+          inviteEmails: this.inviteEmails(),
           logo: this.logo()?.file ?? null,
         });
         if (result.ok) {
@@ -594,32 +905,131 @@ export class OrganizationCreatePage {
         }
         switch (result.problem.code) {
           case 'organization.slug-invalid':
-            return serverError(fields.name, this.slugInvalidMessage);
+            return this.showNameError(fields.name, this.slugInvalidMessage);
           case 'organization.slug-reserved':
-            return serverError(
+            return this.showNameError(
               fields.name,
               $localize`:@@auth.organization-create.slug-reserved:This address is reserved: choose another name.`,
             );
           case 'organization.slug-taken':
-            return serverError(
+            return this.showNameError(
               fields.name,
               $localize`:@@auth.organization-create.slug-taken:This address is already used: choose another name.`,
             );
           case 'invitation.daily-limit-reached':
-            return serverError(
-              fields.invites,
+            this.inviteProblem.set(
               $localize`:@@auth.organization-create.invites-limit:Too many invitations today: invite fewer people, or invite them later from the settings.`,
             );
+            this.inviteForm.email().focusBoundControl();
+            return undefined;
           default:
             this.unavailable.set(true);
             return undefined;
         }
       },
-      onInvalid: (fields: FieldTree<CreateModel>) => {
-        focusFirstError(fields);
+      onInvalid: (): void => {
+        this.showStep(0, true);
       },
     });
-    if (!this.destroyRef.destroyed) focusFirstError(this.createForm);
+  }
+
+  /**
+   * Method hasInvite
+   *
+   * @description
+   * Looks for an already entered address regardless of case.
+   *
+   * @param {string} address - The trimmed address.
+   * @returns {boolean} Whether the draft contains that address.
+   */
+  private hasInvite(address: string): boolean {
+    const key: string = address.toLowerCase();
+    return this.inviteEmails().some((email: string) => email.toLowerCase() === key);
+  }
+
+  /**
+   * Method newInvites
+   *
+   * @description
+   * Keeps new, distinct addresses from the input, preserving their order and original case.
+   *
+   * @param {readonly string[]} addresses - The addresses under consideration.
+   * @returns {readonly string[]} The addresses to append.
+   */
+  private newInvites(addresses: readonly string[]): readonly string[] {
+    const used: Set<string> = new Set<string>(
+      this.inviteEmails().map((address: string) => address.toLowerCase()),
+    );
+    return addresses.filter((address: string) => {
+      const key: string = address.toLowerCase();
+      if (used.has(key)) return false;
+      used.add(key);
+      return true;
+    });
+  }
+
+  /**
+   * Method commitInvite
+   *
+   * @description
+   * Adds a valid pending address, accepts an empty field and focuses any invalid input.
+   *
+   * @returns {boolean} Whether the draft can proceed.
+   */
+  private commitInvite(): boolean {
+    const field: ReturnType<FieldTree<string>> = this.inviteForm.email();
+    if (field.invalid()) {
+      field.markAsTouched();
+      field.focusBoundControl();
+      return false;
+    }
+    const additions: readonly string[] = this.newInvites(splitAddresses(field.value()));
+    if (additions.length > 0) {
+      this.inviteEmails.update((addresses: readonly string[]) => [...addresses, ...additions]);
+      this.inviteModel.set({ email: '' });
+      this.inviteProblem.set(null);
+    }
+    this.inviteForm().reset();
+    return true;
+  }
+
+  /**
+   * Method showStep
+   *
+   * @description
+   * Moves to the selected step and focuses its heading, or the name after a refused creation.
+   *
+   * @param {CreationStep} step - The step to show.
+   * @param {boolean} [focusName] - Whether to focus the name instead of the heading.
+   */
+  private showStep(step: CreationStep, focusName: boolean = false): void {
+    if (this.destroyRef.destroyed) return;
+    this.step.set(step);
+    afterNextRender(
+      (): void => {
+        if (focusName) this.createForm.name().focusBoundControl();
+        else this.stepHeading().nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /**
+   * Method showNameError
+   *
+   * @description
+   * Returns to the name with a server validation error attached to it.
+   *
+   * @param {FieldTree<string>} name - The organization name field.
+   * @param {string} message - The localized refusal.
+   * @returns {ValidationError.WithOptionalFieldTree} The error applied by Signal Forms.
+   */
+  private showNameError(
+    name: FieldTree<string>,
+    message: string,
+  ): ValidationError.WithOptionalFieldTree {
+    this.showStep(0, true);
+    return serverError(name, message);
   }
 
   /**

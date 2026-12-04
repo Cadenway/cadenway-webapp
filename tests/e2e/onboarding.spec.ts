@@ -560,10 +560,56 @@ test('a new organization opens the assistant, which provisions the space and sho
   await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'My organizations' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await page.getByLabel('Organization name').fill('Atelier Nord');
-  await page.getByRole('button', { name: 'Create the organization' }).click();
+  const organizationName = page.getByLabel('Organization name');
+  const continueCreation = page.getByRole('button', { name: 'Continue', exact: true });
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  const create = page.getByRole('button', { name: 'Create the organization', exact: true });
+  const teamSize = page.getByRole('radio', { name: /21–100/u });
+  const email = page.getByLabel('Email address', { exact: true });
+  const invitedEmail = 'nora.robert@ateliernord.fr';
+
+  await expect(create).toHaveCount(0);
+  await organizationName.fill('Atelier Nord');
+  await continueCreation.click();
+  await teamSize.click();
+  await continueCreation.click();
+  await email.fill(invitedEmail);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible();
+  await expect(email).toHaveValue('');
+
+  await back.click();
+  await back.click();
+  await expect(organizationName).toHaveValue('Atelier Nord');
+  await continueCreation.click();
+  await expect(teamSize).toBeChecked();
+  await continueCreation.click();
+  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible();
+  const secondEmail = 'ines.robert@ateliernord.fr';
+  const thirdEmail = 'lumen@atelier.example';
+  await email.evaluate((input, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    input.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }),
+    );
+  }, [invitedEmail.toUpperCase(), secondEmail, thirdEmail].join('\n'));
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText(secondEmail, { exact: true })).toBeVisible();
+  await expect(page.getByText(thirdEmail, { exact: true })).toBeVisible();
+  expect(gateway.calls).not.toContain('POST /v1/organizations');
+  expect(gateway.calls).not.toContain('POST /v1/invitations');
+  await create.click();
 
   await expect(page).toHaveURL(/\/atelier-nord\?onboarding=start$/);
+  expect(gateway.bodies.get('POST /v1/organizations')).toEqual([
+    {
+      name: 'Atelier Nord',
+      teamSize: '21-100',
+      primaryUse: 'product-engineering',
+      inviteEmails: [invitedEmail, secondEmail, thirdEmail],
+    },
+  ]);
   const wizard = page.getByTestId('onboarding-wizard');
   await expect(wizard.getByRole('heading', { name: 'Welcome to Atelier Nord' })).toBeVisible();
   // The launch is durable only once the first draft is saved: the parameter stays until then.
