@@ -25,6 +25,19 @@
       </cw-alert>
     }
 
+    @if (providers().length > 0) {
+      <cw-provider-buttons
+        [providers]="providers()"
+        [busy]="flow.federatedStarting() || signupForm().submitting()"
+        (selected)="startProvider($event)"
+      />
+      <div class="flex items-center gap-3 text-xs text-muted-foreground" role="separator">
+        <div class="h-px flex-1 bg-border"></div>
+        <span i18n="@@auth.signup.email-separator">or with your email address</span>
+        <div class="h-px flex-1 bg-border"></div>
+      </div>
+    }
+
     <form class="flex flex-col gap-4" novalidate (submit)="create($event)">
       <div class="flex flex-col gap-2">
         <label for="su-name" class="text-sm leading-none font-medium" i18n="@@auth.signup.name"
@@ -62,6 +75,8 @@
           id="su-email"
           type="email"
           autocomplete="email"
+          i18n-placeholder="@@auth.email-placeholder"
+          placeholder="example@domain.example"
           aria-describedby="su-email-help"
           [formField]="signupForm.email"
         />
@@ -193,6 +208,7 @@
         cwButton
         type="submit"
         class="w-full"
+        [disabled]="flow.federatedStarting()"
         [loading]="signupForm().submitting()"
         i18n="@@auth.signup.submit"
       >

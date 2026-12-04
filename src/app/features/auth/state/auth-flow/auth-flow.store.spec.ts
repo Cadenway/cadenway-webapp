@@ -11,7 +11,7 @@ import type {
 } from '../../models/session/session.interface';
 import { RememberedAccountsService } from '../../services/remembered-accounts/remembered-accounts.service';
 import { WriteOutcomeUnknownError } from '../../services/session-lock/write-outcome-unknown.error';
-import { AuthFlowStore, type SessionResult } from './auth-flow.store';
+import { AuthFlowStore, type SessionResult, type StepResult } from './auth-flow.store';
 
 /**
  * Constant camille
@@ -296,6 +296,55 @@ describe('AuthFlowStore', () => {
     release('https://github.com/login/oauth');
     await expect(first).resolves.toEqual({ ok: true, value: 'https://github.com/login/oauth' });
     expect(store.federatedStarting()).toBe(false);
+  });
+
+  it('discovers sign-up availability separately and passes cancellation to the request', async () => {
+    const unavailable: HttpErrorResponse = problem(503, 'auth.federated-unavailable');
+    const enabledSignUpProviders: Mock<AuthApi['enabledSignUpProviders']> = vi
+      .fn<AuthApi['enabledSignUpProviders']>()
+      .mockRejectedValueOnce(unavailable)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(['github']);
+    const store: AuthFlowStore = setup({ enabledSignUpProviders });
+    const signal: AbortSignal = new AbortController().signal;
+
+    await expect(store.enabledSignUpProviders(signal)).rejects.toBe(unavailable);
+    expect(enabledSignUpProviders).toHaveBeenNthCalledWith(1, signal);
+    await expect(store.enabledSignUpProviders()).resolves.toEqual([]);
+    await expect(store.enabledSignUpProviders()).resolves.toEqual(['github']);
+  });
+
+  it('shares the redirect lock with sign-in and lets sign-up retry after a refusal', async () => {
+    const url: string = 'https://github.com/login/oauth';
+    let refuse: (error: HttpErrorResponse) => void = () => undefined;
+    const startFederatedSignUp: Mock<AuthApi['startFederatedSignUp']> = vi
+      .fn<AuthApi['startFederatedSignUp']>()
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((_, reject: (error: HttpErrorResponse) => void) => {
+            refuse = reject;
+          }),
+      )
+      .mockResolvedValueOnce(url);
+    const startFederatedSignIn: Mock<AuthApi['startFederatedSignIn']> = vi.fn();
+    const store: AuthFlowStore = setup({ startFederatedSignIn, startFederatedSignUp });
+    store.setReturnUrl('/invite/atelier-nord');
+
+    const first: Promise<StepResult<string> | null> = store.startFederatedSignUp();
+    expect(store.federatedStarting()).toBe(true);
+    await expect(store.startFederatedSignUp()).resolves.toBeNull();
+    await expect(store.startFederatedSignIn('github')).resolves.toBeNull();
+    expect(startFederatedSignUp).toHaveBeenCalledOnce();
+    expect(startFederatedSignIn).not.toHaveBeenCalled();
+
+    refuse(problem(503, 'auth.federated-unavailable'));
+    await expect(first).resolves.toMatchObject({
+      ok: false,
+      problem: { status: 503, code: 'auth.federated-unavailable' },
+    });
+    expect(store.federatedStarting()).toBe(false);
+    await expect(store.startFederatedSignUp()).resolves.toEqual({ ok: true, value: url });
+    expect(store.returnUrl()).toBe('/invite/atelier-nord');
   });
 
   it('verifies a sign-up with the password typed in the form', async () => {

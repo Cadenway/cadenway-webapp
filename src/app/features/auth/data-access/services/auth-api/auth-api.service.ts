@@ -289,6 +289,56 @@ export class AuthApi {
   }
 
   /**
+   * Method enabledSignUpProviders
+   *
+   * @description
+   * Lists providers that can create a new account. Only GitHub is supported here.
+   *
+   * @param {AbortSignal} [signal] - Cancels the provider discovery request.
+   * @returns {Promise<readonly FederatedProvider[]>} The available sign-up providers.
+   */
+  public async enabledSignUpProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]> {
+    signal?.throwIfAborted();
+    const request: Observable<EnabledSignInProviders> = this.auth.listEnabledSignUpProviders();
+    const { providers }: EnabledSignInProviders = await firstValueFrom(
+      signal === undefined
+        ? request
+        : request.pipe(
+            takeUntil(
+              fromEvent(signal, 'abort').pipe(
+                map((): never => {
+                  throw signal.reason;
+                }),
+              ),
+            ),
+          ),
+    );
+    return providers.some(({ provider }: EnabledSignInProvider): boolean => provider === 'github')
+      ? ['github']
+      : [];
+  }
+
+  /**
+   * Method startFederatedSignUp
+   *
+   * @description
+   * Starts the GitHub sign-up flow after the person accepts the terms.
+   *
+   * @returns {Promise<string>} The checked HTTPS authorization URL.
+   */
+  public async startFederatedSignUp(): Promise<string> {
+    return providerDestination(
+      await firstValueFrom(
+        this.auth.startFederatedSignUp({
+          provider: 'github',
+          acceptTerms: true,
+          language: this.locale.current,
+        }),
+      ),
+    );
+  }
+
+  /**
    * Method startFederatedSignIn
    *
    * @description
