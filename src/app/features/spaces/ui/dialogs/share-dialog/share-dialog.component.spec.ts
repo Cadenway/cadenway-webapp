@@ -283,6 +283,7 @@ describe('ShareDialog', () => {
     expect(api['read']).toHaveBeenCalledWith('l-sprint14', 'sp-product', expect.any(AbortSignal));
     expect(text()).toContain('Share “Sprint 14”');
     expect(text()).toContain('Invite people from the organization or external guests.');
+    expect(emailField()?.placeholder).toBe('example@domain.example');
     expect(document.querySelectorAll('[data-testid="share-person"]')).toHaveLength(3);
     expect(text()).toContain('Owner');
     expect(text()).toContain('Guest');

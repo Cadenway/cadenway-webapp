@@ -10,7 +10,7 @@ The layout draws no card and fixes no width. Each screen owns its card and its w
 
 | Slot            | Token                      | Rendered                                                 |
 | --------------- | -------------------------- | -------------------------------------------------------- |
-| `headerActions` | `AUTH_HEADER_ACTIONS_SLOT` | Right of the header (theme toggle, host name)            |
+| `headerActions` | `AUTH_HEADER_ACTIONS_SLOT` | Right of the header (theme toggle)                       |
 | `footerLinks`   | `AUTH_FOOTER_LINKS_SLOT`   | The footer (workspace name, Privacy, Terms of use, Help) |
 
 Contributions render in ascending `order` through `NgComponentOutlet` with their `inputs`. An empty slot renders nothing: without footer links there is no footer landmark. Every contribution goes in the `providers` of the route that loads `AuthLayout`; a child route cannot add to a slot (see the [slot contract](../../shared/layout-slot/README.md#contract)).
