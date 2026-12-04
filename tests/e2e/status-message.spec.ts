@@ -197,6 +197,8 @@ test('the status icon picker fits in the profile on a narrow phone', async ({ pa
 
   await page.getByTestId('status-message-icon').getByRole('button').click();
   const icons = page.getByRole('listbox', { name: 'Message icon' });
+  await expect(icons).toHaveCSS('grid-template-columns', '32px 32px 32px 32px 32px 32px');
+  await expect(icons).toHaveCSS('gap', '8px');
   await expect(icons).toBeInViewport({ ratio: 1 });
   await expect(icons.getByRole('option')).toHaveCount(30);
 });

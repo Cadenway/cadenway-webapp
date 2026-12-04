@@ -1,4 +1,6 @@
-import { Component, computed, input, type InputSignal, type Signal } from '@angular/core';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { Component, computed, inject, input, type InputSignal, type Signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { type FieldTree, FormField } from '@angular/forms/signals';
 import {
   CwAutocomplete,
@@ -15,6 +17,7 @@ import {
 } from '@cadenway/ui/components/input-group';
 import { CwToggleGroup, CwToggleGroupItem } from '@cadenway/ui/components/toggle-group';
 import { NgIcon } from '@ng-icons/core';
+import { map } from 'rxjs';
 
 import {
   STATUS_MESSAGE_CLEAR_AFTER,
@@ -50,9 +53,8 @@ export type StatusMessageEditorLayout = 'dialog' | 'card';
  * 227-251), bound to the caller's Signal Forms `form`, which owns the draft and its rules:
  *
  * - The icon button at the start of the field (`cw-icon-picker`, titled `Choose the icon`) opens
- *   the 18 pictograms, six per row, a `Message icon` listbox; the arrows move, a click, Enter or
- *   Space picks and closes it, the focus returning to the button, named
- *   `Message icon: <name>. Change`.
+ *   the pictograms in a `Message icon` listbox. The arrows move, a click, Enter or Space picks
+ *   and closes it, and focus returns to the button, named `Message icon: <name>. Change`.
  * - The text field (`What are you doing?`) takes 80 UTF-16 code units at most (`maxlength`) and
  *   counts them (`n / 80`, the field's description), `maxlength` coming from the form's rules;
  *   the form's error shows under it once touched.
@@ -152,6 +154,23 @@ export class StatusMessageEditor {
    * @readonly
    */
   protected readonly icons: readonly StatusMessageIconOption[] = STATUS_MESSAGE_ICONS;
+
+  /**
+   * Property iconColumns
+   *
+   * @description
+   * The picker drops one column below 360 px to leave room beside the profile field's inset.
+   * The picker uses the same count for the visible grid and vertical arrow navigation.
+   *
+   * @type {Signal<number>}
+   * @readonly
+   */
+  protected readonly iconColumns: Signal<number> = toSignal(
+    inject(BreakpointObserver)
+      .observe('(max-width: 359.98px)')
+      .pipe(map((state) => (state.matches ? 6 : 7))),
+    { initialValue: 7 },
+  );
 
   /**
    * Property matchingPresets
