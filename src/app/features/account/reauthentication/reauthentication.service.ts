@@ -6,6 +6,7 @@ import { type ApiProblem, readProblem } from '@core/api';
 import { ReauthenticationApi } from '../data-access/services/reauthentication-api/reauthentication-api.service';
 import type {
   ReauthenticationAnswer,
+  ReauthenticationEmailDelivery,
   ReauthenticationFailure,
   ReauthenticationMethod,
   ReauthenticationPrompt,
@@ -99,9 +100,8 @@ function problemOf(error: unknown): ApiProblem | null {
  * Function methodFrom
  *
  * @description
- * The method `details.methods` of a `403 auth.reauthentication-required` asks for: the code when
- * it lists `authenticator-app`, the password when it lists `password`; a method the application
- * does not know is ignored, as the contract asks.
+ * The proof required by Identity, with a combined challenge taking priority when two codes are
+ * required. Unknown methods are ignored so that their refusal reaches the operation's caller.
  *
  * @param {ApiProblem | null} problem - The gateway problem.
  * @returns {ReauthenticationMethod | null} The method, or null when this is no such refusal.
@@ -110,8 +110,24 @@ function methodFrom(problem: ApiProblem | null): ReauthenticationMethod | null {
   if (problem?.status !== 403 || problem.code !== REQUIRED_CODE) return null;
   const methods: unknown = problem.details?.['methods'];
   if (!Array.isArray(methods)) return null;
+  if (methods.includes('email-code-and-authenticator-app'))
+    return 'email-code-and-authenticator-app';
   if (methods.includes('authenticator-app')) return 'code';
+  if (methods.includes('email-code')) return 'email-code';
   return methods.includes('password') ? 'password' : null;
+}
+
+/**
+ * Function initialPrompt
+ *
+ * @description
+ * Starts a challenge without retaining a receipt or error from a previous method.
+ *
+ * @param {ReauthenticationMethod} method - The proof Identity requires.
+ * @returns {ReauthenticationPrompt} The empty prompt for that method.
+ */
+function initialPrompt(method: ReauthenticationMethod): ReauthenticationPrompt {
+  return { method, pending: false, failure: null, remainingAttempts: null, emailDelivery: null };
 }
 
 /**
@@ -129,6 +145,12 @@ function failureFrom(problem: ApiProblem | null): ReauthenticationFailure {
       return 'password-incorrect';
     case 'auth.two-step-code-invalid':
       return 'code-incorrect';
+    case 'auth.code-invalid':
+      return 'email-code-incorrect';
+    case 'auth.code-expired':
+      return 'email-code-expired';
+    case 'auth.code-throttled':
+      return 'email-code-throttled';
     case 'auth.account-locked':
     case 'auth.two-step-locked':
       return 'locked';
@@ -157,14 +179,14 @@ function remainingAttemptsFrom(problem: ApiProblem | null): number | null {
  * @description
  * Repeats an operation the gateway refused for want of a recent authentication. `run(operation)`
  * calls it; when it rejects with `403 auth.reauthentication-required`, the service shows the
- * reauthentication dialog asking for what `details.methods` lists (the authenticator code for an
- * account with two-step verification, otherwise the password), calls `reauthenticate`, then
- * calls the operation once more and returns or rejects with that second result. Any other
- * rejection passes through untouched. Closing the dialog rejects with
+ * reauthentication dialog with the proof in `details.methods`. Email challenges let the person
+ * request a code at the address Identity has verified. Once `reauthenticate` accepts the proof,
+ * the service calls the operation once more and returns or rejects with that second result. Any
+ * other rejection passes through untouched. Closing the dialog rejects with
  * `ReauthenticationCancelledError`. Operations refused while the dialog is open wait for the same
- * confirmation. A refused answer keeps the dialog open with the reason (wrong password or code,
- * lockout, gateway unavailable); `403` with other methods (a password sent for an account with
- * two-step verification) or `409 auth.two-step-not-enabled` switches what it asks for. A `401`
+ * confirmation. A refused request or answer keeps the dialog open with the reason. A new
+ * method from Identity replaces the active challenge, and a legacy
+ * `409 auth.two-step-not-enabled` on an authenticator-only challenge falls back to the password. A `401`
  * (the session ended) closes the dialog, rejects the waiting operations with
  * `ReauthenticationCancelledError` and opens `/login?next=<current address>`. It is not
  * provided automatically: `provideReauthentication()` gives it to a settings route together with
@@ -177,7 +199,7 @@ export class ReauthenticationService {
    * Property api
    *
    * @description
-   * Data access of `reauthenticate`.
+   * Data access for requesting and verifying the proof.
    *
    * @type {ReauthenticationApi}
    * @readonly
@@ -254,6 +276,42 @@ export class ReauthenticationService {
   }
 
   /**
+   * Method requestEmailCode
+   *
+   * @description
+   * Requests a code for the active email challenge. The gateway chooses the address and limits
+   * how often this session can request another code.
+   *
+   * @returns {Promise<void>} Resolves when the receipt or failure is shown.
+   */
+  public async requestEmailCode(): Promise<void> {
+    const prompt: ReauthenticationPrompt | null = this.question();
+    const waiting: Waiting | null = this.waiting();
+    if (
+      prompt === null ||
+      waiting === null ||
+      prompt.pending ||
+      (prompt.method !== 'email-code' && prompt.method !== 'email-code-and-authenticator-app')
+    ) {
+      return;
+    }
+
+    this.question.set({ ...prompt, pending: true, failure: null, remainingAttempts: null });
+    try {
+      const emailDelivery: ReauthenticationEmailDelivery = await this.api.requestEmailCode();
+      this.question.set({
+        ...prompt,
+        pending: false,
+        failure: null,
+        remainingAttempts: null,
+        emailDelivery,
+      });
+    } catch (error: unknown) {
+      this.showRefusal(readProblem(error), prompt, waiting);
+    }
+  }
+
+  /**
    * Method answer
    *
    * @description
@@ -261,7 +319,7 @@ export class ReauthenticationService {
    * again; on a refusal the dialog stays open with the reason, or asks for the other method; on a
    * `401` the waiting operations are cancelled and the person goes to sign-in.
    *
-   * @param {ReauthenticationAnswer} answer - The password or the code.
+   * @param {ReauthenticationAnswer} answer - The password or required codes.
    * @returns {Promise<void>} Resolves once the gateway answered.
    */
   public async answer(answer: ReauthenticationAnswer): Promise<void> {
@@ -272,26 +330,7 @@ export class ReauthenticationService {
     try {
       await this.api.reauthenticate(answer);
     } catch (error: unknown) {
-      const problem: ApiProblem | null = readProblem(error);
-      if (problem?.status === 401) {
-        this.question.set(null);
-        this.waiting.set(null);
-        waiting.reject(new ReauthenticationCancelledError());
-        void this.router.navigate(['/login'], { queryParams: { next: this.router.url } });
-        return;
-      }
-      const switched: ReauthenticationMethod | null =
-        problem?.code === 'auth.two-step-not-enabled' ? 'password' : methodFrom(problem);
-      this.question.set(
-        switched !== null && switched !== prompt.method
-          ? { method: switched, pending: false, failure: null, remainingAttempts: null }
-          : {
-              method: prompt.method,
-              pending: false,
-              failure: failureFrom(problem),
-              remainingAttempts: remainingAttemptsFrom(problem),
-            },
-      );
+      this.showRefusal(readProblem(error), prompt, waiting);
       return;
     }
     this.question.set(null);
@@ -304,7 +343,7 @@ export class ReauthenticationService {
    *
    * @description
    * Closes the dialog; the waiting operations reject with `ReauthenticationCancelledError`.
-   * Ignored while an answer is being checked.
+   * Ignored while an email code is being requested or an answer is being checked.
    */
   public cancel(): void {
     const waiting: Waiting | null = this.waiting();
@@ -312,6 +351,46 @@ export class ReauthenticationService {
     this.question.set(null);
     this.waiting.set(null);
     waiting.reject(new ReauthenticationCancelledError());
+  }
+
+  /**
+   * Method showRefusal
+   *
+   * @description
+   * Keeps the receipt for the active challenge on a retryable failure, clears it if Identity
+   * changes the method and cancels all waiting operations when the session has ended.
+   *
+   * @param {ApiProblem | null} problem - The gateway refusal, if one was received.
+   * @param {ReauthenticationPrompt} prompt - The challenge before the request.
+   * @param {Waiting} waiting - The operations awaiting confirmation.
+   */
+  private showRefusal(
+    problem: ApiProblem | null,
+    prompt: ReauthenticationPrompt,
+    waiting: Waiting,
+  ): void {
+    if (problem?.status === 401) {
+      this.question.set(null);
+      this.waiting.set(null);
+      waiting.reject(new ReauthenticationCancelledError());
+      void this.router.navigate(['/login'], { queryParams: { next: this.router.url } });
+      return;
+    }
+
+    const switched: ReauthenticationMethod | null =
+      problem?.code === 'auth.two-step-not-enabled' && prompt.method === 'code'
+        ? 'password'
+        : methodFrom(problem);
+    this.question.set(
+      switched !== null && switched !== prompt.method
+        ? initialPrompt(switched)
+        : {
+            ...prompt,
+            pending: false,
+            failure: failureFrom(problem),
+            remainingAttempts: remainingAttemptsFrom(problem),
+          },
+    );
   }
 
   /**
@@ -335,7 +414,7 @@ export class ReauthenticationService {
       },
     );
     this.waiting.set({ promise, resolve, reject });
-    this.question.set({ method, pending: false, failure: null, remainingAttempts: null });
+    this.question.set(initialPrompt(method));
     return promise;
   }
   // #endregion

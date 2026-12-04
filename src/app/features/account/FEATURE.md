@@ -79,9 +79,10 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   settings), `provideReauthentication()` and `withReauthenticationDialog()` (`overlays`, order 30).
 - `reauthentication` publishes `ReauthenticationService` and `ReauthenticationCancelledError`.
   `run(operation)` calls a guarded operation; when it rejects with
-  `403 auth.reauthentication-required`, the dialog asks for what `details.methods` lists (the
-  authenticator code when it lists `authenticator-app`, otherwise the password; unknown methods are
-  ignored), `AuthService.reauthenticate` opens the 10-minute window, and the operation runs once
+  `403 auth.reauthentication-required`, the dialog asks for the proof in `details.methods`.
+  An email challenge requests a code at the address Identity has verified. The combined challenge
+  requires both that code and the authenticator code. Unknown methods are ignored.
+  `AuthService.reauthenticate` opens the 10-minute window, and the operation runs once
   more, whose result or rejection `run` returns. Closing the dialog rejects with
   `ReauthenticationCancelledError`, which the caller shows nothing for. The service is provided by
   `provideReauthentication()` on the settings route, so the pages below it and the dialog share it.

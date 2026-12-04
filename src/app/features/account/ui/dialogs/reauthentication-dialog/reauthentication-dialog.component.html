@@ -7,7 +7,17 @@
 >
   <cw-dialog-header>
     <h2 cwDialogTitle i18n="@@account.reauthentication.title">Confirm it's you</h2>
-    @if (method() === 'code') {
+    @if (needsEmailCode()) {
+      @if (prompt()?.emailDelivery; as delivery) {
+        <p cwDialogDescription i18n="@@account.reauthentication.email-sent">
+          A verification code was sent to {{ delivery.email }}.
+        </p>
+      } @else {
+        <p cwDialogDescription i18n="@@account.reauthentication.email-description">
+          To confirm your identity, request a code sent to your verified email address.
+        </p>
+      }
+    } @else if (method() === 'code') {
       <p cwDialogDescription i18n="@@account.reauthentication.code-description">
         For your security, enter the 6-digit code from your authenticator app to continue.
       </p>
@@ -19,7 +29,60 @@
   </cw-dialog-header>
 
   <form id="reauthentication-form" class="flex flex-col gap-2" novalidate (submit)="send($event)">
-    @if (method() === 'code') {
+    @if (needsEmailCode() && prompt()?.emailDelivery) {
+      <label
+        for="reauthentication-email-code"
+        class="text-sm leading-none font-medium"
+        i18n="@@account.reauthentication.email-code-label"
+        >Email verification code</label
+      >
+      <cw-input-otp
+        [id]="'reauthentication-email-code'"
+        ariaLabel="Email verification code"
+        i18n-ariaLabel="@@account.reauthentication.email-code-label"
+        [formField]="emailCodeForm.code"
+        [ariaDescribedBy]="
+          (emailCodeForm.code().touched() && emailCodeForm.code().invalid()) || prompt()?.failure
+            ? 'reauthentication-help'
+            : ''
+        "
+      >
+        <cw-input-otp-group>
+          <cw-input-otp-slot [index]="0" />
+          <cw-input-otp-slot [index]="1" />
+          <cw-input-otp-slot [index]="2" />
+        </cw-input-otp-group>
+        <cw-input-otp-separator />
+        <cw-input-otp-group>
+          <cw-input-otp-slot [index]="3" />
+          <cw-input-otp-slot [index]="4" />
+          <cw-input-otp-slot [index]="5" />
+        </cw-input-otp-group>
+      </cw-input-otp>
+      <button
+        cwButton
+        type="button"
+        variant="ghost"
+        class="self-start"
+        [disabled]="prompt()?.pending ?? false"
+        (click)="requestEmailCode()"
+        i18n="@@account.reauthentication.email-resend"
+      >
+        Resend code
+      </button>
+    }
+    @if (
+      method() === 'code' ||
+      (method() === 'email-code-and-authenticator-app' && prompt()?.emailDelivery)
+    ) {
+      @if (method() === 'email-code-and-authenticator-app') {
+        <p
+          class="text-sm text-muted-foreground"
+          i18n="@@account.reauthentication.email-two-step-description"
+        >
+          Also enter the 6-digit code from your authenticator app.
+        </p>
+      }
       <label
         for="reauthentication-code"
         class="text-sm leading-none font-medium"
@@ -49,7 +112,7 @@
           <cw-input-otp-slot [index]="5" />
         </cw-input-otp-group>
       </cw-input-otp>
-    } @else {
+    } @else if (!needsEmailCode()) {
       <label
         for="reauthentication-password"
         class="text-sm leading-none font-medium"
@@ -72,13 +135,15 @@
     }
 
     @let fieldError =
-      method() === 'code'
-        ? codeForm.code().touched()
-          ? codeForm.code().errors()[0]?.message
-          : undefined
-        : passwordForm.password().touched()
-          ? passwordForm.password().errors()[0]?.message
-          : undefined;
+      needsEmailCode() && emailCodeForm.code().touched() && emailCodeForm.code().invalid()
+        ? emailCodeForm.code().errors()[0]?.message
+        : method() === 'code' || method() === 'email-code-and-authenticator-app'
+          ? codeForm.code().touched()
+            ? codeForm.code().errors()[0]?.message
+            : undefined
+          : passwordForm.password().touched()
+            ? passwordForm.password().errors()[0]?.message
+            : undefined;
     @if (fieldError || prompt()?.failure) {
       <p
         id="reauthentication-help"
@@ -117,6 +182,21 @@
                 >
               }
             }
+            @case ('email-code-incorrect') {
+              <span i18n="@@account.reauthentication.email-code-incorrect">
+                Incorrect or already used email code.
+              </span>
+            }
+            @case ('email-code-expired') {
+              <span i18n="@@account.reauthentication.email-code-expired">
+                This email code has expired. Request a new code.
+              </span>
+            }
+            @case ('email-code-throttled') {
+              <span i18n="@@account.reauthentication.email-code-throttled">
+                A code was requested recently. Try again in a moment.
+              </span>
+            }
             @case ('locked') {
               <span i18n="@@account.reauthentication.locked"
                 >Too many attempts. Try again in 15 minutes.</span
@@ -144,14 +224,26 @@
     >
       Cancel
     </button>
-    <button
-      cwButton
-      type="submit"
-      form="reauthentication-form"
-      [loading]="prompt()?.pending ?? false"
-      i18n="@@account.reauthentication.confirm"
-    >
-      Confirm
-    </button>
+    @if (needsEmailCode() && !prompt()?.emailDelivery) {
+      <button
+        cwButton
+        type="button"
+        [loading]="prompt()?.pending ?? false"
+        (click)="requestEmailCode()"
+        i18n="@@account.reauthentication.email-send"
+      >
+        Send code
+      </button>
+    } @else {
+      <button
+        cwButton
+        type="submit"
+        form="reauthentication-form"
+        [loading]="prompt()?.pending ?? false"
+        i18n="@@account.reauthentication.confirm"
+      >
+        Confirm
+      </button>
+    }
   </cw-dialog-footer>
 </cw-dialog>

@@ -2,15 +2,17 @@ import { inject, Service } from '@angular/core';
 import { AuthService } from '@cadenway/api-client';
 import { firstValueFrom } from 'rxjs';
 
-import type { ReauthenticationAnswer } from '../../../models/reauthentication/reauthentication.interface';
+import type {
+  ReauthenticationAnswer,
+  ReauthenticationEmailDelivery,
+} from '../../../models/reauthentication/reauthentication.interface';
 
 /**
  * Service ReauthenticationApi
  *
  * @description
- * Opens the 10-minute window of recent authentication of the session through
- * `AuthService.reauthenticate` (`POST /v1/auth/reauthentication`). It rejects with the gateway's
- * `HttpErrorResponse`, whose problem the reauthentication service reads.
+ * Requests the email proof for the current session and confirms the proof through the generated
+ * auth client. A gateway refusal reaches the reauthentication service as an `HttpErrorResponse`.
  */
 @Service()
 export class ReauthenticationApi {
@@ -29,20 +31,28 @@ export class ReauthenticationApi {
 
   // #region Methods
   /**
+   * Method requestEmailCode
+   *
+   * @description
+   * Requests a code at the address Identity has verified for the signed-in person.
+   *
+   * @returns {Promise<ReauthenticationEmailDelivery>} The delivery receipt.
+   */
+  public requestEmailCode(): Promise<ReauthenticationEmailDelivery> {
+    return firstValueFrom(this.auth.requestReauthenticationEmailCode());
+  }
+
+  /**
    * Method reauthenticate
    *
    * @description
-   * Sends the password or the authenticator code the person typed.
+   * Sends the password or codes Identity requires for the account.
    *
-   * @param {ReauthenticationAnswer} answer - The password or the code.
+   * @param {ReauthenticationAnswer} answer - The active confirmation proof.
    * @returns {Promise<void>} Resolves once the window is open.
    */
   public async reauthenticate(answer: ReauthenticationAnswer): Promise<void> {
-    await firstValueFrom(
-      this.auth.reauthenticate(
-        'password' in answer ? { password: answer.password } : { code: answer.code },
-      ),
-    );
+    await firstValueFrom(this.auth.reauthenticate(answer));
   }
   // #endregion
 }
