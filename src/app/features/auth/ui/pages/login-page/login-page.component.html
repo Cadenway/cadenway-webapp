@@ -118,6 +118,8 @@
           id="login-email"
           type="email"
           autocomplete="email"
+          i18n-placeholder="@@auth.email-placeholder"
+          placeholder="example@domain.example"
           [formField]="loginForm.email"
           (change)="typedEmail()"
           [attr.aria-describedby]="

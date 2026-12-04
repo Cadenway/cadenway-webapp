@@ -194,6 +194,52 @@ describe('AuthApi', () => {
     expect(request.cancelled).toBe(true);
   });
 
+  it('only offers GitHub when the sign-up discovery advertises it', async () => {
+    const api: AuthApi = TestBed.inject(AuthApi);
+    const available: Promise<readonly string[]> = api.enabledSignUpProviders();
+    http()
+      .expectOne('/v1/auth/sign-up/providers')
+      .flush({
+        providers: [{ provider: 'google' }, { provider: 'github' }, { provider: 'github' }],
+      });
+    await expect(available).resolves.toEqual(['github']);
+
+    const unavailable: Promise<readonly string[]> = api.enabledSignUpProviders();
+    http().expectOne('/v1/auth/sign-up/providers').flush({ providers: [] });
+    await expect(unavailable).resolves.toEqual([]);
+  });
+
+  it('cancels sign-up discovery and propagates an unavailable response', async () => {
+    const api: AuthApi = TestBed.inject(AuthApi);
+    const controller: AbortController = new AbortController();
+    const aborted: Promise<readonly string[]> = api.enabledSignUpProviders(controller.signal);
+    const request: TestRequest = http().expectOne('/v1/auth/sign-up/providers');
+    controller.abort(new Error('Cancelled'));
+    await expect(aborted).rejects.toThrow('Cancelled');
+    expect(request.cancelled).toBe(true);
+
+    const unavailable: Promise<readonly string[]> = api.enabledSignUpProviders();
+    http()
+      .expectOne('/v1/auth/sign-up/providers')
+      .flush({}, { status: 503, statusText: 'Unavailable' });
+    await expect(unavailable).rejects.toBeDefined();
+  });
+
+  it('starts GitHub sign-up with accepted terms and rejects an unsafe destination', async () => {
+    const api: AuthApi = TestBed.inject(AuthApi);
+    const started: Promise<string> = api.startFederatedSignUp();
+    const request: TestRequest = http().expectOne('/v1/auth/sign-up/federated/start');
+    expect(request.request.body).toEqual({ provider: 'github', acceptTerms: true, language: 'en' });
+    request.flush({ authorizationUrl: 'https://github.com/login/oauth/authorize?state=x' });
+    await expect(started).resolves.toBe('https://github.com/login/oauth/authorize?state=x');
+
+    const unsafe: Promise<string> = api.startFederatedSignUp();
+    http()
+      .expectOne('/v1/auth/sign-up/federated/start')
+      .flush({ authorizationUrl: 'http://github.example/' });
+    await expect(unsafe).rejects.toThrow();
+  });
+
   it('redeems the federated continuation with an empty body', async () => {
     const result: Promise<SignInOutcome> = TestBed.inject(AuthApi).finishFederatedSignIn();
     await readBefore();

@@ -349,6 +349,17 @@ interface AuthFlowStoreInstance {
   startFederatedSignIn(provider: FederatedProvider): Promise<StepResult<string> | null>;
 
   /**
+   * Method startFederatedSignUp
+   *
+   * @description
+   * Prepares the GitHub sign-up redirect after the page validates acceptance of the terms.
+   *
+   * @returns {Promise<StepResult<string> | null>} The destination, a refusal, or null while
+   * another redirect is being prepared.
+   */
+  startFederatedSignUp(): Promise<StepResult<string> | null>;
+
+  /**
    * Method enabledProviders
    *
    * @description
@@ -359,6 +370,17 @@ interface AuthFlowStoreInstance {
    * @returns {Promise<readonly FederatedProvider[]>} The providers, possibly none.
    */
   enabledProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]>;
+
+  /**
+   * Method enabledSignUpProviders
+   *
+   * @description
+   * Reads the providers that can create a new account. It rejects if the read fails or is aborted.
+   *
+   * @param {AbortSignal} [signal] - Cancels the request.
+   * @returns {Promise<readonly FederatedProvider[]>} The providers, possibly none.
+   */
+  enabledSignUpProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]>;
 
   /**
    * Method startSso
@@ -632,17 +654,17 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
         };
 
         const startFederated: (
-          provider: FederatedProvider | { readonly email: string },
+          operation: () => Promise<string>,
         ) => Promise<StepResult<string> | null> = async (
-          provider: FederatedProvider | { readonly email: string },
+          operation: () => Promise<string>,
         ): Promise<StepResult<string> | null> => {
           if (store.federatedStarting()) return null;
           patchState(store, { federatedStarting: true });
-          const result: StepResult<string> = await step(() =>
-            api.startFederatedSignIn(provider, store.rememberMe()),
-          );
-          patchState(store, { federatedStarting: false });
-          return result;
+          try {
+            return await step(operation);
+          } finally {
+            patchState(store, { federatedStarting: false });
+          }
         };
 
         return {
@@ -669,10 +691,16 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
             return settle(() => api.signInWithPassword(email, password, store.rememberMe()));
           },
           startFederatedSignIn(provider: FederatedProvider): Promise<StepResult<string> | null> {
-            return startFederated(provider);
+            return startFederated(() => api.startFederatedSignIn(provider, store.rememberMe()));
+          },
+          startFederatedSignUp(): Promise<StepResult<string> | null> {
+            return startFederated(() => api.startFederatedSignUp());
           },
           enabledProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]> {
             return api.enabledProviders(signal);
+          },
+          enabledSignUpProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]> {
+            return api.enabledSignUpProviders(signal);
           },
           async startSso(email: string): Promise<SsoResult> {
             const methods: StepResult<readonly string[]> = await step(() =>
@@ -680,7 +708,9 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
             );
             if (!methods.ok) return { kind: 'failed', problem: methods.problem };
             if (!methods.value.includes('saml')) return { kind: 'no-sso' };
-            const started: StepResult<string> | null = await startFederated({ email });
+            const started: StepResult<string> | null = await startFederated(() =>
+              api.startFederatedSignIn({ email }, store.rememberMe()),
+            );
             if (started === null) return { kind: 'failed', problem: authProblem(null) };
             return started.ok
               ? { kind: 'redirect', url: started.value }

@@ -23,13 +23,18 @@ import { SignupPage } from './signup-page.component';
 async function render(
   result: unknown,
   returnUrl: string | null = null,
+  enabledSignUpProviders: () => Promise<readonly string[]> = () => Promise.resolve([]),
 ): Promise<{
   host: HTMLElement;
   fixture: ComponentFixture<SignupPage>;
   navigate: Mock;
   signUp: Mock;
+  startFederatedSignUp: Mock;
 }> {
   const signUp: Mock = vi.fn(() => Promise.resolve(result));
+  const startFederatedSignUp: Mock = vi.fn(() =>
+    Promise.resolve({ ok: false, problem: { status: 503, code: null, remainingAttempts: null } }),
+  );
   TestBed.configureTestingModule({
     imports: [SignupPage],
     providers: [
@@ -37,7 +42,13 @@ async function render(
       provideCadenwayIcons(),
       {
         provide: AuthFlowStore,
-        useValue: { federatedStarting: signal(false), signUp, returnUrl: () => returnUrl },
+        useValue: {
+          federatedStarting: signal(false),
+          signUp,
+          enabledSignUpProviders: vi.fn(enabledSignUpProviders),
+          startFederatedSignUp,
+          returnUrl: () => returnUrl,
+        },
       },
       {
         provide: RuntimeConfigStore,
@@ -64,7 +75,7 @@ async function render(
     input.dispatchEvent(new Event('input'));
   }
   await fixture.whenStable();
-  return { host, fixture, navigate, signUp };
+  return { host, fixture, navigate, signUp, startFederatedSignUp };
 }
 
 /**
@@ -217,16 +228,55 @@ describe('SignupPage', () => {
     );
   });
 
-  it('offers no provider, since no federated flow creates an account', async () => {
-    const { host }: Awaited<ReturnType<typeof render>> = await render({
-      ok: true,
-      value: undefined,
-    });
+  it('offers no provider when sign-up providers cannot be read', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        ok: true,
+        value: undefined,
+      },
+      null,
+      () => Promise.reject(new Error('Unavailable')),
+    );
 
     expect(host.querySelector('cw-provider-buttons')).toBeNull();
     for (const brand of ['Google', 'GitHub', 'Microsoft', 'GitLab']) {
       expect(host.textContent).not.toContain(brand);
     }
     expect(host.textContent).not.toContain('or with your email address');
+  });
+
+  it('requires terms before starting GitHub without validating the email fields', async () => {
+    const { host, fixture, startFederatedSignUp }: Awaited<ReturnType<typeof render>> =
+      await render({ ok: true, value: undefined }, null, () =>
+        Promise.resolve(['github', 'google']),
+      );
+    for (const selector of ['#su-name', '#su-email', '#su-password']) {
+      const input: HTMLInputElement | null = host.querySelector(selector);
+      if (input === null) throw new Error(`Expected ${selector}.`);
+      input.value = '';
+      input.dispatchEvent(new Event('input'));
+    }
+    const button: HTMLButtonElement | undefined = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('cw-provider-buttons button'),
+    ).find((element) => element.textContent?.includes('GitHub'));
+    expect(button).toBeDefined();
+    expect(host.querySelector('cw-provider-buttons')?.textContent).not.toContain('Google');
+    button?.click();
+    await fixture.whenStable();
+    expect(startFederatedSignUp).not.toHaveBeenCalled();
+    expect(host.querySelector('#su-terms-help')?.textContent).toContain(
+      'Accept the terms to create your account.',
+    );
+    expect(document.activeElement?.id).toBe('su-terms');
+    expect(host.querySelector('#su-name-help')).toBeNull();
+
+    host.querySelector<HTMLButtonElement>('#su-terms')?.click();
+    await fixture.whenStable();
+    button?.click();
+    await fixture.whenStable();
+    expect(startFederatedSignUp).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('cw-alert[role="alert"]')?.textContent).toContain(
+      'Sign-in is unavailable.',
+    );
   });
 });

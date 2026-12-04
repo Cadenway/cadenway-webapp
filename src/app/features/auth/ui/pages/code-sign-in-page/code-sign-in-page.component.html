@@ -32,6 +32,8 @@
             id="code-email"
             type="email"
             autocomplete="email"
+            i18n-placeholder="@@auth.email-placeholder"
+            placeholder="example@domain.example"
             [formField]="emailForm.email"
             [attr.aria-describedby]="
               emailForm.email().touched() && emailForm.email().invalid() ? 'code-email-help' : null

@@ -97,10 +97,10 @@ was scheduled, whose session the gateway already ended.
   password form, the e-mail code and company SSO stay usable throughout. A provider signs
   in only to an account that linked it from Account › Security (`Sign-in providers`, owned by
   Account).
-- Deviation from `Inscription.dc.html`: the sign-up screen shows no provider button and no
-  `or with your email address` separator, since no federated flow creates an account yet
-  (`auth.yaml`, `listEnabledSignInProviders`). The mockup draws the Google, GitHub, Microsoft and
-  GitLab buttons there.
+- The sign-up screen reads `listEnabledSignUpProviders` separately and offers GitHub only when
+  available. A failed discovery leaves email sign-up usable. Before handing the browser to GitHub,
+  it requires the shared terms checkbox and remembers the locale. The browser-bound sign-up uses
+  the ordinary federated continuation and retains a pending invitation destination.
 - Sign-in, its second step, the address verification, the federated continuation, sign-out and
   the session's organization switch run under the exclusive `withSessionLock`. After a creation,
   the switch to the new organization, the check that it is current and the logo upload run under

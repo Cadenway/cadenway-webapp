@@ -1,11 +1,16 @@
 import {
   Component,
+  computed,
   DestroyRef,
   inject,
   input,
   type InputSignal,
+  resource,
+  type ResourceRef,
+  type Signal,
   signal,
   type WritableSignal,
+  viewChild,
 } from '@angular/core';
 import {
   email,
@@ -31,11 +36,14 @@ import {
 import { NgIcon } from '@ng-icons/core';
 
 import { RuntimeConfigStore } from '@core/config';
+import { LocaleService } from '@core/locale';
 
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
+import type { FederatedProvider } from '../../../models/session/session.interface';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { focusFirstError, serverError } from '../../../utils/form-focus/form-focus.util';
 import { PasswordField } from '../../components/password-field/password-field.component';
+import { ProviderButtons } from '../../components/provider-buttons/provider-buttons.component';
 
 /**
  * Constant PASSWORD_MIN_LENGTH
@@ -102,11 +110,8 @@ interface SignupModel {
  *
  * @description
  * Account creation of `Inscription.dc.html` (`/signup`): name, work address, password with
- * `cw-password-strength` and the acceptance of the terms. Unlike the mockup, it shows no provider
- * button: a federated sign-in only reaches an account already linked to the provider account and
- * never creates one (`listEnabledSignInProviders` in `auth.yaml`). A taken address shows
- * `An account already uses this address: sign in.` on the field; a created account
- * opens `/signup/verify`.
+ * `cw-password-strength` and the acceptance of the terms. GitHub sign-up is shown only when the
+ * deployment offers it. A taken address shows a sign-in link; an email sign-up opens verification.
  */
 @Component({
   selector: 'cw-signup-page',
@@ -123,6 +128,7 @@ interface SignupModel {
     FormField,
     NgIcon,
     PasswordField,
+    ProviderButtons,
     RouterLink,
   ],
   templateUrl: './signup-page.component.html',
@@ -200,6 +206,32 @@ export class SignupPage {
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
+  /** Remembers the build locale for the return from GitHub. */
+  private readonly locale: LocaleService = inject(LocaleService);
+
+  /** Moves focus to the terms checkbox when GitHub is selected without acceptance. */
+  private readonly termsCheckbox = viewChild.required(CwCheckbox);
+
+  /** Discovers sign-up support separately from the sign-in providers. */
+  private readonly providersRead: ResourceRef<readonly FederatedProvider[] | undefined> = resource({
+    loader: async ({ abortSignal }): Promise<readonly FederatedProvider[]> => {
+      try {
+        return await this.flow.enabledSignUpProviders(
+          AbortSignal.any([abortSignal, AbortSignal.timeout(8_000)]),
+        );
+      } catch {
+        return [];
+      }
+    },
+  });
+
+  /** Only GitHub currently supports creating an account. */
+  protected readonly providers: Signal<readonly FederatedProvider[]> = computed(() =>
+    this.providersRead.hasValue()
+      ? this.providersRead.value().filter((provider) => provider === 'github')
+      : [],
+  );
+
   /**
    * Property model
    *
@@ -275,6 +307,25 @@ export class SignupPage {
       .email()
       .errors()
       .some((error: ValidationError) => error.kind === 'server');
+  }
+
+  /** Starts GitHub sign-up once the person has accepted the terms. */
+  protected async startProvider(provider: FederatedProvider): Promise<void> {
+    if (provider !== 'github') return;
+    this.signupForm.acceptTerms().markAsTouched();
+    if (this.signupForm.acceptTerms().invalid()) {
+      this.termsCheckbox().focus();
+      return;
+    }
+    this.problem.set(null);
+    const result: StepResult<string> | null = await this.flow.startFederatedSignUp();
+    if (result === null || this.destroyRef.destroyed) return;
+    if (!result.ok) {
+      this.problem.set(result.problem);
+      return;
+    }
+    this.locale.remember();
+    window.location.assign(result.value);
   }
 
   /**
