@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Request, Route } from '@playwright/test';
+import type { Locator, Page, Request, Route } from '@playwright/test';
 
 const user = {
   id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
@@ -316,6 +316,62 @@ test('the list view shows the rows of Sprint 14 under their status', async ({ pa
   await expect(grid.getByRole('button', { name: /Redesign the SSO sign-in screen/ })).toBeVisible();
   expect(gateway.calls).toContain(`GET /v1/lists/${sprint14.id}/task-groups`);
   expect(gateway.calls).toContain(`QUERY /v1/lists/${sprint14.id}/tasks`);
+});
+
+test('the subtask progress and metadata fit the task detail at each width', async ({ page }) => {
+  await stubGateway(page);
+  const task = toTask({
+    key: 'CAD-482',
+    name: 'Redesign the SSO sign-in screen',
+    status: 'todo',
+    version: 3,
+  });
+  const subtask = {
+    ...task,
+    key: 'CAD-484',
+    parentKey: task.key,
+    name: 'Check the sign-in flow for every supported identity provider',
+    dueDate: '2001-09-29',
+  };
+  await page.route('**/v1/tasks/CAD-482/detail', (route: Route) =>
+    route.fulfill({
+      json: {
+        task: { ...task, subtaskCounts: { total: 1, closed: 0 } },
+        space: product,
+        list: sprint14,
+        parent: null,
+        subtasks: [subtask],
+        partial: [],
+      },
+    }),
+  );
+  await page.goto(`atelier-nord/l/${sprint14.id}/list?task=CAD-482`);
+  const detail = page.getByRole('dialog', { name: 'CAD-482' });
+  await detail.getByRole('tab', { name: /Subtasks/ }).click();
+  const panel = detail.getByRole('tabpanel', { name: /Subtasks/ });
+  const row = panel.getByTestId('task-subtask');
+  const bounds = (locator: Locator) =>
+    locator.evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return { left, right, top, bottom };
+    });
+  for (const width of [1440, 768, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const date = row.getByText(/2001/u);
+    const priority = row.getByTitle('High', { exact: true });
+    await expect(date).toBeVisible();
+    await expect(priority).toBeVisible();
+    const dateBox = await bounds(date);
+    const priorityBox = await bounds(priority);
+    const rowBox = await bounds(row);
+    expect(dateBox.right).toBeLessThan(priorityBox.left);
+    expect(priorityBox.right).toBeLessThanOrEqual(rowBox.right);
+    const progress = await bounds(panel.getByRole('progressbar', { name: 'Subtasks' }));
+    const title = await bounds(panel.getByText('Subtasks', { exact: true }));
+    expect(progress.top).toBeGreaterThanOrEqual(title.top);
+    expect(progress.bottom).toBeLessThanOrEqual(title.bottom);
+    expect(progress.right).toBeLessThanOrEqual(rowBox.right);
+  }
 });
 
 test('the row status icon opens the task without changing its status', async ({ page }) => {
