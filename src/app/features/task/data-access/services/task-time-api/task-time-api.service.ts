@@ -54,20 +54,22 @@ export class TaskTimeApi {
    * Reads the entries of the task, newest first, without the HTTP cache.
    *
    * @param {string} taskKey - Key of the task.
-   * @returns {Promise<TaskTimeLog>} The entries and their total.
+   * @returns {Promise<TaskTimeLog>} The direct log and the optional server's descendant total.
    */
   public async log(taskKey: string): Promise<TaskTimeLog> {
     const entries: TaskTimeEntry[] = [];
     let page: ListTaskTimeEntriesClientResult;
     let cursor: string | undefined;
+    let subtaskMinutes: number = 0;
     do {
       page = await firstValueFrom(
         this.time.listTaskTimeEntries(taskKey, { limit: PAGE_SIZE, cursor }, { cache: 'no-store' }),
       );
       entries.push(...page.items.map(toTaskTimeEntry));
+      subtaskMinutes = page.subtaskMinutes ?? subtaskMinutes;
       cursor = page.nextCursor ?? undefined;
     } while (cursor);
-    return { entries, totalMinutes: page.totalMinutes };
+    return { entries, totalMinutes: page.totalMinutes, subtaskMinutes };
   }
 
   /**

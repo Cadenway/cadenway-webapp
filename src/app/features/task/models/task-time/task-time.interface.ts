@@ -103,6 +103,17 @@ export interface TaskTimeLog {
    * @readonly
    */
   readonly totalMinutes: number;
+
+  /**
+   * Property subtaskMinutes
+   *
+   * @description
+   * Minutes recorded on the task's descendants, calculated by the service.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly subtaskMinutes: number;
   // #endregion
 }
 

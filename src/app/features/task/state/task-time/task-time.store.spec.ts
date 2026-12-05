@@ -40,7 +40,7 @@ const entry: TaskTimeEntry = {
  *
  * @type {TaskTimeLog}
  */
-const log: TaskTimeLog = { entries: [entry], totalMinutes: 45 };
+const log: TaskTimeLog = { entries: [entry], totalMinutes: 45, subtaskMinutes: 75 };
 
 /**
  * Constant storageKey
@@ -135,6 +135,7 @@ describe('TaskTimeStore', () => {
 
     expect(store.log()).toEqual(log);
     expect(store.totalMinutes()).toBe(45);
+    expect(store.subtaskMinutes()).toBe(75);
   });
 
   it('records time and its toast Undo deletes the entry', async () => {
@@ -143,6 +144,7 @@ describe('TaskTimeStore', () => {
 
     expect(await store.add({ minutes: 90, note: 'OAuth buttons' })).toBe(true);
     expect(store.totalMinutes()).toBe(135);
+    expect(store.subtaskMinutes()).toBe(75);
     const [title, options]: [string, CwToastOptions] = toasts.show.mock.calls[0] as [
       string,
       CwToastOptions,
@@ -154,6 +156,27 @@ describe('TaskTimeStore', () => {
     await settle();
 
     expect(api.remove).toHaveBeenCalledWith('CAD-482', 'e2');
+    expect(store.totalMinutes()).toBe(45);
+    expect(store.subtaskMinutes()).toBe(75);
+  });
+
+  it('keeps the newest descendant total when an older refresh answers later', async () => {
+    create();
+    await settle();
+    let answer: (value: TaskTimeLog) => void = () => undefined;
+    api.log.mockReturnValueOnce(
+      new Promise<TaskTimeLog>((resolve: (value: TaskTimeLog) => void) => {
+        answer = resolve;
+      }),
+    );
+    const older: Promise<void> = store.reload();
+    api.log.mockResolvedValueOnce({ ...log, subtaskMinutes: 0 });
+    await store.reload();
+
+    answer({ ...log, subtaskMinutes: 150 });
+    await older;
+
+    expect(store.subtaskMinutes()).toBe(0);
     expect(store.totalMinutes()).toBe(45);
   });
 
@@ -364,6 +387,7 @@ describe('TaskTimeStore', () => {
     const fresh: TaskTimeLog = {
       entries: [{ ...entry, id: 'e2', minutes: 90, note: 'OAuth buttons' }, entry],
       totalMinutes: 135,
+      subtaskMinutes: 120,
     };
     api.log.mockResolvedValueOnce(fresh);
 
@@ -386,7 +410,11 @@ describe('TaskTimeStore', () => {
       }),
     );
     const added: Promise<boolean> = store.add({ minutes: 90, note: 'OAuth buttons' });
-    api.log.mockResolvedValueOnce({ entries: [recorded, entry], totalMinutes: 135 });
+    api.log.mockResolvedValueOnce({
+      entries: [recorded, entry],
+      totalMinutes: 135,
+      subtaskMinutes: 120,
+    });
     await store.reload();
     expect(store.totalMinutes()).toBe(135);
 
@@ -395,6 +423,7 @@ describe('TaskTimeStore', () => {
 
     expect(store.totalMinutes()).toBe(135);
     expect(store.log()?.entries.map((item: TaskTimeEntry) => item.id)).toEqual(['e2', 'e1']);
+    expect(store.subtaskMinutes()).toBe(120);
   });
 
   it('keeps a deleted entry out of a read that lands before the deletion answers', async () => {
@@ -411,10 +440,10 @@ describe('TaskTimeStore', () => {
 
     await store.reload();
 
-    expect(store.log()).toEqual({ entries: [], totalMinutes: 0 });
+    expect(store.log()).toEqual({ entries: [], totalMinutes: 0, subtaskMinutes: 75 });
     answer();
     expect(await removed).toBe(true);
-    expect(store.log()).toEqual({ entries: [], totalMinutes: 0 });
+    expect(store.log()).toEqual({ entries: [], totalMinutes: 0, subtaskMinutes: 75 });
   });
 
   it('puts an entry back once its deletion is refused after a read left it out', async () => {

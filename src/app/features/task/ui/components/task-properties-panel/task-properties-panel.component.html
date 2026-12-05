@@ -85,6 +85,7 @@
     <dd class="relative">
       <cw-task-property-time
         [totalMinutes]="time.totalMinutes()"
+        [subtaskMinutes]="time.subtaskMinutes()"
         [estimateMinutes]="task.estimateMinutes"
         [entries]="time.log()?.entries ?? null"
         [failed]="time.failed()"

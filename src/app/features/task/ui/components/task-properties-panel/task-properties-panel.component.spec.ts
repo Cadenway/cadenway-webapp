@@ -157,6 +157,7 @@ describe('TaskPropertiesPanel', () => {
             provide: TaskTimeStore,
             useValue: {
               totalMinutes: signal(45),
+              subtaskMinutes: signal(0),
               log: signal({ entries: [], totalMinutes: 45 }),
               failed: signal(false),
               pending: signal(false),

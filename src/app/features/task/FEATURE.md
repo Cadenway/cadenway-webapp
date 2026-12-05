@@ -515,7 +515,8 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
     `Tomorrow`, `Yesterday` or the short date, late warning; dialog with `Today`, `Tomorrow`,
     `Friday`, `End of the sprint` for a sprint list, `No due date` and the calendar), `Priority`,
     `Estimate` (not for a milestone: steppers, suggestions, `parseDuration` with a bare number in
-    hours, `Remove`, an unreadable text toasts), `Time spent` (against the estimate; add time
+    hours, `Remove`, an unreadable text toasts), `Time spent` (the task's own time against its
+    estimate, with the cumulative total and separate descendant time when present; add time
     with shortcuts, a duration in minutes and a note; entries newest first, the caller's own
     deletable after a confirmation, `Undo` records them again; the timer), `Labels`, `List`
     (`moveTo`, `Moved` toast), `Repeat` (`Next: {date}` or `Add a due date to repeat`),
@@ -527,7 +528,9 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
     people, labels, watchers, approval, dependencies, time per status and sprint end, writes the
     collections at once one after the other and confirms them with `accept` or `acceptVersion`,
     restoring them with a toast on a refusal; `TaskTimeStore` (provided by the panel) holds the
-    entries and the timer. Both follow the open task's key; the time per status is read again
+    entries and the timer. The time log reads the service's descendant total when opening or
+    reloading the task; an older API can omit it. Changes to direct entries retain the last
+    accepted descendant total. Both stores follow the open task's key; the time per status is read again
     after a confirmed status or milestone change, the watchers after a confirmed assignee change,
     the approval once the confirmed version moves past the one it was read at (as the tabs'
     approval card, so a vote cast there shows in the row), unless its own approvers write runs.

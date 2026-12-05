@@ -119,8 +119,10 @@ interface TimeEntryRow {
  *
  * @description
  * The `Time spent` row of the task detail's properties (`App.dc.html` lines 2458-2503 and
- * 8622-8703). The trigger shows the time spent (`None` without any) against the estimate, with a
- * bar named `Time spent against the estimate` (grenat once over it); it opens `Add time spent`:
+ * 8622-8703). The trigger shows the time spent (`None` without any) against the estimate.
+ * When subtasks have recorded time it also shows the combined total and a breakdown of the
+ * task's own time and its descendants. The bar compares the task's own time with its estimate
+ * and is named `Time spent against the estimate` (grenat once over it); it opens `Add time spent`:
  * the shortcuts `+ 15 min` to `+ 2 h` (each adds at once), the `Duration` (a bare number counts
  * in minutes) and `Note` fields with suggestions as the duration is typed, the hint (`= 1 h 30`,
  * or the unreadable duration after a try), `Add` (Enter in either field), then `Entries · n`,
@@ -154,16 +156,33 @@ interface TimeEntryRow {
         [cwPopoverTrigger]="popover"
         data-testid="task-property-time"
       >
-        <span class="flex items-baseline gap-1.5 whitespace-nowrap">
+        @if (subtaskMinutes() > 0) {
+          <span class="flex flex-wrap items-baseline gap-x-1.5 text-sm">
+            <span class="text-xs text-muted-foreground" i18n="@@task.properties.time-rollup-total"
+              >Total</span
+            >&nbsp;
+            <span class="font-medium tabular-nums"
+              >{{ format(totalMinutes() + subtaskMinutes()) }}&nbsp;</span
+            >
+          </span>
+        }
+        <span class="flex flex-wrap items-baseline gap-x-1.5">
+          @if (subtaskMinutes() > 0) {
+            <span class="text-xs text-muted-foreground" i18n="@@task.properties.time-this-task"
+              >This task</span
+            >&nbsp;
+          }
           @if (totalMinutes() > 0) {
-            <span class="font-medium tabular-nums" [class.text-grenat-text]="over()">{{
-              format(totalMinutes())
-            }}</span>
+            <span class="font-medium tabular-nums" [class.text-grenat-text]="over()"
+              >{{ format(totalMinutes()) }}&nbsp;</span
+            >
           } @else {
-            <span class="text-muted-foreground" i18n="@@task.properties.time-none">None</span>
+            <span class="text-muted-foreground" i18n="@@task.properties.time-none">None</span>&nbsp;
           }
           @if (estimateMinutes(); as estimate) {
-            <span class="text-xs text-muted-foreground tabular-nums">/ {{ format(estimate) }}</span>
+            <span class="text-xs text-muted-foreground tabular-nums"
+              >/ {{ format(estimate) }}&nbsp;</span
+            >
           }
         </span>
         @if (estimateMinutes()) {
@@ -175,6 +194,12 @@ interface TimeEntryRow {
             ariaLabel="Time spent against the estimate"
             i18n-ariaLabel="@@task.properties.time-meter"
           />
+        }
+        @if (subtaskMinutes() > 0) {
+          <span class="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
+            <span i18n="@@task.properties.time-subtasks">Subtasks</span>&nbsp;
+            <span class="tabular-nums">{{ format(subtaskMinutes()) }}</span>
+          </span>
         }
       </button>
       @if (!disabled()) {
@@ -419,6 +444,17 @@ export class TaskPropertyTime {
    * @readonly
    */
   public readonly totalMinutes: InputSignal<number> = input<number>(0);
+
+  /**
+   * Property subtaskMinutes
+   *
+   * @description
+   * Minutes recorded on the task's descendants.
+   *
+   * @type {InputSignal<number>}
+   * @readonly
+   */
+  public readonly subtaskMinutes: InputSignal<number> = input<number>(0);
 
   /**
    * Property estimateMinutes
