@@ -62,6 +62,7 @@ import { NgIcon } from '@ng-icons/core';
 import { map } from 'rxjs';
 
 import {
+  isClosedStatus,
   type Person,
   PRIORITY_LABELS,
   type StatusOption,
@@ -509,8 +510,9 @@ export class GanttViewPage {
    *
    * @description
    * Uses a single unfolded row for each task key. Grouping by assignee can duplicate a task
-   * across groups, but the same edge should be drawn only once. The timeline clips its lines to
-   * the visible dates and skips undated endpoints.
+   * across groups, but the same edge should be drawn only once. As in the task detail, a closed
+   * blocker keeps its link and skips the overlap check. This follows the status shown by the row,
+   * including optimistic changes.
    *
    * @type {Signal<readonly CwDependency[]>}
    * @readonly
@@ -519,17 +521,19 @@ export class GanttViewPage {
     if (!this.gantt.dependencyRead.hasValue()) return [];
     const chart: GanttTimeline = this.chart();
     const collapsed: ReadonlySet<string> = new Set(this.collapsed());
-    const rowsByKey: Map<string, string> = new Map<string, string>();
+    const rowsByKey: Map<string, CwTimelineItem> = new Map<string, CwTimelineItem>();
     for (const item of chart.items) {
       const taskKey: string | undefined = chart.tasks.get(item.id)?.task.key;
       if (taskKey && !collapsed.has(item.group ?? '') && !rowsByKey.has(taskKey)) {
-        rowsByKey.set(taskKey, item.id);
+        rowsByKey.set(taskKey, item);
       }
     }
     return this.gantt.dependencyRead.value().edges.flatMap((edge: CwDependency): CwDependency[] => {
-      const from: string | undefined = rowsByKey.get(edge.from);
-      const to: string | undefined = rowsByKey.get(edge.to);
-      return from && to ? [{ from, to }] : [];
+      const from: CwTimelineItem | undefined = rowsByKey.get(edge.from);
+      const to: string | undefined = rowsByKey.get(edge.to)?.id;
+      if (!from || !to) return [];
+      const blockerClosed: boolean = from.status !== undefined && isClosedStatus(from.status);
+      return [{ from: from.id, to, ...(blockerClosed ? { checkOverlap: false } : {}) }];
     });
   });
 

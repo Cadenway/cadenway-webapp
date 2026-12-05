@@ -11,7 +11,7 @@ import {
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { provideCwStatusLabels } from '@cadenway/ui/components/status-icon';
-import { CwTimeline } from '@cadenway/ui/components/timeline';
+import { type CwDependency, CwTimeline } from '@cadenway/ui/components/timeline';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { provideCwLocale } from '@cadenway/ui/core';
 import { of } from 'rxjs';
@@ -437,6 +437,39 @@ describe('GanttViewPage', () => {
     expect(readDependencies).toHaveBeenCalledWith('sprint-14', expect.any(AbortSignal));
   });
 
+  it.each(['done', 'cancelled'] as const)(
+    'keeps a %s blocker linked and checks overlaps again after it reopens',
+    async (status) => {
+      const incoming: CwDependency = { from: 'CAD-482', to: 'CAD-483' };
+      const outgoing: CwDependency = { from: 'CAD-483', to: 'CAD-490' };
+      readDependencies.mockResolvedValue({ edges: [incoming, outgoing], truncated: false });
+      page.mockResolvedValueOnce({
+        items: sprintTasks.map((task) => (task.key === 'CAD-483' ? { ...task, status } : task)),
+        nextCursor: null,
+        total: sprintTasks.length,
+      });
+
+      const harness: RouterTestingHarness = await open();
+      harness.routeDebugElement?.injector.get(GanttViewStore).setCollapsed('status', []);
+      await settle(harness);
+      const timeline: CwTimeline | undefined = harness.routeDebugElement
+        ?.query(By.directive(CwTimeline))
+        .injector.get(CwTimeline);
+      await expect
+        .poll(() => timeline?.dependencies())
+        .toEqual([incoming, { ...outgoing, checkOverlap: false }]);
+
+      harness.routeDebugElement?.injector.get(ListTasksStore).reload();
+      await expect
+        .poll(() => {
+          harness.detectChanges();
+          return timeline?.dependencies();
+        })
+        .toEqual([incoming, outgoing]);
+      expect(readDependencies).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('keeps task bars available when the links fail and retries the links alone', async () => {
     readDependencies.mockRejectedValueOnce(new Error('Could not read the dependency page.'));
 
@@ -455,22 +488,27 @@ describe('GanttViewPage', () => {
     expect(page).toHaveBeenCalledTimes(1);
   });
 
-  it('uses one unfolded row for a dependency of a task with multiple assignees', async () => {
+  it('uses one unfolded row for the link from a reached milestone with multiple assignees', async () => {
+    const items: readonly TaskSummary[] = [
+      task('CAD-490', 'Sprint 14 review', {
+        milestone: true,
+        status: 'done',
+        due: '2026-12-04',
+        assigneeIds: ['u-ines', 'u-camille'],
+      }),
+      task('CAD-483', 'Organization quotas page', {
+        start: '2026-11-30',
+        due: '2026-12-02',
+        assigneeIds: ['u-camille'],
+      }),
+    ];
     page.mockResolvedValue({
-      items: sprintTasks.map((task: TaskSummary): TaskSummary => ({
-        ...task,
-        assigneeIds:
-          task.key === 'CAD-482'
-            ? ['u-ines', 'u-camille']
-            : task.key === 'CAD-483'
-              ? ['u-camille']
-              : [],
-      })),
+      items,
       nextCursor: null,
-      total: sprintTasks.length,
+      total: items.length,
     });
     readDependencies.mockResolvedValue({
-      edges: [{ from: 'CAD-482', to: 'CAD-483' }],
+      edges: [{ from: 'CAD-490', to: 'CAD-483' }],
       truncated: false,
     });
 
@@ -480,12 +518,14 @@ describe('GanttViewPage', () => {
     const timeline: CwTimeline | undefined = harness.routeDebugElement
       ?.query(By.directive(CwTimeline))
       .injector.get(CwTimeline);
-    expect(timeline?.dependencies()).toEqual([{ from: 'CAD-482|u-ines', to: 'CAD-483|u-camille' }]);
+    expect(timeline?.dependencies()).toEqual([
+      { from: 'CAD-490|u-ines', to: 'CAD-483|u-camille', checkOverlap: false },
+    ]);
 
     harness.routeDebugElement?.injector.get(GanttViewStore).setCollapsed('assignee', ['u-ines']);
     await settle(harness);
     expect(timeline?.dependencies()).toEqual([
-      { from: 'CAD-482|u-camille', to: 'CAD-483|u-camille' },
+      { from: 'CAD-490|u-camille', to: 'CAD-483|u-camille', checkOverlap: false },
     ]);
     expect(readDependencies).toHaveBeenCalledTimes(1);
   });

@@ -257,10 +257,12 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   cursor independently of the visible filters. The chart hands the brick each edge whose
   endpoints belong to its unfolded rows, using one row per task key under multi-assignee grouping.
   The brick draws only links between scheduled tasks with bars in the visible range, including
-  milestones, and marks overlapping schedules. A reload follows relevant task and list notices,
-  the task detail closing or confirming a change, and the tab becoming visible again. If the
-  read fails, the chart stays usable and its dependency warning offers a separate `Retry`. A
-  read stopped after 50 pages says that only part of the list's dependencies are shown.
+  milestones, and marks overlapping schedules while the blocking task is open. The chart applies
+  Task's `isClosedStatus` rule to the displayed status, including pending changes. A done or
+  cancelled blocker keeps its link and skips the warning. A reload follows relevant task
+  and list notices, the task detail closing or confirming a change, and the tab becoming visible
+  again. If the read fails, the chart stays usable and its dependency warning offers a separate
+  `Retry`. A read stopped after 50 pages says that only part of the list's dependencies are shown.
 - Empty: a read without a task keeps the grid down to the chart's bottom and centres the
   `ganttEmpty` template over it (`cw-timeline`'s `emptyTemplate`, a mockup-style `cw-empty`):
   `No task matches the search or the filters.` and `Clear filters` (search, filters and

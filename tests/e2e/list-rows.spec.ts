@@ -394,6 +394,7 @@ test('the Gantt draws the list dependencies and hides or restores them without a
   const { calls } = await stubGateway(page);
   await page.clock.setFixedTime(new Date('2026-11-26T12:00:00Z'));
   const dependencyCursors: (string | null)[] = [];
+  let blockerDone = true;
   const first = {
     ...toTask({
       key: 'CAD-482',
@@ -401,7 +402,7 @@ test('the Gantt draws the list dependencies and hides or restores them without a
       status: 'todo',
       version: 3,
     }),
-    dueDate: '2026-11-26',
+    dueDate: '2026-11-30',
     startDate: '2026-11-23',
   };
   const second = {
@@ -417,7 +418,21 @@ test('the Gantt draws the list dependencies and hides or restores them without a
   await page.route(
     (url: URL): boolean => url.pathname === `/v1/lists/${sprint14.id}/tasks`,
     (route: Route) =>
-      route.fulfill({ json: { items: [first, second, milestone], nextCursor: null, total: 3 } }),
+      route.fulfill({
+        json: {
+          items: [
+            {
+              ...first,
+              status: blockerDone ? 'done' : 'todo',
+              completedAt: blockerDone ? '2026-11-26T09:00:00Z' : null,
+            },
+            second,
+            milestone,
+          ],
+          nextCursor: null,
+          total: 3,
+        },
+      }),
   );
   await page.route(`**/v1/lists/${sprint14.id}/dependencies*`, async (route: Route) => {
     const cursor: string | null = new URL(route.request().url()).searchParams.get('cursor');
@@ -450,8 +465,11 @@ test('the Gantt draws the list dependencies and hides or restores them without a
   const toggle = page.getByRole('button', { name: 'Dependencies', exact: true });
   const taskLink = chart.locator('[data-dependency="CAD-482>CAD-483"]');
   const milestoneLink = chart.locator('[data-dependency="CAD-483>CAD-490"]');
+  const successorBar = chart.locator('[data-bar-id="CAD-483"]');
   await expect(chart).toBeVisible();
   await expect(taskLink).toHaveClass(/stroke-muted-foreground/);
+  await expect(successorBar).toBeVisible();
+  await expect(successorBar).not.toHaveAttribute('data-conflict');
   await expect(milestoneLink).toHaveClass(/stroke-destructive/);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
@@ -464,6 +482,11 @@ test('the Gantt draws the list dependencies and hides or restores them without a
   await expect(milestoneLink).toHaveCount(1);
   expect(dependencyCursors).toEqual([null, 'page-2']);
   expect(calls.some((call) => /^GET \/v1\/tasks\/[^/]+\/dependencies$/u.test(call))).toBe(false);
+
+  blockerDone = false;
+  await page.reload();
+  await expect(taskLink).toHaveClass(/stroke-destructive/);
+  await expect(successorBar).toHaveAttribute('data-conflict', '');
 });
 
 test('the list view shows the rows of Sprint 14 under their status', async ({ page }) => {
