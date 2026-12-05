@@ -95,6 +95,7 @@
       <ng-template cwCell [cwCellOf]="rows.rows()" let-row>
         <span
           class="flex min-w-0 items-center gap-0.5"
+          [class.ms-4]="rows.groupBy() !== null"
           [class.pl-6]="row.depth === 1"
           [class.pl-12]="row.depth === 2"
           [attr.data-task-row]="row.task.key"

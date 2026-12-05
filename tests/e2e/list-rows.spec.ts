@@ -313,7 +313,16 @@ test('the list view shows the rows of Sprint 14 under their status', async ({ pa
   await expect(grid).toBeVisible();
   await expect(grid.getByText('Redesign the SSO sign-in screen')).toBeVisible();
   await expect(grid.getByText('Organization quotas page')).toBeVisible();
-  await expect(grid.getByRole('button', { name: /Redesign the SSO sign-in screen/ })).toBeVisible();
+  const task = grid.getByRole('button', { name: /Redesign the SSO sign-in screen/ });
+  const group = grid.getByRole('button', { name: /^To do\b/u });
+  await expect(task).toBeVisible();
+  const taskStatusX = await task
+    .locator('cw-status-icon')
+    .evaluate((icon) => icon.getBoundingClientRect().left);
+  const groupStatusX = await group
+    .locator('cw-status-icon')
+    .evaluate((icon) => icon.getBoundingClientRect().left);
+  expect(taskStatusX).toBeGreaterThan(groupStatusX);
   expect(gateway.calls).toContain(`GET /v1/lists/${sprint14.id}/task-groups`);
   expect(gateway.calls).toContain(`QUERY /v1/lists/${sprint14.id}/tasks`);
 });
