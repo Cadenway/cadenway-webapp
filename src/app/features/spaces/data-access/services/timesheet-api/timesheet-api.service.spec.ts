@@ -21,9 +21,14 @@ import { TimesheetApi } from './timesheet-api.service';
  *
  * @param {string} taskKey - Key of the task of the page.
  * @param {string | null} nextCursor - Cursor of the next page.
+ * @param {number | null} estimateMinutes - The estimate the weekly response carries.
  * @returns {ListTimesheetPage} The page.
  */
-function page(taskKey: string, nextCursor: string | null): ListTimesheetPage {
+function page(
+  taskKey: string,
+  nextCursor: string | null,
+  estimateMinutes: number | null,
+): ListTimesheetPage {
   return {
     listId: 'l-sprint14',
     weekStart: '2026-11-02',
@@ -38,6 +43,7 @@ function page(taskKey: string, nextCursor: string | null): ListTimesheetPage {
         taskKey,
         name: taskKey,
         status: 'progress',
+        estimateMinutes,
         minutesByDay: [0, 0, 0, 0, 0, 150, 45],
         totalMinutes: 195,
       },
@@ -60,12 +66,13 @@ describe('TimesheetApi', () => {
 
   it('reads a week to its last page, bypassing the HTTP cache', async () => {
     time['getListTimesheet']
-      .mockReturnValueOnce(of(page('CAD-482', 'c2')))
-      .mockReturnValueOnce(of(page('CAD-479', null)));
+      .mockReturnValueOnce(of(page('CAD-482', 'c2', 480)))
+      .mockReturnValueOnce(of(page('CAD-479', null, null)));
 
     const sheet: ListTimesheet = await api.week('l-sprint14', '2026-11-02');
 
     expect(sheet.entries.map((entry) => entry.taskKey)).toEqual(['CAD-482', 'CAD-479']);
+    expect(sheet.entries.map((entry) => entry.estimateMinutes)).toEqual([480, null]);
     expect(time['getListTimesheet']).toHaveBeenNthCalledWith(
       1,
       'l-sprint14',

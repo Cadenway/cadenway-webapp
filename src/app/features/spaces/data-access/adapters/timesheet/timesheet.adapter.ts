@@ -44,6 +44,7 @@ export function toTimesheetEntry(row: ListTimesheetRow): TimesheetEntry {
     taskKey: row.taskKey,
     name: row.name,
     status: row.status,
+    estimateMinutes: row.estimateMinutes,
     minutesByDay: weekOf(row.minutesByDay),
     totalMinutes: row.totalMinutes,
   };
@@ -54,7 +55,7 @@ export function toTimesheetEntry(row: ListTimesheetRow): TimesheetEntry {
  *
  * @description
  * Joins the pages of one week into its timesheet. The days and totals come from the first page
- * (the gateway computes them across pages); the entries of every page follow in order.
+ * (the service computes them across pages); the entries of every page follow in order.
  *
  * @param {readonly ListTimesheetPage[]} pages - The pages of the week, first one first; at least one.
  * @returns {ListTimesheet} The display model.

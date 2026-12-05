@@ -210,23 +210,25 @@ function figuresOf(sheet: ListTimesheet): TimesheetFigures {
 }
 
 /**
- * Function taskKeysOf
+ * Function taskEstimatesOf
  *
  * @description
- * The keys of the tasks with time in a week, each once, sorted, so the estimates are read again
- * only when the set of tasks changes.
+ * Collects each task with recorded time once, preferring a supplied estimate over an omitted one.
  *
  * @param {ListTimesheet} sheet - The week.
- * @returns {readonly string[]} The keys.
+ * @returns {ReadonlyMap<string, number | null | undefined>} Task estimates by key.
  */
-function taskKeysOf(sheet: ListTimesheet): readonly string[] {
-  return [
-    ...new Set(
-      sheet.entries
-        .filter((entry: TimesheetEntry): boolean => entry.totalMinutes > 0)
-        .map((entry: TimesheetEntry): string => entry.taskKey),
-    ),
-  ].sort();
+function taskEstimatesOf(sheet: ListTimesheet): ReadonlyMap<string, number | null | undefined> {
+  const estimates: Map<string, number | null | undefined> = new Map<
+    string,
+    number | null | undefined
+  >();
+  for (const entry of sheet.entries) {
+    if (entry.totalMinutes > 0 && estimates.get(entry.taskKey) === undefined) {
+      estimates.set(entry.taskKey, entry.estimateMinutes);
+    }
+  }
+  return estimates;
 }
 
 /**
@@ -560,7 +562,7 @@ export interface TimesheetViewStoreInstance {
    * Property estimates
    *
    * @description
-   * The estimates of the week's tasks (secondary), by task key; idle without time.
+   * Estimates missing from the weekly response, read separately for older servers.
    *
    * @type {ResourceRef<ReadonlyMap<string, number | null> | undefined>}
    * @readonly
@@ -684,7 +686,7 @@ export interface TimesheetViewStoreInstance {
    * Method reload
    *
    * @description
-   * Reads the week shown again, and its estimates; a read of either asked while one of it runs
+   * Reads the week shown again and any legacy estimates. A read asked while one runs
    * follows it, so a refresh is never lost.
    */
   reload(): void;
@@ -761,22 +763,33 @@ function createTimesheetViewStore(): Type<TimesheetViewStoreInstance> {
         const current: ListTimesheet | undefined = sheet();
         return current ? filteredWeek(current, filter()) : undefined;
       });
-      const estimateParams: Signal<{ readonly keys: readonly string[] } | undefined> = computed(
-        (): { readonly keys: readonly string[] } | undefined => {
+      const taskEstimates: Signal<ReadonlyMap<string, number | null | undefined>> = computed(
+        (): ReadonlyMap<string, number | null | undefined> => {
           const current: ListTimesheet | undefined = week();
-          if (!current) return undefined;
-          const keys: readonly string[] = taskKeysOf(current);
-          return keys.length === 0 ? undefined : { keys };
+          return current ? taskEstimatesOf(current) : new Map();
+        },
+      );
+      const estimateParams: Signal<
+        { readonly scope: string; readonly keys: readonly string[] } | undefined
+      > = computed(
+        (): { readonly scope: string; readonly keys: readonly string[] } | undefined => {
+          const scope: TimesheetWeekParams | undefined = params();
+          if (!scope) return undefined;
+          const estimates: ReadonlyMap<string, number | null | undefined> = taskEstimates();
+          const keys: readonly string[] = [...estimates.keys()]
+            .filter((key: string): boolean => estimates.get(key) === undefined)
+            .sort();
+          return keys.length === 0
+            ? undefined
+            : { scope: `${scope.organizationId}/${scope.listId}/${scope.weekStart}`, keys };
         },
         {
-          equal: (
-            a: { readonly keys: readonly string[] } | undefined,
-            b: { readonly keys: readonly string[] } | undefined,
-          ): boolean => a?.keys.join(' ') === b?.keys.join(' '),
+          equal: (a, b): boolean =>
+            a?.scope === b?.scope && a?.keys.join(' ') === b?.keys.join(' '),
         },
       );
       return {
-        _api: api,
+        _taskEstimates: taskEstimates,
         _realtime: inject(RealtimeConnection, { optional: true }),
         _opener: inject(TaskDetailOpener),
         _document: inject(DOCUMENT),
@@ -823,15 +836,16 @@ function createTimesheetViewStore(): Type<TimesheetViewStoreInstance> {
         return sheet ? figuresOf(sheet) : null;
       }),
       estimatedMinutes: computed((): number | null => {
-        const sheet: ListTimesheet | undefined = store.week();
-        if (!sheet || !store.estimates.hasValue()) return null;
-        const estimates: ReadonlyMap<string, number | null> = store.estimates.value();
-        const keys: readonly string[] = taskKeysOf(sheet);
-        if (keys.some((key: string): boolean => !estimates.has(key))) return null;
-        const minutes: number = keys.reduce(
-          (sum: number, key: string): number => sum + (estimates.get(key) ?? 0),
-          0,
-        );
+        const fallback: ReadonlyMap<string, number | null> | undefined = store.estimates.hasValue()
+          ? store.estimates.value()
+          : undefined;
+        let minutes: number = 0;
+        for (const [key, reported] of store._taskEstimates()) {
+          const estimate: number | null | undefined =
+            reported === undefined ? fallback?.get(key) : reported;
+          if (estimate === undefined) return null;
+          minutes += estimate ?? 0;
+        }
         return minutes > 0 ? minutes : null;
       }),
     })),
@@ -931,9 +945,9 @@ function createTimesheetViewStore(): Type<TimesheetViewStoreInstance> {
  * the rows carry data for (`followQuery`: the search on the task key or name, the statuses, the
  * assignees as the person who recorded the time, `me` being the signed-in user) and adds the
  * totals up again; the people, the figures and the estimates follow `week`. Priorities and labels
- * cannot apply (`unappliedFilters`). The estimates of the week's tasks are a secondary read
- * (`getTaskTimeSummary`, four at a time, gap G7), read again when the set of tasks changes or on a
- * refresh, a refresh asked during a read following it. Time entries have no realtime notice (G13):
+ * cannot apply (`unappliedFilters`). The weekly response supplies estimates, counted once per task
+ * among the filtered rows. Only rows with no estimate field use the legacy secondary read
+ * (`getTaskTimeSummary`, four at a time). Time entries have no realtime notice (G13):
  * the week is read again 1 s after the first of a task notice of the list, the task detail closing
  * or giving way (`TaskDetailOpener.closed`, `changed`: time is recorded from the detail) and the
  * tab being shown again, once per window. Another organization reads again.
