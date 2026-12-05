@@ -582,6 +582,17 @@ test.describe('row context menu on a touch screen', () => {
     });
     expect(point.isPadding).toBe(true);
 
+    const clicks = await page.evaluateHandle(() => {
+      const seen = { count: 0 };
+      document.addEventListener(
+        'click',
+        () => {
+          seen.count++;
+        },
+        { capture: true, once: true },
+      );
+      return seen;
+    });
     const touch = await page.context().newCDPSession(page);
     await touch.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
@@ -597,6 +608,9 @@ test.describe('row context menu on a touch screen', () => {
     await expect(menu.getByRole('menuitem', { name: 'Open' })).toBeVisible();
     await expect(page.getByRole('menu')).toHaveCount(1);
     await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await clicks.evaluate((seen) => seen.count)).toBe(0);
+    await menu.getByRole('menuitem', { name: 'Open' }).tap();
+    await expect(page).toHaveURL(/task=CAD-483/);
     expect(gateway.writes).toEqual([]);
   });
 });

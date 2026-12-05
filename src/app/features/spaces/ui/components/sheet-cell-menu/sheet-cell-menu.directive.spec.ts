@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { CwMenu, CwMenuItem } from '@cadenway/ui/components/menu';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import type { SheetRow } from '../../../models/sheet-view/sheet-view.interface';
 import { SheetCellMenu } from './sheet-cell-menu.directive';
@@ -61,12 +61,17 @@ describe('SheetCellMenu', () => {
       'button',
     );
     if (!trigger) throw new Error('The cell editor trigger is missing.');
+    const frames: FrameRequestCallback[] = [];
+    const request: MockInstance<typeof requestAnimationFrame> = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        frames.push(callback);
+        return frames.length;
+      });
     trigger.focus();
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => {
-        resolve();
-      }),
-    );
+    request.mockRestore();
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) frame(performance.now());
     await fixture.whenStable();
     expect(document.querySelector('[role="menu"][aria-label="Status"]')).not.toBeNull();
 
@@ -76,11 +81,6 @@ describe('SheetCellMenu', () => {
     await fixture.whenStable();
     expect(fixture.componentInstance.dismissals).toBe(1);
     trigger.focus();
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => {
-        resolve();
-      }),
-    );
     await fixture.whenStable();
     expect(document.querySelector('[role="menu"][aria-label="Status"]')).toBeNull();
     expect(fixture.componentInstance.dismissals).toBe(1);
@@ -93,13 +93,27 @@ describe('SheetCellMenu', () => {
       'button',
     );
     if (!trigger) throw new Error('The cell editor trigger is missing.');
+    const frames: Map<number, FrameRequestCallback> = new Map<number, FrameRequestCallback>();
+    let nextFrame: number = 0;
+    const request: MockInstance<typeof requestAnimationFrame> = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        nextFrame += 1;
+        frames.set(nextFrame, callback);
+        return nextFrame;
+      });
+    const cancel: MockInstance<typeof cancelAnimationFrame> = vi
+      .spyOn(window, 'cancelAnimationFrame')
+      .mockImplementation((id) => {
+        frames.delete(id);
+      });
     trigger.focus();
+    expect(frames.size).toBeGreaterThan(0);
     fixture.destroy();
-    await new Promise<void>((resolve) =>
-      requestAnimationFrame(() => {
-        resolve();
-      }),
-    );
+    expect(cancel).toHaveBeenCalled();
+    request.mockRestore();
+    cancel.mockRestore();
+    for (const frame of frames.values()) frame(performance.now());
     expect(document.querySelector('[role="menu"][aria-label="Status"]')).toBeNull();
   });
 });

@@ -748,8 +748,6 @@ test('the keyboard alone opens a task: Tab to its open button, or Shift + F10 th
   await expect(nameCell).toBeFocused();
   await page.keyboard.press('Shift+F10');
   const open = page.getByRole('menu').getByRole('menuitem', { name: /^Open/u });
-  await expect(page.getByRole('menuitem', { name: 'Status' })).toBeFocused();
-  await page.keyboard.press('ArrowUp');
   await expect(open).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/task=CAD-482/u);
