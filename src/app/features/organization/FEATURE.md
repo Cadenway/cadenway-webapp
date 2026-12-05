@@ -67,9 +67,10 @@ section has `organizationSectionGuard(<section>)` (`http/guards/organization-sec
   and for the settings shell routes `withOrganizationSettingsNavigation()` (`settingsNavigation`,
   order 10, the organization settings) and `withOrganizationSettingsLinks()`
   (`settingsNavigation`, order 20, the account settings).
-- `provideOrganizationProfile()` shares the profile read within `/:org` between General and the
-  settings navigation. `ports/organization-logo` exposes `ORGANIZATION_LOGO_URL` for Workspace's
-  settings rail. This signal is null whenever the logo is unavailable.
+- `provideOrganizationProfile()` shares the profile read within `/:org` across General, the
+  settings navigation, and the workspace rail. `ports/organization-logo` exposes
+  `ORGANIZATION_LOGO_URL` for the workspace rail in both shells. This signal is null whenever
+  the logo is unavailable.
 - `ports/plan-seats` publishes `PLAN_SEATS` (`PlanSeatsPort`: `seats`, a signal of the plan key
   and the free seats, never below zero, or null while the `SubscriptionStore` shows no
   subscription, as for every role but owner), so other features reuse the one subscription read.
