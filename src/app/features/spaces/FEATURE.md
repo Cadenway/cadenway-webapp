@@ -207,16 +207,17 @@ The `Gantt` view (`ui/pages/gantt-view-page`, `App.dc.html` lines 830-956, 6417-
 included: it reads every level (`level: 'all'`) whatever the subtask display.
 
 - Providers: `GANTT_VIEW_PROVIDERS` adds `ListTasksApi`, `ListTasksStore` (no due window, so the
-  undated tasks are read too) and `GanttViewStore` to Task's `TaskStatusChangesStore`. The page
-  provides `ViewTaskWritesStore` over `ListTasksStore` and the English texts of `cw-timeline`
-  (`GANTT_TIMELINE_LABELS`, `constants/gantt-labels`). It publishes `ListTasksStore.summary` with
-  `followRows` (its count includes the subtasks read), and `N` creates in the list.
+  undated tasks are read too), `ListDependenciesApi` and `GanttViewStore` to Task's
+  `TaskStatusChangesStore`. The page provides `ViewTaskWritesStore` over `ListTasksStore` and the
+  English texts of `cw-timeline` (`GANTT_TIMELINE_LABELS`, `constants/gantt-labels`). It publishes
+  `ListTasksStore.summary` with `followRows` (its count includes the subtasks read), and `N`
+  creates in the list.
 - `GanttViewStore` (`state/gantt-view`, route-scoped) keeps the scale, the zoom on the mockup's
   ladder (`GANTT_ZOOM_LADDER`), the period (null for the scale's period around `today`), the
   folded groups of each grouping (`Cancelled` by status) and the subtasks the user folded or
-  unfolded. `today` is the current local day read again by `Today`, the scale switch and the
-  brick's scale changes, so a view left open past midnight moves on; the page gives it to
-  `cw-timeline`'s `today`. Nothing is saved, as in the mockup.
+  unfolded, and whether to draw dependencies. `today` is the current local day read again by
+  `Today`, the scale switch and the brick's scale changes, so a view left open past midnight
+  moves on; the page gives it to `cw-timeline`'s `today`. Nothing is saved, as in the mockup.
 - Rows: `ganttTimelineOf` (`utils/gantt-timeline`) groups the tasks by the view's `groupBy`.
   Status groups show the matching status icon beside the label. Assignee grouping places a task
   under each of its assignees. Without grouping, all tasks share one `All tasks` row group. The
@@ -251,8 +252,15 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   `<scale> · <n>%`, `Fit` (`cw-timeline`'s `fit()`; `Nothing to fit` without a dated task),
   `Today` and the previous and next periods (a week by day, four weeks by week, three months by
   month, a month end staying a month end). Ctrl + wheel, Ctrl +/−, T, J/S/M and Page Up/Down
-  come from the brick. The mockup's `Dependencies` toggle is not shown: dependencies are read
-  task by task only, so the chart has none to draw.
+  come from the brick. The mockup's `Dependencies` toggle starts on.
+- Dependencies: `ListDependenciesApi` reads `ListsService.listListDependencies` with the list
+  cursor independently of the visible filters. The chart hands the brick each edge whose
+  endpoints belong to its unfolded rows, using one row per task key under multi-assignee grouping.
+  The brick draws only links between scheduled tasks with bars in the visible range, including
+  milestones, and marks overlapping schedules. A reload follows relevant task and list notices,
+  the task detail closing or confirming a change, and the tab becoming visible again. If the
+  read fails, the chart stays usable and its dependency warning offers a separate `Retry`. A
+  read stopped after 50 pages says that only part of the list's dependencies are shown.
 - Empty: a read without a task keeps the grid down to the chart's bottom and centres the
   `ganttEmpty` template over it (`cw-timeline`'s `emptyTemplate`, a mockup-style `cw-empty`):
   `No task matches the search or the filters.` and `Clear filters` (search, filters and
@@ -279,7 +287,7 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   task's row, it opens the row menu instead: `Schedule` for an undated task, `Show` / `Hide the n
 subtasks of CAD-482` for a parent (the chevron's toggle, so the keyboard reaches it) and
   `Task actions`, the shared task menu as a submenu. Elsewhere, the chart
-  menu opens with `Go to today`, `Scale` and `New task`.
+  menu opens with `Go to today`, `Scale`, `Hide dependencies` / `Show dependencies` and `New task`.
 - States: the first read shows the timeline's skeleton. A failed one reaches the route's error
   boundary, whose `Retry` reads again. A failed refresh keeps the chart under the inline error
   `The tasks could not be refreshed.` whose `Retry` reads the current query again. A read without
@@ -287,10 +295,6 @@ subtasks of CAD-482` for a parent (the chevron's toggle, so the keyboard reaches
   says `Only the first 2,000 tasks are shown.`; `Fit` then fits the dated tasks shown, and
   `Nothing to fit` says no dated task is among the tasks shown.
 - Known gaps:
-  - Dependencies are not drawn (G5). They can only be read task by task (`listTaskDependencies`,
-    up to 2,000 calls a read), and their facts are not relayed. The `Dependencies` toggle, the
-    menu's `Hide dependencies`, the conflict labels and the toast warnings wait for a list-level
-    read.
   - The bars' accessible names come from the brick, not the mockup's wording.
   - The chevron is not a tab stop (the treegrid keeps one); the row menu toggles it from the
     keyboard. `cw-task-menu` takes no extra item, so the task actions of a parent or an undated
@@ -300,6 +304,7 @@ subtasks of CAD-482` for a parent (the chevron's toggle, so the keyboard reaches
 | Unit                                                                                                                                                                                                                                                                          | Reason                                                                          |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `spaces.gantt.truncated`, `spaces.gantt.fit-title-truncated`, `spaces.gantt.nothing-to-fit-truncated`                                                                                                                                                                         | The mockup reads every task; it draws no capped read.                           |
+| `spaces.gantt.dependencies-failed`, `spaces.gantt.dependencies-loading`, `spaces.gantt.dependencies-truncated`                                                                                                                                                                | The mockup does not read dependencies asynchronously or cap the read.           |
 | `spaces.gantt.assignees`                                                                                                                                                                                                                                                      | The name cell's reading of the decorative avatars, which the mockup only draws. |
 | `spaces.gantt.undated`, `spaces.gantt.week`, `spaces.gantt.late*`, `spaces.gantt.conflict*`, `spaces.gantt.moved`, `spaces.gantt.scale-announce`, `spaces.gantt.zoom-announce`, `spaces.gantt.percent`, `spaces.gantt.move`, `spaces.gantt.fitted*`, `spaces.gantt.milestone` | The brick's own texts, which the mockup does not show as copy.                  |
 
@@ -967,7 +972,7 @@ text file to the browser's download through a temporary object URL (false when t
 - `@cadenway/api-client` through `data-access/`: `SpacesService` (`listSpaces`, `getSpace`,
   `createSpace`, `updateSpace`, `deleteSpace`, `getSpaceOverview`, `listSpaceMilestones`,
   `listFavorites`, `createFavorite`, `deleteFavorite`), `ListsService` (`getList`, `createList`,
-  `getListCounts`, `updateList`, `duplicateList`, `exportListTasks`, `deleteList`,
+  `getListCounts`, `updateList`, `duplicateList`, `exportListTasks`, `deleteList`, `listListDependencies`,
   `listSavedViews`, `createSavedView`, `updateSavedView`, `duplicateSavedView`, `deleteSavedView`),
   `ArchivesService` (`archiveList`, `unarchiveList`, `listArchivedLists` and `listArchivedTasks`
   for the footer count), `TrashService.listTrash` (the footer count),

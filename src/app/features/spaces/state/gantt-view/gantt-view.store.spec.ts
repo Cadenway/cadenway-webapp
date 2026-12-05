@@ -1,6 +1,11 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
+
+import { ListDependenciesApi } from '../../data-access/services/list-dependencies-api/list-dependencies-api.service';
 import { GanttViewStore, type GanttViewStoreInstance } from './gantt-view.store';
 
 describe('GanttViewStore', () => {
@@ -13,7 +18,17 @@ describe('GanttViewStore', () => {
    * @returns {GanttViewStoreInstance} The store.
    */
   function setup(): GanttViewStoreInstance {
-    TestBed.configureTestingModule({ providers: [GanttViewStore] });
+    TestBed.configureTestingModule({
+      providers: [
+        GanttViewStore,
+        provideRouter([]),
+        { provide: ListDependenciesApi, useValue: { read: vi.fn() } },
+        {
+          provide: WORKSPACE_CONTEXT,
+          useValue: { organization: signal({ id: 'org-atelier-nord', slug: 'atelier-nord' }) },
+        },
+      ],
+    });
     return TestBed.inject(GanttViewStore);
   }
 

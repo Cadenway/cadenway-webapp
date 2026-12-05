@@ -24,9 +24,11 @@ import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
 import { isRouteError, UnavailableRouteError } from '@shared/route-errors';
 
 import { statusLabels } from '../../../constants/view-labels/view-labels.constants';
+import { ListDependenciesApi } from '../../../data-access/services/list-dependencies-api/list-dependencies-api.service';
 import { ListTasksApi } from '../../../data-access/services/list-tasks-api/list-tasks-api.service';
 import type { ListTaskPage } from '../../../models/list-rows/list-rows.interface';
 import { GANTT_VIEW_PROVIDERS } from '../../../state/gantt-view/gantt-view.providers';
+import { GanttViewStore } from '../../../state/gantt-view/gantt-view.store';
 import { ListTasksStore } from '../../../state/list-tasks/list-tasks.store';
 import { ListPageStore } from '../../../state/list-page/list-page.store';
 import { ListViewStore } from '../../../state/list-view/list-view.store';
@@ -153,12 +155,16 @@ function ready(value: unknown): object {
 }
 
 describe('GanttViewPage', () => {
+  let readDependencies: Mock<ListDependenciesApi['read']>;
   let page: Mock<ListTasksApi['page']>;
   let update: Mock<ListTasksApi['update']>;
   let toasts: Record<string, Mock>;
 
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 10, 26, 10, 30), toFake: ['Date'] });
+    readDependencies = vi.fn<ListDependenciesApi['read']>(() =>
+      Promise.resolve({ edges: [], truncated: false }),
+    );
     page = vi.fn<ListTasksApi['page']>((): Promise<ListTaskPage> =>
       Promise.resolve({ items: sprintTasks, nextCursor: null, total: sprintTasks.length }),
     );
@@ -182,6 +188,7 @@ describe('GanttViewPage', () => {
               path: 'l/:listId/gantt',
               providers: [
                 ...GANTT_VIEW_PROVIDERS,
+                { provide: ListDependenciesApi, useValue: { read: readDependencies } },
                 { provide: ListTasksApi, useValue: { page, update } },
               ],
               component: GanttViewPage,
@@ -397,6 +404,90 @@ describe('GanttViewPage', () => {
       null,
     );
     expect(TestBed.inject(ListViewStore).rows().visibleCount).toBe(4);
+  });
+
+  it('shows dependencies between the displayed tasks and toggles them without another read', async () => {
+    readDependencies.mockResolvedValue({
+      edges: [
+        { from: 'CAD-482', to: 'CAD-483' },
+        { from: 'CAD-483', to: 'CAD-490' },
+        { from: 'CAD-482', to: 'CAD-491' },
+      ],
+      truncated: false,
+    });
+
+    const harness: RouterTestingHarness = await open();
+    const timeline: CwTimeline | undefined = harness.routeDebugElement
+      ?.query(By.directive(CwTimeline))
+      .injector.get(CwTimeline);
+    await expect
+      .poll(() => timeline?.dependencies())
+      .toEqual([
+        { from: 'CAD-482', to: 'CAD-483' },
+        { from: 'CAD-483', to: 'CAD-490' },
+      ]);
+
+    const toggle: HTMLButtonElement | undefined = button('Dependencies');
+    expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+    toggle?.click();
+    await settle(harness);
+    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+    expect(timeline?.showDependencies()).toBe(false);
+    expect(readDependencies).toHaveBeenCalledTimes(1);
+    expect(readDependencies).toHaveBeenCalledWith('sprint-14', expect.any(AbortSignal));
+  });
+
+  it('keeps task bars available when the links fail and retries the links alone', async () => {
+    readDependencies.mockRejectedValueOnce(new Error('Could not read the dependency page.'));
+
+    const harness: RouterTestingHarness = await open();
+    const host: HTMLElement = hostOf(harness);
+    await expect
+      .poll(() => host.querySelector('[role="alert"]')?.textContent)
+      .toContain('Could not load dependencies.');
+    expect(barOf(harness, 'CAD-482')).not.toBeNull();
+    expect(host.querySelector('[data-testid="error"]')).toBeNull();
+
+    button('Retry')?.click();
+    await settle(harness);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(readDependencies).toHaveBeenCalledTimes(2);
+    expect(page).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses one unfolded row for a dependency of a task with multiple assignees', async () => {
+    page.mockResolvedValue({
+      items: sprintTasks.map((task: TaskSummary): TaskSummary => ({
+        ...task,
+        assigneeIds:
+          task.key === 'CAD-482'
+            ? ['u-ines', 'u-camille']
+            : task.key === 'CAD-483'
+              ? ['u-camille']
+              : [],
+      })),
+      nextCursor: null,
+      total: sprintTasks.length,
+    });
+    readDependencies.mockResolvedValue({
+      edges: [{ from: 'CAD-482', to: 'CAD-483' }],
+      truncated: false,
+    });
+
+    const harness: RouterTestingHarness = await open();
+    TestBed.inject(ListViewStore).setGroupBy('assignee');
+    await settle(harness);
+    const timeline: CwTimeline | undefined = harness.routeDebugElement
+      ?.query(By.directive(CwTimeline))
+      .injector.get(CwTimeline);
+    expect(timeline?.dependencies()).toEqual([{ from: 'CAD-482|u-ines', to: 'CAD-483|u-camille' }]);
+
+    harness.routeDebugElement?.injector.get(GanttViewStore).setCollapsed('assignee', ['u-ines']);
+    await settle(harness);
+    expect(timeline?.dependencies()).toEqual([
+      { from: 'CAD-482|u-camille', to: 'CAD-483|u-camille' },
+    ]);
+    expect(readDependencies).toHaveBeenCalledTimes(1);
   });
 
   it('gives a remounted timeline row its previous status when its task moves to another status group', async () => {
