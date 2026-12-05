@@ -29,19 +29,18 @@ import { WORKSPACE_CONTEXT } from '../../../ports/workspace-context/workspace-co
   imports: [CwAppRailGroup, CwAppRailItem, CwAppRailSeparator, RouterLink],
   host: { class: 'contents' },
   template: `
+    @let url = logoUrl();
     <cw-app-rail-group desktopOnly>
       <a
         cwAppRailItem
-        variant="primary"
+        [variant]="url ? 'default' : 'primary'"
+        class="overflow-hidden"
         [routerLink]="link()"
         [tooltip]="workspace.organization().name"
         data-testid="settings-organization-home"
       >
-        <span
-          cwAppRailItemMedia
-          class="flex size-full items-center justify-center overflow-hidden rounded-lg"
-        >
-          @if (logoUrl(); as url) {
+        <span cwAppRailItemMedia class="contents">
+          @if (url) {
             <img [src]="url" alt="" class="size-full bg-background object-contain" />
           } @else {
             {{ workspace.organization().initials }}
