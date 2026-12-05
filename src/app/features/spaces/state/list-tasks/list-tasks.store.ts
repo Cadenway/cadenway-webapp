@@ -48,6 +48,7 @@ import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
+import { AccessDeniedRouteError } from '@shared/route-errors';
 
 import { ListTasksApi } from '../../data-access/services/list-tasks-api/list-tasks-api.service';
 import type { ListRowsSummary, ListTaskPage } from '../../models/list-rows/list-rows.interface';
@@ -58,6 +59,7 @@ import type {
 } from '../../models/list-tasks/list-tasks.interface';
 import type {
   TaskFieldChanges,
+  TaskLabelChange,
   ViewTaskOutcome,
 } from '../../models/view-task-write/view-task-write.interface';
 import {
@@ -558,6 +560,23 @@ export interface ListTasksStoreInstance {
   ): Promise<ViewTaskOutcome>;
 
   /**
+   * Method setLabel
+   *
+   * @description
+   * Applies a versioned label change to the task and shows it at once.
+   *
+   * @param {TaskSummary} task - The task, as shown.
+   * @param {TaskLabelChange} change - The label and its desired membership.
+   * @param {Readonly<Partial<Record<string, number>>>} [expected] - The version required by Undo.
+   * @returns {Promise<ViewTaskOutcome>} What the write ended with.
+   */
+  setLabel(
+    task: TaskSummary,
+    change: TaskLabelChange,
+    expected?: Readonly<Partial<Record<string, number>>>,
+  ): Promise<ViewTaskOutcome>;
+
+  /**
    * Method remind
    *
    * @description
@@ -625,6 +644,7 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         _reloadRequests: new Subject<void>(),
         _reads: (): number => reads,
         _params: params,
+        _accessDenied: computed((): boolean => primary.error() instanceof AccessDeniedRouteError),
         _status: inject(TaskStatusChangesStore),
         _taskCreate: inject(TaskCreate),
         _taskDetail: inject(TaskDetailOpener),
@@ -634,8 +654,9 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
     }),
     withViewTaskWrites(),
     withComputed((store) => ({
-      items: (): readonly ListTaskItem[] =>
-        store.entities().flatMap((task: TaskSummary): ListTaskItem[] => {
+      items: (): readonly ListTaskItem[] => {
+        if (store._accessDenied()) return [];
+        return store.entities().flatMap((task: TaskSummary): ListTaskItem[] => {
           const patch: AppliedTaskWrite | null = store._appliedWrite(task);
           if (patch?.hidden) return [];
           const settled: TaskSummary = store._status.settledTask(task);
@@ -646,10 +667,14 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
               status: patch?.changes.status ?? store._status.displayedStatus(shown),
             },
           ];
-        }),
-      initialLoading: (): boolean => store._key() === null && store._params() !== undefined,
+        });
+      },
+      initialLoading: (): boolean =>
+        store._key() === null && store._params() !== undefined && !store._accessDenied(),
       hasCurrentSnapshot: (): boolean =>
-        store._params() !== undefined && store._key() === store._params()?.key,
+        store._params() !== undefined &&
+        store._key() === store._params()?.key &&
+        !store._accessDenied(),
     })),
     withComputed((store) => ({
       empty: (): boolean => store.hasCurrentSnapshot() && store.items().length === 0,
@@ -671,18 +696,21 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
       const reload: () => void = (): void => {
         if (!store.primary.reload() && store._params() !== undefined) reloadQueued = true;
       };
+      const discardSnapshot: (scope: string | null) => void = (scope: string | null): void => {
+        store._resetWrites();
+        patchState(store, removeAllEntities(), {
+          _scope: scope,
+          _key: null,
+          _total: null,
+          truncated: false,
+          _pages: 0,
+        });
+      };
       return {
         _follow: signalMethod<TasksParams | undefined>((params: TasksParams | undefined): void => {
           const scope: string | null = scopeOf(params);
           if (scope === null || scope === store._scope()) return;
-          store._resetWrites();
-          patchState(store, removeAllEntities(), {
-            _scope: scope,
-            _key: null,
-            _total: null,
-            truncated: false,
-            _pages: 0,
-          });
+          discardSnapshot(scope);
         }),
         _apply: signalMethod<TasksSnapshot | undefined>(
           (snapshot: TasksSnapshot | undefined): void => {
@@ -697,6 +725,11 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
           },
         ),
         _flushReload: signalMethod<ResourceStatus>((status: ResourceStatus): void => {
+          if (status === 'error' && store._accessDenied()) {
+            reloadQueued = false;
+            if (store._key() !== null) discardSnapshot(store._scope());
+            return;
+          }
           if (status !== 'loading' && status !== 'reloading' && reloadQueued) {
             reloadQueued = false;
             store.primary.reload();
@@ -728,7 +761,7 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         }),
         reload,
         taskOf(key: string): TaskSummary | undefined {
-          return store.entityMap()[key];
+          return store._accessDenied() ? undefined : store.entityMap()[key];
         },
         shownStatus(task: TaskSummary): StatusKey {
           return (
@@ -810,8 +843,9 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
  * `dueFrom` and `dueTo`), read page after page to the last one, stopping at `LIST_TASKS_CAP`
  * (`truncated`). Another read keeps the tasks until it answers and aborts a superseded one;
  * another list or organization (`WORKSPACE_CONTEXT`) empties them at once and drops late
- * answers. A failed first read fails `primary` to the route's error boundary; a failed refresh
- * keeps the tasks. It watches the list's realtime room and reads again in place 1 s after the
+ * answers. A failed first read passes `primary` to the route's error boundary. A refresh keeps
+ * the tasks through a temporary failure. Confirmed access denial discards the snapshot and
+ * reaches the boundary. The reader watches the list's realtime room and reads again in place 1 s after the
  * first notice of a window, once per window (up to 5 s for a large or truncated read:
  * `refreshWindowOf`); so do a completed status write, a task detail that
  * closes over the view or whose `Undo` restored a task (`TaskDetailOpener.closed`, `changed`),

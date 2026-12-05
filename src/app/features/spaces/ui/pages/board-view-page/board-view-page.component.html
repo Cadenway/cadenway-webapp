@@ -55,7 +55,8 @@
           </span>
         }
         <span
-          class="line-clamp-2 text-sm font-medium"
+          class="line-clamp-2 text-sm font-medium wrap-anywhere"
+          [title]="card.task.name"
           [class.text-muted-foreground]="card.closed"
           [class.line-through]="card.status === 'cancelled'"
           >{{ card.task.name }}</span
@@ -64,7 +65,9 @@
       @if (card.task.labels.length > 0) {
         <cw-task-label-chips [labels]="card.task.labels" />
       }
-      <span class="flex h-6 items-center gap-3 text-xs text-muted-foreground">
+      <span
+        class="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground"
+      >
         <span class="flex items-center gap-1">
           <ng-icon name="phosphorCalendarBlankBold" size="0.875rem" aria-hidden="true" />
           <cw-task-due-date [due]="card.task.due" [status]="card.status" />
@@ -76,15 +79,13 @@
             }}/{{ progress.total }}
           </span>
         }
-        <span class="ml-auto flex -space-x-1">
-          @for (person of card.assignees; track person.id) {
-            <span
-              class="flex size-6 items-center justify-center rounded-full bg-secondary text-[10px] leading-none font-semibold text-secondary-foreground ring-2 ring-card"
-              [title]="person.name"
-              >{{ person.initials }}</span
-            >
-          }
-        </span>
+        @if (card.assignees.length) {
+          <cw-avatar-group class="ml-auto" size="sm" [max]="2">
+            @for (person of card.assignees; track person.id) {
+              <cw-avatar [name]="person.name" [src]="person.avatar" />
+            }
+          </cw-avatar-group>
+        }
       </span>
     </ng-template>
     <ng-template

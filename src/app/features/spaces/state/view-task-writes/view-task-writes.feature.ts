@@ -30,11 +30,13 @@ import type {
   ConfirmedTask,
   TaskFieldChanges,
   TaskFieldWriteResult,
+  TaskLabelChange,
   ViewTaskOutcome,
   ViewTaskWriter,
   ViewTaskWriteSource,
 } from '../../models/view-task-write/view-task-write.interface';
 import { settleLimited } from '../../utils/list-rows/list-rows.util';
+import { taskLabelKey } from '../../utils/task-label-key/task-label-key.util';
 
 /**
  * Type TaskWriteChanges
@@ -42,14 +44,33 @@ import { settleLimited } from '../../utils/list-rows/list-rows.util';
  * @description
  * The fields of a task a write of the view changes before the gateway confirms it.
  *
- * @type {Partial<Pick<TaskSummary, 'status' | 'cancelReason' | 'priority' | 'assigneeIds' | 'listId' | 'name' | 'due' | 'start'>>}
+ * @type {Partial<Pick<TaskSummary, 'status' | 'cancelReason' | 'priority' | 'assigneeIds' | 'listId' | 'name' | 'due' | 'start' | 'labels'>>}
  */
 export type TaskWriteChanges = Partial<
   Pick<
     TaskSummary,
-    'status' | 'cancelReason' | 'priority' | 'assigneeIds' | 'listId' | 'name' | 'due' | 'start'
+    | 'status'
+    | 'cancelReason'
+    | 'priority'
+    | 'assigneeIds'
+    | 'listId'
+    | 'name'
+    | 'due'
+    | 'start'
+    | 'labels'
   >
 >;
+
+/**
+ * Type TaskPatchChanges
+ *
+ * @description
+ * A label patch stores one operation. Later patches can still apply when an earlier label
+ * write is refused or a read replaces the task's labels.
+ *
+ * @type {Omit<TaskWriteChanges, 'labels'> & { readonly label?: TaskLabelChange }}
+ */
+type TaskPatchChanges = Omit<TaskWriteChanges, 'labels'> & { readonly label?: TaskLabelChange };
 
 /**
  * Interface TaskWritePatch
@@ -115,10 +136,10 @@ interface TaskWritePatch {
    * @description
    * The changed fields.
    *
-   * @type {TaskWriteChanges}
+   * @type {TaskPatchChanges}
    * @readonly
    */
-  readonly changes: TaskWriteChanges;
+  readonly changes: TaskPatchChanges;
 
   /**
    * Property filed
@@ -356,9 +377,9 @@ interface WritePlan {
    * What the write shows on a task before the gateway confirms it, null when nothing shows.
    *
    * @param {TaskSummary} task - The task as shown.
-   * @returns {{ changes: TaskWriteChanges; hidden: boolean } | null} The changes.
+   * @returns {{ changes: TaskPatchChanges; hidden: boolean } | null} The changes.
    */
-  changesOf(task: TaskSummary): { changes: TaskWriteChanges; hidden: boolean } | null;
+  changesOf(task: TaskSummary): { changes: TaskPatchChanges; hidden: boolean } | null;
 
   /**
    * Method shows
@@ -486,7 +507,7 @@ export interface ViewTaskWritesProps {
  */
 export interface ViewTaskWritesMethods extends Pick<
   ViewTaskWriter,
-  'act' | 'update' | 'remind' | 'restore'
+  'act' | 'update' | 'setLabel' | 'remind' | 'restore'
 > {
   // #region Methods
   /**
@@ -651,34 +672,74 @@ function patchApplies(patch: TaskWritePatch, version: number): boolean {
 }
 
 /**
+ * Function matchingTaskLabel
+ *
+ * @description
+ * Finds the saved spelling using the task label's case-insensitive, NFC-normalized key.
+ *
+ * @param {readonly string[]} labels - The task's labels.
+ * @param {string} name - The label to look for.
+ * @returns {string | undefined} Its spelling when present.
+ */
+export function matchingTaskLabel(labels: readonly string[], name: string): string | undefined {
+  const key: string = taskLabelKey(name);
+  return labels.find((label: string) => taskLabelKey(label) === key);
+}
+
+/**
+ * Function mergeChanges
+ *
+ * @description
+ * Applies patches in order. Each label operation touches only its own name.
+ *
+ * @param {TaskSummary} task - The saved task that the patches apply to.
+ * @param {readonly TaskWritePatch[]} patches - The applicable patches.
+ * @returns {TaskWriteChanges} Their combined changes.
+ */
+function mergeChanges(task: TaskSummary, patches: readonly TaskWritePatch[]): TaskWriteChanges {
+  let combined: TaskWriteChanges = {};
+  for (const {
+    changes: { label, ...fields },
+  } of patches) {
+    combined = { ...combined, ...fields };
+    if (!label) continue;
+    const labels: readonly string[] = combined.labels ?? task.labels;
+    const existing: string | undefined = matchingTaskLabel(labels, label.name);
+    if (label.selected === (existing !== undefined)) continue;
+    combined = {
+      ...combined,
+      labels: label.selected
+        ? [...labels, label.name]
+        : labels.filter((name: string) => name !== existing),
+    };
+  }
+  return combined;
+}
+
+/**
  * Function appliedOf
  *
  * @description
  * Merges the patches of a task that still apply, oldest write first; null when none applies.
  *
  * @param {readonly TaskWritePatch[] | undefined} patches - The task's patches, oldest first.
- * @param {number} version - Version of the task as read.
+ * @param {TaskSummary} task - The task as read.
  * @returns {AppliedTaskWrite | null} The merged changes.
  */
 function appliedOf(
   patches: readonly TaskWritePatch[] | undefined,
-  version: number,
+  task: TaskSummary,
 ): AppliedTaskWrite | null {
   const applied: readonly TaskWritePatch[] = (patches ?? []).filter((patch: TaskWritePatch) =>
-    patchApplies(patch, version),
+    patchApplies(patch, task.version),
   );
   if (applied.length === 0) return null;
   return {
-    changes: Object.assign(
-      {},
-      ...applied.map((patch: TaskWritePatch) => patch.changes),
-    ) as TaskWriteChanges,
-    filedChanges: Object.assign(
-      {},
-      ...applied
-        .filter((patch: TaskWritePatch) => patch.filed)
-        .map((patch: TaskWritePatch) => patch.changes),
-    ) as TaskWriteChanges,
+    changes: mergeChanges(task, applied),
+    filedChanges: mergeChanges(
+      task,
+      applied.filter((patch: TaskWritePatch) => patch.filed),
+    ),
     hidden: applied.some((patch: TaskWritePatch): boolean => patch.hidden),
   };
 }
@@ -1141,23 +1202,20 @@ export function withViewTaskWrites(): SignalStoreFeature<
       };
       const shownOf: (task: TaskSummary) => TaskSummary = (task: TaskSummary): TaskSummary => {
         const loaded: TaskSummary = store._writeStatus.settledTask(loadedTask(task.key) ?? task);
-        const applied: AppliedTaskWrite | null = appliedOf(
-          store._patches()[task.key],
-          loaded.version,
-        );
+        const applied: AppliedTaskWrite | null = appliedOf(store._patches()[task.key], loaded);
         return applied ? { ...loaded, ...applied.changes } : loaded;
       };
       const confirmedOf: (task: TaskSummary) => ConfirmedTask = (
         task: TaskSummary,
       ): ConfirmedTask => {
         const loaded: TaskSummary = store._writeStatus.settledTask(loadedTask(task.key) ?? task);
-        const changes: TaskWriteChanges = Object.assign(
-          {},
-          ...(store._patches()[task.key] ?? [])
-            .filter((patch: TaskWritePatch): boolean => !patch.pending)
-            .filter((patch: TaskWritePatch): boolean => patchApplies(patch, loaded.version))
-            .map((patch: TaskWritePatch) => patch.changes),
-        ) as TaskWriteChanges;
+        const changes: TaskWriteChanges = mergeChanges(
+          loaded,
+          (store._patches()[task.key] ?? []).filter(
+            (patch: TaskWritePatch): boolean =>
+              !patch.pending && patchApplies(patch, loaded.version),
+          ),
+        );
         const merged: TaskSummary = { ...loaded, ...changes };
         const note: { note: string | null; version: number } | undefined = notes.get(task.key);
         return {
@@ -1524,12 +1582,12 @@ export function withViewTaskWrites(): SignalStoreFeature<
             replaced.set(key, waiting.seq);
           }
         }
-        const changes: Map<string, { changes: TaskWriteChanges; hidden: boolean }> = new Map<
+        const changes: Map<string, { changes: TaskPatchChanges; hidden: boolean }> = new Map<
           string,
-          { changes: TaskWriteChanges; hidden: boolean }
+          { changes: TaskPatchChanges; hidden: boolean }
         >();
         for (const task of targets) {
-          const change: { changes: TaskWriteChanges; hidden: boolean } | null = plan.changesOf(
+          const change: { changes: TaskPatchChanges; hidden: boolean } | null = plan.changesOf(
             shownOf(task),
           );
           if (change) changes.set(task.key, change);
@@ -1541,7 +1599,7 @@ export function withViewTaskWrites(): SignalStoreFeature<
               (patch: TaskWritePatch): TaskWritePatch =>
                 patch.seq === replaced.get(key) ? { ...patch, seq } : patch,
             );
-            const change: { changes: TaskWriteChanges; hidden: boolean } | undefined =
+            const change: { changes: TaskPatchChanges; hidden: boolean } | undefined =
               changes.get(key);
             return change
               ? [
@@ -1682,6 +1740,42 @@ export function withViewTaskWrites(): SignalStoreFeature<
         return earlier.length > 0 ? Promise.all(earlier).then(send) : send();
       };
 
+      const runSingle: (
+        task: TaskSummary,
+        plan: Pick<WritePlan, 'changesOf' | 'shows'>,
+        write: (taskKey: string, version: number) => Promise<TaskFieldWriteResult>,
+        expected?: Readonly<Partial<Record<string, number>>>,
+      ) => Promise<ViewTaskOutcome> = (task, plan, write, expected) =>
+        run(
+          [task],
+          {
+            ...plan,
+            action: null,
+            kind: 'versioned',
+            send: async (
+              selection: readonly TaskBulkSelection[],
+              current: () => boolean,
+            ): Promise<{ outcome: TaskBulkOutcome; stale: boolean }> => {
+              const sent: TaskBulkSelection = selection[0];
+              if (!current()) {
+                return {
+                  outcome: { affected: 0, done: [], failed: [], unknown: [], notSent: [sent] },
+                  stale: false,
+                };
+              }
+              const result: TaskFieldWriteResult = await write(
+                sent.taskKey,
+                sent.version ?? task.version,
+              );
+              return {
+                outcome: fieldOutcomeOf(sent, result),
+                stale: result.kind === 'refused' && result.stale,
+              };
+            },
+          },
+          expected,
+        );
+
       return {
         _connectWrites(connected: ViewTaskWriteSource): void {
           source = connected;
@@ -1726,10 +1820,7 @@ export function withViewTaskWrites(): SignalStoreFeature<
           }
         },
         _appliedWrite(task: TaskSummary): AppliedTaskWrite | null {
-          return appliedOf(
-            store._patches()[task.key],
-            store._writeStatus.settledTask(task).version,
-          );
+          return appliedOf(store._patches()[task.key], store._writeStatus.settledTask(task));
         },
         act(
           tasks: readonly TaskSummary[],
@@ -1765,35 +1856,30 @@ export function withViewTaskWrites(): SignalStoreFeature<
           changes: TaskFieldChanges,
           expected?: Readonly<Partial<Record<string, number>>>,
         ): Promise<ViewTaskOutcome> {
-          return run(
-            [task],
+          return runSingle(
+            task,
             {
-              action: null,
-              kind: 'versioned',
               changesOf: (shown: TaskSummary) => fieldChangesOf(shown, changes),
               shows: (read: TaskReadBack): boolean => fieldsShown(read, changes),
-              send: async (
-                selection: readonly TaskBulkSelection[],
-                current: () => boolean,
-              ): Promise<{ outcome: TaskBulkOutcome; stale: boolean }> => {
-                const sent: TaskBulkSelection = selection[0];
-                if (!current()) {
-                  return {
-                    outcome: { affected: 0, done: [], failed: [], unknown: [], notSent: [sent] },
-                    stale: false,
-                  };
-                }
-                const result: TaskFieldWriteResult = await store._writeFields.update(
-                  sent.taskKey,
-                  sent.version ?? task.version,
-                  changes,
-                );
-                return {
-                  outcome: fieldOutcomeOf(sent, result),
-                  stale: result.kind === 'refused' && result.stale,
-                };
-              },
             },
+            (key: string, version: number) => store._writeFields.update(key, version, changes),
+            expected,
+          );
+        },
+        setLabel(
+          task: TaskSummary,
+          change: TaskLabelChange,
+          expected?: Readonly<Partial<Record<string, number>>>,
+        ): Promise<ViewTaskOutcome> {
+          return runSingle(
+            task,
+            {
+              changesOf: () => ({ changes: { label: change }, hidden: false }),
+              shows: (read: TaskReadBack): boolean =>
+                (matchingTaskLabel(read.task.labels, change.name) !== undefined) ===
+                change.selected,
+            },
+            (key: string, version: number) => store._writeFields.setLabel(key, version, change),
             expected,
           );
         },

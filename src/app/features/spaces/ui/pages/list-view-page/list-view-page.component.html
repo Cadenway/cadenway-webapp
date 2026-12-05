@@ -21,6 +21,7 @@
     [nearEndThreshold]="rows.nearEndThreshold()"
     [trackBy]="rowId"
     [rowLabel]="rowLabel"
+    [rowContextMenu]="taskMenu()?.menu() ?? null"
     [groupLabel]="groupLabel"
     [groups]="tableGroups()"
     [phoneColumns]="['due']"
@@ -34,6 +35,7 @@
     [ariaLabel]="tableLabel()"
     [selection]="tableSelection()"
     (selectionChange)="changeTableSelection($event)"
+    (keydown.escape)="pendingGroupSelection() && clearSelection()"
     (sortChange)="sortChanged($event)"
     (collapsedChange)="rows.setCollapsed($event)"
     (rowOpen)="open($event.task.key, $event.task)"
@@ -46,9 +48,13 @@
         #groupCheckbox
         [checked]="state === 'checked'"
         [indeterminate]="state === 'mixed'"
-        [disabled]="state === 'empty' || rows.groupSelectionBusy() || !rows.hasCurrentSnapshot()"
+        [disabled]="
+          state === 'empty' ||
+          !rows.hasCurrentSnapshot() ||
+          (rows.groupSelectionBusy() && pendingGroupSelection()?.group !== key)
+        "
         [ariaLabel]="groupSelectionLabel(key)"
-        [attr.aria-busy]="pendingGroupSelection() === key ? 'true' : null"
+        [attr.aria-busy]="pendingGroupSelection()?.group === key ? 'true' : null"
         (checkedChange)="toggleGroupSelection(key, $event, groupCheckbox)"
       />
     </ng-template>
@@ -92,10 +98,6 @@
           [class.pl-6]="row.depth === 1"
           [class.pl-12]="row.depth === 2"
           [attr.data-task-row]="row.task.key"
-          data-row-menu
-          [cwContextMenuTriggerFor]="taskMenu.menu()"
-          (opened)="menuRow.set(row)"
-          (pointerdown)="$event.stopPropagation()"
         >
           @if (row.expandable) {
             <button
@@ -163,13 +165,7 @@
       [width]="104"
     >
       <ng-template cwCell [cwCellOf]="rows.rows()" let-row>
-        <span
-          class="flex -space-x-1"
-          data-row-menu
-          [cwContextMenuTriggerFor]="taskMenu.menu()"
-          (opened)="menuRow.set(row)"
-          (pointerdown)="$event.stopPropagation()"
-        >
+        <span class="flex -space-x-1">
           @for (person of rowPeople(row); track person.id) {
             <span
               class="flex size-6 items-center justify-center rounded-full bg-secondary text-[10px] leading-none font-semibold text-secondary-foreground ring-2 ring-background"
@@ -196,14 +192,7 @@
       [width]="dueWidth()"
     >
       <ng-template cwCell [cwCellOf]="rows.rows()" let-row>
-        <cw-task-due-date
-          [due]="row.task.due"
-          [status]="row.status"
-          data-row-menu
-          [cwContextMenuTriggerFor]="taskMenu.menu()"
-          (opened)="menuRow.set(row)"
-          (pointerdown)="$event.stopPropagation()"
-        />
+        <cw-task-due-date [due]="row.task.due" [status]="row.status" />
       </ng-template>
     </cw-data-table-column>
 
@@ -217,10 +206,6 @@
         <span
           class="flex items-center gap-1.5 text-xs"
           [class.text-destructive]="row.task.priority === 'urgente'"
-          data-row-menu
-          [cwContextMenuTriggerFor]="taskMenu.menu()"
-          (opened)="menuRow.set(row)"
-          (pointerdown)="$event.stopPropagation()"
           ><cw-priority-icon [priority]="row.task.priority" size="3.5" />{{
             priorityLabel(row.task.priority)
           }}</span
@@ -235,13 +220,7 @@
       [width]="160"
     >
       <ng-template cwCell [cwCellOf]="rows.rows()" let-row>
-        <cw-task-label-chips
-          [labels]="row.task.labels"
-          data-row-menu
-          [cwContextMenuTriggerFor]="taskMenu.menu()"
-          (opened)="menuRow.set(row)"
-          (pointerdown)="$event.stopPropagation()"
-        />
+        <cw-task-label-chips [labels]="row.task.labels" />
       </ng-template>
     </cw-data-table-column>
 
@@ -256,12 +235,8 @@
         <button
           type="button"
           class="relative isolate inline-flex size-7 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none motion-reduce:transition-none"
-          data-row-actions
-          [attr.aria-label]="actionsLabel(row)"
-          data-row-menu
-          [cwContextMenuTriggerFor]="taskMenu.menu()"
-          (opened)="menuRow.set(row)"
-          (pointerdown)="$event.stopPropagation()"
+          [attr.aria-label]="openLabel(row)"
+          [title]="openLabel(row)"
           (click)="open(row.task.key, row.task)"
         >
           <ng-icon name="phosphorDotsThreeBold" size="1rem" aria-hidden="true" />
@@ -329,7 +304,6 @@
 </section>
 
 <cw-task-menu
-  #taskMenu
   [tasks]="menuTasks()"
   [status]="menuStatus()"
   [statuses]="writes.statusOptions()"

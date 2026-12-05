@@ -41,7 +41,7 @@
               size="0.75rem"
               aria-hidden="true"
             />
-            <span class="truncate">{{ address() }}</span>
+            <span class="truncate" [title]="address()">{{ address() }}</span>
           </span>
           <span
             class="ml-auto hidden text-xs whitespace-nowrap text-muted-foreground sm:inline"
@@ -198,7 +198,10 @@
                 }
               </cw-select>
             </div>
-            <p class="text-xs text-muted-foreground" data-testid="form-view-destination">
+            <p
+              class="text-xs wrap-anywhere text-muted-foreground"
+              data-testid="form-view-destination"
+            >
               {{ destinationNote() }}
             </p>
           </div>

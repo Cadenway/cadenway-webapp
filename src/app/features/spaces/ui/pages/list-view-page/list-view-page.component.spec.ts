@@ -164,7 +164,7 @@ describe('ListViewPage', () => {
    * @returns {Promise<void>} Resolves once the menu shows.
    */
   async function openRowMenu(fixture: ComponentFixture<ListViewPage>, key: string): Promise<void> {
-    required(button(`Actions on ${key}`)).dispatchEvent(
+    required(button(`Open ${key}`)).dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true }),
     );
     fixture.detectChanges();
@@ -542,43 +542,62 @@ describe('ListViewPage', () => {
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('2 selected');
   });
 
-  it('keeps the selection cleared when Escape precedes a group’s final page', async () => {
-    const first: TaskSummary = task('CAD-484', 'Previous sign-in flow', 'cancelled');
-    const last: TaskSummary = task('CAD-485', 'Previous quotas flow', 'cancelled');
-    let finish: (page: ListTaskPage) => void = () => undefined;
-    const continuation: Promise<ListTaskPage> = new Promise<ListTaskPage>((resolve) => {
-      finish = resolve;
-    });
-    groups.mockResolvedValue([
-      { value: 'todo', count: 1 },
-      { value: 'cancelled', count: 2 },
-    ]);
-    page.mockImplementation((_listId, _query, group, cursor): Promise<ListTaskPage> => {
-      if (group?.value === 'todo')
-        return Promise.resolve({ items: [sprintTasks[0]], nextCursor: null, total: 1 });
-      if (cursor === null)
-        return Promise.resolve({ items: [first], nextCursor: 'cancelled-page-2', total: 2 });
-      return continuation;
-    });
-    const fixture: ComponentFixture<ListViewPage> = await render();
-    const taskCheckbox: HTMLElement = required(checkbox('Select CAD-482'));
-    taskCheckbox.click();
-    fixture.detectChanges();
-    const groupCheckbox: HTMLElement = required(checkbox('Select all tasks in Cancelled'));
-    groupCheckbox.click();
-    fixture.detectChanges();
-    expect(groupCheckbox.closest('cw-checkbox')?.getAttribute('aria-busy')).toBe('true');
+  it.each([false, true])(
+    'cancels the pending group on Escape with an existing selection of %s',
+    async (alreadySelected: boolean) => {
+      const first: TaskSummary = task('CAD-484', 'Previous sign-in flow', 'cancelled');
+      const last: TaskSummary = task('CAD-485', 'Previous quotas flow', 'cancelled');
+      let finish: (page: ListTaskPage) => void = () => undefined;
+      const continuation: Promise<ListTaskPage> = new Promise<ListTaskPage>((resolve) => {
+        finish = resolve;
+      });
+      groups.mockResolvedValue([
+        { value: 'todo', count: 1 },
+        { value: 'cancelled', count: 2 },
+      ]);
+      page.mockImplementation((_listId, _query, group, cursor): Promise<ListTaskPage> => {
+        if (group?.value === 'todo')
+          return Promise.resolve({ items: [sprintTasks[0]], nextCursor: null, total: 1 });
+        if (cursor === null)
+          return Promise.resolve({ items: [first], nextCursor: 'cancelled-page-2', total: 2 });
+        return continuation;
+      });
+      const fixture: ComponentFixture<ListViewPage> = await render();
+      const taskCheckbox: HTMLElement = required(checkbox('Select CAD-482'));
+      if (alreadySelected) taskCheckbox.click();
+      fixture.detectChanges();
+      const groupCheckbox: HTMLElement = required(checkbox('Select all tasks in Cancelled'));
+      groupCheckbox.focus();
+      groupCheckbox.click();
+      fixture.detectChanges();
+      expect(groupCheckbox.closest('cw-checkbox')?.getAttribute('aria-busy')).toBe('true');
+      expect(groupCheckbox.hasAttribute('disabled')).toBe(false);
+      expect(document.activeElement).toBe(groupCheckbox);
+      required(document.activeElement).dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }),
+      );
+      fixture.detectChanges();
+      expect(taskCheckbox.getAttribute('aria-checked')).toBe('false');
+      finish({ items: [last], nextCursor: null, total: 2 });
+      await settle(fixture);
+      fixture.detectChanges();
+      expect(groupCheckbox.getAttribute('aria-checked')).toBe('false');
+      expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('selected');
+    },
+  );
 
-    required(taskCheckbox.closest('[role="gridcell"]')).dispatchEvent(
-      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }),
-    );
+  it('does not reselect tasks when returning to an earlier filter', async () => {
+    const fixture: ComponentFixture<ListViewPage> = await render();
+    required(checkbox('Select CAD-482')).click();
     fixture.detectChanges();
-    expect(taskCheckbox.getAttribute('aria-checked')).toBe('false');
-    finish({ items: [last], nextCursor: null, total: 2 });
+    expect(required(checkbox('Select CAD-482')).getAttribute('aria-checked')).toBe('true');
+
+    const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
+    view.toggleFilter('status', 'progress');
     await settle(fixture);
-    fixture.detectChanges();
-    expect(groupCheckbox.getAttribute('aria-checked')).toBe('false');
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('selected');
+    view.toggleFilter('status', 'progress');
+    await settle(fixture);
+    expect(required(checkbox('Select CAD-482')).getAttribute('aria-checked')).toBe('false');
   });
 
   it('hides empty groups when a search has results', async () => {
@@ -726,6 +745,7 @@ describe('ListViewPage', () => {
         ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
       ].find((element: HTMLButtonElement) => element.textContent.includes('Organization quotas')),
     );
+    name.focus();
     name.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }),
     );
@@ -734,6 +754,11 @@ describe('ListViewPage', () => {
     fixture.detectChanges();
 
     expect(document.body.textContent).toContain('CAD-483 · Organization quotas page');
+    const open: HTMLElement = required(menuItem('Open'));
+    expect(document.activeElement).toBe(open);
+    open.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await settle(fixture);
+    expect(document.activeElement).toBe(name);
   });
 
   it('does not emit a destroyed output when a row menu is open during teardown', async () => {
@@ -754,26 +779,31 @@ describe('ListViewPage', () => {
     warn.mockRestore();
   });
 
-  it('opens the menu for the row receiving a touch long press', async () => {
-    const fixture: ComponentFixture<ListViewPage> = await render();
-    const name: HTMLButtonElement = required(
-      [
-        ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
-      ].find((element: HTMLButtonElement) => element.textContent.includes('Organization quotas')),
-    );
-    const press: Event = new Event('pointerdown', { bubbles: true });
-    Object.defineProperties(press, {
-      pointerType: { value: 'touch' },
-      clientX: { value: 20 },
-      clientY: { value: 20 },
-    });
-    name.dispatchEvent(press);
-    await new Promise<void>((resolve) => setTimeout(resolve, 520));
-    fixture.detectChanges();
-    await settle(fixture);
-    fixture.detectChanges();
-    expect(document.body.textContent).toContain('CAD-483 · Organization quotas page');
-  });
+  it.each(['name', 'cell'])(
+    'opens only the row menu for a touch hold on its %s',
+    async (part: string) => {
+      const fixture: ComponentFixture<ListViewPage> = await render();
+      const name: HTMLButtonElement = required(
+        [
+          ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+        ].find((element: HTMLButtonElement) => element.textContent.includes('Organization quotas')),
+      );
+      const press: Event = new Event('pointerdown', { bubbles: true });
+      Object.defineProperties(press, {
+        pointerType: { value: 'touch' },
+        clientX: { value: 20 },
+        clientY: { value: 20 },
+      });
+      const target: Element = part === 'name' ? name : required(name.closest('[role="gridcell"]'));
+      target.dispatchEvent(press);
+      await new Promise<void>((resolve) => setTimeout(resolve, 520));
+      fixture.detectChanges();
+      await settle(fixture);
+      fixture.detectChanges();
+      expect(document.body.textContent).toContain('CAD-483 · Organization quotas page');
+      expect(menuLabels()).not.toContain('Edit the sprint');
+    },
+  );
 
   it('retains rows and selection on a failed refresh and retries in place', async () => {
     const fixture: ComponentFixture<ListViewPage> = await render();
@@ -940,7 +970,7 @@ describe('ListViewPage', () => {
   it('opens the task from the `…` button and its menu from a right click', async () => {
     const fixture: ComponentFixture<ListViewPage> = await render();
     const navigate: MockInstance = vi.spyOn(TestBed.inject(Router), 'navigate');
-    required(button('Actions on CAD-482')).click();
+    required(button('Open CAD-482')).click();
     expect(navigate).toHaveBeenCalledWith(
       [],
       expect.objectContaining({ queryParams: { task: 'CAD-482' } }),

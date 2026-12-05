@@ -21,6 +21,7 @@ import {
   CwAlertDialogDescription,
   CwAlertDialogTitle,
 } from '@cadenway/ui/components/alert-dialog';
+import { CwAvatar, CwAvatarGroup } from '@cadenway/ui/components/avatar';
 import { CwButton } from '@cadenway/ui/components/button';
 import {
   CwKanban,
@@ -126,6 +127,8 @@ function isBoardCard(data: unknown): data is BoardCard {
     CwAlertDialogCancel,
     CwAlertDialogDescription,
     CwAlertDialogTitle,
+    CwAvatar,
+    CwAvatarGroup,
     CwButton,
     CwKanban,
     CwKanbanCardActionsDef,

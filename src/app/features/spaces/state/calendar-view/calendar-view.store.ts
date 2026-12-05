@@ -16,6 +16,7 @@ import {
   injectCalendarFirstDay,
 } from '@features/account/ports/account-preferences';
 import type { TaskBulkAction, TaskSummary } from '@features/task';
+import { AccessDeniedRouteError } from '@shared/route-errors';
 
 import type {
   CalendarMode,
@@ -29,6 +30,7 @@ import type {
 } from '../../models/list-tasks/list-tasks.interface';
 import type {
   TaskFieldChanges,
+  TaskLabelChange,
   ViewTaskOutcome,
   ViewTaskWriter,
 } from '../../models/view-task-write/view-task-write.interface';
@@ -157,22 +159,34 @@ export interface CalendarViewStoreInstance extends ViewTaskWriter {
   readonly window: Signal<DueWindow>;
 
   /**
-   * Property primary
+   * Property primarySnapshot
    *
    * @description
-   * The grid's read: a failure of a read with nothing current to show reaches the route's error
-   * boundary through its `value()`.
+   * The grid's initial read, used during rendering to reach the route boundary on failure.
+   * A confirmed access denial from either read reaches the same boundary.
    *
-   * @type {ResourceRef<TasksSnapshot | undefined>}
+   * @type {Signal<TasksSnapshot | undefined>}
    * @readonly
    */
-  readonly primary: ResourceRef<TasksSnapshot | undefined>;
+  readonly primarySnapshot: Signal<TasksSnapshot | undefined>;
+
+  /**
+   * Property primaryError
+   *
+   * @description
+   * The grid's error, or a confirmed access denial from either read. The page uses this to
+   * retry the reads after a route recovery.
+   *
+   * @type {Signal<Error | undefined>}
+   * @readonly
+   */
+  readonly primaryError: Signal<Error | undefined>;
 
   /**
    * Property hasCurrentSnapshot
    *
    * @description
-   * Whether the grid's current read has answered.
+   * Whether the grid's current read has answered and neither read has confirmed access denial.
    *
    * @type {Signal<boolean>}
    * @readonly
@@ -388,12 +402,16 @@ function createCalendarViewStore(): Type<CalendarViewStoreInstance> {
         _windowed: windowed,
         _unwindowed: inject(UNWINDOWED_TASKS),
         firstDay: injectCalendarFirstDay(),
-        primary: windowed.primary,
       };
     }),
     withComputed((store) => {
       const held: (key: string) => boolean = (key: string): boolean =>
         store._windowed.taskOf(key) !== undefined;
+      const deniedRead: Signal<ResourceRef<TasksSnapshot | undefined> | undefined> = computed(() =>
+        [store._windowed.primary, store._unwindowed.primary].find(
+          (read): boolean => read.error() instanceof AccessDeniedRouteError,
+        ),
+      );
       return {
         shownDate: (): Date => toLocalDate(store.shown()),
         window: computed(
@@ -402,8 +420,15 @@ function createCalendarViewStore(): Type<CalendarViewStoreInstance> {
             equal: (a: DueWindow, b: DueWindow): boolean => a.from === b.from && a.to === b.to,
           },
         ),
-        hasCurrentSnapshot: (): boolean => store._windowed.hasCurrentSnapshot(),
+        primarySnapshot: (): TasksSnapshot | undefined => {
+          const denied: ResourceRef<TasksSnapshot | undefined> | undefined = deniedRead();
+          if (denied) return denied.value();
+          return store._windowed.hasCurrentSnapshot() ? undefined : store._windowed.primary.value();
+        },
+        primaryError: (): Error | undefined => (deniedRead() ?? store._windowed.primary).error(),
+        hasCurrentSnapshot: (): boolean => !deniedRead() && store._windowed.hasCurrentSnapshot(),
         gridItems: (): readonly ListTaskItem[] => {
+          if (deniedRead()) return [];
           const scheduled: Readonly<Record<string, true>> = store._scheduled();
           return [
             ...store._windowed
@@ -418,7 +443,7 @@ function createCalendarViewStore(): Type<CalendarViewStoreInstance> {
           ];
         },
         undatedItems: (): readonly ListTaskItem[] =>
-          store._unwindowed.hasCurrentSnapshot()
+          !deniedRead() && store._unwindowed.hasCurrentSnapshot()
             ? store._unwindowed
                 .items()
                 .filter((item: ListTaskItem): boolean => item.task.due === null)
@@ -444,7 +469,8 @@ function createCalendarViewStore(): Type<CalendarViewStoreInstance> {
         truncated: (): boolean => store._windowed.truncated(),
         undatedTruncated: (): boolean =>
           store._unwindowed.hasCurrentSnapshot() && store._unwindowed.truncated(),
-        summary: (): ListRowsSummary => store._unwindowed.summary(),
+        summary: (): ListRowsSummary =>
+          deniedRead() ? { visibleCount: null, hasSubtasks: null } : store._unwindowed.summary(),
       };
     }),
     withComputed((store) => ({
@@ -516,6 +542,13 @@ function createCalendarViewStore(): Type<CalendarViewStoreInstance> {
             }));
           }
           return settle(await written);
+        },
+        async setLabel(
+          task: TaskSummary,
+          change: TaskLabelChange,
+          expected?: Readonly<Partial<Record<string, number>>>,
+        ): Promise<ViewTaskOutcome> {
+          return settle(await sourceOf(task.key).setLabel(task, change, expected));
         },
         remind(taskKeys: readonly string[], at: Date): Promise<readonly string[]> {
           return store._windowed.remind(taskKeys, at);

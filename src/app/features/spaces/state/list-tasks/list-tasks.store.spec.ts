@@ -18,6 +18,7 @@ import {
 } from '@features/task';
 import { TaskApi } from '@features/task/data-access/services/task-api/task-api.service';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
+import { AccessDeniedRouteError } from '@shared/route-errors';
 
 import {
   ListTasksApi,
@@ -194,6 +195,7 @@ const lost: TaskBulkOutcome = {
 describe('ListTasksStore', () => {
   let page: Mock<ListTasksApi['page']>;
   let update: Mock<ListTasksApi['update']>;
+  let setLabel: Mock<ListTasksApi['setLabel']>;
   let readBack: Mock<ListTasksApi['readBack']>;
   let bulk: Mock<TaskActionsApi['bulk']>;
   let notices: Subject<RealtimeChange>;
@@ -217,7 +219,7 @@ describe('ListTasksStore', () => {
         ListTasksStore,
         {
           provide: ListTasksApi,
-          useValue: { page, update, readBack, groups: vi.fn(), subtasks: vi.fn() },
+          useValue: { page, update, setLabel, readBack, groups: vi.fn(), subtasks: vi.fn() },
         },
         {
           provide: TaskApi,
@@ -289,6 +291,9 @@ describe('ListTasksStore', () => {
     organization = signal({ id: 'org-atelier-nord', slug: 'atelier-nord' });
     page = vi.fn<ListTasksApi['page']>(() => Promise.resolve(pageOf([cad482])));
     update = vi.fn<ListTasksApi['update']>(() =>
+      Promise.resolve<TaskFieldWriteResult>({ kind: 'done', version: 4 }),
+    );
+    setLabel = vi.fn<ListTasksApi['setLabel']>(() =>
       Promise.resolve<TaskFieldWriteResult>({ kind: 'done', version: 4 }),
     );
     readBack = vi.fn<ListTasksApi['readBack']>(() => Promise.resolve(null));
@@ -522,6 +527,51 @@ describe('ListTasksStore', () => {
     expect(failed.items()).toHaveLength(1);
   });
 
+  it('keeps the previous tasks through a temporary error and refreshes them on retry', async () => {
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    page.mockRejectedValueOnce(new Error('503'));
+
+    store.reload();
+    await settle();
+    expect(store.hasCurrentSnapshot()).toBe(true);
+    expect(store.empty()).toBe(false);
+    expect(store.items().map((item: ListTaskItem): string => item.task.key)).toEqual([cad482.key]);
+
+    store.reload();
+    await settle();
+    expect(store.primary.error()).toBeUndefined();
+    expect(store.hasCurrentSnapshot()).toBe(true);
+  });
+
+  it('loses the previous list immediately when its refresh confirms access was revoked', async () => {
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    const denial: AccessDeniedRouteError = new AccessDeniedRouteError({
+      kind: 'list',
+      id: sprint.listId,
+      name: null,
+      ownerName: null,
+    });
+    page.mockRejectedValueOnce(denial);
+
+    store.reload();
+    await settle();
+
+    expect(store.items()).toEqual([]);
+    expect(store.taskOf(cad482.key)).toBeUndefined();
+    expect(store.hasCurrentSnapshot()).toBe(false);
+    expect(store.empty()).toBe(false);
+    expect(store.initialLoading()).toBe(false);
+    expect(store.summary().visibleCount).toBeNull();
+    expect(() => store.primary.value()).toThrow(expect.objectContaining({ cause: denial }));
+
+    store.reload();
+    await settle();
+    expect(store.primary.error()).toBeUndefined();
+    expect(store.taskOf(cad482.key)).toEqual(cad482);
+  });
+
   it('reads again 1 s after the first notice of the list, and ignores another list', async () => {
     const store: InstanceType<typeof ListTasksStore> = setup(sprint);
     await settle();
@@ -603,6 +653,68 @@ describe('ListTasksStore', () => {
 
     expect(itemOf(store, 'CAD-482')?.status).toBe('todo');
     expect(page).toHaveBeenCalledTimes(2);
+  });
+
+  it('rolls back only the refused label when another label edit is queued', async () => {
+    let answer: (result: TaskFieldWriteResult) => void = () => undefined;
+    setLabel.mockImplementationOnce(
+      () =>
+        new Promise<TaskFieldWriteResult>((resolve: (result: TaskFieldWriteResult) => void) => {
+          answer = resolve;
+        }),
+    );
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+
+    const first: Promise<ViewTaskOutcome> = store.setLabel(cad482, {
+      name: 'Frontend',
+      selected: true,
+    });
+    const second: Promise<ViewTaskOutcome> = store.setLabel(cad482, {
+      name: 'Review',
+      selected: true,
+    });
+    expect(itemOf(store, cad482.key)?.task.labels).toEqual(['Frontend', 'Review']);
+    expect(setLabel).toHaveBeenCalledTimes(1);
+
+    answer({ kind: 'refused', stale: false });
+    expect((await first).failed).toEqual([{ taskKey: cad482.key, version: 3 }]);
+    expect((await second).before[cad482.key]?.labels).toEqual([]);
+    await settle();
+
+    expect(setLabel).toHaveBeenNthCalledWith(2, cad482.key, 3, {
+      name: 'Review',
+      selected: true,
+    });
+    expect(itemOf(store, cad482.key)?.task.labels).toEqual(['Review']);
+  });
+
+  it('records the confirmed label when a queued edit removes it again', async () => {
+    setLabel
+      .mockResolvedValueOnce({ kind: 'done', version: 4 })
+      .mockResolvedValueOnce({ kind: 'done', version: 5 });
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+
+    const added: Promise<ViewTaskOutcome> = store.setLabel(cad482, {
+      name: 'Frontend',
+      selected: true,
+    });
+    const removed: Promise<ViewTaskOutcome> = store.setLabel(cad482, {
+      name: 'frontend',
+      selected: false,
+    });
+    expect(itemOf(store, cad482.key)?.task.labels).toEqual([]);
+    expect(setLabel).toHaveBeenCalledTimes(1);
+
+    expect((await added).before[cad482.key]?.labels).toEqual([]);
+    const outcome: ViewTaskOutcome = await removed;
+    expect(outcome.before[cad482.key]?.labels).toEqual(['Frontend']);
+    expect(outcome.after[cad482.key]).toBe(5);
+    expect(setLabel).toHaveBeenNthCalledWith(2, cad482.key, 4, {
+      name: 'frontend',
+      selected: false,
+    });
   });
 
   it('reschedules at once, moving the start with the due date, and puts the dates back on refusal', async () => {

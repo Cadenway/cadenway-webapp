@@ -25,6 +25,7 @@ import {
   type ValidationError,
 } from '@angular/forms/signals';
 import { CwButton } from '@cadenway/ui/components/button';
+import { CwInput } from '@cadenway/ui/components/input';
 import {
   CwDialog,
   CwDialogClose,
@@ -34,10 +35,10 @@ import {
   CwDialogTitle,
 } from '@cadenway/ui/components/dialog';
 import { CwSelect, CwSelectOption } from '@cadenway/ui/components/select';
-import { CwTextarea } from '@cadenway/ui/components/textarea';
 import { NgIcon } from '@ng-icons/core';
 
 import type { AssignableMemberRole } from '../../../models/member/member.interface';
+import { memberRoleLabel } from '../../../models/member/member-role-label.util';
 import { takesSingular } from '../../../models/member/plural-form.util';
 
 /**
@@ -189,12 +190,23 @@ interface RoleOption {
    * Property label
    *
    * @description
-   * The role and what it gives.
+   * The role name.
    *
    * @type {string}
    * @readonly
    */
   readonly label: string;
+
+  /**
+   * Property description
+   *
+   * @description
+   * What the role gives access to.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly description: string;
   // #endregion
 }
 
@@ -246,7 +258,7 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * @description
  * The dialog `Invite members` (`Organisation.dc.html` lines 661-670, logic lines 1874-1886):
  * `<n> seats available on the <plan> plan.` when the seats are known (an owner's), the
- * `Email addresses` text area with the count of valid addresses under it (`Separate the addresses
+ * `Email addresses` input and a removable list with the count of valid addresses under it (`Separate the addresses
  * with a comma or a line break.`, then `<n> valid addresses ·` and the seats left, `guests do not
  * take a seat`, or the shortage), the `Role` select (`Member`, `Administrator`, `Guest`, each with
  * what it gives) and `Cancel` / `Invite`. `Invite` stays enabled: an invalid submit shows the error
@@ -267,9 +279,9 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
     CwDialogFooter,
     CwDialogHeader,
     CwDialogTitle,
+    CwInput,
     CwSelect,
     CwSelectOption,
-    CwTextarea,
     FormField,
     NgIcon,
   ],
@@ -381,15 +393,18 @@ export class InviteDialog {
   protected readonly roles: readonly RoleOption[] = [
     {
       value: 'member',
-      label: $localize`:@@organization.members.invite-role-member:Member — access to the shared spaces`,
+      label: memberRoleLabel('member'),
+      description: $localize`:@@organization.members.invite-role-member-description:Access to the shared spaces`,
     },
     {
       value: 'admin',
-      label: $localize`:@@organization.members.invite-role-admin:Administrator — manages members and settings`,
+      label: memberRoleLabel('admin'),
+      description: $localize`:@@organization.members.invite-role-admin-description:Manages members and settings`,
     },
     {
       value: 'guest',
-      label: $localize`:@@organization.members.invite-role-guest:Guest — access to specific lists, free`,
+      label: memberRoleLabel('guest'),
+      description: $localize`:@@organization.members.invite-role-guest-description:Access to specific lists, free`,
     },
   ];
 
@@ -422,6 +437,17 @@ export class InviteDialog {
   });
 
   /**
+   * Property addresses
+   *
+   * @description
+   * Addresses added to this draft, in their original order.
+   *
+   * @type {WritableSignal<readonly string[]>}
+   * @readonly
+   */
+  protected readonly addresses: WritableSignal<readonly string[]> = signal<readonly string[]>([]);
+
+  /**
    * Property parsed
    *
    * @description
@@ -431,8 +457,38 @@ export class InviteDialog {
    * @readonly
    */
   protected readonly parsed: Signal<ParsedAddresses> = computed((): ParsedAddresses =>
-    parseAddresses(this.model().emails),
+    parseAddresses([...this.addresses(), this.model().emails].join(', ')),
   );
+
+  /**
+   * Property suggestion
+   *
+   * @description
+   * An unfinished address completed using a domain already added to this draft.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly suggestion: Signal<string | null> = computed((): string | null => {
+    const text: string = this.model().emails.trim();
+    const separator: number = text.lastIndexOf('@');
+    if (separator <= 0 || parseAddresses(text).invalid.length === 0 || /[\s,;]/u.test(text)) {
+      return null;
+    }
+    for (const address of this.addresses()) {
+      const candidate: string = text.slice(0, separator) + address.slice(address.lastIndexOf('@'));
+      if (
+        candidate.toLowerCase().startsWith(text.toLowerCase()) &&
+        parseAddresses(candidate).valid.length === 1 &&
+        !this.addresses().some(
+          (email: string): boolean => email.toLowerCase() === candidate.toLowerCase(),
+        )
+      ) {
+        return candidate;
+      }
+    }
+    return null;
+  });
 
   /**
    * Property inviteForm
@@ -451,7 +507,9 @@ export class InviteDialog {
     disabled(path, { when: (): boolean => this.pending() });
     disabled(path.role, { when: (): boolean => this.roleLocked() });
     validate(path.emails, (context: FieldContext<string>) => {
-      const { valid, invalid }: ParsedAddresses = parseAddresses(context.value());
+      const { valid, invalid }: ParsedAddresses = parseAddresses(
+        [...this.addresses(), context.value()].join(', '),
+      );
       const refused: ReadonlySet<string> = new Set<string>(
         this.refusedShown().map((email: string): string => email.toLowerCase()),
       );
@@ -576,6 +634,7 @@ export class InviteDialog {
       if (!this.open()) return;
       untracked((): void => {
         this.model.set({ emails: '', role: 'member' });
+        this.addresses.set([]);
         this.refusedShown.set([]);
         this.inviteForm().reset();
       });
@@ -584,24 +643,114 @@ export class InviteDialog {
       const kept: readonly string[] = this.kept();
       if (kept.length === 0) return;
       untracked((): void => {
-        this.model.update((model: InviteModel): InviteModel => ({
-          ...model,
-          emails: kept.join(', '),
-        }));
-      });
-    });
-    let typed: string | null = null;
-    effect((): void => {
-      const emails: string = this.model().emails;
-      untracked((): void => {
-        if (typed !== null && typed !== emails) this.refusedShown.set([]);
-        typed = emails;
+        this.addresses.set(kept);
+        this.model.update((model: InviteModel): InviteModel => ({ ...model, emails: '' }));
       });
     });
   }
   // #endregion
 
   // #region Methods
+  /**
+   * Method addAddresses
+   *
+   * @description
+   * Adds valid typed addresses to the draft, leaving invalid text in the field for correction.
+   */
+  protected addAddresses(): void {
+    if (this.pending()) return;
+    const entered: ParsedAddresses = parseAddresses(this.model().emails);
+    if (entered.invalid.length > 0) {
+      this.inviteForm.emails().markAsTouched();
+      this.inviteForm.emails().focusBoundControl();
+      return;
+    }
+    this.addresses.set(this.parsed().valid);
+    this.model.update((model: InviteModel): InviteModel => ({ ...model, emails: '' }));
+    this.inviteForm.emails().focusBoundControl();
+  }
+
+  /**
+   * Method addOnEnter
+   *
+   * @description
+   * Adds the field's addresses without submitting the invitation batch.
+   *
+   * @param {Event} event - The keyboard event.
+   */
+  protected addOnEnter(event: Event): void {
+    if (event instanceof KeyboardEvent && event.isComposing) return;
+    event.preventDefault();
+    const suggestion: string | null = this.suggestion();
+    if (suggestion === null) this.addAddresses();
+    else this.completeAddress(suggestion);
+  }
+
+  /**
+   * Method completeAddress
+   *
+   * @description
+   * Completes the input with a suggested address for confirmation.
+   *
+   * @param {string} address - The suggested address.
+   */
+  protected completeAddress(address: string): void {
+    this.model.update((model: InviteModel): InviteModel => ({ ...model, emails: address }));
+    this.inviteForm.emails().focusBoundControl();
+  }
+
+  /**
+   * Method pasteAddresses
+   *
+   * @description
+   * Preserves multiline email lists pasted into the single-line field.
+   *
+   * @param {ClipboardEvent} event - The paste event.
+   */
+  protected pasteAddresses(event: ClipboardEvent): void {
+    const text: string = event.clipboardData?.getData('text/plain') ?? '';
+    const field: EventTarget | null = event.currentTarget;
+    if (!(field instanceof HTMLInputElement) || !/[\r\n]/u.test(text)) return;
+    event.preventDefault();
+    this.refusedShown.set([]);
+    field.setRangeText(
+      text.replace(/[\r\n]+/gu, ', '),
+      field.selectionStart ?? field.value.length,
+      field.selectionEnd ?? field.value.length,
+      'end',
+    );
+    this.model.update((model: InviteModel): InviteModel => ({ ...model, emails: field.value }));
+  }
+
+  /**
+   * Method removeAddress
+   *
+   * @description
+   * Removes an added address and returns focus to the input.
+   *
+   * @param {string} address - The address to remove.
+   */
+  protected removeAddress(address: string): void {
+    this.addresses.update((addresses: readonly string[]): readonly string[] =>
+      addresses.filter((email: string): boolean => email !== address),
+    );
+    this.refusedShown.set([]);
+    this.inviteForm.emails().focusBoundControl();
+  }
+
+  /**
+   * Method removeAddressLabel
+   *
+   * @description
+   * Names the remove action for an address.
+   *
+   * @param {string} address - The address to remove.
+   * @returns {string} The accessible action name.
+   */
+  protected removeAddressLabel(address: string): string {
+    return $localize`:@@onboarding.invite.remove:Remove ${address}:email:`;
+  }
+
   /**
    * Method send
    *

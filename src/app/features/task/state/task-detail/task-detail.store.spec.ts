@@ -3,7 +3,7 @@ import { type Provider, signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { StatusKey } from '@cadenway/contracts';
 import { CwToastService, type CwToastOptions } from '@cadenway/ui/components/toast';
-import { of, Subject } from 'rxjs';
+import { firstValueFrom, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { type RealtimeChange, RealtimeConnection } from '@core/realtime';
@@ -655,6 +655,81 @@ describe('TaskDetailStore', () => {
 
     expect(store.task()?.version).toBe(5);
     expect(store.comments()?.total).toBe(2);
+  });
+
+  it.each(['success', 'failure'])(
+    'keeps waiting for a pushed comments read after an older retry returns a %s',
+    async (outcome: string) => {
+      vi.useFakeTimers();
+      read.mockResolvedValueOnce(detailAt(4, { comments: null, partial: ['comments'] }));
+      const store: TaskDetailStoreInstance = await setup();
+      const manual: Subject<TaskCommentPage> = new Subject<TaskCommentPage>();
+      const pushed: Subject<TaskCommentPage> = new Subject<TaskCommentPage>();
+      readComments
+        .mockReturnValueOnce(firstValueFrom(manual))
+        .mockReturnValueOnce(firstValueFrom(pushed));
+
+      const retry: Promise<void> = store.reloadComments();
+      notices.next({
+        id: 'n1',
+        type: 'comment.created.v1',
+        at: '2026-11-06T11:00:00Z',
+        data: { taskId: 'CAD-482' },
+      });
+      await vi.advanceTimersByTimeAsync(NOTICE_WINDOW_MS);
+      expect(readComments).toHaveBeenCalledTimes(2);
+      if (outcome === 'success') manual.next(comments);
+      else manual.error(new Error('503'));
+      await retry;
+
+      expect(store.commentsLoading()).toBe(true);
+      expect(store.commentsFailed()).toBe(false);
+      expect(store.comments()).toBeNull();
+      pushed.next({ ...comments, total: 2 });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.commentsLoading()).toBe(false);
+      expect(store.comments()?.total).toBe(2);
+    },
+  );
+
+  it('keeps the newer comments read error when an older success arrives afterwards', async () => {
+    read.mockResolvedValueOnce(detailAt(4, { comments: null, partial: ['comments'] }));
+    const store: TaskDetailStoreInstance = await setup();
+    const older: Subject<TaskCommentPage> = new Subject<TaskCommentPage>();
+    const newer: Subject<TaskCommentPage> = new Subject<TaskCommentPage>();
+    readComments
+      .mockReturnValueOnce(firstValueFrom(older))
+      .mockReturnValueOnce(firstValueFrom(newer));
+    const first: Promise<void> = store.reloadComments();
+    const second: Promise<void> = store.reloadComments();
+
+    newer.error(new Error('503'));
+    await second;
+    older.next(comments);
+    await first;
+
+    expect(store.commentsLoading()).toBe(false);
+    expect(store.commentsFailed()).toBe(true);
+    expect(store.comments()).toBeNull();
+  });
+
+  it('ignores a comments response from a previous opening of the same task', async () => {
+    const store: TaskDetailStoreInstance = await setup();
+    const older: Subject<TaskCommentPage> = new Subject<TaskCommentPage>();
+    readComments.mockReturnValueOnce(firstValueFrom(older));
+    const pending: Promise<void> = store.reloadComments();
+    store.close();
+    read.mockResolvedValueOnce(detailAt(6, { comments: null, partial: ['comments'] }));
+    store.open('CAD-482', null);
+    await vi.waitFor(() => {
+      expect(store.ready()).toBe(true);
+    });
+
+    older.next(comments);
+    await pending;
+
+    expect(store.comments()).toBeNull();
+    expect(store.commentsFailed()).toBe(true);
   });
 
   it('keeps the detail comments page when an older comments read answers after it', async () => {

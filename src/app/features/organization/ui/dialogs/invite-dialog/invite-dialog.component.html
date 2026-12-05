@@ -14,17 +14,39 @@
         i18n="@@organization.members.invite-emails"
         >Email addresses</label
       >
-      <textarea
-        cwTextarea
-        id="invite-emails"
-        rows="3"
-        class="max-h-60 min-h-16 resize-none"
-        [formField]="inviteForm.emails"
-        [attr.aria-describedby]="
-          error() ? 'invite-emails-error invite-emails-hint' : 'invite-emails-hint'
-        "
-        data-testid="invite-emails"
-      ></textarea>
+      <div class="flex items-start gap-2">
+        <input
+          cwInput
+          id="invite-emails"
+          type="text"
+          inputmode="email"
+          autocomplete="section-invitations email"
+          spellcheck="false"
+          class="min-w-0 flex-1"
+          placeholder="example@domain.example"
+          i18n-placeholder="@@auth.email-placeholder"
+          [formField]="inviteForm.emails"
+          [attr.aria-describedby]="
+            error() ? 'invite-emails-error invite-emails-hint' : 'invite-emails-hint'
+          "
+          [attr.aria-invalid]="error() ? 'true' : null"
+          data-testid="invite-emails"
+          (input)="refusedShown.set([])"
+          (keydown.enter)="addOnEnter($event)"
+          (paste)="pasteAddresses($event)"
+        />
+        <button
+          cwButton
+          type="button"
+          variant="outline"
+          class="shrink-0"
+          [disabled]="pending() || !model().emails.trim()"
+          data-testid="invite-add"
+          (click)="addAddresses()"
+        >
+          <ng-container i18n="@@onboarding.invite.add">Add</ng-container>
+        </button>
+      </div>
       <p
         id="invite-emails-hint"
         class="text-xs text-muted-foreground tabular-nums"
@@ -45,8 +67,48 @@
             class="mt-px shrink-0"
             aria-hidden="true"
           />
-          {{ message }}
+          <span class="min-w-0 wrap-anywhere">{{ message }}</span>
         </p>
+      }
+      @if (suggestion(); as proposed) {
+        <button
+          cwButton
+          type="button"
+          size="sm"
+          variant="ghost"
+          class="h-auto min-h-7 max-w-full justify-start self-start px-2 py-1 text-left whitespace-normal"
+          [disabled]="pending()"
+          (click)="completeAddress(proposed)"
+        >
+          <ng-icon name="phosphorEnvelopeSimpleBold" class="shrink-0" aria-hidden="true" />
+          <span class="min-w-0 wrap-anywhere" i18n="@@organization.members.invite-completion"
+            >Use {{ proposed }}</span
+          >
+        </button>
+      }
+      @if (addresses().length) {
+        <ul
+          class="flex max-h-56 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border"
+          data-testid="invite-addresses"
+        >
+          @for (address of addresses(); track address) {
+            <li class="flex min-w-0 items-center gap-2 px-2 py-1.5 sm:px-3">
+              <span class="min-w-0 flex-1 wrap-anywhere text-sm">{{ address }}</span>
+              <button
+                cwButton
+                type="button"
+                size="icon-xs"
+                variant="ghost"
+                class="shrink-0 text-muted-foreground"
+                [disabled]="pending()"
+                [attr.aria-label]="removeAddressLabel(address)"
+                (click)="removeAddress(address)"
+              >
+                <ng-icon name="phosphorXBold" aria-hidden="true" />
+              </button>
+            </li>
+          }
+        </ul>
       }
     </div>
 
@@ -64,7 +126,9 @@
         data-testid="invite-role"
       >
         @for (option of roles; track option.value) {
-          <cw-select-option [value]="option.value">{{ option.label }}</cw-select-option>
+          <cw-select-option [value]="option.value" [description]="option.description">{{
+            option.label
+          }}</cw-select-option>
         }
       </cw-select>
       @if (roleLocked()) {

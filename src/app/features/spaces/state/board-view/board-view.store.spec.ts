@@ -138,6 +138,7 @@ describe('BoardViewStore', () => {
           }),
       ),
       update: vi.fn(),
+      setLabel: vi.fn(),
       remind: vi.fn(),
       restore: vi.fn(),
       reload: vi.fn(),
@@ -662,6 +663,7 @@ describe('BoardViewStore', () => {
       const reader: ViewTaskWriter = {
         act: vi.fn(() => first),
         update: vi.fn(),
+        setLabel: vi.fn(),
         remind: vi.fn(),
         restore: vi.fn(),
         reload: vi.fn(),
@@ -709,6 +711,7 @@ describe('BoardViewStore', () => {
             }),
         ),
         update: vi.fn(),
+        setLabel: vi.fn(),
         remind: vi.fn(),
         restore: vi.fn(),
         reload: vi.fn(),

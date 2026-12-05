@@ -782,7 +782,7 @@ describe('MembersPage', () => {
     const [fixture, fakes]: [ComponentFixture<MembersPage>, Fakes] = await render('owner');
     find('members-invite')?.click();
     await fixture.whenStable();
-    const field: HTMLTextAreaElement = find('invite-emails') as HTMLTextAreaElement;
+    const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
     field.value = 'marc.roux@ateliernord.fr';
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
@@ -793,7 +793,7 @@ describe('MembersPage', () => {
     find('members-invite')?.click();
     await fixture.whenStable();
 
-    expect((find('invite-emails') as HTMLTextAreaElement).value).toBe('');
+    expect((find('invite-emails') as HTMLInputElement).value).toBe('');
   });
 
   it('refuses an invite opened for the previous organization', async () => {
@@ -835,7 +835,7 @@ describe('MembersPage', () => {
     expect(text(find('invite-error'))).toBe('Enter at least one email address.');
     expect(fakes.invitations.invite).not.toHaveBeenCalled();
 
-    const field: HTMLTextAreaElement = find('invite-emails') as HTMLTextAreaElement;
+    const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
     field.value = 'marc.roux@ateliernord.fr, lucie@example.com';
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
@@ -866,16 +866,14 @@ describe('MembersPage', () => {
 
     find('members-invite')?.click();
     await fixture.whenStable();
-    const field: HTMLTextAreaElement = find('invite-emails') as HTMLTextAreaElement;
+    const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
     field.value = 'marc.roux@ateliernord.fr, lucie@example.com';
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
     find('invite-submit')?.click();
     await vi.waitFor(async () => {
       await fixture.whenStable();
-      expect((find('invite-emails') as HTMLTextAreaElement | null)?.value).toBe(
-        'lucie@example.com',
-      );
+      expect(find('invite-addresses')?.textContent).toContain('lucie@example.com');
     });
 
     find('invite-submit')?.click();
@@ -889,7 +887,7 @@ describe('MembersPage', () => {
       'member',
       expect.any(String),
     );
-    expect((find('invite-emails') as HTMLTextAreaElement | null)?.value).toBe('lucie@example.com');
+    expect(find('invite-addresses')?.textContent).toContain('lucie@example.com');
     expect(fakes.toasts.error).toHaveBeenCalledTimes(1);
   });
 
@@ -941,7 +939,7 @@ describe('MembersPage', () => {
       fixture: ComponentFixture<MembersPage>,
       value: string,
     ): Promise<void> {
-      const field: HTMLTextAreaElement = find('invite-emails') as HTMLTextAreaElement;
+      const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
       field.value = value;
       field.dispatchEvent(new Event('input'));
       await fixture.whenStable();
@@ -977,9 +975,7 @@ describe('MembersPage', () => {
 
       await settle(fixture, answer);
 
-      expect((find('invite-emails') as HTMLTextAreaElement | null)?.value).toBe(
-        'lucie@example.com',
-      );
+      expect((find('invite-emails') as HTMLInputElement | null)?.value).toBe('lucie@example.com');
     });
 
     it('leaves an invite dialog opened since alone when it ends sent', async () => {
@@ -993,9 +989,7 @@ describe('MembersPage', () => {
 
       await settle(fixture, answer);
 
-      expect((find('invite-emails') as HTMLTextAreaElement | null)?.value).toBe(
-        'lucie@example.com',
-      );
+      expect((find('invite-emails') as HTMLInputElement | null)?.value).toBe('lucie@example.com');
     });
 
     it('leaves a removal confirmation opened since alone', async () => {
@@ -1029,7 +1023,7 @@ describe('MembersPage', () => {
 
     find('members-invite')?.click();
     await fixture.whenStable();
-    const field: HTMLTextAreaElement = find('invite-emails') as HTMLTextAreaElement;
+    const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
     field.value = 'lucie@example.com';
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
@@ -1062,7 +1056,7 @@ describe('MembersPage', () => {
 
     find('members-invite')?.click();
     await fixture.whenStable();
-    const field: HTMLTextAreaElement = find('invite-emails') as HTMLTextAreaElement;
+    const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
     field.value = 'lucie@example.com';
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();

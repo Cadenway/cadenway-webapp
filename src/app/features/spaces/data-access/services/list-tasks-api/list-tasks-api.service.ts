@@ -30,6 +30,7 @@ import type { DueWindow } from '../../../models/list-tasks/list-tasks.interface'
 import type {
   TaskFieldChanges,
   TaskFieldWriteResult,
+  TaskLabelChange,
 } from '../../../models/view-task-write/view-task-write.interface';
 import {
   toGroupCountParams,
@@ -131,14 +132,38 @@ function groupAllowed(query: ListTaskQuery, group: GroupFilter, userId: string):
 }
 
 /**
+ * Function fieldWriteFailure
+ *
+ * @description
+ * Classifies a failed conditional task write for the caller's retry and rollback handling.
+ *
+ * @param {unknown} error - The rejected request.
+ * @returns {TaskFieldWriteResult} Whether the write was refused or its outcome is uncertain.
+ */
+function fieldWriteFailure(error: unknown): TaskFieldWriteResult {
+  if (
+    !(error instanceof HttpErrorResponse) ||
+    error.status < 400 ||
+    error.status === 408 ||
+    error.status >= 500
+  ) {
+    return { kind: 'unknown' };
+  }
+  return {
+    kind: 'refused',
+    stale: error.status === 412 && !hasProblemCode(error, 'organization.context-changed'),
+  };
+}
+
+/**
  * Service ListTasksApi
  *
  * @description
  * The reads of the task views: the group counts (`countTaskGroups`), the cursor pages of the
  * tasks of a list or of one of its groups, optionally within a due window (`queryListTasks`), and
  * the subtasks of a task (`listSubtasks`), mapped to task summaries; one task read back after an
- * uncertain write (`getTask`); and the single-field writes of a task (`updateTask` with
- * `If-Match`). Every read bypasses the HTTP cache, so a reload after a realtime notice reads the
+ * uncertain write (`getTask`); and the single-field and label writes of a task with `If-Match`.
+ * Every read bypasses the HTTP cache, so a reload after a realtime notice reads the
  * gateway again. A failed read of the list rejects with the typed route error of the list.
  */
 @Service()
@@ -363,18 +388,38 @@ export class ListTasksApi {
       );
       return { kind: 'done', version: typeof task.version === 'number' ? task.version : null };
     } catch (error: unknown) {
-      if (
-        !(error instanceof HttpErrorResponse) ||
-        error.status < 400 ||
-        error.status === 408 ||
-        error.status >= 500
-      ) {
-        return { kind: 'unknown' };
-      }
-      return {
-        kind: 'refused',
-        stale: error.status === 412 && !hasProblemCode(error, 'organization.context-changed'),
+      return fieldWriteFailure(error);
+    }
+  }
+
+  /**
+   * Method setLabel
+   *
+   * @description
+   * Adds or removes one label against the task version, reporting the same outcomes as `update`.
+   *
+   * @param {string} taskKey - Key of the task.
+   * @param {number} version - Version the change was made against.
+   * @param {TaskLabelChange} change - Label name and desired selection.
+   * @returns {Promise<TaskFieldWriteResult>} How the write ended.
+   */
+  public async setLabel(
+    taskKey: string,
+    version: number,
+    change: TaskLabelChange,
+  ): Promise<TaskFieldWriteResult> {
+    try {
+      const options: { headers: { 'If-Match': string } } = {
+        headers: { 'If-Match': `"${version.toString()}"` },
       };
+      const task: { readonly version?: number } = await firstValueFrom(
+        change.selected
+          ? this.tasks.addTaskLabel(taskKey, { name: change.name }, options)
+          : this.tasks.removeTaskLabel(taskKey, { name: change.name }, options),
+      );
+      return { kind: 'done', version: typeof task.version === 'number' ? task.version : null };
+    } catch (error: unknown) {
+      return fieldWriteFailure(error);
     }
   }
   // #endregion

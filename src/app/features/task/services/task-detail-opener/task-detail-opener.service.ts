@@ -39,8 +39,8 @@ const TASK_KEY_PATTERN: RegExp = /^[A-Z]{2,5}-[1-9][0-9]{0,8}$/u;
  * address, keeping the path and the other parameters; `close` removes it the same way. The detail
  * host (`withTaskDetail()`) reads `taskKey`. A screen that already shows the task (a list row)
  * gives a preview, shown in the header while the detail is read, and may ask for a tab
- * (`{ tab: 'subtasks' }`), which the column takes once; neither goes into the address. It holds
- * no user or organization data: the preview and the tab are forgotten once another task opens.
+ * (`{ tab: 'subtasks' }`) or for the time tracking panel. The detail takes each request once.
+ * The preview and these requests stay out of the address and are replaced on the next opening.
  * `closed` names each task whose detail closed or gave way to another, and `changed` each task an
  * `Undo` of the detail restored, for the view under it.
  */
@@ -79,6 +79,20 @@ export class TaskDetailOpener {
    * @type {{ readonly key: string; readonly tab: TaskDetailTab } | null}
    */
   private tabRequest: { readonly key: string; readonly tab: TaskDetailTab } | null = null;
+
+  /**
+   * Property timeRequest
+   *
+   * @description
+   * The pending request to open the time tracking panel for a task. It stays observable when the
+   * task is already open and navigating to the same address skips navigation.
+   *
+   * @type {WritableSignal<{ readonly key: string } | null>}
+   * @readonly
+   */
+  private readonly timeRequest: WritableSignal<{ readonly key: string } | null> = signal<{
+    readonly key: string;
+  } | null>(null);
 
   /**
    * Property shownKey
@@ -154,7 +168,10 @@ export class TaskDetailOpener {
       tap((key: string | null): void => {
         const left: string | null = this.shownKey;
         this.shownKey = key;
-        if (left !== null && left !== key) this.departures.next(left);
+        if (left !== null && left !== key) {
+          if (this.timeRequest()?.key === left) this.timeRequest.set(null);
+          this.departures.next(left);
+        }
       }),
     ),
     { initialValue: this.readKey() },
@@ -193,25 +210,35 @@ export class TaskDetailOpener {
    * Method open
    *
    * @description
-   * Opens a task's detail over the current page: merges `?task=<KEY>` into the address. A
-   * requested tab stays out of the address; the column takes it once (`takeTab`).
+   * Opens a task's detail over the current page and merges `?task=<KEY>` into the address.
+   * The detail takes any tab and time tracking requests once.
    *
    * @param {string} taskKey - Key of the task.
    * @param {TaskDetailPreview} [preview] - What the opening screen shows of it.
-   * @param {TaskDetailOpenOptions} [options] - The tab to open on.
+   * @param {TaskDetailOpenOptions} [options] - The tab or time tracking panel to open.
    * @returns {Promise<boolean>} Whether the navigation succeeded.
    */
-  public open(
+  public async open(
     taskKey: string,
     preview?: TaskDetailPreview,
     options?: TaskDetailOpenOptions,
   ): Promise<boolean> {
     this.previews.set(preview?.key === taskKey ? preview : null);
     this.tabRequest = options?.tab ? { key: taskKey, tab: options.tab } : null;
-    return this.router.navigate([], {
-      queryParams: { [TASK_DETAIL_PARAM]: taskKey },
-      queryParamsHandling: 'merge',
-    });
+    const timeRequest: { readonly key: string } | null = options?.openTime
+      ? { key: taskKey }
+      : null;
+    this.timeRequest.set(timeRequest);
+    try {
+      return await this.router.navigate([], {
+        queryParams: { [TASK_DETAIL_PARAM]: taskKey },
+        queryParamsHandling: 'merge',
+      });
+    } finally {
+      if (timeRequest && this.timeRequest() === timeRequest && this.readKey() !== taskKey) {
+        this.timeRequest.set(null);
+      }
+    }
   }
 
   /**
@@ -226,6 +253,7 @@ export class TaskDetailOpener {
   public close(): Promise<boolean> {
     this.previews.set(null);
     this.tabRequest = null;
+    this.timeRequest.set(null);
     if (this.readParam() === null) return Promise.resolve(true);
     return this.router.navigate([], {
       queryParams: { [TASK_DETAIL_PARAM]: null },
@@ -260,6 +288,21 @@ export class TaskDetailOpener {
     if (request?.key !== taskKey) return null;
     this.tabRequest = null;
     return request.tab;
+  }
+
+  /**
+   * Method takeTime
+   *
+   * @description
+   * Consumes the pending time tracking request when the matching task's detail is active.
+   *
+   * @param {string} taskKey - Key of the task the detail shows.
+   * @returns {boolean} Whether to open the time tracking panel.
+   */
+  public takeTime(taskKey: string): boolean {
+    if (this.timeRequest()?.key !== taskKey || this.taskKey() !== taskKey) return false;
+    this.timeRequest.set(null);
+    return true;
   }
 
   /**

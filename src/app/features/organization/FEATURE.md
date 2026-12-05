@@ -500,7 +500,11 @@ cancelled` / `...resent`) and
   change may hold a newer window than its answer), `Never` only when both say so, and the read's
   when the answer lacks the field. Below 768 px the activity follows the role
   and the two-step status in the card and wraps with them, as the mockup's cards do.
-- Invite splits the addresses on spaces, commas and semicolons, keeps each once, and checks them as
+- Invite lets a member type or paste addresses and remove them before sending. With an unfinished
+  address, Enter can complete a domain already added to this draft. Enter on a complete address
+  adds it to the list. Sending also includes the address still in the field. The role options
+  explain their permissions below each name, and the closed control shows the chosen name.
+  The dialog splits addresses on whitespace, commas and semicolons, keeps each once, and checks them as
   the contract does (zod's `email()`, 254 characters at most); it refuses an invalid one, none, or
   more than 50, then reads the invitations again. A `400` whose `details.issues[].path` is
   `emails.<n>` names those addresses on the field until they change or the dialog opens again. The toast counts the addresses invited and

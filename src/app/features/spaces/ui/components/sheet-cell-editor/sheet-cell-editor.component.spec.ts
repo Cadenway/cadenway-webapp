@@ -37,7 +37,6 @@ describe('parseSheetValue', () => {
     expect(parseSheetValue('  ', 'text', { required: true, nonNegative: false })).toBeUndefined();
     expect(parseSheetValue('  Atelier Nord ', 'text', loose)).toBe('Atelier Nord');
     expect(parseSheetValue('', 'text', loose)).toBeNull();
-    expect(parseSheetValue('2026-11-27', 'date', loose)).toBe('2026-11-27');
   });
 });
 

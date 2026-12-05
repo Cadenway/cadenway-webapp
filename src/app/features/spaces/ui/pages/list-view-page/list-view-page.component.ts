@@ -10,9 +10,10 @@ import {
   inject,
   input,
   type InputSignal,
+  linkedSignal,
   type Signal,
-  signal,
   untracked,
+  viewChild,
   type WritableSignal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -130,6 +131,21 @@ const DEFAULT_STATUS_GROUPS: readonly string[] = ['progress', 'review', 'todo', 
  * @type {'empty' | 'unchecked' | 'mixed' | 'checked'}
  */
 type GroupSelectionState = 'empty' | 'unchecked' | 'mixed' | 'checked';
+
+/**
+ * Function isListRow
+ *
+ * @description
+ * Identifies the list row supplied by the table when opening its task menu.
+ *
+ * @param {unknown} data - Context supplied by the menu.
+ * @returns {boolean} Whether the context identifies a row.
+ */
+function isListRow(data: unknown): data is ListRow {
+  return (
+    typeof data === 'object' && data !== null && 'task' in data && 'group' in data && 'id' in data
+  );
+}
 
 /**
  * Function csvRecordCount
@@ -479,24 +495,31 @@ export class ListViewPage {
    * Property tableSelection
    *
    * @description
-   * Row ids ticked in the table, or `all`.
+   * Row IDs ticked for the current query, or `all`. Changing the list or filter starts a
+   * fresh selection. Refreshing the same query preserves it.
    *
    * @type {WritableSignal<CwDataTableSelection>}
    * @readonly
    */
-  protected readonly tableSelection: WritableSignal<CwDataTableSelection> =
-    signal<CwDataTableSelection>([]);
+  protected readonly tableSelection: WritableSignal<CwDataTableSelection> = linkedSignal({
+    source: this.rows.queryKey,
+    computation: (): CwDataTableSelection => [],
+  });
 
   /**
    * Property pendingGroupSelection
    *
    * @description
-   * Identifies the checkbox waiting for its remaining pages.
+   * Identifies one request for the remaining group pages, even if the same checkbox is retried.
    *
-   * @type {WritableSignal<string | null>}
+   * @type {WritableSignal<{ readonly group: string } | null>}
    * @readonly
    */
-  protected readonly pendingGroupSelection: WritableSignal<string | null> = signal(null);
+  protected readonly pendingGroupSelection: WritableSignal<{ readonly group: string } | null> =
+    linkedSignal({
+      source: this.rows.queryKey,
+      computation: (): { readonly group: string } | null => null,
+    });
 
   /**
    * Property selectedRowIds
@@ -533,15 +556,30 @@ export class ListViewPage {
   );
 
   /**
+   * Property taskMenu
+   *
+   * @description
+   * Menu opened by the data table on the task row receiving the gesture.
+   *
+   * @type {Signal<TaskMenu | undefined>}
+   * @readonly
+   */
+  protected readonly taskMenu: Signal<TaskMenu | undefined> = viewChild(TaskMenu);
+
+  /**
    * Property menuRow
    *
    * @description
-   * The row whose menu opened last.
+   * The row supplied by the table. Closing the menu keeps the task available to a confirmation.
    *
-   * @type {WritableSignal<ListRow | null>}
+   * @type {Signal<ListRow | null>}
    * @readonly
    */
-  protected readonly menuRow: WritableSignal<ListRow | null> = signal<ListRow | null>(null);
+  private readonly menuRow: Signal<ListRow | null> = linkedSignal<unknown, ListRow | null>({
+    source: (): unknown => this.taskMenu()?.menu().data(),
+    computation: (data, previous): ListRow | null =>
+      isListRow(data) ? data : (previous?.value ?? null),
+  });
 
   /**
    * Property menuTasks
@@ -852,16 +890,6 @@ export class ListViewPage {
       ),
     );
     this.taskCreate.useDefaults(() => ({ listId: this.listId() }), this.destroyRef);
-    const element: HTMLElement = this.host.nativeElement;
-    const delegate: (event: Event) => void = (event: Event): void => {
-      this.delegateRowMenu(event);
-    };
-    element.addEventListener('contextmenu', delegate, true);
-    element.addEventListener('keydown', delegate, true);
-    this.destroyRef.onDestroy((): void => {
-      element.removeEventListener('contextmenu', delegate, true);
-      element.removeEventListener('keydown', delegate, true);
-    });
 
     let previousGroups: Map<string, string> = new Map<string, string>();
     let restoreFocus: { key: string; element: Element } | null = null;
@@ -969,17 +997,17 @@ export class ListViewPage {
   }
 
   /**
-   * Method actionsLabel
+   * Method openLabel
    *
    * @description
-   * Name of a row's `…` button (`Actions on CAD-482`).
+   * Names the task detail opened by the row's `…` button.
    *
    * @param {ListRow} row - The row.
    * @returns {string} The label.
    */
-  protected actionsLabel(row: ListRow): string {
+  protected openLabel(row: ListRow): string {
     const key: string = row.task.key;
-    return $localize`:@@spaces.rows.actions:Actions on ${key}:key:`;
+    return $localize`:@@spaces.sheet.open:Open ${key}:key:`;
   }
 
   /**
@@ -1064,7 +1092,7 @@ export class ListViewPage {
    * `Select all` of the list menu: ticks every row read.
    */
   protected selectAll(): void {
-    this.tableSelection.set(this.rows.rows().map((row: ListRow): string => row.id));
+    this.changeTableSelection(this.rows.rows().map((row: ListRow): string => row.id));
   }
 
   /**
@@ -1228,9 +1256,10 @@ export class ListViewPage {
    * Method clearSelection
    *
    * @description
-   * Empties the selection.
+   * Clears the selected tasks and cancels any group selection still reading its remaining pages.
    */
   protected clearSelection(): void {
+    this.rows.cancelGroupSelection();
     this.pendingGroupSelection.set(null);
     this.tableSelection.set([]);
   }
@@ -1244,7 +1273,11 @@ export class ListViewPage {
    * @param {CwDataTableSelection} selection - The new selection.
    */
   protected changeTableSelection(selection: CwDataTableSelection): void {
-    if (selection.length === 0) this.pendingGroupSelection.set(null);
+    if (selection.length === 0) {
+      this.clearSelection();
+      return;
+    }
+    if (!this.rows.hasCurrentSnapshot()) return;
     this.tableSelection.set(selection);
   }
 
@@ -1314,12 +1347,10 @@ export class ListViewPage {
     checkbox.checked.set(currentChecked);
     checkbox.indeterminate.set(state === 'mixed');
     if (!canChange) return;
-    const query: ListRowsQuery = this.rowQuery();
+    const request: { readonly group: string } = { group };
     const stillWanted: () => boolean = (): boolean =>
-      !this.destroyRef.destroyed &&
-      this.pendingGroupSelection() === group &&
-      this.rowQuery() === query;
-    this.pendingGroupSelection.set(group);
+      !this.destroyRef.destroyed && this.pendingGroupSelection() === request;
+    this.pendingGroupSelection.set(request);
     try {
       const members: readonly ListRow[] | null = await this.rows.loadGroupForSelection(group);
       if (members && stillWanted()) this.setGroupSelection(members, true);
@@ -1330,7 +1361,7 @@ export class ListViewPage {
         );
       }
     } finally {
-      if (this.pendingGroupSelection() === group) this.pendingGroupSelection.set(null);
+      if (stillWanted()) this.pendingGroupSelection.set(null);
     }
   }
 
@@ -1378,57 +1409,6 @@ export class ListViewPage {
     if (tasks.every((task: TaskSummary): boolean => task.listId === listId)) return;
     this.clearSelection();
     this.writes.moveTo(tasks, listId, true);
-  }
-
-  /**
-   * Method delegateRowMenu
-   *
-   * @description
-   * Makes the whole task row open its menu, as the mockup's `role="row"` does (`App.dc.html`
-   * line 659): a right click, the Menu key or Shift F10 anywhere in a task row that no row
-   * trigger handles (a cell's padding, the selection cell, a focused cell) is handed to the row's
-   * `…` trigger, at the pointer or on the button, and the list menu does not open. Elsewhere,
-   * and in an editable field, the event goes on. Runs in the capture phase, since
-   * `cw-data-table` offers no row-level menu.
-   *
-   * @param {Event} event - A `contextmenu` or `keydown` event inside the view.
-   */
-  private delegateRowMenu(event: Event): void {
-    if (event.defaultPrevented) return;
-    if (
-      event instanceof KeyboardEvent &&
-      !(event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
-    ) {
-      return;
-    }
-    const target: EventTarget | null = event.target;
-    if (
-      !(target instanceof Element) ||
-      target.closest('[data-row-menu]') ||
-      target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
-    ) {
-      return;
-    }
-    const actions: HTMLElement | null | undefined = target
-      .closest('[role="row"]')
-      ?.querySelector<HTMLElement>('[data-row-actions]');
-    if (!actions) return;
-    event.preventDefault();
-    actions.dispatchEvent(
-      event instanceof KeyboardEvent
-        ? new KeyboardEvent('keydown', {
-            key: event.key,
-            shiftKey: event.shiftKey,
-            bubbles: true,
-            cancelable: true,
-          })
-        : new MouseEvent('contextmenu', {
-            bubbles: true,
-            cancelable: true,
-            clientX: event instanceof MouseEvent ? event.clientX : 0,
-            clientY: event instanceof MouseEvent ? event.clientY : 0,
-          }),
-    );
   }
   // #endregion
 }

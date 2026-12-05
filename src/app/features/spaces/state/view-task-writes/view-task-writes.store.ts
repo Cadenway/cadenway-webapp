@@ -26,6 +26,7 @@ import {
   type TaskBulkOutcome,
   type TaskBulkSelection,
   type TaskCancellation,
+  type TaskDetailOpenOptions,
   TaskDetailOpener,
   type TaskMoveTarget,
   type TaskSummary,
@@ -52,12 +53,14 @@ import type { ListSummary, SpaceOverview } from '../../models/task-list/task-lis
 import type {
   ConfirmedTask,
   TaskFieldChanges,
+  TaskLabelChange,
   ViewTaskOutcome,
   ViewTaskWriter,
 } from '../../models/view-task-write/view-task-write.interface';
 import { listIconName, lookTone } from '../../utils/look/look.util';
 import { ListPageStore } from '../list-page/list-page.store';
 import { SpacesNavigationStore } from '../spaces-navigation/spaces-navigation.store';
+import { matchingTaskLabel } from './view-task-writes.feature';
 import { VIEW_TASK_WRITER } from './view-task-writer.token';
 
 /**
@@ -539,8 +542,9 @@ export interface ViewTaskWritesStoreInstance {
    *
    * @param {string} taskKey - Key of the task.
    * @param {TaskSummary} [task] - The task as shown.
+   * @param {TaskDetailOpenOptions} [options] - The initial section of the detail.
    */
-  open(taskKey: string, task?: TaskSummary): void;
+  open(taskKey: string, task?: TaskSummary, options?: TaskDetailOpenOptions): void;
 
   /**
    * Method setStatus
@@ -605,6 +609,19 @@ export interface ViewTaskWritesStoreInstance {
    * @param {boolean} [bar] - Whether the selection bar asked (its toast counts the tasks).
    */
   toggleAssignee(tasks: readonly TaskSummary[], userId: string, bar?: boolean): void;
+
+  /**
+   * Method setLabel
+   *
+   * @description
+   * Adds or removes an individual label on a task, with undo.
+   *
+   * @param {TaskSummary} task - The task as shown.
+   * @param {string} label - The label to set.
+   * @param {boolean} selected - Whether the menu checked the label.
+   * @returns {Promise<void>} Resolves after the write was reported.
+   */
+  setLabel(task: TaskSummary, label: string, selected: boolean): Promise<void>;
 
   /**
    * Method moveTo
@@ -826,16 +843,15 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
       let keepRefused: ((taskKeys: readonly string[]) => void) | null = null;
       const writer: ViewTaskWriter = store._writer;
       const toasts: CwToastService = store._toasts;
+      const fieldWriteFailed: string = $localize`:@@spaces.task-writes.field-failed:The task could not be changed`;
 
-      const open: (taskKey: string, task?: TaskSummary) => void = (
-        taskKey: string,
-        task?: TaskSummary,
-      ): void => {
+      const open: ViewTaskWritesStoreInstance['open'] = (taskKey, task, options): void => {
         void store._taskDetail.open(
           taskKey,
           task
             ? { key: task.key, name: task.name, status: task.status, milestone: task.milestone }
             : undefined,
+          options,
         );
       };
 
@@ -1186,6 +1202,46 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
           );
         },
         toggleAssignee,
+        async setLabel(task: TaskSummary, label: string, selected: boolean): Promise<void> {
+          const name: string = label.trim();
+          if (!name) return;
+          const organizationId: string = store._workspace.organization().id;
+          const change: TaskLabelChange = { name, selected };
+          const outcome: ViewTaskOutcome = await writer.setLabel(task, change);
+          report(
+            [task],
+            outcome,
+            (_: readonly TaskBulkEntry[], applied: ViewTaskOutcome): WriteToast => {
+              const before: ConfirmedTask | undefined = applied.before[task.key];
+              const oldName: string | undefined = before
+                ? matchingTaskLabel(before.labels, name)
+                : undefined;
+              return {
+                title: selected
+                  ? $localize`:@@spaces.sheet.label-added:Label added`
+                  : $localize`:@@spaces.sheet.label-removed:Label removed`,
+                icon: 'phosphorTagBold',
+                description: `${task.key} · ${oldName ?? name}`,
+                undo:
+                  before && (oldName !== undefined) !== selected
+                    ? (): void => {
+                        void writer
+                          .setLabel(
+                            before,
+                            { name: oldName ?? name, selected: !selected },
+                            applied.after,
+                          )
+                          .then((undone: ViewTaskOutcome): void => {
+                            settleUndo([undone], 1, fieldWriteFailed);
+                          });
+                      }
+                    : null,
+              };
+            },
+            organizationId,
+            fieldWriteFailed,
+          );
+        },
         moveTo(tasks: readonly TaskSummary[], listId: string, bar: boolean = false): void {
           const moved: readonly TaskSummary[] = tasks.filter(
             (task: TaskSummary): boolean => task.listId !== listId,
@@ -1365,9 +1421,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
           previous?: TaskFieldChanges,
         ): Promise<ViewTaskOutcome> {
           const organizationId: string = store._workspace.organization().id;
-          const failure: string =
-            toast.failed ??
-            $localize`:@@spaces.task-writes.field-failed:The task could not be changed`;
+          const failure: string = toast.failed ?? fieldWriteFailed;
           const outcome: ViewTaskOutcome = await writer.update(task, changes);
           report(
             [task],

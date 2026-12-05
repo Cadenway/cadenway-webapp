@@ -1,4 +1,4 @@
-@let snapshot = calendar.hasCurrentSnapshot() ? undefined : calendar.primary.value();
+@let snapshot = calendar.primarySnapshot();
 <div
   class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pb-6 sm:px-6 xl:flex-row"
   data-testid="calendar-view"

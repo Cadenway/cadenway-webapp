@@ -12,8 +12,9 @@ describe('TaskLabelChips', () => {
 
     expect(host.textContent).toContain('Front');
     expect(host.textContent).toContain('Auth');
-    expect(host.textContent).not.toContain('Security');
-    expect(host.querySelector('[aria-label="Security, Bug"]')?.textContent.trim()).toBe('+2');
+    const overflow: HTMLElement | null = host.querySelector('[title="Security, Bug"]');
+    expect(overflow?.querySelector('[aria-hidden="true"]')?.textContent).toBe('+2');
+    expect(overflow?.querySelector('.sr-only')?.textContent).toBe('Security, Bug');
   });
 
   it('shows no counter for two labels or fewer', async () => {

@@ -459,6 +459,54 @@ test('a task moved to another status group morphs in the new row', async ({ page
   await expect.poll(() => result.evaluate((state) => state.morphedInNewRow)).toBe(true);
 });
 
+test('Escape from the focused group checkbox cancels its pending selection', async ({ page }) => {
+  await stubGateway(page);
+  const listApi = `**/v1/lists/${sprint14.id}`;
+  await page.route(`${listApi}/task-groups**`, (route: Route) =>
+    route.fulfill({
+      json: {
+        groupBy: 'status',
+        items: [{ value: 'cancelled', count: 2 }],
+        nextCursor: null,
+        total: 2,
+      },
+    }),
+  );
+  let releaseNextPage!: () => void;
+  const nextPage = new Promise<void>((resolve) => {
+    releaseNextPage = resolve;
+  });
+  await page.route(`${listApi}/tasks`, async (route: Route) => {
+    if (route.request().method() !== 'QUERY') return route.fallback();
+    const body = route.request().postDataJSON() as { status?: string[]; cursor?: string };
+    if (!body.status?.includes('cancelled')) return route.fallback();
+    if (body.cursor) await nextPage;
+    const key = body.cursor ? 'CAD-485' : 'CAD-484';
+    await route.fulfill({
+      json: {
+        items: [toTask({ key, name: key, status: 'cancelled', version: 1 })],
+        nextCursor: body.cursor ? null : 'more-cancelled-tasks',
+        total: 2,
+      },
+    });
+  });
+  await page.goto(`atelier-nord/l/${sprint14.id}/list`);
+  const group = page.getByRole('checkbox', { name: 'Select all tasks in Cancelled' });
+  const busy = page.locator('cw-checkbox[aria-busy="true"]').filter({ has: group });
+  await group.focus();
+  try {
+    await page.keyboard.press('Space');
+    await expect(busy).toBeVisible();
+    await expect(group).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(busy).toHaveCount(0);
+    await expect(group).not.toBeChecked();
+    await expect(page.getByTestId('bulk-bar')).toBeHidden();
+  } finally {
+    releaseNextPage();
+  }
+});
+
 test('a group checkbox selects its tasks independently of the disclosure button', async ({
   page,
 }) => {
@@ -495,4 +543,60 @@ test('a group checkbox selects its tasks independently of the disclosure button'
   await expect(bar).toBeHidden();
   await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
   expect(gateway.writes).toEqual([]);
+});
+
+test('closing row actions restores the task button, and the ellipsis still opens the details', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/list`);
+  const grid = page.getByRole('grid', { name: 'Tasks of the list Sprint 14' });
+  const title = grid.getByRole('button', { name: /Organization quotas page/ });
+  await title.press('Shift+F10');
+  const menu = page.getByRole('menu', { name: 'Task actions' });
+  await expect(menu).toContainText('CAD-483');
+  await expect.soft(menu.getByRole('menuitem', { name: 'Open' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(title).toBeFocused();
+  await grid.getByRole('button', { name: 'Open CAD-483', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/task=CAD-483/);
+  expect(gateway.writes).toEqual([]);
+});
+
+test.describe('row context menu on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('holding cell padding opens just the task menu and lifting the finger keeps it open', async ({
+    page,
+  }) => {
+    const gateway = await stubGateway(page);
+    await page.goto(`atelier-nord/l/${sprint14.id}/list`);
+    const cell = page.getByRole('gridcell').filter({ hasText: 'Organization quotas page' });
+    await cell.scrollIntoViewIfNeeded();
+    const point = await cell.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const x = Math.ceil(bounds.left) + 2;
+      const y = Math.floor(bounds.top + bounds.height / 2);
+      return { x, y, isPadding: document.elementFromPoint(x, y) === element };
+    });
+    expect(point.isPadding).toBe(true);
+
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: point.x, y: point.y }],
+    });
+    const menu = page.getByRole('menu', { name: 'Task actions' });
+    try {
+      await expect(menu).toContainText('CAD-483');
+    } finally {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await touch.detach();
+    }
+    await expect(menu.getByRole('menuitem', { name: 'Open' })).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(gateway.writes).toEqual([]);
+  });
 });

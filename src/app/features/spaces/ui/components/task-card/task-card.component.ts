@@ -8,6 +8,7 @@ import {
   type Signal,
 } from '@angular/core';
 import type { StatusKey } from '@cadenway/contracts';
+import { CwAvatar, CwAvatarGroup } from '@cadenway/ui/components/avatar';
 import { CwPriorityIcon } from '@cadenway/ui/components/priority-icon';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 import { NgIcon } from '@ng-icons/core';
@@ -90,7 +91,15 @@ interface CardProgress {
  */
 @Component({
   selector: 'cw-task-card',
-  imports: [CwPriorityIcon, CwStatusIcon, NgIcon, TaskDueDate, TaskLabelChips],
+  imports: [
+    CwAvatar,
+    CwAvatarGroup,
+    CwPriorityIcon,
+    CwStatusIcon,
+    NgIcon,
+    TaskDueDate,
+    TaskLabelChips,
+  ],
   host: { class: 'block' },
   templateUrl: './task-card.component.html',
 })

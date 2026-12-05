@@ -830,6 +830,11 @@ function createBoardViewStore(): Type<BoardViewStoreInstance> {
               follow([task.key], null, answer);
               return answer;
             },
+            setLabel: (task, change, expected): Promise<ViewTaskOutcome> => {
+              const answer: Promise<ViewTaskOutcome> = writer.setLabel(task, change, expected);
+              follow([task.key], null, answer);
+              return answer;
+            },
             remind: (taskKeys: readonly string[], at: Date): Promise<readonly string[]> =>
               writer.remind(taskKeys, at),
             restore: (entryIds: readonly string[]): Promise<boolean> => writer.restore(entryIds),

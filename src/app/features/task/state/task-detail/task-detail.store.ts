@@ -1221,6 +1221,9 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
       // a slower, older read never replaces a newer page whatever order they answer in.
       let commentsStarted: number = 0;
       let commentsShown: number = 0;
+      // Only the latest standalone comments read can settle the panel for this opening.
+      // A newer detail may still supply a usable page while that read is pending.
+      let latestCommentsRead: number = 0;
       let duplication: { key: string; version: number; idempotencyKey: string } | null = null;
       const noteWrites: {
         queue: Promise<void>;
@@ -1440,35 +1443,31 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
       };
 
       const readComments: (key: string) => Promise<void> = async (key: string): Promise<void> => {
-        patchState(store, { commentsLoading: true });
         const commentsRead: number = ++commentsStarted;
-        try {
-          const page: TaskCommentPage = await store._api.readComments(key);
-          const detail: TaskDetail | null = store.detail();
-          if (!current(key) || !detail) return;
-          if (commentsRead < commentsShown) {
-            patchState(store, { commentsLoading: false });
-            return;
-          }
-          commentsShown = commentsRead;
-          patchState(store, {
-            detail: {
-              ...detail,
-              comments: page,
-              partial: detail.partial.filter((part: string): boolean => part !== 'comments'),
-            },
-            commentsLoading: false,
-            _commentsReadFailed: false,
-          });
-        } catch {
-          if (!current(key)) return;
-          patchState(
-            store,
-            commentsRead < commentsShown
-              ? { commentsLoading: false }
-              : { commentsLoading: false, _commentsReadFailed: true },
-          );
+        latestCommentsRead = commentsRead;
+        patchState(store, { commentsLoading: true });
+        const page: TaskCommentPage | null = await store._api.readComments(key).catch(() => null);
+        if (commentsRead !== latestCommentsRead) return;
+
+        const detail: TaskDetail | null = store.detail();
+        if (!detail || commentsRead < commentsShown) {
+          patchState(store, { commentsLoading: false });
+          return;
         }
+        if (!page) {
+          patchState(store, { commentsLoading: false, _commentsReadFailed: true });
+          return;
+        }
+        commentsShown = commentsRead;
+        patchState(store, {
+          detail: {
+            ...detail,
+            comments: page,
+            partial: detail.partial.filter((part: string): boolean => part !== 'comments'),
+          },
+          commentsLoading: false,
+          _commentsReadFailed: false,
+        });
       };
 
       const readWatchers: (key: string) => Promise<void> = async (key: string): Promise<void> => {
@@ -1568,6 +1567,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             return;
           }
           readToken++;
+          latestCommentsRead = 0;
           waiting = null;
           patchState(store, { ...initialState, taskKey, preview, loading: true });
           void readDetail(taskKey, true);
@@ -1577,6 +1577,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
 
         close(): void {
           readToken++;
+          latestCommentsRead = 0;
           waiting = null;
           patchState(store, initialState);
         },
