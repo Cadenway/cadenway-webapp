@@ -9,6 +9,7 @@ import {
   CwMenuSeparator,
   CwMenuTriggerFor,
 } from '@cadenway/ui/components/menu';
+import { CwSkeleton } from '@cadenway/ui/components/skeleton';
 import { NgIcon } from '@ng-icons/core';
 
 import type { TaskComment } from '../../../models/task-detail/task-detail.interface';
@@ -101,6 +102,7 @@ export interface TaskCommentRow {
     CwMenuItem,
     CwMenuSeparator,
     CwMenuTriggerFor,
+    CwSkeleton,
     NgIcon,
   ],
   host: { class: 'flex flex-col gap-4' },

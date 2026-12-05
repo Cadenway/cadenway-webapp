@@ -20,10 +20,8 @@
     <span class="sr-only" i18n="@@task.activity.loading">Loading the activity</span>
     @for (line of [1, 2, 3, 4]; track line) {
       <div class="flex gap-3" aria-hidden="true">
-        <div
-          class="mt-1 size-4 shrink-0 animate-pulse rounded-full bg-muted motion-reduce:animate-none"
-        ></div>
-        <div class="h-9 flex-1 animate-pulse rounded-md bg-muted motion-reduce:animate-none"></div>
+        <div cwSkeleton class="mt-1 size-4 shrink-0 rounded-full"></div>
+        <div cwSkeleton class="h-9 flex-1"></div>
       </div>
     }
   </div>

@@ -46,13 +46,20 @@
         </div>
       }
     } @else {
-      @for (placeholder of placeholders; track placeholder) {
-        <div class="flex items-center gap-2.5 px-1 py-1">
-          <div cwSkeleton class="size-4 rounded-full"></div>
-          <div cwSkeleton class="h-8 flex-1"></div>
-          <div cwSkeleton class="h-5 w-9 rounded-full"></div>
-        </div>
-      }
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading"
+        i18n-aria-label="@@core.ui-labels.spinner.loading"
+      >
+        @for (placeholder of placeholders; track placeholder) {
+          <div class="flex items-center gap-2.5 px-1 py-1">
+            <div cwSkeleton class="size-4 rounded-full"></div>
+            <div cwSkeleton class="h-8 flex-1"></div>
+            <div cwSkeleton class="h-5 w-9 rounded-full"></div>
+          </div>
+        }
+      </div>
     }
   </div>
   <cw-dialog-footer>

@@ -118,6 +118,10 @@ constants belong to the lead):
 The `Board` view (`ui/pages/board-view-page`, `App.dc.html` lines 716-773, logic lines 6343-6377,
 column menu lines 7314-7323) files the list's tasks into status columns with `cw-kanban`.
 
+The List, Board, Gantt and Sheet views keep the last displayed status for 900 ms when a change remounts
+a row, card or edited cell. A new task, a new list or a later visit starts with its current icon.
+The Activity feed animates the destination of a status change that arrived within the last 1.5 s.
+
 - `BOARD_VIEW_PROVIDERS` provides `TaskStatusChangesStore`, `ListTasksApi`, `ListTasksStore` and
   `BoardViewStore` (`state/board-view`). The page reads the tasks with `ListTasksStore.load`
   (the view's `taskQuery`, no due window) and publishes its `summary` with `followRows`. One flat
@@ -210,10 +214,13 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   unfolded. `today` is the current local day read again by `Today`, the scale switch and the
   brick's scale changes, so a view left open past midnight moves on; the page gives it to
   `cw-timeline`'s `today`. Nothing is saved, as in the mockup.
-- Rows: `ganttTimelineOf` (`utils/gantt-timeline`) groups the tasks by the view's `groupBy` (one
-  `All tasks` group without it; a task shows under each assignee). The subtask hierarchy is built
-  inside each group: with the subtasks folded or unfolded under their parent (`nested`,
-  `expanded`), a subtask follows its parent, then its own subtasks, indented up to two levels
+- Rows: `ganttTimelineOf` (`utils/gantt-timeline`) groups the tasks by the view's `groupBy`.
+  Status groups show the matching status icon beside the label. Assignee grouping places a task
+  under each of its assignees. Without grouping, all tasks share one `All tasks` row group. The
+  name and timeline bar use the previous task status for their icon transition when a status
+  change moves the task to another group. The subtask hierarchy is built inside each group.
+  With subtasks folded or unfolded under their parent (`nested`, `expanded`), a subtask follows
+  its parent, then its own subtasks, indented up to two levels
   (`GANTT_SUBTASK_DEPTH`), only when it is in the same group as its parent; otherwise (another
   status, assignee or priority, or a parent not read) it is a top-level row of its own group,
   which no fold of another group hides. A parent with subtasks in its group shows the `List`
@@ -227,8 +234,9 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   `aria-level`) and its `milestone` mark. A row shows the status, name, key and duration
   (`Milestone` for a milestone, `—` without a date); the name cell also reads
   `Assigned to <names>` for assistive technologies, since the assignees' avatars after the bar
-  (`cwTimelineBarLabel`) are decorative. Its bar runs from the start date (when it is not
-  after the due date) to the due date; a milestone holds its due date. A task without a due date offers `Schedule`. The bar
+  (`cwTimelineBarLabel`) are decorative. A task bar runs from its start date (when it is not
+  after the due date) to its due date. A dated milestone appears as a diamond centered on its
+  due date at every scale. A task without a due date offers `Schedule`. The bar
   fill is `taskProgress`: done 100 %, cancelled 0, then the closed share of the subtasks, then of
   the checklist, else 80 % in review and 40 % in progress. The dated milestones are also drawn as
   full-height lines (`milestoneDisplay="lines"`). The off-window chips reveal a bar outside the
@@ -251,7 +259,8 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   (`openapi/public/tasks.yaml`, `updateTask`):
   - a move (drag, arrow keys) sends `dueDate` alone, so the gateway moves an existing start and a
     task without one gets none;
-  - a milestone holds one day: the edge that moved becomes its `dueDate`, alone;
+  - dragging the milestone diamond or using the arrow keys moves its `dueDate` alone. It has no
+    resize handles. Alt or Shift with the arrows also moves the milestone as a whole.
   - a resized start (its edge, Alt and the arrows) sends `startDate` alone;
   - a resized end (its edge, Shift and the arrows) sends `dueDate` with the start shown, so the
     start stays; a task without a start gets the day its bar started from;

@@ -54,12 +54,9 @@
       </button>
     </div>
   } @else if (loading() && items().length === 0) {
-    <div
-      role="status"
-      aria-busy="true"
-      class="h-20 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
-    >
+    <div role="status" aria-busy="true">
       <span class="sr-only" i18n="@@task.attachments.loading">Loading the attachments</span>
+      <div cwSkeleton class="h-20 rounded-lg"></div>
     </div>
   } @else if (items().length > 0 || uploads().length > 0) {
     <ul class="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 lg:grid-cols-3">

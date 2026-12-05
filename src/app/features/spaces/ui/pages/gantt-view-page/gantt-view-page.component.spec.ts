@@ -1,5 +1,6 @@
 import { Component, input, type InputSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import {
   provideRouter,
   Router,
@@ -10,6 +11,7 @@ import {
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { provideCwStatusLabels } from '@cadenway/ui/components/status-icon';
+import { CwTimeline } from '@cadenway/ui/components/timeline';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { provideCwLocale } from '@cadenway/ui/core';
 import { of } from 'rxjs';
@@ -395,6 +397,35 @@ describe('GanttViewPage', () => {
       null,
     );
     expect(TestBed.inject(ListViewStore).rows().visibleCount).toBe(4);
+  });
+
+  it('gives a remounted timeline row its previous status when its task moves to another status group', async () => {
+    const harness: RouterTestingHarness = await open();
+    TestBed.inject(ListViewStore).setGroupBy('status');
+    await settle(harness);
+    const timeline: CwTimeline | undefined = harness.routeDebugElement
+      ?.query(By.directive(CwTimeline))
+      .injector.get(CwTimeline);
+    const firstRow: HTMLElement = barOf(harness, 'CAD-482');
+    expect(timeline?.items().find((item) => item.id === 'CAD-482')).not.toHaveProperty(
+      'previousStatus',
+    );
+
+    page.mockResolvedValue({
+      items: sprintTasks.map((task) =>
+        task.key === 'CAD-482' ? { ...task, status: 'done', version: task.version + 1 } : task,
+      ),
+      total: sprintTasks.length,
+      nextCursor: null,
+    });
+    harness.routeDebugElement?.injector.get(ListTasksStore).reload();
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return timeline?.items().find((item) => item.id === 'CAD-482');
+      })
+      .toMatchObject({ group: 'done', status: 'done', previousStatus: 'progress' });
+    expect(barOf(harness, 'CAD-482')).not.toBe(firstRow);
   });
 
   it('says Milestone and a dash in the duration column and names the assignees beside their avatars', async () => {

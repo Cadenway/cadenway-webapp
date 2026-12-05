@@ -164,6 +164,33 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('the first navigation shows a loading state until the session resolves', async ({ page }) => {
+  await stubGateway(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let releaseSession: () => void = (): void => undefined;
+  const session = new Promise<void>((resolve) => {
+    releaseSession = resolve;
+  });
+  await page.route('**/v1/me', async (route: Route) => {
+    await session;
+    await route.fallback();
+  });
+
+  await page.goto('atelier-nord');
+  const loading = page.getByRole('status', { name: 'Loading', exact: true });
+  try {
+    await expect(loading).toBeVisible();
+    await expect(loading).toHaveAttribute('aria-busy', 'true');
+    const placeholder = loading.locator('[data-animation="pulse"]').first();
+    await expect(placeholder).toBeVisible();
+    await expect(placeholder).toHaveCSS('animation-name', 'none');
+  } finally {
+    releaseSession();
+  }
+  await expect(page.getByRole('heading', { name: 'Hello Camille' })).toBeVisible();
+  await expect(loading).toHaveCount(0);
+});
+
 test('the shell renders its rail, sidebar and banner', async ({ page }) => {
   const gateway = await stubGateway(page);
 

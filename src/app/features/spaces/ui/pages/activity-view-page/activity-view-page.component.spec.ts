@@ -1,8 +1,10 @@
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, withErrorBoundaries } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { Subject } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
@@ -274,6 +276,29 @@ describe('ActivityViewPage', () => {
     );
     expect(times).toEqual(['Just now', 'Just now', 'Just now', 'Just now']);
   });
+
+  it.each([
+    { age: 0, from: 'todo' },
+    { age: 2_000, from: null },
+    { age: -2_000, from: null },
+  ])(
+    'only starts a new status morph for a recent event (age $age)',
+    async ({ age, from }: { age: number; from: string | null }) => {
+      const change: ListActivityEntry | undefined = entries.find(
+        (entry) => entry.change.kind === 'status',
+      );
+      if (!change) throw new Error('The activity fixture needs a status change.');
+      page.mockResolvedValue(pageOf([{ ...change, at: new Date(Date.now() - age).toISOString() }]));
+      const harness: RouterTestingHarness = await RouterTestingHarness.create(URL);
+      await expect.poll(() => view(harness)).toContain(change.task.name);
+      const target: CwStatusIcon | undefined = harness.fixture.debugElement
+        .queryAll(By.directive(CwStatusIcon))
+        .map((element) => element.injector.get(CwStatusIcon))
+        .find((icon) => icon.status() === 'progress');
+      expect(target).toBeDefined();
+      expect(target?.from() ?? null).toBe(from);
+    },
+  );
 
   it("opens a task's detail from its chip", async () => {
     const harness: RouterTestingHarness = await RouterTestingHarness.create(URL);

@@ -7,7 +7,7 @@
   (closed)="closed.emit()"
 >
   <cw-dialog-header variant="bar">
-    @if (store.header(); as header) {
+    @if (header(); as header) {
       <cw-task-detail-header
         [header]="header"
         [statusLabel]="statusLabel()"

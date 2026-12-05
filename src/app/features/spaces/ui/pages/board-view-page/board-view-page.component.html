@@ -46,7 +46,12 @@
       <span class="flex min-w-0 items-start gap-1.5">
         @if (card.task.milestone) {
           <span class="mt-0.5 shrink-0">
-            <cw-status-icon [status]="card.status" [milestone]="true" size="3.5" />
+            <cw-status-icon
+              [status]="card.status"
+              [from]="statusFrom(card.task.key)"
+              milestone
+              size="3.5"
+            />
           </span>
         }
         <span

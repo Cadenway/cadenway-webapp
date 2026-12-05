@@ -373,9 +373,49 @@ async function expectFullWidth(cell: Locator): Promise<void> {
   expect(main.width).toBeGreaterThan(caret.width * 4);
 }
 
-test('the status picker spans its property column in the dialog and the detail', async ({
+for (const motion of ['no-preference', 'reduce'] as const) {
+  test(`changing a draft status respects the ${motion} motion preference`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await stubGateway(page);
+    await page.goto('atelier-nord');
+    await expect(page.getByRole('heading', { name: 'Hello Camille' })).toBeVisible();
+    await page.keyboard.press('n');
+    const dialog = page.getByRole('dialog', { name: 'Create a task' });
+    const main = dialog.getByRole('button', { name: /^Status: To do/ });
+    await expect(main).toBeVisible();
+    const observed = await main.evaluate(async (button: HTMLButtonElement) => {
+      const icon = button.querySelector('cw-status-icon');
+      const label = icon?.nextElementSibling;
+      if (!icon || !label) throw new Error('The rendered status icon or label is missing.');
+      const frame = () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            resolve();
+          });
+        });
+      await frame();
+      await frame();
+      button.click();
+      await frame();
+      await frame();
+      const moving = (element: Element) =>
+        element
+          .getAnimations({ subtree: true })
+          .some((animation) => Number(animation.effect?.getComputedTiming().duration) > 1);
+      return { status: icon.getAttribute('data-status'), icon: moving(icon), label: moving(label) };
+    });
+    expect(observed).toEqual({
+      status: 'progress',
+      icon: motion === 'no-preference',
+      label: motion === 'no-preference',
+    });
+  });
+}
+
+test('the status picker fills its column and the detail header follows its pending change', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await stubGateway(page);
   await page.goto('atelier-nord');
   await expect(page.getByRole('heading', { name: 'Hello Camille' })).toBeVisible();
@@ -393,7 +433,23 @@ test('the status picker spans its property column in the dialog and the detail',
   await dialog.getByRole('button', { name: /Create the task/ }).click();
   await page.getByRole('button', { name: 'Open' }).click();
   const detail = page.getByRole('dialog', { name: 'CAD-495' });
-  await expectFullWidth(detail.getByTestId('task-property-status'));
+  const status = detail.getByTestId('task-property-status');
+  await expectFullWidth(status);
+  const displayed = await status
+    .getByRole('button', { name: /^Status: To do/ })
+    .evaluate(async (button: HTMLButtonElement) => {
+      button.click();
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          resolve();
+        });
+      });
+      return button
+        .closest('[role="dialog"]')
+        ?.querySelector('[data-testid="task-detail-status"]')
+        ?.textContent.trim();
+    });
+  expect(displayed).toBe('In progress');
 });
 
 test('Escape closes an open menu first, then the dialog', async ({ page }) => {

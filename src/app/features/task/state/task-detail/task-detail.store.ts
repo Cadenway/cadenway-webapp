@@ -217,7 +217,7 @@ interface TaskDetailState {
   readonly commentsLoading: boolean;
 
   /**
-   * Property commentsFailed
+   * Property _commentsReadFailed
    *
    * @description
    * Whether the last read of the comments failed.
@@ -225,7 +225,7 @@ interface TaskDetailState {
    * @type {boolean}
    * @readonly
    */
-  readonly commentsFailed: boolean;
+  readonly _commentsReadFailed: boolean;
 
   /**
    * Property watchers
@@ -378,7 +378,7 @@ const initialState: TaskDetailState = {
   loading: false,
   error: null,
   commentsLoading: false,
-  commentsFailed: false,
+  _commentsReadFailed: false,
   watchers: null,
   watchersFailed: false,
   watchPending: false,
@@ -1204,9 +1204,10 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
         ),
         commentsFailed: computed((): boolean => {
           const detail: TaskDetail | null = store.detail();
-          return detail !== null && detail.comments === null && !store.commentsLoading()
-            ? true
-            : store.commentsFailed();
+          return (
+            !store.commentsLoading() &&
+            (store._commentsReadFailed() || (detail !== null && detail.comments === null))
+          );
         }),
       };
     }),
@@ -1324,7 +1325,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
               : { ...detail, task },
             loading: false,
             error: null,
-            ...(kept ? {} : { commentsFailed: false }),
+            ...(kept ? {} : { _commentsReadFailed: false }),
             developmentRevision: revision,
           });
           replayNotices(key);
@@ -1457,7 +1458,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
               partial: detail.partial.filter((part: string): boolean => part !== 'comments'),
             },
             commentsLoading: false,
-            commentsFailed: false,
+            _commentsReadFailed: false,
           });
         } catch {
           if (!current(key)) return;
@@ -1465,7 +1466,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             store,
             commentsRead < commentsShown
               ? { commentsLoading: false }
-              : { commentsLoading: false, commentsFailed: true },
+              : { commentsLoading: false, _commentsReadFailed: true },
           );
         }
       };

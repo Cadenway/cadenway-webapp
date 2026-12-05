@@ -74,6 +74,7 @@ import {
   type ViewTaskWritesStoreInstance,
 } from '../../../state/view-task-writes/view-task-writes.store';
 import { VIEW_TASK_WRITER } from '../../../state/view-task-writes/view-task-writer.token';
+import { injectStatusOrigin } from '../../../utils/status-origin/status-origin.util';
 
 /**
  * Function isBoardCard
@@ -187,6 +188,20 @@ export class BoardViewPage {
    * @readonly
    */
   protected readonly board: BoardViewStoreInstance = inject(BoardViewStore);
+
+  /**
+   * Property statusFrom
+   *
+   * @description
+   * The status a milestone card showed before moving to another column.
+   *
+   * @type {(key: string) => StatusKey | undefined}
+   * @readonly
+   */
+  protected readonly statusFrom: (key: string) => StatusKey | undefined = injectStatusOrigin(
+    this.listId,
+    this.board.cards,
+  );
 
   /**
    * Property density

@@ -228,7 +228,14 @@
             </button>
           </div>
         } @else {
-          <div class="flex flex-col gap-3" aria-hidden="true" data-testid="onboarding-loading">
+          <div
+            class="flex flex-col gap-3"
+            role="status"
+            aria-busy="true"
+            aria-label="Loading"
+            i18n-aria-label="@@core.ui-labels.spinner.loading"
+            data-testid="onboarding-loading"
+          >
             <div cwSkeleton class="h-4 w-32"></div>
             <div cwSkeleton class="h-9 w-full"></div>
             <div cwSkeleton class="h-7 w-2/3"></div>

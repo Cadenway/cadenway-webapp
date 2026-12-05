@@ -20,6 +20,7 @@ import {
 import { CwAttachment, type CwAttachmentLabels } from '@cadenway/ui/components/attachment';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwDropzone } from '@cadenway/ui/components/dropzone';
+import { CwSkeleton } from '@cadenway/ui/components/skeleton';
 import { NgIcon } from '@ng-icons/core';
 
 import { injectAccountDatePattern } from '@features/account/ports/account-preferences';
@@ -57,6 +58,7 @@ import {
     CwAttachment,
     CwButton,
     CwDropzone,
+    CwSkeleton,
     NgIcon,
   ],
   host: { class: 'flex flex-col gap-2 px-2' },

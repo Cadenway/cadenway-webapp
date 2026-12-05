@@ -59,12 +59,16 @@ import type {
 import type { TaskSummary } from '../../../models/task-summary/task-summary.interface';
 import { TaskDetailOpener } from '../../../services/task-detail-opener/task-detail-opener.service';
 import {
+  type TaskDetailHeader as TaskHeader,
   TaskDetailStore,
   type TaskDetailStoreInstance,
 } from '../../../state/task-detail/task-detail.store';
 import type { TaskParentContext } from '../../../state/task-parent-picker/task-parent-picker.store';
 import { TASK_WRITE_LANE } from '../../../ports/task-write-lane';
-import { TaskStatusChangesStore } from '../../../state/task-status-changes/task-status-changes.store';
+import {
+  type TaskStatusChangesInstance,
+  TaskStatusChangesStore,
+} from '../../../state/task-status-changes/task-status-changes.store';
 import { statusLabel } from '../../../utils/task-status/task-status.util';
 import { TaskDetailHeader } from '../../components/task-detail-header/task-detail-header.component';
 import { TaskDetailSkeleton } from '../../components/task-detail-skeleton/task-detail-skeleton.component';
@@ -189,6 +193,35 @@ export class TaskDetailDialog {
   protected readonly store: TaskDetailStoreInstance = inject(TaskDetailStore);
 
   /**
+   * Property statusChanges
+   *
+   * @description
+   * The same optimistic status interaction used by the properties panel and subtasks.
+   *
+   * @type {TaskStatusChangesInstance}
+   * @readonly
+   */
+  private readonly statusChanges: TaskStatusChangesInstance = inject(TaskStatusChangesStore);
+
+  /**
+   * Property header
+   *
+   * @description
+   * The header follows status clicks and rollbacks while a write is pending. A task opened from
+   * a list can already show its preview while the full task is being read.
+   *
+   * @type {Signal<TaskHeader | null>}
+   * @readonly
+   */
+  protected readonly header: Signal<TaskHeader | null> = computed((): TaskHeader | null => {
+    const header: TaskHeader | null = this.store.header();
+    const task: TaskDetailTask | null = this.store.task();
+    return header && task
+      ? { ...header, status: this.statusChanges.displayedStatus(task) }
+      : header;
+  });
+
+  /**
    * Property open
    *
    * @description
@@ -242,7 +275,7 @@ export class TaskDetailDialog {
    * @readonly
    */
   protected readonly statusLabel: Signal<string | null> = computed((): string | null => {
-    const header: ReturnType<TaskDetailStoreInstance['header']> = this.store.header();
+    const header: TaskHeader | null = this.header();
     return header?.status
       ? statusLabel(header.status, this.store.statuses(), header.milestone)
       : null;
@@ -430,11 +463,9 @@ export class TaskDetailDialog {
         this.store.open(key, preview);
       });
     });
-    inject(TaskStatusChangesStore)
-      .completed.pipe(takeUntilDestroyed())
-      .subscribe((): void => {
-        void this.store.reload();
-      });
+    this.statusChanges.completed.pipe(takeUntilDestroyed()).subscribe((): void => {
+      void this.store.reload();
+    });
   }
   // #endregion
 

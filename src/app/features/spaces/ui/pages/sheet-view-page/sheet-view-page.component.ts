@@ -44,6 +44,7 @@ import {
 import { CwPriorityIcon } from '@cadenway/ui/components/priority-icon';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 import { formatDuration } from '@cadenway/ui/components/time-tracker';
+import { CwSwap } from '@cadenway/ui/core';
 import { NgIcon } from '@ng-icons/core';
 
 import {
@@ -89,6 +90,7 @@ import {
 } from '../../../state/view-task-writes/view-task-writes.store';
 import { VIEW_TASK_WRITER } from '../../../state/view-task-writes/view-task-writer.token';
 import { fieldColumnKey, fieldIdOf } from '../../../utils/sheet-view/sheet-view.util';
+import { injectStatusOrigin } from '../../../utils/status-origin/status-origin.util';
 import {
   SheetCellEditor,
   type SheetEditorValue,
@@ -240,6 +242,7 @@ function isSheetRow(data: unknown): data is SheetRow {
     CwMenuTriggerFor,
     CwPriorityIcon,
     CwStatusIcon,
+    CwSwap,
     NgIcon,
     SheetCellEditor,
     SheetSpentCell,
@@ -357,6 +360,20 @@ export class SheetViewPage {
    * @readonly
    */
   protected readonly sheet: SheetViewStoreInstance = inject(SheetViewStore);
+
+  /**
+   * Property statusFrom
+   *
+   * @description
+   * The previous status for a sheet cell that is mounted again after editing.
+   *
+   * @type {(key: string) => StatusKey | undefined}
+   * @readonly
+   */
+  protected readonly statusFrom: (key: string) => StatusKey | undefined = injectStatusOrigin(
+    this.listId,
+    this.sheet.rows,
+  );
 
   /**
    * Property writes

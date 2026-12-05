@@ -258,6 +258,19 @@
       </div>
     </cw-card>
   } @else {
-    <div cwSkeleton class="h-80 w-full rounded-xl"></div>
+    <cw-card class="gap-6 p-6 sm:p-8" role="status">
+      <span class="sr-only" i18n="@@core.ui-labels.spinner.loading">Loading</span>
+      <div class="flex flex-col gap-3">
+        <div cwSkeleton class="h-6 w-1/2 rounded-full"></div>
+        <div cwSkeleton class="h-7 w-2/3"></div>
+        <div cwSkeleton class="h-4 w-full"></div>
+      </div>
+      <div cwSkeleton class="h-8 w-full"></div>
+      <div class="flex flex-col gap-2">
+        <div cwSkeleton class="h-4 w-1/4"></div>
+        <div cwSkeleton class="h-9 w-full"></div>
+      </div>
+      <div cwSkeleton class="h-9 w-full"></div>
+    </cw-card>
   }
 </div>

@@ -1,6 +1,7 @@
 {
   "locale": "en",
   "translations": {
+    "core.ui-labels.spinner.loading": "Loading",
     "core.ui-labels.toast.undo": "Undo",
     "core.ui-labels.toast.close": "Close the notification",
     "core.ui-labels.toast.region": "Notifications (F8)",
@@ -30,7 +31,6 @@
     "core.ui-labels.sidebar.close": "Close the sidebar",
     "core.ui-labels.sidebar.collapse": "Collapse the sidebar",
     "core.ui-labels.sidebar.expand": "Expand the sidebar",
-    "core.ui-labels.spinner.loading": "Loading",
     "core.ui-labels.number-field.decrement": "Decrease",
     "core.ui-labels.number-field.increment": "Increase",
     "core.ui-labels.split-button.menu": "More options",

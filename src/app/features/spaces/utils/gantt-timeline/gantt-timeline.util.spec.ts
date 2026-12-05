@@ -156,8 +156,8 @@ describe('gantt-timeline util', () => {
     );
 
     expect(timeline.groups).toEqual([
-      { id: 'todo', label: 'To do' },
-      { id: 'progress', label: 'In progress' },
+      { id: 'todo', label: 'To do', status: 'todo' },
+      { id: 'progress', label: 'In progress', status: 'progress' },
     ]);
     expect(timeline.items.map((item) => [item.id, item.start, item.end, item.group])).toEqual([
       ['CAD-482', new Date(2026, 10, 23), new Date(2026, 10, 27), 'progress'],

@@ -379,8 +379,9 @@ function nestedOrderOf(
  * under its parent only when both are in the group, else it is a top-level row of its own group,
  * which no fold of another group hides. Each item carries its depth under its parents (the
  * brick's indent and `aria-level`) and its milestone mark (the duration column's `Milestone`).
- * Also the depth of each item by id and the parents drawn; the groups that hold tasks, in the order of the options and then in the order
- * met; and the dated milestones drawn, as lines.
+ * The result includes the drawn parents and depths, the populated groups in option order
+ * followed by any other groups encountered, and the marker lines for dated milestones.
+ * Status groups carry their status key so the timeline can draw its icon beside the label.
  *
  * @param {readonly ListTaskItem[]} items - The tasks as shown.
  * @param {GanttGrouping} grouping - What the groups follow.
@@ -461,7 +462,10 @@ export function ganttTimelineOf(
   ];
   return {
     items: timelineItems,
-    groups,
+    groups:
+      grouping === 'status'
+        ? groups.map((group) => ({ ...group, status: members.get(group.id)?.[0]?.status }))
+        : groups,
     milestones,
     tasks,
     depths,

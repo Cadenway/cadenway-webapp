@@ -75,7 +75,14 @@
         {{ retryLabel }}
       </button>
     } @else if (store.savedViews.isLoading()) {
-      <div cwSkeleton class="h-9 w-full" aria-busy="true"></div>
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading"
+        i18n-aria-label="@@core.ui-labels.spinner.loading"
+      >
+        <div cwSkeleton class="h-9 w-full"></div>
+      </div>
     } @else {
       <cw-view-tabs
         [layouts]="layouts"
@@ -211,7 +218,14 @@
     </button>
   </cw-alert-dialog>
 } @else {
-  <div class="flex flex-col gap-3 px-4 pt-3 sm:px-6" aria-busy="true" data-testid="list-loading">
+  <div
+    class="flex flex-col gap-3 px-4 pt-3 sm:px-6"
+    role="status"
+    aria-busy="true"
+    aria-label="Loading"
+    i18n-aria-label="@@core.ui-labels.spinner.loading"
+    data-testid="list-loading"
+  >
     <div cwSkeleton class="h-4 w-40"></div>
     <div cwSkeleton class="h-8 w-64"></div>
     <div cwSkeleton class="h-4 w-56"></div>

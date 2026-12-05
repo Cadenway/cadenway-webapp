@@ -462,6 +462,26 @@ describe('ListPage', () => {
     expect(api['savedViews']).toHaveBeenCalledTimes(2);
   });
 
+  it('shows a noninteractive breadcrumb skeleton while the space is loading', async () => {
+    let finishRead: (space: SpaceDetails) => void = () => undefined;
+    spaceRead.mockReturnValueOnce(
+      new Promise<SpaceDetails>((resolve) => {
+        finishRead = resolve;
+      }),
+    );
+    const harness: RouterTestingHarness = await open('/atelier-nord/l/l-bugs');
+    const breadcrumb: HTMLElement | null = find('list-breadcrumb-space');
+    expect(breadcrumb?.querySelector('[data-animation="pulse"]')).not.toBeNull();
+    expect(breadcrumb?.hasAttribute('href')).toBe(false);
+    finishRead(product);
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return find('list-breadcrumb-space')?.getAttribute('href');
+      })
+      .toBe('/atelier-nord/spaces/sp-product');
+  });
+
   it('retries a failed breadcrumb space read', async () => {
     spaceRead.mockRejectedValueOnce(new Error('unavailable'));
     const harness: RouterTestingHarness = await open('/atelier-nord/l/l-bugs');
