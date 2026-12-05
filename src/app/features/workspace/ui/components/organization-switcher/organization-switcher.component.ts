@@ -25,6 +25,7 @@ import { CwToastService } from '@cadenway/ui/components/toast';
 import { NgIcon } from '@ng-icons/core';
 
 import { workspacePath } from '@core/routing';
+import { ORGANIZATION_LOGO_URL } from '@features/organization/ports/organization-logo';
 import { planName } from '@features/organization/utils/plan-label';
 
 import type { OrganizationMenuEntry } from '../../../models/organization-menu-entry/organization-menu-entry.interface';
@@ -47,7 +48,7 @@ type OrganizationSection = 'general' | 'members' | 'billing';
  * Type OrganizationSwitcherPlacement
  *
  * @description
- * Where the switcher renders its trigger: the filled square of the rail (desktop only) or the
+ * Where the switcher renders its trigger: the square of the rail (desktop only) or the
  * organization row of the sidebar header (every width, the phone entry point).
  *
  * @type {'rail' | 'sidebar'}
@@ -74,8 +75,8 @@ const ROLE_NAMES: Readonly<Record<WorkspaceRole, string>> = {
  *
  * @description
  * The organizations menu (mockup `App.dc.html` lines 74-90) and its trigger, chosen by
- * `placement`. In the rail (lines 33-35), the trigger is the filled square with the current
- * organization's initials, its name as the tooltip and `Switch organization: <name>` as the
+ * `placement`. In the rail (lines 33-35), the trigger shows the current organization's logo
+ * or initials, its name as the tooltip and `Switch organization: <name>` as the
  * accessible name; it is hidden from the phone tab bar. In the sidebar header (lines 183-187), it
  * is the organization row: the Cadenway mark, the organization's name, `<host>/<slug>` from the
  * page address and an up-down caret; the shell's collapse button ends that row. The menu lists the caller's organizations as radio items (initials, name, `role · plan`), read
@@ -137,6 +138,17 @@ export class OrganizationSwitcher {
    * @readonly
    */
   protected readonly workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
+
+  /**
+   * Property logoUrl
+   *
+   * @description
+   * The shared image of the current organization, or null while it is unavailable.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly logoUrl: Signal<string | null> = inject(ORGANIZATION_LOGO_URL);
 
   /**
    * Property store

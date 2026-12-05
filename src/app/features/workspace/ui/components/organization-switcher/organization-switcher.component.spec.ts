@@ -8,6 +8,8 @@ import { CwToastService } from '@cadenway/ui/components/toast';
 import { type Observable, of } from 'rxjs';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { ORGANIZATION_LOGO_URL } from '@features/organization/ports/organization-logo';
+
 import { WorkspaceSession } from '../../../data-access/services/workspace-session/workspace-session.service';
 import type { OrganizationMenuEntry } from '../../../models/organization-menu-entry/organization-menu-entry.interface';
 import type {
@@ -152,6 +154,7 @@ describe('OrganizationSwitcher', () => {
   let navigate: Mock<(commands: readonly unknown[]) => Promise<boolean>>;
   let show: Mock;
   let fixture: ComponentFixture<OrganizationSwitcher>;
+  let logoUrl: WritableSignal<string | null>;
 
   beforeEach(async () => {
     menuOrganizations = vi.fn(() => of({ ok: true as const, value: entries }));
@@ -160,6 +163,7 @@ describe('OrganizationSwitcher', () => {
     show = vi.fn();
     organization.set(ATELIER_NORD);
     role.set('owner');
+    logoUrl = signal<string | null>(null);
     TestBed.configureTestingModule({
       imports: [OrganizationSwitcher],
       providers: [
@@ -167,6 +171,7 @@ describe('OrganizationSwitcher', () => {
         { provide: WorkspaceSession, useValue: { menuOrganizations } },
         { provide: Router, useValue: { navigateByUrl, navigate } },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
+        { provide: ORGANIZATION_LOGO_URL, useValue: logoUrl },
         { provide: CwToastService, useValue: { show } },
       ],
     });
@@ -213,6 +218,29 @@ describe('OrganizationSwitcher', () => {
     expect(item('Atelier Nord')?.textContent).toContain('Owner · Team plan');
     expect(item('Lumen Cooperative')?.textContent).toContain('Member · Enterprise plan');
     expect(item('Members and invitations')?.textContent).toContain('18');
+  });
+
+  it('shows the organization logo when available and returns to initials when it is removed', async () => {
+    const element: HTMLElement = fixture.nativeElement as HTMLElement;
+    const switcher: HTMLButtonElement | null = element.querySelector(
+      '[data-testid="organization-switcher"]',
+    );
+    expect(switcher?.textContent).toContain('AN');
+    expect(switcher?.querySelector('img')).toBeNull();
+    expect(switcher?.getAttribute('data-variant')).toBe('primary');
+
+    logoUrl.set('blob:organization-logo');
+    await fixture.whenStable();
+    const image: HTMLImageElement | null = switcher?.querySelector('img') ?? null;
+    expect(image?.getAttribute('src')).toBe('blob:organization-logo');
+    expect(image?.getAttribute('alt')).toBe('');
+    expect(switcher?.getAttribute('data-variant')).toBe('default');
+
+    logoUrl.set(null);
+    await fixture.whenStable();
+    expect(switcher?.querySelector('img')).toBeNull();
+    expect(switcher?.textContent).toContain('AN');
+    expect(switcher?.getAttribute('data-variant')).toBe('primary');
   });
 
   it('opens the workspace of another organization', async () => {

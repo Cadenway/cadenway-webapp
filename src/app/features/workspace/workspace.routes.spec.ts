@@ -1915,7 +1915,7 @@ describe('WORKSPACE_ROUTES', () => {
     ).toBe('/atelier-nord/account/security');
   });
 
-  it('shows the organization logo in the settings navigation and home link', async () => {
+  it('shares the organization logo between the workspace rail and settings', async () => {
     organizationApi.current.mockReturnValue(
       of({
         id: atelierNord.id,
@@ -1931,9 +1931,18 @@ describe('WORKSPACE_ROUTES', () => {
     );
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:organization-logo');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-    const harness: RouterTestingHarness = await open('/atelier-nord/organization/billing');
+    const harness: RouterTestingHarness = await open('/atelier-nord');
     const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
 
+    await vi.waitFor(() => {
+      harness.detectChanges();
+      const image: HTMLImageElement | null = element.querySelector(
+        '[data-testid="organization-switcher"] img',
+      );
+      expect(image?.getAttribute('src')).toBe('blob:organization-logo');
+    });
+
+    await harness.navigateByUrl('/atelier-nord/organization/billing');
     await vi.waitFor(() => {
       harness.detectChanges();
       for (const id of ['organization-identity', 'settings-organization-home']) {

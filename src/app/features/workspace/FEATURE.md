@@ -168,7 +168,8 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
   for members, `Billing and quotas` for the owner), and `Create or join an organization` opens `/organizations`.
 - `ShortcutsHelp` (root) only holds whether the shortcuts dialog is open; `?` opens it outside fields
   through `ShortcutsService`, for as long as the shell lives.
-- The same menu opens from the rail square (desktop only) and from the sidebar header's
+- The same menu opens from the rail square (desktop only, current organization logo with initials
+  as a fallback) and from the sidebar header's
   organization row (`withOrganizationRow()`: Cadenway mark, name, `<host>/<slug>` from the page
   address, caret), the phone entry point. The shell's collapse button ends that row. Each trigger
   provides its own `OrganizationMenuStore`.
