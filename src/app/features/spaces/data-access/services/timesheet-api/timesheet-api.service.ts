@@ -35,9 +35,9 @@ const ESTIMATE_READS: number = 4;
  *
  * @description
  * The reads of the `Timesheet` view: one week of the list's recorded time (`getListTimesheet`,
- * read to its last page) and the estimates of the tasks it names (`getTaskTimeSummary`, four at a
- * time), since timesheet rows carry no estimate (gap G7). Every read bypasses the HTTP cache, so a
- * refresh after the task detail closes reads the gateway again.
+ * read to its last page), with estimates included. For older servers, `getTaskTimeSummary`
+ * fills in missing estimates four at a time. Every read bypasses the HTTP cache, so a refresh
+ * after the task detail closes reads the gateway again.
  */
 @Service()
 export class TimesheetApi {

@@ -644,10 +644,10 @@ recorded time.`). The toolbar shows `Filter`, `Search`, `Create a task` and `Sav
 - Figures (`cw-stat`): `Week total` (its tasks), `Average per working day` (Monday to Friday
   divided by the working days with time), `Longest task` (across people) and
   `Estimated on these tasks` (`p% consumed`, or `No estimate`), each with the mockup's icon before its label
-  (`cwStatIcon`). The estimates are a secondary read,
-  `getTaskTimeSummary` per task with time, four at a time, read again only when the set of tasks
-  changes or on a refresh (a refresh asked while they are read follows that read); a failure stops
-  the reads and shows `Retry` under the figures.
+  (`cwStatIcon`). The weekly response supplies the current estimate, counted once per task
+  across the visible author rows. For an older server that omits the field, only the missing
+  estimates use `getTaskTimeSummary`, four at a time. A legacy read failure shows `Retry` under
+  the figures.
 - Table (`table[cwTable]`, 760 px wide at least, scrolling below): `Person and task` × the seven
   days × `Total`; a person row (avatar, name, daily sums tinted by amount), then the person's
   tasks, whose row-wide button (`Open CAD-482 · …`) opens Task's detail over the view with the row
@@ -677,9 +677,6 @@ recorded time.`). The toolbar shows `Filter`, `Search`, `Create a task` and `Sav
 
 Known gaps:
 
-- G7: `ListTimesheetRow` has no `estimateMinutes`; the estimate figure costs one
-  `getTaskTimeSummary` per task with time. A contract addition of the estimate to the rows removes
-  those reads.
 - `ListTimesheetPage` sums entries per person, task and day and carries no entry count: the
   `Week total` hint counts tasks (`3 tasks`) instead of the mockup's entries (`n saisies`).
 - G13: no realtime notice for time entries; another tab's or person's entries show on the next

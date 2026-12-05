@@ -209,6 +209,79 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('the weekly timesheet totals 240 tasks in three pages without per-task reads', async ({
+  page,
+}) => {
+  const { calls } = await stubGateway(page);
+  const path = `/v1/lists/${sprint14.id}/timesheet`;
+  const entries = Array.from({ length: 240 }, (_, index) => ({
+    author: { userId: user.id },
+    taskKey: `CAD-${String(index + 1)}`,
+    name: `Task ${String(index + 1)}`,
+    status: 'todo',
+    estimateMinutes: index < 120 ? 90 : null,
+    minutesByDay: [60, 0, 0, 0, 0, 0, 0],
+    totalMinutes: 60,
+  }));
+  const otherAuthor = { userId: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b31' };
+  const rows = [
+    ...entries,
+    ...entries.slice(0, 40).map((row) => ({ ...row, author: otherAuthor })),
+  ];
+  const totalMinutes = rows.length * 60;
+  const cursors: (string | null)[] = [];
+  await page.route(`**${path}?*`, async (route: Route) => {
+    const url = new URL(route.request().url());
+    const cursor = url.searchParams.get('cursor');
+    cursors.push(cursor);
+    const offset = Number(cursor ?? 0);
+    const limit = Number(url.searchParams.get('limit'));
+    const weekStart = url.searchParams.get('weekStart') ?? '';
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(`${weekStart}T12:00:00Z`);
+      date.setUTCDate(date.getUTCDate() + index);
+      return {
+        date: date.toISOString().slice(0, 10),
+        totalMinutes: index === 0 ? totalMinutes : 0,
+      };
+    });
+    await route.fulfill({
+      json: {
+        listId: sprint14.id,
+        weekStart,
+        days,
+        totalMinutes,
+        items: rows.slice(offset, offset + limit),
+        nextCursor: offset + limit < rows.length ? String(offset + limit) : null,
+      },
+    });
+  });
+  await page.route('**/v1/tasks/*/time-summary', (route: Route) => {
+    const key = new URL(route.request().url()).pathname.split('/').at(-2);
+    const entry = entries.find((candidate) => candidate.taskKey === key);
+    return route.fulfill({
+      json: { totalMinutes: 60, estimateMinutes: entry?.estimateMinutes ?? null },
+    });
+  });
+  const individualReads: string[] = [];
+  page.on('request', (request: Request) => {
+    if (new URL(request.url()).pathname.endsWith('/time-summary')) {
+      individualReads.push(request.url());
+    }
+  });
+
+  await page.goto(`atelier-nord/l/${sprint14.id}/timesheet`);
+  const kpis = page.getByTestId('timesheet-kpis');
+  await expect(
+    kpis.locator('cw-stat').filter({ hasText: 'Week total' }).getByText('280 h', { exact: true }),
+  ).toBeVisible();
+  await expect(kpis.getByText('180 h', { exact: true })).toBeVisible();
+  await expect(kpis.getByText('156% consumed', { exact: true })).toBeVisible();
+  expect(cursors).toEqual([null, '100', '200']);
+  expect(individualReads).toHaveLength(0);
+  expect(calls).toContain(`GET /v1/lists/${sprint14.id}`);
+});
+
 test('the sidebar lists the spaces with their lists', async ({ page }) => {
   await stubGateway(page);
   await page.goto('atelier-nord');

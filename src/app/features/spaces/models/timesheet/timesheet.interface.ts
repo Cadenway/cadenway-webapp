@@ -85,6 +85,17 @@ export interface TimesheetEntry {
   readonly status: StatusKey;
 
   /**
+   * Property estimateMinutes
+   *
+   * @description
+   * Current task estimate. Null means no estimate. An omitted value calls for the legacy read.
+   *
+   * @type {number | null | undefined}
+   * @readonly
+   */
+  readonly estimateMinutes?: number | null;
+
+  /**
    * Property minutesByDay
    *
    * @description

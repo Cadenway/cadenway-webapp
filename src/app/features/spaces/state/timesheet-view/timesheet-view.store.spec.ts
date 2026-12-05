@@ -183,6 +183,45 @@ describe('TimesheetViewStore', () => {
     );
   });
 
+  it('counts each reported estimate once and refreshes it with the week', async () => {
+    const entries: readonly TimesheetEntry[] = thisWeek.entries.map((row) => ({
+      ...row,
+      estimateMinutes: row.taskKey === 'CAD-482' ? 480 : null,
+    }));
+    api['week'].mockResolvedValueOnce({ ...thisWeek, entries }).mockResolvedValueOnce({
+      ...thisWeek,
+      entries: entries.map((row) => ({
+        ...row,
+        estimateMinutes: row.estimateMinutes === 480 ? 90 : null,
+      })),
+    });
+
+    await shown();
+    expect(store.estimatedMinutes()).toBe(480);
+    store.reload();
+    await expect.poll(() => store.estimatedMinutes()).toBe(90);
+    expect(store.figures()?.totalMinutes).toBe(560);
+    expect(api['estimates']).not.toHaveBeenCalled();
+  });
+
+  it('uses the legacy read only for keys without a reported estimate', async () => {
+    api['week'].mockResolvedValueOnce({
+      ...thisWeek,
+      entries: thisWeek.entries.map((row) =>
+        row.taskKey === 'CAD-488'
+          ? { ...row, estimateMinutes: null }
+          : row.taskKey === 'CAD-482' && row.userId === 'u-hd'
+            ? { ...row, estimateMinutes: 90 }
+            : row,
+      ),
+    });
+    api['estimates'].mockResolvedValueOnce(new Map([['CAD-479', 30]]));
+
+    await shown();
+    await expect.poll(() => store.estimatedMinutes()).toBe(120);
+    expect(api['estimates']).toHaveBeenCalledExactlyOnceWith(['CAD-479'], expect.any(AbortSignal));
+  });
+
   it('keeps the week when its estimates fail, and reads them again on Retry', async () => {
     api['estimates'].mockRejectedValueOnce(new Error('unavailable'));
     await shown();
