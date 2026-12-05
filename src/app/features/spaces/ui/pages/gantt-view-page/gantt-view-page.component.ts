@@ -45,6 +45,7 @@ import {
 } from '@cadenway/ui/components/menu';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 import {
+  type CwDependency,
   CwTimeline,
   type CwTimelineItem,
   CwTimelineBarLabelDef,
@@ -55,6 +56,7 @@ import {
   type CwTimelineSchedule,
 } from '@cadenway/ui/components/timeline';
 import { CwToastService } from '@cadenway/ui/components/toast';
+import { CwToggle } from '@cadenway/ui/components/toggle';
 import { CwToggleGroup, CwToggleGroupItem } from '@cadenway/ui/components/toggle-group';
 import { NgIcon } from '@ng-icons/core';
 import { map } from 'rxjs';
@@ -188,7 +190,8 @@ function isScale(value: unknown): value is CwTimelineScale {
  * also reads `Assigned to …`), and the dated milestones as full-height lines. The toolbar shows the period, the hint, the
  * scale switch (`cw-toggle-group` `segmented`, the `Time scale` radio group), zoom out and in
  * along `GANTT_ZOOM_LADDER` with the scale and zoom, `Fit` (`cw-timeline`'s `fit()`, or
- * `Nothing to fit` without a dated task), `Today` and the previous and next periods; the scale,
+ * `Nothing to fit` without a dated task), `Today`, the previous and next periods and a
+ * `Dependencies` toggle; the scale,
  * period and folded groups live in `GanttViewStore`. Moving or resizing a bar, the arrow keys
  * and `Schedule` (three days from the day under the pointer or today; one for a milestone)
  * write the start and due dates through `ViewTaskWritesStore.updateFields`, with the toast
@@ -201,8 +204,8 @@ function isScale(value: unknown): value is CwTimelineScale {
  * filling the chart's height with the `ganttEmpty` template centred over it (`cw-timeline`'s
  * `emptyTemplate`): `No task matches the search or the filters.` with `Clear filters` when the
  * view is narrowed, `No task in this list` with `Create a task` otherwise. A read stopped at `LIST_TASKS_CAP` says only the first tasks are shown, and `Fit`
- * then speaks of the tasks shown. Dependencies are not drawn: they can only be read task by task
- * (G5).
+ * then speaks of the tasks shown. A separate list read supplies dependency edges to the brick;
+ * an error leaves the tasks usable with a retry for the missing links.
  */
 @Component({
   selector: 'cw-gantt-view-page',
@@ -233,6 +236,7 @@ function isScale(value: unknown): value is CwTimelineScale {
     CwTimeline,
     CwTimelineBarLabelDef,
     CwTimelineNameDef,
+    CwToggle,
     CwToggleGroup,
     CwToggleGroupItem,
     NgIcon,
@@ -499,6 +503,35 @@ export class GanttViewPage {
   protected readonly collapsed: Signal<readonly string[]> = computed((): readonly string[] =>
     this.gantt.collapsedOf(this.grouping()),
   );
+
+  /**
+   * Property timelineDependencies
+   *
+   * @description
+   * Uses a single unfolded row for each task key. Grouping by assignee can duplicate a task
+   * across groups, but the same edge should be drawn only once. The timeline clips its lines to
+   * the visible dates and skips undated endpoints.
+   *
+   * @type {Signal<readonly CwDependency[]>}
+   * @readonly
+   */
+  protected readonly timelineDependencies: Signal<readonly CwDependency[]> = computed(() => {
+    if (!this.gantt.dependencyRead.hasValue()) return [];
+    const chart: GanttTimeline = this.chart();
+    const collapsed: ReadonlySet<string> = new Set(this.collapsed());
+    const rowsByKey: Map<string, string> = new Map<string, string>();
+    for (const item of chart.items) {
+      const taskKey: string | undefined = chart.tasks.get(item.id)?.task.key;
+      if (taskKey && !collapsed.has(item.group ?? '') && !rowsByKey.has(taskKey)) {
+        rowsByKey.set(taskKey, item.id);
+      }
+    }
+    return this.gantt.dependencyRead.value().edges.flatMap((edge: CwDependency): CwDependency[] => {
+      const from: string | undefined = rowsByKey.get(edge.from);
+      const to: string | undefined = rowsByKey.get(edge.to);
+      return from && to ? [{ from, to }] : [];
+    });
+  });
 
   /**
    * Property periodTitle
@@ -793,15 +826,15 @@ export class GanttViewPage {
    * Constructor
    *
    * @description
-   * Reads every task of the list, subtasks included, with the view's query, publishes the count
-   * to the view tools, makes `N` create in this list while the view lives and hands a task row's
-   * menu to its name.
+   * Reads the tasks and dependencies of the list, publishes the count to the view tools, makes
+   * `N` create in this list while the view lives and hands a task row's menu to its name.
    * A failed first read is retried when the error boundary runs the route again.
    *
    * @constructor
    */
   public constructor() {
     if (this.tasks.primary.error()) this.tasks.primary.reload();
+    this.gantt.followList(this.listId);
     this.tasks.load(
       computed((): ListTasksRead => ({
         listId: this.listId(),

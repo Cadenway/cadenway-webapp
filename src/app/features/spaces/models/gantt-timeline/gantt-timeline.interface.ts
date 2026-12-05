@@ -1,4 +1,5 @@
 import type {
+  CwDependency,
   CwMilestone,
   CwTimelineGroup,
   CwTimelineItem,
@@ -6,6 +7,38 @@ import type {
 } from '@cadenway/ui/components/timeline';
 
 import type { ListTaskItem } from '../list-tasks/list-tasks.interface';
+
+/**
+ * Interface GanttDependencies
+ *
+ * @description
+ * One chart's dependency read, before its task filters and groups are applied.
+ */
+export interface GanttDependencies {
+  // #region Properties
+  /**
+   * Property edges
+   *
+   * @description
+   * Directed links from a blocker task key to its successor task key.
+   *
+   * @type {readonly CwDependency[]}
+   * @readonly
+   */
+  readonly edges: readonly CwDependency[];
+
+  /**
+   * Property truncated
+   *
+   * @description
+   * Whether the read cap left dependency pages unread.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly truncated: boolean;
+  // #endregion
+}
 
 /**
  * Type GanttGrouping

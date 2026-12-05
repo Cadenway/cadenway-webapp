@@ -305,6 +305,84 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('the Gantt draws the list dependencies and hides or restores them without a new read', async ({
+  page,
+}) => {
+  const { calls } = await stubGateway(page);
+  await page.clock.setFixedTime(new Date('2026-11-26T12:00:00Z'));
+  const dependencyCursors: (string | null)[] = [];
+  const first = {
+    ...toTask({
+      key: 'CAD-482',
+      name: 'Redesign the SSO sign-in screen',
+      status: 'todo',
+      version: 3,
+    }),
+    dueDate: '2026-11-26',
+    startDate: '2026-11-23',
+  };
+  const second = {
+    ...toTask({ key: 'CAD-483', name: 'Organization quotas page', status: 'todo', version: 2 }),
+    dueDate: '2026-12-01',
+    startDate: '2026-11-30',
+  };
+  const milestone = {
+    ...toTask({ key: 'CAD-490', name: 'Quota launch', status: 'todo', version: 1 }),
+    dueDate: '2026-11-30',
+    milestone: true,
+  };
+  await page.route(
+    (url: URL): boolean => url.pathname === `/v1/lists/${sprint14.id}/tasks`,
+    (route: Route) =>
+      route.fulfill({ json: { items: [first, second, milestone], nextCursor: null, total: 3 } }),
+  );
+  await page.route(`**/v1/lists/${sprint14.id}/dependencies*`, async (route: Route) => {
+    const cursor: string | null = new URL(route.request().url()).searchParams.get('cursor');
+    dependencyCursors.push(cursor);
+    expect(route.request().headers()['if-organization-match']).toBe(atelierNord.id);
+    await route.fulfill({
+      json:
+        cursor === null
+          ? { items: [], nextCursor: 'page-2' }
+          : {
+              items: [
+                {
+                  id: '019a6000-0000-7000-8000-000000000230',
+                  blockerKey: first.key,
+                  blockedKey: second.key,
+                },
+                {
+                  id: '019a6000-0000-7000-8000-000000000231',
+                  blockerKey: second.key,
+                  blockedKey: milestone.key,
+                },
+              ],
+              nextCursor: null,
+            },
+    });
+  });
+
+  await page.goto(`atelier-nord/l/${sprint14.id}/gantt`);
+  const chart = page.getByRole('treegrid', { name: /Gantt timeline/ });
+  const toggle = page.getByRole('button', { name: 'Dependencies', exact: true });
+  const taskLink = chart.locator('[data-dependency="CAD-482>CAD-483"]');
+  const milestoneLink = chart.locator('[data-dependency="CAD-483>CAD-490"]');
+  await expect(chart).toBeVisible();
+  await expect(taskLink).toHaveClass(/stroke-muted-foreground/);
+  await expect(milestoneLink).toHaveClass(/stroke-destructive/);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+
+  await toggle.click();
+  await expect(taskLink).toHaveCount(0);
+  await expect(milestoneLink).toHaveCount(0);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await toggle.click();
+  await expect(taskLink).toHaveCount(1);
+  await expect(milestoneLink).toHaveCount(1);
+  expect(dependencyCursors).toEqual([null, 'page-2']);
+  expect(calls.some((call) => /^GET \/v1\/tasks\/[^/]+\/dependencies$/u.test(call))).toBe(false);
+});
+
 test('the list view shows the rows of Sprint 14 under their status', async ({ page }) => {
   const gateway = await stubGateway(page);
   await page.goto(`atelier-nord/l/${sprint14.id}/list`);

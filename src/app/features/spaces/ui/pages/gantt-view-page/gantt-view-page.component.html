@@ -1,4 +1,5 @@
 @let snapshot = tasks.hasCurrentSnapshot() ? undefined : tasks.primary.value();
+@let dependencySnapshot = gantt.dependencyRead.hasValue() ? gantt.dependencyRead.value() : null;
 <section
   class="flex min-h-0 flex-1 flex-col gap-2 px-4 pb-6 sm:px-6"
   aria-label="Gantt chart"
@@ -109,6 +110,17 @@
           <ng-icon name="phosphorCaretRightBold" aria-hidden="true" />
         </button>
       </div>
+      <button
+        cwToggle
+        type="button"
+        variant="outline"
+        size="sm"
+        [pressed]="gantt.showDependencies()"
+        (pressedChange)="gantt.setShowDependencies($event)"
+      >
+        <ng-icon name="phosphorFlowArrowBold" aria-hidden="true" />
+        <ng-container i18n="@@spaces.gantt.dependencies">Dependencies</ng-container>
+      </button>
     </div>
   </div>
 
@@ -122,6 +134,38 @@
         {{ retryLabel }}
       </button>
     </div>
+  }
+  @if (gantt.showDependencies()) {
+    @if (gantt.dependencyRead.error()) {
+      <div class="flex flex-wrap items-center gap-2 text-sm" role="alert">
+        <span i18n="@@spaces.gantt.dependencies-failed">Could not load dependencies.</span>
+        <button
+          cwButton
+          type="button"
+          variant="outline"
+          size="xs"
+          (click)="gantt.refreshDependencies()"
+        >
+          {{ retryLabel }}
+        </button>
+      </div>
+    } @else if (dependencySnapshot?.truncated) {
+      <p
+        class="text-xs text-muted-foreground"
+        role="status"
+        i18n="@@spaces.gantt.dependencies-truncated"
+      >
+        Only part of this list’s dependencies are shown.
+      </p>
+    } @else if (gantt.dependencyRead.isLoading() && !dependencySnapshot) {
+      <p
+        class="text-xs text-muted-foreground"
+        role="status"
+        i18n="@@spaces.gantt.dependencies-loading"
+      >
+        Loading dependencies…
+      </p>
+    }
   }
 
   <div class="flex min-h-0 flex-1 flex-col" [cwContextMenuTriggerFor]="chartMenu">
@@ -137,6 +181,8 @@
       [items]="timelineItems()"
       [groups]="chart().groups"
       [milestones]="chart().milestones"
+      [dependencies]="timelineDependencies()"
+      [showDependencies]="gantt.showDependencies()"
       [nameColumnWidth]="nameWidth()"
       [today]="gantt.today()"
       [loading]="!snapshot && tasks.initialLoading()"
@@ -279,6 +325,18 @@
   <button cwMenuItem type="button" [cwMenuTriggerFor]="scaleMenu">
     <ng-icon name="phosphorMagnifyingGlassPlusBold" aria-hidden="true" />
     <ng-container i18n="@@spaces.gantt.scale-menu">Scale</ng-container>
+  </button>
+  <button
+    cwMenuItem
+    type="button"
+    (triggered)="gantt.setShowDependencies(!gantt.showDependencies())"
+  >
+    <ng-icon name="phosphorFlowArrowBold" aria-hidden="true" />
+    @if (gantt.showDependencies()) {
+      <ng-container i18n="@@spaces.gantt.hide-dependencies">Hide dependencies</ng-container>
+    } @else {
+      <ng-container i18n="@@spaces.gantt.show-dependencies">Show dependencies</ng-container>
+    }
   </button>
   <cw-menu-separator />
   <button cwMenuItem type="button" (triggered)="create()">

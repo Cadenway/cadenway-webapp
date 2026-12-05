@@ -1,8 +1,49 @@
-import type { Signal, Type } from '@angular/core';
+import {
+  computed,
+  DOCUMENT,
+  inject,
+  resource,
+  type ResourceRef,
+  type ResourceStatus,
+  type Signal,
+  type Type,
+} from '@angular/core';
 import type { CwTimelineRange, CwTimelineScale } from '@cadenway/ui/components/timeline';
-import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
+import {
+  patchState,
+  type SignalMethod,
+  signalMethod,
+  signalStore,
+  withComputed,
+  withHooks,
+  withMethods,
+  withProps,
+  withState,
+} from '@ngrx/signals';
+import { rxMethod } from '@ngrx/signals/rxjs-interop';
+import {
+  auditTime,
+  catchError,
+  EMPTY,
+  filter,
+  fromEvent,
+  merge,
+  type Observable,
+  pipe,
+  switchMap,
+  tap,
+} from 'rxjs';
 
+import { type RealtimeChange, RealtimeConnection } from '@core/realtime';
+import { TaskDetailOpener } from '@features/task';
+import {
+  WORKSPACE_CONTEXT,
+  type WorkspaceContextPort,
+} from '@features/workspace/ports/workspace-context';
+
+import { ListDependenciesApi } from '../../data-access/services/list-dependencies-api/list-dependencies-api.service';
 import type {
+  GanttDependencies,
   GanttGrouping,
   GanttZoomStep,
 } from '../../models/gantt-timeline/gantt-timeline.interface';
@@ -90,7 +131,93 @@ interface GanttViewState {
    * @readonly
    */
   readonly _open: Readonly<Record<string, boolean>>;
+
+  /**
+   * Property _listId
+   *
+   * @description
+   * The route's list once the page starts the dependency read.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly _listId: string | null;
+
+  /**
+   * Property showDependencies
+   *
+   * @description
+   * Whether the timeline draws the dependency arrows.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly showDependencies: boolean;
   // #endregion
+}
+
+/**
+ * Interface DependencyScope
+ *
+ * @description
+ * Identifies both the edge collection and the workspace access context in which it was read.
+ */
+interface DependencyScope {
+  // #region Properties
+  /**
+   * Property organizationId
+   *
+   * @description
+   * The current workspace, so an organization change starts a fresh read.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationId: string;
+
+  /**
+   * Property listId
+   *
+   * @description
+   * List whose dependencies are requested.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly listId: string;
+  // #endregion
+}
+
+/**
+ * Constant DEPENDENCY_REFRESH_WINDOW_MS
+ *
+ * @description
+ * Coalesces the notices for both endpoints and the closing of the task detail into one reload.
+ *
+ * @type {number}
+ */
+const DEPENDENCY_REFRESH_WINDOW_MS: number = 1000;
+
+/**
+ * Function affectsDependencies
+ *
+ * @description
+ * Looks for an edge change or a change to the set of tasks that can belong to a same-list edge.
+ *
+ * @param {RealtimeChange} notice - The browser's task or list invalidation.
+ * @param {string} listId - The open chart's list.
+ * @returns {boolean} Whether the dependency read may be stale.
+ */
+function affectsDependencies(notice: RealtimeChange, listId: string): boolean {
+  const data: unknown = notice.data;
+  if (typeof data !== 'object' || data === null) return false;
+  if (notice.type === 'list.tasks-changed.v1') return 'listId' in data && data.listId === listId;
+  return (
+    notice.type === 'task.updated.v1' &&
+    'changed' in data &&
+    Array.isArray(data.changed) &&
+    data.changed.includes('dependencies')
+  );
 }
 
 /**
@@ -121,6 +248,8 @@ const initialState: GanttViewState = {
   _collapsed: {},
   today: new Date(0),
   _open: {},
+  _listId: null,
+  showDependencies: true,
 };
 
 /**
@@ -222,9 +351,60 @@ export interface GanttViewStoreInstance {
    * @readonly
    */
   readonly canZoomOut: Signal<boolean>;
+
+  /**
+   * Property showDependencies
+   *
+   * @description
+   * Current state of the toolbar's Dependencies toggle.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly showDependencies: Signal<boolean>;
+
+  /**
+   * Property dependencyRead
+   *
+   * @description
+   * The secondary read of the current list's edges, independent of filters and date range.
+   *
+   * @type {ResourceRef<GanttDependencies | undefined>}
+   * @readonly
+   */
+  readonly dependencyRead: ResourceRef<GanttDependencies | undefined>;
+
+  /**
+   * Property followList
+   *
+   * @description
+   * Follows the route's list id when the component is reused.
+   *
+   * @type {SignalMethod<string>}
+   * @readonly
+   */
+  readonly followList: SignalMethod<string>;
   // #endregion
 
   // #region Methods
+  /**
+   * Method setShowDependencies
+   *
+   * @description
+   * Shows or hides the lines without rereading the list.
+   *
+   * @param {boolean} showDependencies - Whether to draw the arrows.
+   */
+  setShowDependencies(showDependencies: boolean): void;
+
+  /**
+   * Method refreshDependencies
+   *
+   * @description
+   * Retries the current secondary read or queues a refresh behind an in-flight one.
+   */
+  refreshDependencies(): void;
+
   /**
    * Method followScale
    *
@@ -357,6 +537,35 @@ export interface GanttViewStoreInstance {
 function createGanttViewStore(): Type<GanttViewStoreInstance> {
   return signalStore(
     withState((): GanttViewState => ({ ...initialState, today: currentDay() })),
+    withProps((store) => {
+      const workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
+      const api: ListDependenciesApi = inject(ListDependenciesApi);
+      const scope: Signal<DependencyScope | undefined> = computed(
+        (): DependencyScope | undefined => {
+          const listId: string | null = store._listId();
+          return listId === null
+            ? undefined
+            : { listId, organizationId: workspace.organization().id };
+        },
+        {
+          equal: (a, b): boolean =>
+            a?.listId === b?.listId && a?.organizationId === b?.organizationId,
+        },
+      );
+      return {
+        _dependencyScope: scope,
+        dependencyRead: resource({
+          params: () => scope(),
+          loader: ({
+            params,
+            abortSignal,
+          }: {
+            params: DependencyScope;
+            abortSignal: AbortSignal;
+          }): Promise<GanttDependencies> => api.read(params.listId, abortSignal),
+        }),
+      };
+    }),
     withComputed((store) => ({
       window: (): CwTimelineRange => store.range() ?? ganttWindow(store.scale(), store.today()),
       canZoomIn: (): boolean =>
@@ -364,6 +573,15 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
       canZoomOut: (): boolean => zoomIndexOf(store.scale(), store.zoom()) > 0,
     })),
     withMethods((store) => {
+      const opener: TaskDetailOpener = inject(TaskDetailOpener);
+      const realtime: RealtimeConnection | null = inject(RealtimeConnection, { optional: true });
+      const document: Document = inject(DOCUMENT);
+      let queuedScope: DependencyScope | undefined;
+      const refreshDependencies: () => void = (): void => {
+        if (!store.dependencyRead.reload() && store.dependencyRead.isLoading()) {
+          queuedScope = store._dependencyScope();
+        }
+      };
       const zoomBy: (step: number) => void = (step: number): void => {
         const index: number = zoomIndexOf(store.scale(), store.zoom());
         const next: number = Math.max(0, Math.min(GANTT_ZOOM_LADDER.length - 1, index + step));
@@ -385,6 +603,43 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
         });
       };
       return {
+        followList: signalMethod<string>((listId: string): void => {
+          patchState(store, { _listId: listId });
+        }),
+        setShowDependencies(showDependencies: boolean): void {
+          patchState(store, { showDependencies });
+        },
+        refreshDependencies,
+        _watchDependencies: rxMethod<DependencyScope | undefined>(
+          pipe(
+            switchMap((scope: DependencyScope | undefined): Observable<unknown> => {
+              if (!scope) return EMPTY;
+              const notices: Observable<RealtimeChange> = realtime
+                ? realtime.watch({ kind: 'list', listId: scope.listId }).pipe(
+                    filter((notice: RealtimeChange): boolean =>
+                      affectsDependencies(notice, scope.listId),
+                    ),
+                    catchError(() => EMPTY),
+                  )
+                : EMPTY;
+              return merge(
+                notices,
+                opener.closed,
+                opener.changed,
+                fromEvent(document, 'visibilitychange').pipe(
+                  filter((): boolean => document.visibilityState === 'visible'),
+                ),
+              ).pipe(auditTime(DEPENDENCY_REFRESH_WINDOW_MS));
+            }),
+            tap(refreshDependencies),
+          ),
+        ),
+        _settleDependencies: signalMethod<ResourceStatus>((status: ResourceStatus): void => {
+          if (!queuedScope || status === 'loading' || status === 'reloading') return;
+          const reread: boolean = queuedScope === store._dependencyScope();
+          queuedScope = undefined;
+          if (reread) store.dependencyRead.reload();
+        }),
         followScale(scale: CwTimelineScale): void {
           patchState(store, { scale, today: currentDay() });
         },
@@ -423,6 +678,12 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
         },
       };
     }),
+    withHooks({
+      onInit(store): void {
+        store._watchDependencies(store._dependencyScope);
+        store._settleDependencies(store.dependencyRead.status);
+      },
+    }),
   );
 }
 
@@ -434,7 +695,8 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
  * `GANTT_VIEW_PROVIDERS`: the scale, the zoom on the ladder of `GANTT_ZOOM_LADDER`, the period
  * shown (null for the scale's period around `today`, the local day read again by `Today` and each
  * scale change, so a view left open past midnight moves on), the folded groups of each grouping
- * (`Cancelled` by status until the user unfolds it) and the subtasks the user folded or unfolded.
+ * (`Cancelled` by status until the user unfolds it), the subtasks the user folded or unfolded,
+ * the current list's dependencies and whether their arrows are shown.
  * Nothing is saved: leaving the view forgets it, as in the mockup. The tasks come from
  * `ListTasksStore`.
  *
