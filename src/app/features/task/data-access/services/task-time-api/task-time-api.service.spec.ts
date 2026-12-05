@@ -64,7 +64,13 @@ describe('TaskTimeApi', () => {
     });
     http
       .expectOne((request) => request.url === ENTRIES_URL && !request.params.has('cursor'))
-      .flush({ items: [entry('e1', null)], nextCursor: 'next', total: 2, totalMinutes: 90 });
+      .flush({
+        items: [entry('e1', null)],
+        nextCursor: 'next',
+        total: 2,
+        totalMinutes: 90,
+        subtaskMinutes: 45,
+      });
     await settle();
     http
       .expectOne((request) => request.params.get('cursor') === 'next')
@@ -73,15 +79,31 @@ describe('TaskTimeApi', () => {
         nextCursor: null,
         total: 2,
         totalMinutes: 90,
+        subtaskMinutes: 75,
       });
 
     const read: TaskTimeLog = await log;
 
     expect(read.totalMinutes).toBe(90);
+    expect(read.subtaskMinutes).toBe(75);
     expect(read.entries.map((item: TaskTimeEntry) => [item.id, item.note])).toEqual([
       ['e1', ''],
       ['e2', 'OAuth buttons'],
     ]);
+  });
+
+  it('accepts a legacy log without a descendant total', async () => {
+    const log: Promise<TaskTimeLog> = api.log('CAD-482');
+    http
+      .expectOne((request) => request.url === ENTRIES_URL)
+      .flush({
+        items: [],
+        nextCursor: null,
+        total: 0,
+        totalMinutes: 0,
+      });
+
+    expect(await log).toEqual({ entries: [], totalMinutes: 0, subtaskMinutes: 0 });
   });
 
   it('records time with an Idempotency-Key and leaves an empty note out', async () => {

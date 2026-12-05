@@ -341,6 +341,17 @@ export interface TaskTimeStoreInstance {
    * @readonly
    */
   readonly totalMinutes: Signal<number>;
+
+  /**
+   * Property subtaskMinutes
+   *
+   * @description
+   * Last accepted descendant total for the open task (0 until read).
+   *
+   * @type {Signal<number>}
+   * @readonly
+   */
+  readonly subtaskMinutes: Signal<number>;
   // #endregion
 
   // #region Methods
@@ -421,17 +432,19 @@ const initialState: TaskTimeState = {
 };
 
 /**
- * Function logOf
+ * Function withEntries
  *
  * @description
- * The log of a list of entries, its total summed from them: the read lists every entry of the
- * task, so an entry a read already carries is never counted twice when its write answers later.
+ * Replaces the direct entries and their total while retaining the last descendant total.
+ * The read lists every direct entry, so a write already present in the log counts once.
  *
+ * @param {TaskTimeLog} log - The last accepted log.
  * @param {readonly TaskTimeEntry[]} entries - The entries, newest first.
  * @returns {TaskTimeLog} The log.
  */
-function logOf(entries: readonly TaskTimeEntry[]): TaskTimeLog {
+function withEntries(log: TaskTimeLog, entries: readonly TaskTimeEntry[]): TaskTimeLog {
   return {
+    ...log,
     entries,
     totalMinutes: entries.reduce(
       (sum: number, item: TaskTimeEntry): number => sum + item.minutes,
@@ -466,6 +479,7 @@ function createTaskTimeStore(): Type<TaskTimeStoreInstance> {
     })),
     withComputed((store) => ({
       totalMinutes: computed((): number => store.log()?.totalMinutes ?? 0),
+      subtaskMinutes: computed((): number => store.log()?.subtaskMinutes ?? 0),
     })),
     withMethods((store) => {
       const current: (key: string) => boolean = (key: string): boolean =>
@@ -545,23 +559,30 @@ function createTaskTimeStore(): Type<TaskTimeStoreInstance> {
       ): TaskTimeLog => {
         const deleting: Set<string> | undefined = pendingDeletions.get(key);
         if (!deleting || deleting.size === 0) return log;
-        return logOf(log.entries.filter((item: TaskTimeEntry): boolean => !deleting.has(item.id)));
+        return withEntries(
+          log,
+          log.entries.filter((item: TaskTimeEntry): boolean => !deleting.has(item.id)),
+        );
       };
 
+      let readVersion: number = 0;
+
       const readLog: (key: string) => Promise<void> = async (key: string): Promise<void> => {
+        const version: number = ++readVersion;
+        const acceptsRead: () => boolean = (): boolean => version === readVersion && current(key);
         patchState(store, { failed: false });
         try {
           for (let attempt: number = 1; attempt <= LOG_READ_ATTEMPTS; attempt++) {
             const before: number = confirmedWrites.get(key) ?? 0;
             const log: TaskTimeLog = await store._api.log(key);
-            if (!current(key)) return;
+            if (!acceptsRead()) return;
             if ((confirmedWrites.get(key) ?? 0) === before) {
               patchState(store, { log: withoutPendingDeletions(key, log), failed: false });
               return;
             }
           }
         } catch {
-          if (current(key)) patchState(store, { failed: true });
+          if (acceptsRead()) patchState(store, { failed: true });
         }
       };
 
@@ -628,7 +649,7 @@ function createTaskTimeStore(): Type<TaskTimeStoreInstance> {
             pending: false,
             ...(log
               ? {
-                  log: logOf([
+                  log: withEntries(log, [
                     entry,
                     ...log.entries.filter((item: TaskTimeEntry) => item.id !== entry.id),
                   ]),
@@ -648,7 +669,10 @@ function createTaskTimeStore(): Type<TaskTimeStoreInstance> {
         entry: TaskTimeEntry,
       ): Promise<boolean> => {
         const without: (log: TaskTimeLog) => TaskTimeLog = (log: TaskTimeLog): TaskTimeLog =>
-          logOf(log.entries.filter((item: TaskTimeEntry) => item.id !== entry.id));
+          withEntries(
+            log,
+            log.entries.filter((item: TaskTimeEntry) => item.id !== entry.id),
+          );
         const deleting: Set<string> = pendingDeletions.get(key) ?? new Set<string>();
         deleting.add(entry.id);
         pendingDeletions.set(key, deleting);
@@ -666,7 +690,8 @@ function createTaskTimeStore(): Type<TaskTimeStoreInstance> {
           const log: TaskTimeLog | null = current(key) ? store.log() : null;
           if (log && !log.entries.some((item: TaskTimeEntry) => item.id === entry.id)) {
             patchState(store, {
-              log: logOf(
+              log: withEntries(
+                log,
                 [...log.entries, entry].sort((a: TaskTimeEntry, b: TaskTimeEntry): number =>
                   b.createdAt.localeCompare(a.createdAt),
                 ),
@@ -829,7 +854,8 @@ function createTaskTimeStore(): Type<TaskTimeStoreInstance> {
  *
  * @description
  * The time spent on the open task, provided by the properties panel: its entries (newest first)
- * and total, an entry recorded for today with an `Idempotency-Key` and a toast whose `Undo`
+ * and direct total, the last accepted descendant total, an entry recorded for today with an
+ * `Idempotency-Key` and a toast whose `Undo`
  * deletes it, an entry deleted with a toast whose `Undo` records it again (a new entry: the API
  * has no restore), and the timer. The API keeps no running timer, so the start instant lives in
  * the device storage per organization and task (`TIMER_STORAGE_PREFIX`), read when the task

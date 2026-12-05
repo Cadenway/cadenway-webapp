@@ -121,6 +121,38 @@ describe('TaskPropertyTime', () => {
     expect(document.querySelector('[aria-label="Time spent against the estimate"]')).not.toBeNull();
   });
 
+  it('shows the combined time with a breakdown while the meter follows the direct estimate', async () => {
+    fixture.componentRef.setInput('totalMinutes', 60);
+    fixture.componentRef.setInput('subtaskMinutes', 150);
+    fixture.componentRef.setInput('estimateMinutes', 120);
+    await fixture.whenStable();
+
+    const control: HTMLButtonElement = byTestId('task-property-time');
+    const text: string = control.textContent.replace(/\s+/gu, ' ');
+    expect(text).toContain('Total 3 h 30');
+    expect(text).toContain('This task 1 h / 2 h');
+    expect(text).toContain('Subtasks 2 h 30');
+    const meter: Element | null = control.querySelector(
+      '[aria-label="Time spent against the estimate"]',
+    );
+    expect(meter?.getAttribute('aria-valuenow')).toBe('50');
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    expect(control.disabled).toBe(true);
+    expect(control.textContent).toContain('3 h 30');
+    expect(control.textContent).toContain('2 h 30');
+  });
+
+  it('shows a total for subtask time without time recorded on the task', async () => {
+    fixture.componentRef.setInput('subtaskMinutes', 30);
+    await fixture.whenStable();
+    const control: HTMLButtonElement = byTestId('task-property-time');
+    const text: string = control.textContent.replace(/\s+/gu, ' ');
+    expect(text).toContain('Total 30 min');
+    expect(text).toContain('This task None');
+    expect(text).toContain('Subtasks 30 min');
+  });
+
   it('opens the panel on request and keeps it open on repeated requests', async () => {
     fixture.componentInstance.openPanel();
     await fixture.whenStable();
