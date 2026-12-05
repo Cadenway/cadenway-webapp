@@ -25,6 +25,7 @@ import {
   CwAlertDialogTitle,
 } from '@cadenway/ui/components/alert-dialog';
 import { CwButton } from '@cadenway/ui/components/button';
+import { CwCheckbox } from '@cadenway/ui/components/checkbox';
 import { CwContextMenuTriggerFor } from '@cadenway/ui/components/context-menu';
 import {
   CwCellDef,
@@ -33,6 +34,7 @@ import {
   type CwDataTableDensity,
   CwDataTableEmpty,
   CwDataTableGroup,
+  CwDataTableGroupSelection,
   type CwDataTableSelection,
   type CwGroupDef,
   type CwSort,
@@ -130,6 +132,16 @@ const DEFAULT_STATUS_GROUPS: readonly string[] = ['progress', 'review', 'todo', 
 const STATUS_FROM_MS: number = 600;
 
 /**
+ * Type GroupSelectionState
+ *
+ * @description
+ * The checkbox states of a group, with empty groups disabled.
+ *
+ * @type {'empty' | 'unchecked' | 'mixed' | 'checked'}
+ */
+type GroupSelectionState = 'empty' | 'unchecked' | 'mixed' | 'checked';
+
+/**
  * Function csvRecordCount
  *
  * @description
@@ -188,11 +200,13 @@ function csvRecordCount(content: string): number {
     CwAlertDialogTitle,
     CwButton,
     CwCellDef,
+    CwCheckbox,
     CwContextMenuTriggerFor,
     CwDataTable,
     CwDataTableColumn,
     CwDataTableEmpty,
     CwDataTableGroup,
+    CwDataTableGroupSelection,
     CwEmpty,
     CwEmptyHeader,
     CwEmptyMedia,
@@ -327,6 +341,21 @@ export class ListViewPage {
    * @readonly
    */
   protected readonly view: InstanceType<typeof ListViewStore> = inject(ListViewStore);
+
+  /**
+   * Property rowQuery
+   *
+   * @description
+   * Read scope shared by the table and group selection requests.
+   *
+   * @type {Signal<ListRowsQuery>}
+   * @readonly
+   */
+  private readonly rowQuery: Signal<ListRowsQuery> = computed(() => ({
+    listId: this.listId(),
+    query: this.view.taskQuery(),
+    groupQuery: this.view.groupQuery(),
+  }));
 
   /**
    * Property rows
@@ -469,6 +498,31 @@ export class ListViewPage {
     signal<CwDataTableSelection>([]);
 
   /**
+   * Property pendingGroupSelection
+   *
+   * @description
+   * Identifies the checkbox waiting for its remaining pages.
+   *
+   * @type {WritableSignal<string | null>}
+   * @readonly
+   */
+  protected readonly pendingGroupSelection: WritableSignal<string | null> = signal(null);
+
+  /**
+   * Property selectedRowIds
+   *
+   * @description
+   * Row identities used by the table. An all selection includes the current table data.
+   *
+   * @type {Signal<ReadonlySet<string>>}
+   * @readonly
+   */
+  private readonly selectedRowIds: Signal<ReadonlySet<string>> = computed(() => {
+    const selection: CwDataTableSelection = this.tableSelection();
+    return new Set(selection === 'all' ? this.tableRows().map(this.rowId) : selection);
+  });
+
+  /**
    * Property selectedTasks
    *
    * @description
@@ -479,10 +533,10 @@ export class ListViewPage {
    */
   protected readonly selectedTasks: Signal<readonly TaskSummary[]> = computed(
     (): readonly TaskSummary[] => {
-      const ticked: CwDataTableSelection = this.tableSelection();
+      const ticked: ReadonlySet<string> = this.selectedRowIds();
       const tasks: Map<string, TaskSummary> = new Map<string, TaskSummary>();
       for (const row of this.rows.rows()) {
-        if (ticked === 'all' || ticked.includes(row.id)) tasks.set(row.task.key, row.task);
+        if (ticked.has(row.id)) tasks.set(row.task.key, row.task);
       }
       return [...tasks.values()];
     },
@@ -795,13 +849,7 @@ export class ListViewPage {
    */
   public constructor() {
     if (this.rows.primary.error()) this.rows.primary.reload();
-    this.rows.load(
-      computed((): ListRowsQuery => ({
-        listId: this.listId(),
-        query: this.view.taskQuery(),
-        groupQuery: this.view.groupQuery(),
-      })),
-    );
+    this.rows.load(this.rowQuery);
     this.rows.useSubtasks(computed(() => this.view.config().subtasks));
     this.view.followRows(this.rows.summary);
     this.rows.hideStatuses(
@@ -1220,7 +1268,125 @@ export class ListViewPage {
    * Empties the selection.
    */
   protected clearSelection(): void {
+    this.pendingGroupSelection.set(null);
     this.tableSelection.set([]);
+  }
+
+  /**
+   * Method changeTableSelection
+   *
+   * @description
+   * Applies changes from the table. An empty selection supersedes any pending group action.
+   *
+   * @param {CwDataTableSelection} selection - The new selection.
+   */
+  protected changeTableSelection(selection: CwDataTableSelection): void {
+    if (selection.length === 0) this.pendingGroupSelection.set(null);
+    this.tableSelection.set(selection);
+  }
+
+  /**
+   * Method groupSelectionLabel
+   *
+   * @description
+   * Names the checkbox after the visible group.
+   *
+   * @param {string} group - The group key.
+   * @returns {string} Accessible checkbox label.
+   */
+  protected groupSelectionLabel(group: string): string {
+    return $localize`:@@spaces.list-view.select-group:Select all tasks in ${this.groupLabel(group)}:group:`;
+  }
+
+  /**
+   * Method groupSelectionState
+   *
+   * @description
+   * An unread page keeps selected groups mixed until every matching row is known and ticked.
+   *
+   * @param {string} group - The group key.
+   * @returns {GroupSelectionState} The group's checkbox state.
+   */
+  protected groupSelectionState(group: string): GroupSelectionState {
+    const members: readonly ListRow[] = this.rows.groupSelectionRows().get(group) ?? [];
+    const hasUnloadedMembers: boolean = this.rows.hasUnloadedGroupMembers(group);
+    if (members.length === 0 && !hasUnloadedMembers) return 'empty';
+    const selection: ReadonlySet<string> = this.selectedRowIds();
+    const selectedCount: number = members.reduce(
+      (count: number, row: ListRow): number => count + Number(selection.has(row.id)),
+      0,
+    );
+    if (selectedCount === 0) return 'unchecked';
+    return selectedCount === members.length && !hasUnloadedMembers ? 'checked' : 'mixed';
+  }
+
+  /**
+   * Method toggleGroupSelection
+   *
+   * @description
+   * Applies the selection after reading every page in the active group. The checkbox reflects
+   * the committed selection while the request runs, and the same control can retry a failed read.
+   *
+   * @param {string} group - The group key.
+   * @param {boolean} checked - The requested selection state.
+   * @param {CwCheckbox} checkbox - The checkbox that issued the request.
+   * @returns {Promise<void>} Resolves after the selection or failure feedback.
+   */
+  protected async toggleGroupSelection(
+    group: string,
+    checked: boolean,
+    checkbox: CwCheckbox,
+  ): Promise<void> {
+    const state: GroupSelectionState = this.groupSelectionState(group);
+    const currentChecked: boolean = state === 'checked';
+    if (checked === currentChecked) return;
+    const canChange: boolean =
+      state !== 'empty' && this.rows.hasCurrentSnapshot() && !this.rows.groupSelectionBusy();
+
+    if (canChange && (!checked || !this.rows.hasUnloadedGroupMembers(group))) {
+      this.setGroupSelection(this.rows.groupSelectionRows().get(group) ?? [], checked);
+      return;
+    }
+
+    checkbox.checked.set(currentChecked);
+    checkbox.indeterminate.set(state === 'mixed');
+    if (!canChange) return;
+    const query: ListRowsQuery = this.rowQuery();
+    const stillWanted: () => boolean = (): boolean =>
+      !this.destroyRef.destroyed &&
+      this.pendingGroupSelection() === group &&
+      this.rowQuery() === query;
+    this.pendingGroupSelection.set(group);
+    try {
+      const members: readonly ListRow[] | null = await this.rows.loadGroupForSelection(group);
+      if (members && stillWanted()) this.setGroupSelection(members, true);
+    } catch {
+      if (stillWanted()) {
+        this.toasts.error(
+          $localize`:@@spaces.list-view.select-group-failed:The group could not be selected. Try again.`,
+        );
+      }
+    } finally {
+      if (this.pendingGroupSelection() === group) this.pendingGroupSelection.set(null);
+    }
+  }
+
+  /**
+   * Method setGroupSelection
+   *
+   * @description
+   * Merges the group's change into the latest selection so other row choices remain intact.
+   *
+   * @param {readonly ListRow[]} members - Rows represented by the group checkbox.
+   * @param {boolean} checked - Whether to add or remove the rows.
+   */
+  private setGroupSelection(members: readonly ListRow[], checked: boolean): void {
+    const selection: Set<string> = new Set<string>(this.selectedRowIds());
+    for (const { id } of members) {
+      if (checked) selection.add(id);
+      else selection.delete(id);
+    }
+    this.tableSelection.set([...selection]);
   }
 
   /**

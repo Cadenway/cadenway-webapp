@@ -1183,7 +1183,13 @@ text file to the browser's download through a temporary object URL (false when t
   `Group by`, `Sort by`, `Select all`, `Export as CSV` and `Edit the list` (`Edit the sprint` for a sprint, `App.dc.html` line 7310), which opens the list
   dialog through `SpacesNavigationStore.openDialog`. `Name` sorts by name,
   ascending then descending. The row's icon animates from its previous status.
-- `ListViewPage` holds the table's selection. The row menu (`cw-task-menu`) and the selection bar
+- `ListViewPage` holds the table's selection. Each group header shows a checkbox alongside its
+  fold control. It selects or clears the matching tasks in that group and preserves the other
+  groups' selections. A partial selection shows the mixed state. Selecting a group reads its
+  remaining pages with the active filters before applying the selection, including when the group
+  is folded. Nested child rows follow their individual checkboxes and join group selection when
+  the view shows subtasks separately. Empty groups have a disabled checkbox.
+- The row menu (`cw-task-menu`) and the selection bar
   write through `ViewTaskWritesStore` and `ListRowsStore.act` (`withViewTaskWrites`), which sends
   Task's `TaskActionsApi.bulk`: chunks
   of 50 `executeBulkTaskAction` calls one after the other, each with an idempotency key reused for

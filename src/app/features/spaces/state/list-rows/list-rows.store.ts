@@ -214,10 +214,10 @@ export interface RowsSnapshot {
    * @description
    * Task keys in the order returned for each group.
    *
-   * @type {Readonly<Record<string, readonly string[]>>}
+   * @type {Readonly<Partial<Record<string, readonly string[]>>>}
    * @readonly
    */
-  readonly groupKeys: Readonly<Record<string, readonly string[]>>;
+  readonly groupKeys: Readonly<Partial<Record<string, readonly string[]>>>;
 
   /**
    * Property tasks
@@ -284,6 +284,17 @@ interface ListRowsState {
   readonly loadingMore: boolean;
 
   /**
+   * Property groupSelectionBusy
+   *
+   * @description
+   * Whether the group selection is reading the remaining pages of a group.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly groupSelectionBusy: boolean;
+
+  /**
    * Property moreFailed
    *
    * @description
@@ -344,10 +355,10 @@ interface ListRowsState {
    * @description
    * Loaded task keys in each group's gateway sort order.
    *
-   * @type {Readonly<Record<string, readonly string[]>>}
+   * @type {Readonly<Partial<Record<string, readonly string[]>>>}
    * @readonly
    */
-  readonly _groupKeys: Readonly<Record<string, readonly string[]>>;
+  readonly _groupKeys: Readonly<Partial<Record<string, readonly string[]>>>;
 
   /**
    * Property _collapsed
@@ -427,6 +438,7 @@ interface ListRowsState {
  */
 const initialState: ListRowsState = {
   loadingMore: false,
+  groupSelectionBusy: false,
   moreFailed: false,
   _query: null,
   _scope: null,
@@ -495,15 +507,15 @@ function uniqueTasks(tasks: readonly TaskSummary[]): TaskSummary[] {
  * Function loadSnapshot
  *
  * @description
- * The primary read of the rows: the group counts, then pages of the groups in order until
- * `want` tasks of visible open groups are read; a folded group met on the way gets its first page
- * as a prefetch. Hidden status groups are left unread.
+ * The primary read of the rows: the group counts, then at least a page of visible open tasks.
+ * Folded groups met along the way get a first page. A refresh also restores the loaded depth of
+ * each group so selections in later or folded groups stay available. Hidden groups are skipped.
  *
  * @param {ListTasksApi} api - The rows' data access.
  * @param {RowsParams} params - The read.
  * @param {readonly string[]} collapsed - Folded group values.
  * @param {readonly string[]} hidden - Hidden status group values.
- * @param {number} want - Tasks of open groups to read at least.
+ * @param {Readonly<Partial<Record<string, readonly string[]>>>} previousKeys - Task keys read in each group on refresh.
  * @param {number} generation - Rank of the read.
  * @param {AbortSignal} signal - Cancels a superseded read.
  * @returns {Promise<RowsSnapshot>} What was read.
@@ -513,7 +525,7 @@ async function loadSnapshot(
   params: RowsParams,
   collapsed: readonly string[],
   hidden: readonly string[],
-  want: number,
+  previousKeys: Readonly<Partial<Record<string, readonly string[]>>>,
   generation: number,
   signal: AbortSignal,
 ): Promise<RowsSnapshot> {
@@ -522,21 +534,22 @@ async function loadSnapshot(
     grouping ? await api.groups(params.listId, grouping, signal) : null,
   );
   const tasks: TaskSummary[] = [];
-  const groupKeys: Record<string, string[]> = {};
+  const groupKeys: Partial<Record<string, string[]>> = {};
   let shown: number = 0;
-  for (
-    let target: GroupProgress | null = nextGroup(
-      groups.filter((group) => !hidden.includes(group.value)),
-      collapsed,
+  const nextTarget: () => GroupProgress | null = (): GroupProgress | null => {
+    const visible: GroupProgress[] = groups.filter((group) => !hidden.includes(group.value));
+    const target: GroupProgress | null = nextGroup(visible, collapsed);
+    if (target && (shown < LIST_PAGE_SIZE || collapsed.includes(target.value))) return target;
+    return (
+      visible.find(
+        (group: GroupProgress): boolean =>
+          !group.done &&
+          (groupKeys[group.value]?.length ?? 0) < (previousKeys[group.value]?.length ?? 0),
+      ) ?? null
     );
-    target !== null;
-    target = nextGroup(
-      groups.filter((group) => !hidden.includes(group.value)),
-      collapsed,
-    )
-  ) {
+  };
+  for (let target: GroupProgress | null = nextTarget(); target !== null; target = nextTarget()) {
     const folded: boolean = collapsed.includes(target.value);
-    if (!folded && shown >= want) break;
     const page: ListTaskPage = await api.page(
       params.listId,
       params.query,
@@ -583,6 +596,28 @@ export interface ListRowsStoreInstance {
    * @readonly
    */
   readonly rows: Signal<readonly ListRow[]>;
+
+  /**
+   * Property groupSelectionRows
+   *
+   * @description
+   * Loaded members by group, excluding the descendant rows shown under their parents.
+   *
+   * @type {Signal<ReadonlyMap<string, readonly ListRow[]>>}
+   * @readonly
+   */
+  readonly groupSelectionRows: Signal<ReadonlyMap<string, readonly ListRow[]>>;
+
+  /**
+   * Property groupSelectionBusy
+   *
+   * @description
+   * Whether a group selection is waiting for its remaining pages.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly groupSelectionBusy: Signal<boolean>;
 
   /**
    * Property groupBy
@@ -749,6 +784,29 @@ export interface ListRowsStoreInstance {
    * @returns {number | null} The count.
    */
   groupCount(value: string): number | null;
+
+  /**
+   * Method hasUnloadedGroupMembers
+   *
+   * @description
+   * Whether a group has more pages, even if it is folded or has no loaded rows yet.
+   *
+   * @param {string} value - Group value.
+   * @returns {boolean} Whether the group has unread pages.
+   */
+  hasUnloadedGroupMembers(value: string): boolean;
+
+  /**
+   * Method loadGroupForSelection
+   *
+   * @description
+   * Reads all remaining pages of one group so the page can select its complete membership.
+   *
+   * @param {string} value - Group value.
+   * @returns {Promise<readonly ListRow[] | null>} The members, or null if superseded.
+   * @throws {Error} The route error of a failed page read.
+   */
+  loadGroupForSelection(value: string): Promise<readonly ListRow[] | null>;
 
   /**
    * Method setCollapsed
@@ -938,23 +996,10 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
           );
           const hidden: readonly string[] =
             groupingOf(read) === 'status' ? untracked(store._hidden) : [];
-          const want: number = Math.max(
-            LIST_PAGE_SIZE,
-            sameKey
-              ? untracked(
-                  () =>
-                    store
-                      .entities()
-                      .filter((task: TaskSummary): boolean =>
-                        groupValuesOf(task, groupingOf(read)).some(
-                          (group: string): boolean =>
-                            !collapsed.includes(group) && !hidden.includes(group),
-                        ),
-                      ).length,
-                )
-              : 0,
-          );
-          return loadSnapshot(api, read, collapsed, hidden, want, ++reads, abortSignal);
+          const previousKeys: Readonly<Partial<Record<string, readonly string[]>>> = sameKey
+            ? untracked(store._groupKeys)
+            : {};
+          return loadSnapshot(api, read, collapsed, hidden, previousKeys, ++reads, abortSignal);
         },
       });
       return {
@@ -1079,6 +1124,17 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
       };
     }),
     withComputed((store) => ({
+      groupSelectionRows: (): ReadonlyMap<string, readonly ListRow[]> => {
+        const members: Map<string, ListRow[]> = new Map<string, ListRow[]>();
+        if (store.groupBy() === null) return members;
+        for (const row of store.rows()) {
+          if (row.depth !== 0) continue;
+          const group: ListRow[] | undefined = members.get(row.group);
+          if (group) group.push(row);
+          else members.set(row.group, [row]);
+        }
+        return members;
+      },
       _hasMoreVisible: (): boolean => {
         const hidden: readonly string[] = store.groupBy() === 'status' ? store._hidden() : [];
         return store
@@ -1125,6 +1181,9 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
     })),
     withMethods((store) => {
       let moreController: AbortController | null = null;
+      let moreRead: Promise<void> | null = null;
+      let moreRequested: boolean = false;
+      let groupSelectionController: AbortController | null = null;
       let reloadQueued: boolean = false;
       const childQueue: string[] = [];
       const childVersions: Map<string, number> = new Map<string, number>();
@@ -1135,6 +1194,41 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
       const abortMore: () => void = (): void => {
         moreController?.abort();
         moreController = null;
+        moreRead = null;
+      };
+
+      const abortGroupSelection: () => void = (): void => {
+        groupSelectionController?.abort();
+        groupSelectionController = null;
+        moreRequested = false;
+      };
+
+      const groupProgress: (value: string) => GroupProgress | undefined = (
+        value: string,
+      ): GroupProgress | undefined =>
+        store._groups().find((group: GroupProgress): boolean => group.value === value);
+
+      const appendPage: (value: string, page: ListTaskPage) => void = (
+        value: string,
+        page: ListTaskPage,
+      ): void => {
+        patchState(
+          store,
+          addEntities([...page.items]),
+          (state: ListRowsState): Partial<ListRowsState> => ({
+            loadingMore: false,
+            _groups: advanceGroup(state._groups, value, page),
+            _groupKeys: {
+              ...state._groupKeys,
+              [value]: [
+                ...new Set([
+                  ...(state._groupKeys[value] ?? []),
+                  ...page.items.map((task: TaskSummary): string => task.key),
+                ]),
+              ],
+            },
+          }),
+        );
       };
 
       const pumpChildren: () => void = (): void => {
@@ -1195,6 +1289,10 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
       };
 
       const loadMore: () => void = (): void => {
+        if (groupSelectionController) {
+          moreRequested = true;
+          return;
+        }
         const params: RowsParams | undefined = store._params();
         const key: string | null = store._key();
         if (
@@ -1216,7 +1314,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         const controller: AbortController = new AbortController();
         moreController = controller;
         patchState(store, { loadingMore: true });
-        store._api
+        moreRead = store._api
           .page(
             params.listId,
             params.query,
@@ -1231,26 +1329,14 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
               moreController = null;
               const known: ReadonlySet<string> = new Set(store.entities().map((task) => task.id));
               const noNewRows: boolean = page.items.every((task) => known.has(task.id));
-              patchState(
-                store,
-                addEntities([...page.items]),
-                (state: ListRowsState): Partial<ListRowsState> => ({
-                  loadingMore: false,
-                  _groups: advanceGroup(state._groups, target.value, page),
-                  _groupKeys: {
-                    ...state._groupKeys,
-                    [target.value]: [
-                      ...(state._groupKeys[target.value] ?? []),
-                      ...page.items.map((task: TaskSummary) => task.key),
-                    ],
-                  },
-                }),
-              );
+              moreRead = null;
+              appendPage(target.value, page);
               if (folded || noNewRows) loadMore();
             },
             (): void => {
               if (controller.signal.aborted || store._key() !== key) return;
               moreController = null;
+              moreRead = null;
               patchState(store, { loadingMore: false, moreFailed: true });
             },
           );
@@ -1261,6 +1347,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
       };
       const timers: Set<ReturnType<typeof setTimeout>> = new Set<ReturnType<typeof setTimeout>>();
       store._destroyRef.onDestroy((): void => {
+        abortGroupSelection();
         for (const timer of timers) clearTimeout(timer);
       });
       const later: (ms: number, run: () => void) => void = (ms: number, run: () => void): void => {
@@ -1282,7 +1369,12 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         _follow: signalMethod<RowsParams | undefined>((params: RowsParams | undefined): void => {
           if (!params) return;
           const scope: string = `${params.organizationId}\u0000${params.listId}`;
-          if (scope === store._scope()) return;
+          const selecting: boolean = groupSelectionController !== null;
+          abortGroupSelection();
+          if (scope === store._scope()) {
+            if (selecting) patchState(store, { groupSelectionBusy: false });
+            return;
+          }
           store._resetWrites();
           abortMore();
           childQueue.length = 0;
@@ -1296,6 +1388,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
             _open: {},
             _entering: [],
             loadingMore: false,
+            groupSelectionBusy: false,
             moreFailed: false,
           });
         }),
@@ -1304,11 +1397,13 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
             if (!snapshot || snapshot.key !== store._params()?.key) return;
             const sameKey: boolean = snapshot.key === store._key();
             abortMore();
+            abortGroupSelection();
             patchState(store, setAllEntities(uniqueTasks(snapshot.tasks)), {
               _key: snapshot.key,
               _groups: snapshot.groups,
               _groupKeys: snapshot.groupKeys,
               loadingMore: false,
+              groupSelectionBusy: false,
               moreFailed: false,
             });
             store._settleWrites(snapshot.generation);
@@ -1414,6 +1509,63 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
               .map((task) => task.key),
           );
           return count + effectiveKeys.size - serverKeys.size;
+        },
+        hasUnloadedGroupMembers(value: string): boolean {
+          return groupProgress(value)?.done === false;
+        },
+        async loadGroupForSelection(value: string): Promise<readonly ListRow[] | null> {
+          const params: RowsParams | undefined = store._params();
+          const groupBy: ListGroupQuery['groupBy'] | undefined = params?.groupQuery?.groupBy;
+          if (!params || !groupBy || !store.hasCurrentSnapshot() || groupSelectionController)
+            return null;
+          if (groupProgress(value)?.done !== false)
+            return store.groupSelectionRows().get(value) ?? [];
+
+          const controller: AbortController = new AbortController();
+          const current: () => boolean = (): boolean =>
+            !controller.signal.aborted &&
+            store._params() === params &&
+            (groupBy !== 'status' || !store._hidden().includes(value));
+
+          // A scroll read can own the next cursor already. Let it settle before taking over.
+          groupSelectionController = controller;
+          patchState(store, { groupSelectionBusy: true });
+          try {
+            await moreRead;
+            const cursors: Set<string | null> = new Set<string | null>();
+            let target: GroupProgress | undefined = groupProgress(value);
+            while (current() && target && !target.done) {
+              cursors.add(target.cursor);
+              const page: ListTaskPage = await store._api.page(
+                params.listId,
+                params.query,
+                { groupBy, value },
+                target.cursor,
+                LIST_PAGE_SIZE,
+                controller.signal,
+              );
+              if (!current()) return null;
+              if (page.nextCursor !== null && cursors.has(page.nextCursor)) {
+                throw new Error('Group pagination repeated a cursor');
+              }
+              appendPage(value, page);
+              target = groupProgress(value);
+            }
+            return current() ? (store.groupSelectionRows().get(value) ?? []) : null;
+          } catch (error: unknown) {
+            if (!current()) return null;
+            moreRequested = false;
+            throw error;
+          } finally {
+            if (groupSelectionController === controller) {
+              groupSelectionController = null;
+              patchState(store, { groupSelectionBusy: false });
+              if (moreRequested) {
+                moreRequested = false;
+                loadMore();
+              }
+            }
+          }
         },
         setCollapsed(values: readonly string[]): void {
           const grouping: string = groupingOf(store._params()) ?? 'all';

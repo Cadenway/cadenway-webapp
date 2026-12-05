@@ -461,6 +461,126 @@ describe('ListViewPage', () => {
     ]);
   });
 
+  it('selects and clears a group while preserving other checked rows', async () => {
+    const anotherTask: TaskSummary = task('CAD-484', 'Verify the sign-in flow', 'todo');
+    groups.mockResolvedValue([
+      { value: 'progress', count: 1 },
+      { value: 'todo', count: 2 },
+      { value: 'done', count: 0 },
+    ]);
+    page.mockImplementation((_listId, _query, group) =>
+      Promise.resolve({
+        items: [...sprintTasks, anotherTask].filter((row) => row.status === group?.value),
+        nextCursor: null,
+        total: group?.value === 'todo' ? 2 : 1,
+      }),
+    );
+    const fixture: ComponentFixture<ListViewPage> = await render();
+    const groupCheckbox: HTMLElement = required(checkbox('Select all tasks in To do'));
+    const fold: HTMLButtonElement = required(
+      groupCheckbox
+        .closest('[role="row"]')
+        ?.querySelector<HTMLButtonElement>('button[aria-expanded]'),
+    );
+    expect(required(checkbox('Select all tasks in Done')).hasAttribute('disabled')).toBe(true);
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('false');
+    required(checkbox('Select CAD-482')).click();
+    required(checkbox('Select CAD-483')).click();
+    fixture.detectChanges();
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('mixed');
+
+    groupCheckbox.click();
+    fixture.detectChanges();
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('true');
+    expect(required(checkbox('Select CAD-484')).getAttribute('aria-checked')).toBe('true');
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+
+    groupCheckbox.click();
+    fixture.detectChanges();
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('false');
+    expect(required(checkbox('Select CAD-482')).getAttribute('aria-checked')).toBe('false');
+    expect(required(checkbox('Select CAD-483')).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('retries a folded group’s remaining pages and selects it only after they load', async () => {
+    const first: TaskSummary = task('CAD-484', 'Previous sign-in flow', 'cancelled');
+    const last: TaskSummary = task('CAD-485', 'Previous quotas flow', 'cancelled');
+    groups.mockResolvedValue([{ value: 'cancelled', count: 2 }]);
+    let remainingPageCalls: number = 0;
+    page.mockImplementation((_listId, _query, _group, cursor): Promise<ListTaskPage> => {
+      if (cursor === null) {
+        return Promise.resolve({ items: [first], nextCursor: 'cancelled-page-2', total: 2 });
+      }
+      remainingPageCalls += 1;
+      if (remainingPageCalls === 1) return Promise.reject(new Error('Page unavailable'));
+      return Promise.resolve({ items: [last], nextCursor: null, total: 2 });
+    });
+    const fixture: ComponentFixture<ListViewPage> = await render();
+    const groupCheckbox: HTMLElement = required(checkbox('Select all tasks in Cancelled'));
+    const fold: HTMLButtonElement = required(
+      groupCheckbox
+        .closest('[role="row"]')
+        ?.querySelector<HTMLButtonElement>('button[aria-expanded]'),
+    );
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(remainingPageCalls).toBe(0);
+
+    groupCheckbox.click();
+    await settle(fixture);
+    fixture.detectChanges();
+    expect(toasts['error']).toHaveBeenCalledWith('The group could not be selected. Try again.');
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('false');
+    expect(groupCheckbox.hasAttribute('disabled')).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('1 selected');
+
+    groupCheckbox.click();
+    await settle(fixture);
+    fixture.detectChanges();
+    expect(remainingPageCalls).toBe(2);
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('true');
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('2 selected');
+  });
+
+  it('keeps the selection cleared when Escape precedes a group’s final page', async () => {
+    const first: TaskSummary = task('CAD-484', 'Previous sign-in flow', 'cancelled');
+    const last: TaskSummary = task('CAD-485', 'Previous quotas flow', 'cancelled');
+    let finish: (page: ListTaskPage) => void = () => undefined;
+    const continuation: Promise<ListTaskPage> = new Promise<ListTaskPage>((resolve) => {
+      finish = resolve;
+    });
+    groups.mockResolvedValue([
+      { value: 'todo', count: 1 },
+      { value: 'cancelled', count: 2 },
+    ]);
+    page.mockImplementation((_listId, _query, group, cursor): Promise<ListTaskPage> => {
+      if (group?.value === 'todo')
+        return Promise.resolve({ items: [sprintTasks[0]], nextCursor: null, total: 1 });
+      if (cursor === null)
+        return Promise.resolve({ items: [first], nextCursor: 'cancelled-page-2', total: 2 });
+      return continuation;
+    });
+    const fixture: ComponentFixture<ListViewPage> = await render();
+    const taskCheckbox: HTMLElement = required(checkbox('Select CAD-482'));
+    taskCheckbox.click();
+    fixture.detectChanges();
+    const groupCheckbox: HTMLElement = required(checkbox('Select all tasks in Cancelled'));
+    groupCheckbox.click();
+    fixture.detectChanges();
+    expect(groupCheckbox.closest('cw-checkbox')?.getAttribute('aria-busy')).toBe('true');
+
+    required(taskCheckbox.closest('[role="gridcell"]')).dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }),
+    );
+    fixture.detectChanges();
+    expect(taskCheckbox.getAttribute('aria-checked')).toBe('false');
+    finish({ items: [last], nextCursor: null, total: 2 });
+    await settle(fixture);
+    fixture.detectChanges();
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('false');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('selected');
+  });
+
   it('hides empty groups when a search has results', async () => {
     groups.mockResolvedValue([
       { value: 'progress', count: 0 },

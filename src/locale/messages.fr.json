@@ -2849,6 +2849,8 @@
     "spaces.list-dialog.start-date": "Date de début",
     "spaces.list-view.load-failed": "Impossible de charger les tâches",
     "spaces.list-view.region": "Tâches",
+    "spaces.list-view.select-group": "Sélectionner toutes les tâches du groupe « {$group} »",
+    "spaces.list-view.select-group-failed": "Impossible de sélectionner le groupe. Réessayez.",
     "spaces.list.archive-failed": "Impossible d’archiver la liste",
     "spaces.list.archived": "Liste archivée",
     "spaces.list.archived-text": "{$name} n’apparaît plus dans la barre latérale.",
