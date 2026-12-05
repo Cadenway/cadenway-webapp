@@ -345,7 +345,13 @@
   </button>
 </cw-menu>
 
-<cw-menu #scaleMenu side="right" ariaLabel="Scale" i18n-ariaLabel="@@spaces.gantt.scale-menu">
+<cw-menu
+  #scaleMenu
+  scrollable
+  side="right"
+  ariaLabel="Scale"
+  i18n-ariaLabel="@@spaces.gantt.scale-menu"
+>
   <cw-menu-radio-group [value]="gantt.scale()" (valueChange)="pickScale($event)">
     @for (option of scales; track option.value) {
       <button cwMenuItemRadio type="button" [value]="option.value">{{ option.label }}</button>

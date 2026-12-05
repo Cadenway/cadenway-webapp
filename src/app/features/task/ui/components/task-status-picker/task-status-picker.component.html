@@ -11,7 +11,7 @@
 >
   <cw-status-icon [status]="status()" [from]="from()" [milestone]="milestone()" size="3.5" />
   <span class="truncate" [cwSwap]="label()">{{ label() }}</span>
-  <cw-menu ariaLabel="Status" i18n-ariaLabel="@@task.status-picker.menu">
+  <cw-menu scrollable ariaLabel="Status" i18n-ariaLabel="@@task.status-picker.menu">
     @if (failed()) {
       <span role="alert" i18n="@@task.create.read-failed">Could not load this information.</span>
       <button cwMenuItem type="button" (triggered)="retry.emit()" i18n="@@task.retry">Retry</button>

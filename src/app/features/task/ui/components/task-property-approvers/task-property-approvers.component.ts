@@ -156,6 +156,7 @@ const DECISION_ICONS: Readonly<Record<'approved' | 'changes-requested' | 'waitin
     </button>
     <cw-menu
       #menu
+      scrollable
       side="top"
       align="end"
       minWidth="60"

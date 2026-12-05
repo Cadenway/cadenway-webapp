@@ -166,6 +166,7 @@ export interface BulkPerson {
 
     <cw-menu
       #assignMenu
+      scrollable
       side="top"
       minWidth="56"
       ariaLabel="Assign the selection"
@@ -191,6 +192,7 @@ export interface BulkPerson {
 
     <cw-menu
       #moveMenu
+      scrollable
       side="top"
       minWidth="64"
       ariaLabel="Move the selection"

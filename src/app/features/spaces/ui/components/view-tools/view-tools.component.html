@@ -343,7 +343,7 @@
   </div>
 </cw-popover>
 
-<cw-menu #sortMenu minWidth="56" ariaLabel="Sort" i18n-ariaLabel="@@spaces.sort.menu">
+<cw-menu #sortMenu scrollable minWidth="56" ariaLabel="Sort" i18n-ariaLabel="@@spaces.sort.menu">
   <cw-menu-label i18n="@@spaces.sort.title">Sort by</cw-menu-label>
   <cw-menu-radio-group [value]="config().sort.field" (valueChange)="pickSort($event)">
     @for (option of sortOptions; track option.value) {
@@ -368,7 +368,7 @@
   </button>
 </cw-menu>
 
-<cw-menu #groupMenu minWidth="52" ariaLabel="Group" i18n-ariaLabel="@@spaces.group.menu">
+<cw-menu #groupMenu scrollable minWidth="52" ariaLabel="Group" i18n-ariaLabel="@@spaces.group.menu">
   <cw-menu-label i18n="@@spaces.group.title">Group by</cw-menu-label>
   <cw-menu-radio-group [value]="groupValue()" (valueChange)="pickGroup($event)">
     @for (option of groupOptions; track option.value) {
@@ -379,6 +379,7 @@
 
 <cw-menu
   #columnsMenu
+  scrollable
   minWidth="52"
   ariaLabel="Columns shown"
   i18n-ariaLabel="@@spaces.columns.menu"
@@ -399,6 +400,7 @@
 
 <cw-menu
   #subtaskMenu
+  scrollable
   minWidth="64"
   ariaLabel="Subtask display"
   i18n-ariaLabel="@@spaces.subtasks.menu"

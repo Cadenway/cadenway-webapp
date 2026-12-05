@@ -59,7 +59,7 @@
   }
 </cw-menu>
 
-<cw-menu #statusMenu ariaLabel="Status" i18n-ariaLabel="@@spaces.rows.status">
+<cw-menu #statusMenu scrollable ariaLabel="Status" i18n-ariaLabel="@@spaces.rows.status">
   @for (group of statusGroups(); track group.category) {
     <cw-menu-group>
       @if (group.heading) {
@@ -83,7 +83,7 @@
   }
 </cw-menu>
 
-<cw-menu #priorityMenu ariaLabel="Priority" i18n-ariaLabel="@@spaces.rows.priority">
+<cw-menu #priorityMenu scrollable ariaLabel="Priority" i18n-ariaLabel="@@spaces.rows.priority">
   @for (option of priorities; track option) {
     <button
       cwMenuItem
@@ -97,7 +97,13 @@
   }
 </cw-menu>
 
-<cw-menu #peopleMenu minWidth="60" ariaLabel="Assign" i18n-ariaLabel="@@spaces.bulk.assign">
+<cw-menu
+  #peopleMenu
+  scrollable
+  minWidth="60"
+  ariaLabel="Assign"
+  i18n-ariaLabel="@@spaces.bulk.assign"
+>
   @if (peopleState() === 'failed') {
     <span role="alert" class="block px-2 py-1.5 text-sm" i18n="@@task.menu.people-failed"
       >Could not load the members.</span
@@ -125,7 +131,7 @@
   }
 </cw-menu>
 
-<cw-menu #moveMenu minWidth="64" ariaLabel="Move to" i18n-ariaLabel="@@spaces.rows.move">
+<cw-menu #moveMenu scrollable minWidth="64" ariaLabel="Move to" i18n-ariaLabel="@@spaces.rows.move">
   @if (moveMenu.data() && currentListName(); as current) {
     <button cwMenuItem type="button" selected>
       <ng-icon name="phosphorListBulletsBold" aria-hidden="true" />

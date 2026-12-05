@@ -59,7 +59,12 @@
             aria-hidden="true"
           />
         </button>
-        <cw-menu #lists ariaLabel="Destination list" i18n-ariaLabel="@@task.create.destination">
+        <cw-menu
+          #lists
+          scrollable
+          ariaLabel="Destination list"
+          i18n-ariaLabel="@@task.create.destination"
+        >
           @for (destination of store.destinations(); track destination.listId) {
             <button
               cwMenuItem
@@ -103,7 +108,12 @@
           <span i18n="@@task.create.template">Template</span>
         }
       </button>
-      <cw-menu #templates ariaLabel="Task templates" i18n-ariaLabel="@@task.create.templates">
+      <cw-menu
+        #templates
+        scrollable
+        ariaLabel="Task templates"
+        i18n-ariaLabel="@@task.create.templates"
+      >
         <cw-menu-label i18n="@@task.create.template-heading">Start from a template</cw-menu-label>
         @if (store.templatesFailed()) {
           <span role="alert" i18n="@@task.create.read-failed"

@@ -58,6 +58,7 @@ import { peopleOf } from '../task-property-assignees/task-property-assignees.com
     </button>
     <cw-menu
       #menu
+      scrollable
       side="top"
       align="end"
       minWidth="60"
