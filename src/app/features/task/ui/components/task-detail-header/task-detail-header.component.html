@@ -28,7 +28,7 @@
         data-testid="task-detail-status"
       >
         <cw-status-icon [status]="status" [milestone]="header().milestone" size="3" />
-        {{ statusLabel() }}
+        <span [cwSwap]="statusLabel()">{{ statusLabel() }}</span>
       </span>
     }
   </div>

@@ -10,6 +10,7 @@ import {
   type Signal,
 } from '@angular/core';
 import { CwButton } from '@cadenway/ui/components/button';
+import { CwSkeleton } from '@cadenway/ui/components/skeleton';
 import { NgIcon } from '@ng-icons/core';
 
 import type {
@@ -365,7 +366,7 @@ export interface GitLinkRow {
  */
 @Component({
   selector: 'cw-task-development',
-  imports: [CwButton, NgIcon],
+  imports: [CwButton, CwSkeleton, NgIcon],
   host: { class: 'flex flex-col gap-2 px-2' },
   templateUrl: './task-development.component.html',
 })

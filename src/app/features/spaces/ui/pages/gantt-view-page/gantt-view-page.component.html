@@ -134,7 +134,7 @@
       ariaLabel="Gantt timeline: Ctrl + wheel or Ctrl +/− to zoom"
       i18n-ariaLabel="@@spaces.gantt.timeline"
       [emptyTemplate]="ganttEmpty"
-      [items]="chart().items"
+      [items]="timelineItems()"
       [groups]="chart().groups"
       [milestones]="chart().milestones"
       [nameColumnWidth]="nameWidth()"
@@ -192,7 +192,11 @@
           (click)="open(item)"
         >
           @if (item.status) {
-            <cw-status-icon [status]="item.status" [milestone]="shown?.task?.milestone ?? false" />
+            <cw-status-icon
+              [status]="item.status"
+              [from]="shown && statusOrigin(shown.task.key)"
+              [milestone]="shown?.task?.milestone ?? false"
+            />
           }
           <span class="truncate font-medium">{{ item.name }}</span>
           <span class="shrink-0 font-mono text-xs text-muted-foreground">{{

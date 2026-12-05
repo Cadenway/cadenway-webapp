@@ -128,6 +128,8 @@ Layouts never import features. Features fill them in three ways:
 
 ## Errors and loading
 
+- The root shows a noninteractive skeleton while the first navigation waits for its guards or
+  resolvers. Once a page has opened, each feature owns its loading state.
 - Reads use `rxResource` in the store's `withProps`. A page's primary read that fails (its resource loader rejects) is caught by the route's error
   boundary: `errorComponent` replaces the page content with the typed state, which is not found,
   access denied (with an access request), deleted task (with Restore) or unavailable (with Retry,

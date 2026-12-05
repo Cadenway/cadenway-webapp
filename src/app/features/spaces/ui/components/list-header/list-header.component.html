@@ -17,24 +17,31 @@
     </button>
   }
   <nav cwBreadcrumb size="sm" ariaLabel="Breadcrumb" i18n-ariaLabel="@@spaces.header.breadcrumb">
-    <a cwBreadcrumbLink [routerLink]="spaceLink()" data-testid="list-breadcrumb-space">
-      @if (space(); as current) {
-        <span
-          class="flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-border bg-background text-[9px] font-semibold"
-          [class]="spaceTone(current)"
-          aria-hidden="true"
-        >
-          @if (spaceIcon(current); as name) {
-            <ng-icon [name]="name" size="0.625rem" />
-          } @else {
-            {{ current.name.charAt(0).toUpperCase() }}
-          }
-        </span>
-        {{ current.name }}
-      } @else if (!spaceFailed()) {
-        <span cwSkeleton class="inline-block h-3 w-16"></span>
-      }
-    </a>
+    @if (space() || !spaceFailed()) {
+      <a
+        cwBreadcrumbLink
+        [routerLink]="space() ? spaceLink() : null"
+        data-testid="list-breadcrumb-space"
+      >
+        @if (space(); as current) {
+          <span
+            class="flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-border bg-background text-[9px] font-semibold"
+            [class]="spaceTone(current)"
+            aria-hidden="true"
+          >
+            @if (spaceIcon(current); as name) {
+              <ng-icon [name]="name" size="0.625rem" />
+            } @else {
+              {{ current.name.charAt(0).toUpperCase() }}
+            }
+          </span>
+          {{ current.name }}
+        } @else {
+          <div cwSkeleton class="h-3 w-16"></div>
+          <span class="sr-only" i18n="@@core.ui-labels.spinner.loading">Loading</span>
+        }
+      </a>
+    }
     <span cwBreadcrumbPage class="max-w-48 truncate">{{ list().name }}</span>
   </nav>
 </div>

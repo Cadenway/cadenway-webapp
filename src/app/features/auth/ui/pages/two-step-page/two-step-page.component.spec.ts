@@ -62,6 +62,27 @@ async function render(
 }
 
 describe('TwoStepPage', () => {
+  it('announces loading until the restored challenge can be shown', async () => {
+    let finish!: (loaded: boolean) => void;
+    const inspection: Promise<boolean> = new Promise<boolean>((resolve) => {
+      finish = resolve;
+    });
+    const { host, fixture }: Awaited<ReturnType<typeof render>> = await render({
+      challenge: signal(challenge),
+      loadChallenge: () => inspection,
+    });
+
+    expect(host.querySelector('[role="status"]')?.textContent.trim()).toBe('Loading');
+    expect(host.querySelector('[cwSkeleton]')).not.toBeNull();
+    expect(host.querySelector('#mfa-app-code')).toBeNull();
+
+    finish(true);
+    await inspection;
+    await fixture.whenStable();
+    expect(host.querySelector('[cwSkeleton]')).toBeNull();
+    expect(host.querySelector('#mfa-app-code')).not.toBeNull();
+  });
+
   it('returns to /login without a pending challenge', async () => {
     const { navigate }: Awaited<ReturnType<typeof render>> = await render({
       challenge: signal(null),

@@ -107,6 +107,7 @@ import {
   ganttTimelineOf,
 } from '../../../utils/gantt-timeline/gantt-timeline.util';
 import { NO_ASSIGNEE_GROUP } from '../../../utils/list-rows/list-rows.util';
+import { injectStatusOrigin } from '../../../utils/status-origin/status-origin.util';
 
 /**
  * Constant PRIORITY_ORDER
@@ -270,6 +271,20 @@ export class GanttViewPage {
   protected readonly tasks: ListTasksStoreInstance = inject(ListTasksStore);
 
   /**
+   * Property statusOrigin
+   *
+   * @description
+   * The previous displayed status of a recently changed task, shared by its group rows.
+   *
+   * @type {(taskKey: string) => StatusKey | undefined}
+   * @readonly
+   */
+  protected readonly statusOrigin: (taskKey: string) => StatusKey | undefined = injectStatusOrigin(
+    this.listId,
+    this.tasks.items,
+  );
+
+  /**
    * Property gantt
    *
    * @description
@@ -418,6 +433,25 @@ export class GanttViewPage {
       this.subtasksOpen(),
     ),
   );
+
+  /**
+   * Property timelineItems
+   *
+   * @description
+   * Carries a task’s previous status across a change of group so its newly mounted name and
+   * bar can animate. Expiring the transition only updates the items supplied to the timeline.
+   *
+   * @type {Signal<readonly CwTimelineItem[]>}
+   * @readonly
+   */
+  protected readonly timelineItems: Signal<readonly CwTimelineItem[]> = computed(() => {
+    const chart: GanttTimeline = this.chart();
+    return chart.items.map((item) => {
+      const task: ListTaskItem | undefined = chart.tasks.get(item.id);
+      const previousStatus: StatusKey | undefined = task && this.statusOrigin(task.task.key);
+      return previousStatus ? { ...item, previousStatus } : item;
+    });
+  });
 
   /**
    * Property peopleById

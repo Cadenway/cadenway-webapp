@@ -2,7 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { TaskAddRequest } from '../../../models/task-detail-sections/task-detail-sections.interface';
-import { TaskSubtasks } from './task-subtasks.component';
+import { TaskSubtasks, type TaskSubtaskRow } from './task-subtasks.component';
 
 /**
  * Function type
@@ -53,6 +53,51 @@ describe('TaskSubtasks', () => {
     requests[0].settle(true);
 
     expect(field.value).toBe('');
+  });
+
+  it('keeps the painted icon when a subtask reaches its last status or moves back', async () => {
+    const row: TaskSubtaskRow = {
+      task: {
+        id: 'CAD-7',
+        key: 'CAD-7',
+        name: 'Ship',
+        status: 'testing',
+        cancelReason: null,
+        priority: 'moyenne',
+        assigneeIds: [],
+        due: null,
+        start: null,
+        labels: [],
+        subtasks: { closed: 0, total: 0 },
+        checklist: { closed: 0, total: 0 },
+        comments: 0,
+        parentKey: 'CAD-1',
+        milestone: false,
+        recurrence: 'none',
+        listId: 'sprint-14',
+        spaceId: 'product',
+        version: 1,
+      },
+      status: 'testing',
+      people: [],
+      canAdvance: true,
+      advanceLabel: 'Move to done',
+    };
+    fixture.componentRef.setInput('rows', [row]);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement as HTMLElement;
+    const icon: Element | null = host.querySelector('cw-status-icon');
+    expect(icon?.getAttribute('data-status')).toBe('testing');
+    fixture.componentRef.setInput('rows', [
+      { ...row, status: 'done', canAdvance: false, advanceLabel: 'Done' },
+    ]);
+    await fixture.whenStable();
+    expect(host.querySelector('[role="img"][aria-label="Done"] cw-status-icon')).toBe(icon);
+    expect(icon?.getAttribute('data-status')).toBe('done');
+    fixture.componentRef.setInput('rows', [row]);
+    await fixture.whenStable();
+    expect(host.querySelector('cw-status-icon')).toBe(icon);
+    expect(host.querySelector('button[aria-label="Move to done"]')).not.toBeNull();
   });
 
   it('keeps a name typed while the creation was being saved', () => {

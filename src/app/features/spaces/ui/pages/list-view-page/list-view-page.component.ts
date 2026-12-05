@@ -95,6 +95,7 @@ import {
 import { VIEW_TASK_WRITER } from '../../../state/view-task-writes/view-task-writer.token';
 import { saveTextFile } from '../../../utils/file-download/file-download.util';
 import { NO_ASSIGNEE_GROUP } from '../../../utils/list-rows/list-rows.util';
+import { injectStatusOrigin } from '../../../utils/status-origin/status-origin.util';
 import { BulkBar, type BulkPerson } from '../../components/bulk-bar/bulk-bar.component';
 
 /**
@@ -119,17 +120,6 @@ const LIST_DENSITY_ROWS: Readonly<Record<ListDensityPreference, CwDataTableDensi
  * @type {readonly string[]}
  */
 const DEFAULT_STATUS_GROUPS: readonly string[] = ['progress', 'review', 'todo', 'blocked', 'done'];
-
-/**
- * Constant STATUS_FROM_MS
- *
- * @description
- * How long a row's status icon keeps the status it animates from, in milliseconds: the icon's
- * transition, so a row drawn again later does not replay it.
- *
- * @type {number}
- */
-const STATUS_FROM_MS: number = 600;
 
 /**
  * Type GroupSelectionState
@@ -714,11 +704,12 @@ export class ListViewPage {
    * @description
    * The status each row's icon animates from, for a moment after its status changed.
    *
-   * @type {WritableSignal<ReadonlyMap<string, StatusKey>>}
+   * @type {(key: string) => StatusKey | undefined}
    * @readonly
    */
-  protected readonly statusFrom: WritableSignal<ReadonlyMap<string, StatusKey>> = signal(
-    new Map<string, StatusKey>(),
+  protected readonly statusFrom: (key: string) => StatusKey | undefined = injectStatusOrigin(
+    this.listId,
+    this.rows.rows,
   );
 
   /**
@@ -873,12 +864,7 @@ export class ListViewPage {
     });
 
     let previousGroups: Map<string, string> = new Map<string, string>();
-    let previousStatuses: Map<string, StatusKey> = new Map<string, StatusKey>();
     let restoreFocus: { key: string; element: Element } | null = null;
-    const timers: Set<ReturnType<typeof setTimeout>> = new Set<ReturnType<typeof setTimeout>>();
-    this.destroyRef.onDestroy((): void => {
-      for (const timer of timers) clearTimeout(timer);
-    });
     this.writes.onRefused((taskKeys: readonly string[]): void => {
       this.tableSelection.set(
         this.rows
@@ -902,30 +888,7 @@ export class ListViewPage {
       ) {
         restoreFocus = { key, element: active };
       }
-      const changed: [string, StatusKey][] = current.flatMap(
-        (item: ListRow): [string, StatusKey][] => {
-          const before: StatusKey | undefined = previousStatuses.get(item.task.key);
-          return before !== undefined && before !== item.status ? [[item.task.key, before]] : [];
-        },
-      );
-      if (changed.length > 0) {
-        untracked((): void => {
-          this.statusFrom.update(
-            (from: ReadonlyMap<string, StatusKey>) => new Map([...from, ...changed]),
-          );
-        });
-        const timer: ReturnType<typeof setTimeout> = setTimeout((): void => {
-          timers.delete(timer);
-          this.statusFrom.update((from: ReadonlyMap<string, StatusKey>) => {
-            const next: Map<string, StatusKey> = new Map<string, StatusKey>(from);
-            for (const [taskKey] of changed) next.delete(taskKey);
-            return next;
-          });
-        }, STATUS_FROM_MS);
-        timers.add(timer);
-      }
       previousGroups = new Map(current.map((item: ListRow) => [item.task.key, item.group]));
-      previousStatuses = new Map(current.map((item: ListRow) => [item.task.key, item.status]));
     });
     afterRenderEffect((): void => {
       if (this.rows.rows().length === 0) return;

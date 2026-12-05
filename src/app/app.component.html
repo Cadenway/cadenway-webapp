@@ -1,1 +1,14 @@
+@if (router.currentNavigation() && !router.lastSuccessfulNavigation()) {
+  <div
+    class="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 sm:px-6"
+    role="status"
+    aria-busy="true"
+    aria-label="Loading"
+    i18n-aria-label="@@core.ui-labels.spinner.loading"
+  >
+    <div cwSkeleton class="h-6 w-40"></div>
+    <div cwSkeleton class="h-4 w-3/4 max-w-xl"></div>
+    <div cwSkeleton class="h-4 w-1/2 max-w-md"></div>
+  </div>
+}
 <router-outlet />

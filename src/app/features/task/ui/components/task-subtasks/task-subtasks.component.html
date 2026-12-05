@@ -31,26 +31,24 @@
         (click)="opened.emit(row.task)"
         (keydown)="rowKey($event, row.task)"
       >
-        @if (canEdit() && row.canAdvance) {
-          <button
-            type="button"
-            class="inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            [attr.aria-label]="row.advanceLabel"
-            [title]="row.advanceLabel"
-            (click)="advance($event, row.task)"
-          >
-            <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
-          </button>
-        } @else {
-          <span
-            class="inline-flex size-6 shrink-0 items-center justify-center"
-            role="img"
-            [attr.aria-label]="row.advanceLabel"
-            [title]="row.advanceLabel"
-          >
-            <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
-          </span>
-        }
+        @let canAdvance = canEdit() && row.canAdvance;
+        <span
+          class="relative inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
+          [class.hover:bg-accent]="canAdvance"
+          [attr.role]="canAdvance ? null : 'img'"
+          [attr.aria-label]="canAdvance ? null : row.advanceLabel"
+          [title]="row.advanceLabel"
+        >
+          <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
+          @if (canAdvance) {
+            <button
+              type="button"
+              class="absolute inset-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              [attr.aria-label]="row.advanceLabel"
+              (click)="advance($event, row.task)"
+            ></button>
+          }
+        </span>
         <span
           class="min-w-24 flex-1 truncate text-sm font-medium"
           [class.text-muted-foreground]="row.status === 'done' || row.status === 'cancelled'"

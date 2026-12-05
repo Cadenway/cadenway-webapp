@@ -217,6 +217,17 @@ interface StatusPart {
    * @readonly
    */
   readonly label: string;
+
+  /**
+   * Property origin
+   *
+   * @description
+   * Previous shape when displaying a newly received status event.
+   *
+   * @type {StatusKey | undefined}
+   * @readonly
+   */
+  readonly origin?: StatusKey;
   // #endregion
 }
 
@@ -835,15 +846,22 @@ export class ActivityViewPage {
     switch (change.kind) {
       case 'create':
         return { ...base, verb: $localize`:@@spaces.activity.created:created the task` };
-      case 'status':
+      case 'status': {
+        // The mockup animates arrivals for 1.5 s. Paged history keeps its recorded shapes.
+        const age: number = Date.now() - Date.parse(entry.at);
         return {
           ...base,
           verb: $localize`:@@spaces.activity.status:changed the status`,
           status: {
             from: { key: change.from, label: this.statusWord(change.from) },
-            to: { key: change.to, label: this.statusWord(change.to) },
+            to: {
+              key: change.to,
+              label: this.statusWord(change.to),
+              origin: age >= 0 && age < 1_500 ? change.from : undefined,
+            },
           },
         };
+      }
       case 'priority':
         return {
           ...base,

@@ -170,10 +170,7 @@
     <div role="status" aria-busy="true" class="flex flex-col gap-2">
       <span class="sr-only" i18n="@@task.development.loading">Loading the Git links</span>
       @for (line of [1, 2]; track line) {
-        <div
-          class="h-16 animate-pulse rounded-lg bg-muted motion-reduce:animate-none"
-          aria-hidden="true"
-        ></div>
+        <div cwSkeleton class="h-16 rounded-lg"></div>
       }
     </div>
   }

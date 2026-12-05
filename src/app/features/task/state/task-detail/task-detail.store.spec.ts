@@ -387,7 +387,14 @@ describe('TaskDetailStore', () => {
     expect(store.commentsFailed()).toBe(true);
     expect(store.partial()).toEqual(['comments']);
 
+    readComments.mockRejectedValueOnce(new Error('503'));
     await store.reloadComments();
+    expect(store.commentsFailed()).toBe(true);
+
+    const retry: Promise<void> = store.reloadComments();
+    expect(store.commentsLoading()).toBe(true);
+    expect(store.commentsFailed()).toBe(false);
+    await retry;
 
     expect(readComments).toHaveBeenCalledWith('CAD-482');
     expect(store.comments()?.total).toBe(1);

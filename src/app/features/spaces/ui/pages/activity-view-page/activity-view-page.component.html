@@ -86,7 +86,9 @@
                 />
                 <span class="sr-only" i18n="@@spaces.activity.to">to</span>
                 <span class="inline-flex items-center gap-1 font-medium whitespace-nowrap"
-                  ><cw-status-icon [status]="status.to.key" size="4" />{{ status.to.label }}</span
+                  ><cw-status-icon [status]="status.to.key" [from]="status.to.origin" size="4" />{{
+                    status.to.label
+                  }}</span
                 >
               }
               @if (data.priority; as priority) {

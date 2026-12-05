@@ -20,10 +20,8 @@
     <span class="sr-only" i18n="@@task.comments.loading">Loading the comments</span>
     @for (line of [1, 2]; track line) {
       <div class="flex items-start gap-2.5" aria-hidden="true">
-        <div
-          class="size-8 shrink-0 animate-pulse rounded-full bg-muted motion-reduce:animate-none"
-        ></div>
-        <div class="h-14 flex-1 animate-pulse rounded-xl bg-muted motion-reduce:animate-none"></div>
+        <div cwSkeleton class="size-8 shrink-0 rounded-full"></div>
+        <div cwSkeleton class="h-14 flex-1 rounded-xl"></div>
       </div>
     }
   </div>

@@ -431,6 +431,34 @@ test('the selection marks its tasks done through the bulk action', async ({ page
   });
 });
 
+test('a task moved to another status group morphs in the new row', async ({ page }) => {
+  await stubGateway(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto(`atelier-nord/l/${sprint14.id}/list`);
+  const grid = page.getByRole('grid', { name: 'Tasks of the list Sprint 14' });
+  await grid.getByRole('checkbox', { name: 'Select CAD-482' }).click();
+  const row = grid.locator('[data-task-row="CAD-482"]');
+  await expect(row.locator('cw-status-icon')).toHaveAttribute('data-status', 'todo');
+  const result = await row.evaluateHandle((before) => {
+    const result = { morphedInNewRow: false };
+    document.addEventListener('transitionrun', (event) => {
+      if (!(event.target instanceof SVGElement)) return;
+      const current = event.target.closest('[data-task-row="CAD-482"]');
+      if (
+        current &&
+        current !== before &&
+        event.target.closest('cw-status-icon[data-status="done"]')
+      ) {
+        result.morphedInNewRow = true;
+      }
+    });
+    return result;
+  });
+  await page.getByTestId('bulk-bar').getByRole('button', { name: 'Mark done' }).click();
+  await expect(row.locator('cw-status-icon')).toHaveAttribute('data-status', 'done');
+  await expect.poll(() => result.evaluate((state) => state.morphedInNewRow)).toBe(true);
+});
+
 test('a group checkbox selects its tasks independently of the disclosure button', async ({
   page,
 }) => {

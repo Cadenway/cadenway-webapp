@@ -121,7 +121,7 @@
             class="flex-1"
             [task]="row.task"
             [status]="row.status"
-            [from]="statusFrom().get(row.task.key) ?? null"
+            [from]="statusFrom(row.task.key) ?? null"
             [showParent]="separate()"
             (opened)="open(row.task.key, row.task)"
           />

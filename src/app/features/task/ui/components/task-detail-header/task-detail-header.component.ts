@@ -19,6 +19,7 @@ import {
   CwMenuTriggerFor,
 } from '@cadenway/ui/components/menu';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
+import { CwSwap } from '@cadenway/ui/core';
 import { NgIcon } from '@ng-icons/core';
 
 import { CANCEL_REASON_LABELS } from '../../../constants/task-copy/task-copy.constants';
@@ -58,6 +59,7 @@ import {
     CwMenuSeparator,
     CwMenuTriggerFor,
     CwStatusIcon,
+    CwSwap,
     NgIcon,
     TaskReminderMenu,
   ],

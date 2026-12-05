@@ -13,6 +13,7 @@ import { STATUS_CATEGORIES, type StatusCategory, type StatusKey } from '@cadenwa
 import { CwMenu, CwMenuGroup, CwMenuItem, CwMenuLabel } from '@cadenway/ui/components/menu';
 import { CwSplitButton } from '@cadenway/ui/components/split-button';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
+import { CwSwap } from '@cadenway/ui/core';
 
 import {
   MILESTONE_STATUS_HINTS,
@@ -124,7 +125,7 @@ interface StatusMenuGroup {
  */
 @Component({
   selector: 'cw-task-status-picker',
-  imports: [CwMenu, CwMenuGroup, CwMenuItem, CwMenuLabel, CwSplitButton, CwStatusIcon],
+  imports: [CwMenu, CwMenuGroup, CwMenuItem, CwMenuLabel, CwSplitButton, CwStatusIcon, CwSwap],
   host: { class: 'block min-w-0' },
   templateUrl: './task-status-picker.component.html',
 })

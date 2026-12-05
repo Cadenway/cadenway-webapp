@@ -70,7 +70,12 @@
         <span class="flex w-full min-w-0 items-center gap-1.5">
           @if (statusHidden()) {
             <span class="flex shrink-0" data-testid="sheet-name-status">
-              <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
+              <cw-status-icon
+                [status]="row.status"
+                [from]="statusFrom(row.task.key)"
+                [milestone]="row.task.milestone"
+                size="4"
+              />
               <span class="sr-only">{{ statusText(row) }}</span>
             </span>
           }
@@ -134,8 +139,14 @@
     >
       <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="flex min-w-0 items-center gap-1.5">
-          <cw-status-icon [status]="row.status" [milestone]="row.task.milestone" size="4" />
-          <span class="min-w-0 truncate">{{ statusText(row) }}</span>
+          <cw-status-icon
+            [status]="row.status"
+            [from]="statusFrom(row.task.key)"
+            [milestone]="row.task.milestone"
+            size="4"
+          />
+          @let label = statusText(row);
+          <span class="min-w-0 truncate" [cwSwap]="label">{{ label }}</span>
         </span>
       </ng-template>
       <ng-template cwFooterCell>{{ doneText() }}</ng-template>
