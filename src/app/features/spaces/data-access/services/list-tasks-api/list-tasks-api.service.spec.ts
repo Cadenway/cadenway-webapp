@@ -67,6 +67,8 @@ describe('ListTasksApi', () => {
   let queryListTasks: Mock;
   let listSubtasks: Mock;
   let updateTask: Mock;
+  let addTaskLabel: Mock;
+  let removeTaskLabel: Mock;
   let getTask: Mock;
   let api: ListTasksApi;
 
@@ -75,6 +77,8 @@ describe('ListTasksApi', () => {
     queryListTasks = vi.fn();
     listSubtasks = vi.fn(() => of({ items: [], nextCursor: null, total: 0 }));
     updateTask = vi.fn(() => of({ ...task('CAD-482', []), version: 5 }));
+    addTaskLabel = vi.fn(() => of({ ...task('CAD-482', []), version: 5 }));
+    removeTaskLabel = vi.fn(() => of({ ...task('CAD-482', []), version: 6 }));
     getTask = vi.fn(() =>
       of({
         ...task('CAD-482', ['u-camille']),
@@ -88,7 +92,10 @@ describe('ListTasksApi', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: TaskQueriesService, useValue: { countTaskGroups, queryListTasks } },
-        { provide: TasksService, useValue: { listSubtasks, updateTask, getTask } },
+        {
+          provide: TasksService,
+          useValue: { listSubtasks, updateTask, addTaskLabel, removeTaskLabel, getTask },
+        },
         {
           provide: WORKSPACE_CONTEXT,
           useValue: { user: () => ({ id: 'a' }), organization: () => ({ id: 'org-a' }) },
@@ -175,6 +182,41 @@ describe('ListTasksApi', () => {
       { dueDate: '2026-11-27', startDate: null },
       { headers: { 'If-Match': '"4"' } },
     );
+  });
+
+  it('adds and removes a label against the shown version', async () => {
+    await expect(api.setLabel('CAD-482', 4, { name: 'Auth', selected: true })).resolves.toEqual({
+      kind: 'done',
+      version: 5,
+    });
+    expect(addTaskLabel).toHaveBeenCalledWith(
+      'CAD-482',
+      { name: 'Auth' },
+      { headers: { 'If-Match': '"4"' } },
+    );
+    await expect(api.setLabel('CAD-482', 5, { name: 'Auth', selected: false })).resolves.toEqual({
+      kind: 'done',
+      version: 6,
+    });
+    expect(removeTaskLabel).toHaveBeenCalledWith(
+      'CAD-482',
+      { name: 'Auth' },
+      { headers: { 'If-Match': '"5"' } },
+    );
+  });
+
+  it('classifies a stale label write and an unanswered removal for recovery', async () => {
+    addTaskLabel.mockReturnValueOnce(
+      throwError(() => new HttpErrorResponse({ status: 412, error: { code: 'task.version' } })),
+    );
+    await expect(api.setLabel('CAD-482', 4, { name: 'Auth', selected: true })).resolves.toEqual({
+      kind: 'refused',
+      stale: true,
+    });
+    removeTaskLabel.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 0 })));
+    await expect(api.setLabel('CAD-482', 4, { name: 'Auth', selected: false })).resolves.toEqual({
+      kind: 'unknown',
+    });
   });
 
   it('tells a stale refusal from another refusal and from an uncertain outcome', async () => {

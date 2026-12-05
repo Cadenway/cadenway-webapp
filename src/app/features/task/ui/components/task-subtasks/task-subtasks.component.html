@@ -24,16 +24,24 @@
   <ul class="overflow-hidden rounded-lg border border-border">
     @for (row of rows(); track row.task.id) {
       <li
-        tabindex="0"
-        class="flex min-h-10 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 border-t border-border py-1 pr-3 pl-2 transition-colors first:border-t-0 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+        class="relative isolate flex min-h-10 flex-wrap items-center gap-x-2 gap-y-1 border-t border-border py-1 pr-3 pl-2 transition-colors first:border-t-0 hover:bg-muted"
         data-testid="task-subtask"
-        [attr.aria-label]="openLabel(row.task)"
-        (click)="opened.emit(row.task)"
-        (keydown)="rowKey($event, row.task)"
       >
         @let canAdvance = canEdit() && row.canAdvance;
+        <button
+          type="button"
+          class="min-w-24 flex-1 cursor-pointer truncate text-left text-sm font-medium after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+          data-subtask-open
+          [attr.aria-label]="openLabel(row.task)"
+          [class.text-muted-foreground]="row.status === 'done' || row.status === 'cancelled'"
+          [class.line-through]="row.status === 'cancelled'"
+          (click)="opened.emit(row.task)"
+        >
+          {{ row.task.name }}
+        </button>
         <span
-          class="relative inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
+          class="relative -order-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md transition-colors"
+          [class.z-10]="canAdvance"
           [class.hover:bg-accent]="canAdvance"
           [attr.role]="canAdvance ? null : 'img'"
           [attr.aria-label]="canAdvance ? null : row.advanceLabel"
@@ -45,16 +53,11 @@
               type="button"
               class="absolute inset-0 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               [attr.aria-label]="row.advanceLabel"
-              (click)="advance($event, row.task)"
+              [attr.data-advance-subtask]="row.task.id"
+              (click)="advanced.emit(row.task)"
             ></button>
           }
         </span>
-        <span
-          class="min-w-24 flex-1 truncate text-sm font-medium"
-          [class.text-muted-foreground]="row.status === 'done' || row.status === 'cancelled'"
-          [class.line-through]="row.status === 'cancelled'"
-          >{{ row.task.name }}</span
-        >
         <span class="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
           @if (row.task.subtasks.total > 0) {
             <span
@@ -112,7 +115,7 @@
     </p>
   } @else {
     <div
-      class="flex h-9 items-center gap-2 rounded-lg border border-dashed border-input px-2.5 focus-within:border-solid focus-within:border-ring"
+      class="flex h-9 items-center gap-2 rounded-lg border border-dashed border-input px-2.5 focus-within:border-solid focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/50"
     >
       <ng-icon
         name="phosphorPlusBold"

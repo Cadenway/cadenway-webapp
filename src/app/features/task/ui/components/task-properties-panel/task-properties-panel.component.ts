@@ -2,11 +2,14 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   linkedSignal,
   type Signal,
   signal,
   type WritableSignal,
+  untracked,
+  viewChild,
 } from '@angular/core';
 import type { StatusKey } from '@cadenway/contracts';
 import { CwToastService } from '@cadenway/ui/components/toast';
@@ -116,6 +119,17 @@ export const CLOCK_MS: number = 15_000;
 })
 export class TaskPropertiesPanel {
   // #region Properties
+  /**
+   * Property timeControl
+   *
+   * @description
+   * The time control, rendered after the task has loaded.
+   *
+   * @type {Signal<TaskPropertyTime | undefined>}
+   * @readonly
+   */
+  private readonly timeControl: Signal<TaskPropertyTime | undefined> = viewChild(TaskPropertyTime);
+
   /**
    * Property store
    *
@@ -300,6 +314,16 @@ export class TaskPropertiesPanel {
    * @constructor
    */
   public constructor() {
+    effect((): void => {
+      const task: TaskDetailTask | null = this.store.task();
+      const control: TaskPropertyTime | undefined = this.timeControl();
+      if (!task || !control) return;
+      if (this.opener.takeTime(task.key)) {
+        untracked((): void => {
+          control.openPanel();
+        });
+      }
+    });
     const clock: ReturnType<typeof setInterval> = setInterval((): void => {
       this.now.set(Date.now());
     }, CLOCK_MS);

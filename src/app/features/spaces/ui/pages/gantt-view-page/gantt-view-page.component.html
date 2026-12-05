@@ -127,7 +127,7 @@
   <div class="flex min-h-0 flex-1 flex-col" [cwContextMenuTriggerFor]="chartMenu">
     <cw-timeline
       class="flex-1"
-      showDuration
+      [showDuration]="!compact()"
       fillWidth
       showOffWindow
       milestoneDisplay="lines"
@@ -198,8 +198,8 @@
               [milestone]="shown?.task?.milestone ?? false"
             />
           }
-          <span class="truncate font-medium">{{ item.name }}</span>
-          <span class="shrink-0 font-mono text-xs text-muted-foreground">{{
+          <span class="min-w-0 truncate font-medium" [title]="item.name">{{ item.name }}</span>
+          <span class="shrink-0 font-mono text-xs text-muted-foreground max-md:sr-only">{{
             shown?.task?.key
           }}</span>
           @if (assignees.length > 0) {
@@ -210,11 +210,11 @@
       <ng-template cwTimelineBarLabel let-item>
         @let people = assigneesOf(item.id);
         @if (people.length > 0) {
-          <span class="flex -space-x-1">
+          <cw-avatar-group size="xs" [max]="2">
             @for (person of people; track person.id) {
-              <cw-avatar size="xs" ring="background" [name]="person.name" [src]="person.avatar" />
+              <cw-avatar ring="background" [name]="person.name" [src]="person.avatar" />
             }
-          </span>
+          </cw-avatar-group>
         }
       </ng-template>
     </cw-timeline>

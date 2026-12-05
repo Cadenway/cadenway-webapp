@@ -3,6 +3,7 @@ import {
   booleanAttribute,
   Component,
   computed,
+  ElementRef,
   inject,
   input,
   type InputSignal,
@@ -13,6 +14,7 @@ import {
   type Signal,
   signal,
   type WritableSignal,
+  viewChild,
 } from '@angular/core';
 import {
   CwAlertDialog,
@@ -145,6 +147,7 @@ interface TimeEntryRow {
   template: `
     <div class="flex items-center gap-1">
       <button
+        #trigger
         type="button"
         class="relative isolate flex min-h-8 min-w-0 flex-1 flex-col justify-center gap-1 overflow-hidden rounded-md border border-transparent px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none aria-expanded:bg-selected"
         [disabled]="disabled()"
@@ -394,6 +397,18 @@ interface TimeEntryRow {
 })
 export class TaskPropertyTime {
   // #region Properties
+  /**
+   * Property trigger
+   *
+   * @description
+   * The time control that anchors the add-time panel.
+   *
+   * @type {Signal<ElementRef<HTMLButtonElement> | undefined>}
+   * @readonly
+   */
+  private readonly trigger: Signal<ElementRef<HTMLButtonElement> | undefined> =
+    viewChild<ElementRef<HTMLButtonElement>>('trigger');
+
   /**
    * Property totalMinutes
    *
@@ -808,6 +823,16 @@ export class TaskPropertyTime {
   // #endregion
 
   // #region Methods
+  /**
+   * Method openPanel
+   *
+   * @description
+   * Opens the time panel through its existing trigger when editing is permitted.
+   */
+  public openPanel(): void {
+    if (!this.disabled() && !this.open()) this.trigger()?.nativeElement.click();
+  }
+
   /**
    * Method format
    *

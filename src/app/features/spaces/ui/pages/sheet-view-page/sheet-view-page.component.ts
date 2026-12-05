@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -91,10 +92,13 @@ import {
 import { VIEW_TASK_WRITER } from '../../../state/view-task-writes/view-task-writer.token';
 import { fieldColumnKey, fieldIdOf } from '../../../utils/sheet-view/sheet-view.util';
 import { injectStatusOrigin } from '../../../utils/status-origin/status-origin.util';
+import { taskLabelKey } from '../../../utils/task-label-key/task-label-key.util';
 import {
   SheetCellEditor,
   type SheetEditorValue,
 } from '../../components/sheet-cell-editor/sheet-cell-editor.component';
+import { SheetCellMenu } from '../../components/sheet-cell-menu/sheet-cell-menu.directive';
+import { SheetDueEditor } from '../../components/sheet-due-editor/sheet-due-editor.component';
 import { SheetSpentCell } from '../../components/sheet-spent-cell/sheet-spent-cell.component';
 
 /**
@@ -202,9 +206,9 @@ function isSheetRow(data: unknown): data is SheetRow {
  * assignees, due date (late icon), estimate, time spent (read for the rendered rows, gap G6),
  * labels, list and the list's custom fields. Headers sort (ascending, descending, none) into the
  * presentation's `sheetSort` or `customFieldSort`. The grid moves with the arrows; a click, Enter
- * or F2 edits the name, the due date, the estimate (a bare number means hours) and the custom
- * fields (`Points` refuses a negative number and stays open); Enter validates, Escape cancels,
- * Tab goes to the next editable cell. Each edit goes through the shared writes
+ * or F2 opens the appropriate editor: typed fields, the due date calendar or a property menu.
+ * The time spent button opens the time panel in task detail. Enter validates typed values, Escape
+ * cancels, and Tab moves to the next editor from a typed field. Edits use the shared writes
  * (`ViewTaskWritesStore.updateFields`, `If-Match`) with a toast and `Undo`; the estimate and custom
  * fields show at once through `SheetViewStore.editFacts`, whose `Undo` puts back the confirmed
  * value the write replaced. A right click, a long press, Shift + F10 or, on phones and touch
@@ -244,7 +248,10 @@ function isSheetRow(data: unknown): data is SheetRow {
     CwStatusIcon,
     CwSwap,
     NgIcon,
+    NgTemplateOutlet,
     SheetCellEditor,
+    SheetCellMenu,
+    SheetDueEditor,
     SheetSpentCell,
     TaskCancelDialog,
     TaskDueDate,
@@ -433,7 +440,7 @@ export class SheetViewPage {
     unknown,
     SheetRow | null
   >({
-    source: (): unknown => this.taskMenu()?.menu().data(),
+    source: (): unknown => this.taskMenu()?.data(),
     computation: (data: unknown, previous?: { value: SheetRow | null }): SheetRow | null =>
       isSheetRow(data) ? data : (previous?.value ?? null),
   });
@@ -450,7 +457,11 @@ export class SheetViewPage {
   protected readonly menuTasks: Signal<readonly TaskSummary[]> = computed(
     (): readonly TaskSummary[] => {
       const row: SheetRow | null = this.menuRow();
-      return row ? [row.task] : [];
+      if (!row) return [];
+      const current: SheetRow | undefined = this.sheet
+        .rows()
+        .find((candidate: SheetRow): boolean => candidate.id === row.id);
+      return [current?.task ?? row.task];
     },
   );
 
@@ -798,8 +809,6 @@ export class SheetViewPage {
     switch (key) {
       case 'name':
         return row.task.name;
-      case 'due':
-        return row.task.due ?? '';
       case 'estimate':
         return row.estimateMinutes ? formatDuration(row.estimateMinutes * 60_000) : '';
       default:
@@ -960,6 +969,26 @@ export class SheetViewPage {
   }
 
   /**
+   * Method availableLabels
+   *
+   * @description
+   * The organization labels plus any labels on this task, which remain removable during a
+   * catalog failure or when the catalog has changed.
+   *
+   * @param {SheetRow} row - The row.
+   * @returns {readonly string[]} The labels offered by the cell's menu.
+   */
+  protected availableLabels(row: SheetRow): readonly string[] {
+    const catalog: readonly string[] = this.store.labels.hasValue()
+      ? this.store.labels.value()
+      : [];
+    const choices: Map<string, string> = new Map<string, string>(
+      [...catalog, ...row.task.labels].map((name: string) => [taskLabelKey(name), name]),
+    );
+    return [...choices.values()];
+  }
+
+  /**
    * Method openMenu
    *
    * @description
@@ -1010,6 +1039,7 @@ export class SheetViewPage {
    * @param {CwCellEditEvent<SheetRow>} event - The edit.
    */
   protected edited(event: CwCellEditEvent<SheetRow>): void {
+    if (!this.list()?.canEdit) return;
     const row: SheetRow = event.row;
     const value: SheetEditorValue = event.value as SheetEditorValue;
     const fieldId: string | null = fieldIdOf(event.key);

@@ -118,9 +118,10 @@ constants belong to the lead):
 The `Board` view (`ui/pages/board-view-page`, `App.dc.html` lines 716-773, logic lines 6343-6377,
 column menu lines 7314-7323) files the list's tasks into status columns with `cw-kanban`.
 
-The List, Board, Gantt and Sheet views keep the last displayed status for 900 ms when a change remounts
-a row, card or edited cell. A new task, a new list or a later visit starts with its current icon.
-The Activity feed animates the destination of a status change that arrived within the last 1.5 s.
+The List, Board, Gantt and Sheet views show the new status immediately. For 900 ms they retain
+the previous icon as the starting point of the transition if a row, card or edited cell is mounted
+again. A new task, a new list or a later visit starts with its current icon. The Activity feed
+animates a status change whose event timestamp is less than 1.5 s behind the browser clock.
 
 - `BOARD_VIEW_PROVIDERS` provides `TaskStatusChangesStore`, `ListTasksApi`, `ListTasksStore` and
   `BoardViewStore` (`state/board-view`). The page reads the tasks with `ListTasksStore.load`
@@ -141,6 +142,8 @@ The Activity feed animates the destination of a status change that arrived withi
   are the page's card template, not `cw-task-card` (a button with its own frame, which cannot sit
   in the board's focusable card). With the `…` slot, the brick keeps the card's right edge free
   for the button (`@cadenway/ui` 0.20.1), so it never covers the priority word.
+  The card shows up to two assignee avatars and a count for the others. The avatar group exposes
+  their names. Labels also show up to two names and keep the remaining count visible in a narrow card.
 - A drop in another column, with the mouse or the brick's keyboard move (Space, arrows, Space;
   Escape cancels), moves the card at once (`BoardViewStore.stage`: a waiting move per task, kept
   with the task it started from, which a read of the tasks never replaces) and writes it through
@@ -234,7 +237,9 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   `aria-level`) and its `milestone` mark. A row shows the status, name, key and duration
   (`Milestone` for a milestone, `—` without a date); the name cell also reads
   `Assigned to <names>` for assistive technologies, since the assignees' avatars after the bar
-  (`cwTimelineBarLabel`) are decorative. A task bar runs from its start date (when it is not
+  (`cwTimelineBarLabel`) are decorative. In the compact layout, the duration column is hidden
+  and the key remains available to screen readers so the task name has space. The name's title
+  gives its full text. A task bar runs from its start date (when it is not
   after the due date) to its due date. A dated milestone appears as a diamond centered on its
   due date at every scale. A task without a due date offers `Schedule`. The bar
   fill is `taskProgress`: done 100 %, cancelled 0, then the closed share of the subtasks, then of
@@ -339,10 +344,14 @@ for a text).
   (`LAYOUT_TOOLS.table`), and a grouping kept in the view's configuration, a saved view's
   included, is ignored there without error (it still applies on the other layouts). The rows are
   not selectable: the mockup's sheet has no checkbox column and no selection bar.
-- Inline edits (`editOn="click"`, the mockup's `Click a cell to edit it`): a click, Enter or F2 on
-  the name, due date, estimate (a bare number is hours, `parseDuration`) and custom fields (`Points` refuses a negative number and stays open
-  with `aria-invalid`); Enter validates, Escape cancels, Tab goes to the next editable cell. Each
-  goes through `ViewTaskWritesStore.updateFields` (`If-Match`) with a toast and `Undo`; the
+- In an editable list, clicking a cell, pressing Enter or pressing F2 opens its editor.
+  Status, priority, assignees and list reuse the task menu. Labels allow multiple selections.
+  The due date opens a calendar, and time spent opens the task's time panel. The name, estimate
+  (a bare number is hours) and custom fields use typed inputs. A negative sprint points value
+  keeps the input open with `aria-invalid`. Enter commits, Escape cancels, and Tab advances from
+  a typed input. Read-only lists expose task details and personal or clipboard actions in the
+  context menu. Typed values and dates go through `ViewTaskWritesStore.updateFields`
+  (`If-Match`) with a toast and `Undo`; the
   reader shows the name and the due date at once, `SheetViewStore.editFacts` the estimate and the
   custom fields until a read reaches the version the write returned (dropped at once when a read
   answered before the write already reached it). Their `Undo` puts back the confirmed value the
@@ -758,8 +767,10 @@ stays because the week view exists and has no other pointer control (the M and S
 - The store is the page's `VIEW_TASK_WRITER`: `ViewTaskWritesStore` writes through the read that
   shows the task (the grid's read once it holds it), so the menu's writes and the reschedules show
   at once. Every answered or uncertain write then reads both again, keeping the pending patches
-  (and their `Undo`) until a read reaches their version. A failed first grid read fails to the route's error boundary; a
-  failed refresh shows `The tasks could not be refreshed.` with `Retry`. The panel is a secondary
+  (and their `Undo`) until a read reaches their version. A failed first grid read reaches the
+  route's error boundary. A temporary refresh failure keeps the last confirmed rows and shows
+  `The tasks could not be refreshed.` with `Retry`. If either read confirms a loss of access,
+  both the grid and the panel clear their data and show the route's access-denied state. The panel is a secondary
   read, shown only once it answered the current list and query: skeleton while it reads (after a
   filter change too, without the previous query's tasks), inline error with `Retry` (alone when
   the new query failed), `All tasks have a due date.` when it has no task, `No task` when the
@@ -1176,10 +1187,9 @@ text file to the browser's download through a temporary object URL (false when t
   open list.
 - A row: a click on the name, Enter or the `…` button opens the task's detail over the view
   (Task's `TaskDetailOpener`, `?task=<KEY>` merged into the address, the row as the header's
-  preview; `App.dc.html` line 695); a milestone of the overview opens it the same way; the right click, the Menu key, Shift F10
-  or a long press anywhere in the task row (`App.dc.html` line 659; the view hands a right click
-  or a key the cells' triggers do not handle to the row's `…` trigger, in the capture phase) open
-  the menu of the task, or of the selection when the row belongs to
+  preview; `App.dc.html` line 695); a milestone of the overview opens it the same way. The table's
+  `rowContextMenu` opens on right click, the Menu key, Shift F10 or a long press, including on
+  cell padding (`App.dc.html` line 659). It acts on the task, or on the selection when the row belongs to
   a selection of several tasks: `Open`, `Status` (by category, with hints; `Cancelled` asks one
   reason for the tasks not cancelled already), `Priority`, `Assign` (ticked when every task
   has the person, picking them again removes them), `Move to`, `Remind me tomorrow morning`
@@ -1197,7 +1207,10 @@ text file to the browser's download through a temporary object URL (false when t
   groups' selections. A partial selection shows the mixed state. Selecting a group reads its
   remaining pages with the active filters before applying the selection, including when the group
   is folded. Nested child rows follow their individual checkboxes and join group selection when
-  the view shows subtasks separately. Empty groups have a disabled checkbox.
+  the view shows subtasks separately. Empty groups have a disabled checkbox. Escape cancels a
+  pending selection and its page request, even when no task is checked yet. A refresh waits for
+  an active group selection and reads previously complete groups to the end so that an inserted
+  row cannot displace a selected task beyond the loaded pages. Changing the query clears its selection.
 - The row menu (`cw-task-menu`) and the selection bar
   write through `ViewTaskWritesStore` and `ListRowsStore.act` (`withViewTaskWrites`), which sends
   Task's `TaskActionsApi.bulk`: chunks
@@ -1295,9 +1308,6 @@ gateway checks them and `ORGANIZATION_PIN_OPERATIONS` lists them.
 
 ## Known gaps
 
-- `cw-data-table` has no row-level context menu input: the `List` view delegates row clicks and
-  keys outside the cells' triggers to the row's `…` trigger. A row context-menu input in
-  `@cadenway/ui` is the lasting fix.
 - Task summaries (`queryListTasks`) carry no cancellation note: the `Undo` of a change from
   `Cancelled` puts back the note only when this view recorded it (a cancellation made here);
   otherwise it restores the reason without a note.

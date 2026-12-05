@@ -16,18 +16,17 @@ import { parseDuration } from '@cadenway/ui/components/time-tracker';
  *
  * @description
  * What a sheet cell editor reads: a text (name, text field), a duration (the estimate, a bare
- * number being hours), a number (numeric field) or a calendar date (due date).
+ * number being hours) or a number (numeric field).
  *
- * @type {'text' | 'duration' | 'number' | 'date'}
+ * @type {'text' | 'duration' | 'number'}
  */
-export type SheetEditorKind = 'text' | 'duration' | 'number' | 'date';
+export type SheetEditorKind = 'text' | 'duration' | 'number';
 
 /**
  * Type SheetEditorValue
  *
  * @description
- * A validated value: a text, minutes for a duration, a number, a `YYYY-MM-DD` date, or null for
- * an emptied cell (which clears the value).
+ * A validated value: text, minutes for a duration, a number, or null for an emptied cell.
  *
  * @type {string | number | null}
  */
@@ -88,8 +87,6 @@ export function parseSheetValue(
       const value: number = Number(trimmed.replace(',', '.'));
       return Number.isFinite(value) && (!rules.nonNegative || value >= 0) ? value : undefined;
     }
-    case 'date':
-      return /^\d{4}-\d{2}-\d{2}$/u.test(trimmed) ? trimmed : undefined;
   }
 }
 

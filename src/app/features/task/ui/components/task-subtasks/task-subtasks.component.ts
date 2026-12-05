@@ -2,9 +2,11 @@ import type { StatusKey } from '@cadenway/contracts';
 import {
   Component,
   computed,
-  type ElementRef,
+  ElementRef,
+  inject,
   input,
   type InputSignal,
+  type OnChanges,
   output,
   type OutputEmitterRef,
   type Signal,
@@ -93,11 +95,9 @@ export interface TaskSubtaskRow {
  *
  * @description
  * The `Subtasks` tab (`App.dc.html` lines 2272-2302): `Subtasks` with `<done> / <n> done` and its
- * bar, one row per subtask (focusable; Enter, Space or a click opens it, named `Open <key> ·
- * <name>`) with its status button (advances to the next status, named `<status> · move to
- * “<next>”`), its name, its own subtask count, key, assignees, due date and priority icon; the
- * empty text; the add field (Enter creates, the field empties) and, instead of it at a limit,
- * the 3-level or 25-subtask message. Read-only without edit rights (no status button, no field).
+ * bar, and a named open button covering each row. A separate button advances the status
+ * when permitted. Each row shows the name, subtask count, key, assignees, due date and priority.
+ * The add field creates on Enter unless the depth or count limit has been reached.
  */
 @Component({
   selector: 'cw-task-subtasks',
@@ -105,7 +105,7 @@ export interface TaskSubtaskRow {
   host: { class: 'flex flex-col gap-2' },
   templateUrl: './task-subtasks.component.html',
 })
-export class TaskSubtasks {
+export class TaskSubtasks implements OnChanges {
   // #region Properties
   /**
    * Property rows
@@ -240,9 +240,39 @@ export class TaskSubtasks {
    */
   private readonly newSubtask: Signal<ElementRef<HTMLInputElement> | undefined> =
     viewChild<ElementRef<HTMLInputElement>>('newSubtask');
+
+  /**
+   * Property host
+   *
+   * @description
+   * Bounds the focus check to this subtask list.
+   *
+   * @type {ElementRef<HTMLElement>}
+   * @readonly
+   */
+  private readonly host: ElementRef<HTMLElement> = inject<ElementRef<HTMLElement>>(ElementRef);
   // #endregion
 
   // #region Methods
+  /**
+   * Method ngOnChanges
+   *
+   * @description
+   * Moves focus to the same subtask before its focused status action is removed.
+   */
+  public ngOnChanges(): void {
+    const host: HTMLElement = this.host.nativeElement;
+    const active: Element | null = host.ownerDocument.activeElement;
+    const id: string | null | undefined = active?.getAttribute('data-advance-subtask');
+    if (!active || !id || !host.contains(active)) return;
+    const row: TaskSubtaskRow | undefined = this.rows().find(
+      (candidate: TaskSubtaskRow): boolean => candidate.task.id === id,
+    );
+    if (row && (!row.canAdvance || !this.canEdit())) {
+      active.closest('li')?.querySelector<HTMLButtonElement>('[data-subtask-open]')?.focus();
+    }
+  }
+
   /**
    * Method focusNew
    *
@@ -278,36 +308,6 @@ export class TaskSubtasks {
    */
   protected countTitle(count: number): string {
     return $localize`:@@task.subtasks.count:${count}:count: subtasks`;
-  }
-
-  /**
-   * Method rowKey
-   *
-   * @description
-   * Enter or Space on the row itself opens the subtask.
-   *
-   * @param {KeyboardEvent} event - The key event.
-   * @param {TaskSummary} task - The subtask.
-   */
-  protected rowKey(event: KeyboardEvent, task: TaskSummary): void {
-    if (event.target !== event.currentTarget) return;
-    if (event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    this.opened.emit(task);
-  }
-
-  /**
-   * Method advance
-   *
-   * @description
-   * Emits the status advance without opening the row.
-   *
-   * @param {MouseEvent} event - The click.
-   * @param {TaskSummary} task - The subtask.
-   */
-  protected advance(event: MouseEvent, task: TaskSummary): void {
-    event.stopPropagation();
-    this.advanced.emit(task);
   }
 
   /**

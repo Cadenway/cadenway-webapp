@@ -18,6 +18,7 @@ import {
 } from '@features/task';
 import { TaskApi } from '@features/task/data-access/services/task-api/task-api.service';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
+import { AccessDeniedRouteError, UnavailableRouteError } from '@shared/route-errors';
 
 import { ListTasksApi } from '../../data-access/services/list-tasks-api/list-tasks-api.service';
 import type {
@@ -392,6 +393,53 @@ describe('ListRowsStore', () => {
     ]);
   });
 
+  it.each(['scrolling', 'group selection'])(
+    'clears the old selection scope and rechecks list access after a 403 during %s',
+    async (source: string) => {
+      const first: TaskSummary[] = Array.from({ length: LIST_PAGE_SIZE }, (_, index) =>
+        task(`CAD-${String(index + 1)}`, 'todo'),
+      );
+      page
+        .mockResolvedValueOnce(pageOf(first, 'next'))
+        .mockRejectedValueOnce(new UnavailableRouteError(403, null));
+      groups.mockResolvedValueOnce([{ value: 'todo', count: first.length + 1 }]);
+      const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+      await settle();
+      expect(store.groupSelectionRows().get('todo')).toHaveLength(first.length);
+      expect(store.queryKey()).not.toBeNull();
+      let rejectRecheck: (error: Error) => void = () => undefined;
+      groups.mockImplementationOnce(
+        () =>
+          new Promise<readonly TaskGroupCount[]>((_resolve, reject) => {
+            rejectRecheck = reject;
+          }),
+      );
+
+      if (source === 'scrolling') store.loadMore();
+      else await expect(store.loadGroupForSelection('todo')).resolves.toBeNull();
+      await settle();
+
+      expect(groups).toHaveBeenCalledTimes(2);
+      expect(store.primary.isLoading()).toBe(true);
+      expect(store.queryKey()).toBeNull();
+      expect(store.groupSelectionRows().size).toBe(0);
+      expect(store.rows()).toEqual([]);
+      expect(store.hasCurrentSnapshot()).toBe(false);
+      expect(store.moreFailed()).toBe(false);
+
+      const denial: AccessDeniedRouteError = new AccessDeniedRouteError({
+        kind: 'list',
+        id: byStatus.listId,
+        name: null,
+        ownerName: null,
+      });
+      rejectRecheck(denial);
+      await settle();
+      expect(() => store.primary.value()).toThrow(expect.objectContaining({ cause: denial }));
+      expect(store.rows()).toEqual([]);
+    },
+  );
+
   it('stops at a repeated cursor and can retry from the last successful page', async () => {
     groups.mockResolvedValue([{ value: 'cancelled', count: 3 }]);
     page
@@ -457,6 +505,112 @@ describe('ListRowsStore', () => {
     ]);
   });
 
+  it('keeps every selected member of a completed group when a new task shifts its last page', async () => {
+    const original: TaskSummary[] = Array.from({ length: LIST_PAGE_SIZE * 2 }, (_, index) =>
+      task(`CAD-${String(index + 1)}`, 'todo'),
+    );
+    const newcomer: TaskSummary = task('CAD-new', 'todo');
+    let serverTasks: readonly TaskSummary[] = original;
+    groups.mockImplementation(() =>
+      Promise.resolve([{ value: 'todo', count: serverTasks.length }]),
+    );
+    page.mockImplementation((_listId, _query, _group, cursor) => {
+      const start: number = cursor === null ? 0 : Number(cursor);
+      const end: number = start + LIST_PAGE_SIZE;
+      return Promise.resolve(
+        pageOf(serverTasks.slice(start, end), end < serverTasks.length ? String(end) : null),
+      );
+    });
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+    const selection: Set<string> = new Set<string>(
+      (await store.loadGroupForSelection('todo'))?.map((row: ListRow): string => row.id),
+    );
+    expect(selection.size).toBe(original.length);
+
+    const updatedLast: TaskSummary = { ...original[original.length - 1], version: 12 };
+    serverTasks = [newcomer, ...original.slice(0, -1), updatedLast];
+    store.reload();
+    await settle();
+
+    const targets: TaskSummary[] = store
+      .rows()
+      .filter((row: ListRow): boolean => selection.has(row.id))
+      .map((row: ListRow): TaskSummary => row.task);
+    expect(targets.map((target: TaskSummary): string => target.key)).toEqual(
+      original.map((item: TaskSummary): string => item.key),
+    );
+    expect(store.hasUnloadedGroupMembers('todo')).toBe(false);
+    await store.act(targets, { type: 'priority', priority: 'urgente' });
+    expect(bulk).toHaveBeenLastCalledWith(
+      targets.map((target: TaskSummary) => ({ taskKey: target.key, version: target.version })),
+      { type: 'priority', priority: 'urgente' },
+      expect.any(Function),
+    );
+  });
+
+  it('preserves the prior group when refreshed pagination repeats a cursor and retries cleanly', async () => {
+    const first: TaskSummary[] = Array.from({ length: LIST_PAGE_SIZE }, (_, index) =>
+      task(`CAD-${String(index + 1)}`, 'todo'),
+    );
+    const last: TaskSummary = task('CAD-last', 'todo');
+    let remainingPage: ListTaskPage = pageOf([last]);
+    groups.mockResolvedValue([{ value: 'todo', count: first.length + 1 }]);
+    page.mockImplementation((_listId, _query, _group, cursor) =>
+      Promise.resolve(cursor === null ? pageOf(first, 'next') : remainingPage),
+    );
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+    expect(await store.loadGroupForSelection('todo')).toHaveLength(first.length + 1);
+
+    remainingPage = pageOf([], 'next');
+    store.reload();
+    await settle();
+    expect(store.primary.error()).toMatchObject({ message: 'Group pagination repeated a cursor' });
+    expect(store.groupSelectionRows().get('todo')).toHaveLength(first.length + 1);
+
+    remainingPage = pageOf([]);
+    groups.mockResolvedValue([{ value: 'todo', count: first.length }]);
+    store.reload();
+    await settle();
+    expect(store.primary.error()).toBeUndefined();
+    expect(store.groupSelectionRows().get('todo')).toHaveLength(first.length);
+    expect(rowOf(store, last.key)).toBeUndefined();
+  });
+
+  it('queues a background refresh until a multipage group selection finishes', async () => {
+    const first: TaskSummary[] = Array.from({ length: LIST_PAGE_SIZE }, (_, index) =>
+      task(`CAD-${String(index + 1)}`, 'todo'),
+    );
+    const last: TaskSummary = task('CAD-last', 'todo');
+    groups.mockResolvedValue([{ value: 'todo', count: first.length + 1 }]);
+    let finishPage: (answer: ListTaskPage) => void = () => undefined;
+    page
+      .mockResolvedValueOnce(pageOf(first, 'next'))
+      .mockImplementationOnce(
+        () =>
+          new Promise<ListTaskPage>((resolve) => {
+            finishPage = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(pageOf(first, 'next'))
+      .mockResolvedValueOnce(pageOf([last]));
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+    const selection: Promise<readonly ListRow[] | null> = store.loadGroupForSelection('todo');
+    await Promise.resolve();
+
+    store.reload();
+    await settle();
+    expect(page).toHaveBeenCalledTimes(2);
+    finishPage(pageOf([last]));
+
+    expect(await selection).toHaveLength(first.length + 1);
+    await settle();
+    expect(page).toHaveBeenCalledTimes(4);
+    expect(store.groupSelectionRows().get('todo')).toHaveLength(first.length + 1);
+  });
+
   it('discards a late group page after the list query changes', async () => {
     groups.mockResolvedValue([{ value: 'cancelled', count: 2 }]);
     let finishGroup: (page: ListTaskPage) => void = () => undefined;
@@ -475,6 +629,7 @@ describe('ListRowsStore', () => {
     await Promise.resolve();
     const pendingSignal: AbortSignal | undefined = page.mock.calls[1][5];
     const filtered: ListTaskQuery = { ...query, search: 'updated' };
+    store.reload();
     store.load({
       ...byStatus,
       query: filtered,
@@ -486,12 +641,47 @@ describe('ListRowsStore', () => {
     expect(pendingSignal?.aborted).toBe(true);
     expect(await members).toBeNull();
     expect(store.groupSelectionBusy()).toBe(false);
+    expect(page).toHaveBeenCalledTimes(3);
     expect(
       store
         .groupSelectionRows()
         .get('cancelled')
         ?.map((row: ListRow): string => row.id),
     ).toEqual(['CAD-filtered']);
+  });
+
+  it('cancels the current group read and allows a new selection at the same cursor', async () => {
+    groups.mockResolvedValue([{ value: 'cancelled', count: 2 }]);
+    let finishCancelled: (answer: ListTaskPage) => void = () => undefined;
+    page
+      .mockResolvedValueOnce(pageOf([task('CAD-470', 'cancelled')], 'next'))
+      .mockImplementationOnce(
+        () =>
+          new Promise<ListTaskPage>((resolve) => {
+            finishCancelled = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(pageOf([task('CAD-471', 'cancelled')]));
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+    const cancelled: Promise<readonly ListRow[] | null> = store.loadGroupForSelection('cancelled');
+    await Promise.resolve();
+    const pendingSignal: AbortSignal | undefined = page.mock.calls[1][5];
+
+    store.cancelGroupSelection();
+
+    expect(store.groupSelectionBusy()).toBe(false);
+    expect(pendingSignal?.aborted).toBe(true);
+    const selected: readonly ListRow[] | null = await store.loadGroupForSelection('cancelled');
+    expect(selected?.map((row: ListRow): string => row.id)).toEqual(['CAD-470', 'CAD-471']);
+    finishCancelled(pageOf([task('CAD-stale', 'cancelled')]));
+    expect(await cancelled).toBeNull();
+    expect(rowOf(store, 'CAD-stale')).toBeUndefined();
+    expect(page.mock.calls.map((call: Parameters<PageRead>) => call[3])).toEqual([
+      null,
+      'next',
+      'next',
+    ]);
   });
 
   it('counts subtasks as group members only when they are listed separately', async () => {
@@ -1100,6 +1290,37 @@ describe('ListRowsStore', () => {
     await settle();
     expect(store.primary.error()).toBeUndefined();
     expect(store.rows()).toHaveLength(1);
+  });
+
+  it('discards the snapshot and selection scope when a refresh confirms access was revoked', async () => {
+    const store: InstanceType<typeof ListRowsStore> = setup(flat);
+    await settle();
+    expect(store.rows()).toHaveLength(1);
+    expect(store.queryKey()).not.toBeNull();
+    const denial: AccessDeniedRouteError = new AccessDeniedRouteError({
+      kind: 'list',
+      id: 'sprint-14',
+      name: null,
+      ownerName: null,
+    });
+    page.mockRejectedValueOnce(denial);
+
+    store.reload();
+    await settle();
+
+    expect(store.rows()).toEqual([]);
+    expect(store.hasCurrentSnapshot()).toBe(false);
+    expect(store.queryKey()).toBeNull();
+    expect(store.initialLoading()).toBe(false);
+    expect(store.empty()).toBe(false);
+    expect(store.primary.error()).toBe(denial);
+    expect(() => store.primary.value()).toThrow(expect.objectContaining({ cause: denial }));
+
+    store.reload();
+    await settle();
+
+    expect(store.queryKey()).not.toBeNull();
+    expect(store.rows().map((row: ListRow): string => row.id)).toEqual([cad482.key]);
   });
 
   it('does not count loaded folded rows toward the reload depth', async () => {

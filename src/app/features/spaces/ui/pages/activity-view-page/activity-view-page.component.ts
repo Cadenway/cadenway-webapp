@@ -847,7 +847,7 @@ export class ActivityViewPage {
       case 'create':
         return { ...base, verb: $localize`:@@spaces.activity.created:created the task` };
       case 'status': {
-        // The mockup animates arrivals for 1.5 s. Paged history keeps its recorded shapes.
+        // Use the event timestamp so reading older pages never replays their status changes.
         const age: number = Date.now() - Date.parse(entry.at);
         return {
           ...base,

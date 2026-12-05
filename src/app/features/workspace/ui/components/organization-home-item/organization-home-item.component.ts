@@ -34,7 +34,6 @@ import { WORKSPACE_CONTEXT } from '../../../ports/workspace-context/workspace-co
       <a
         cwAppRailItem
         [variant]="url ? 'default' : 'primary'"
-        class="overflow-hidden"
         [routerLink]="link()"
         [tooltip]="workspace.organization().name"
         data-testid="settings-organization-home"

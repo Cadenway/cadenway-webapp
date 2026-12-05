@@ -227,6 +227,28 @@ export class TaskMenu {
   );
 
   /**
+   * Property currentListName
+   *
+   * @description
+   * The current list when the list property is opened directly from a cell.
+   *
+   * @type {InputSignal<string | null>}
+   * @readonly
+   */
+  public readonly currentListName: InputSignal<string | null> = input<string | null>(null);
+
+  /**
+   * Property readOnly
+   *
+   * @description
+   * Whether the task's mutating actions are unavailable in this view.
+   *
+   * @type {InputSignal<boolean>}
+   * @readonly
+   */
+  public readonly readOnly: InputSignal<boolean> = input(false);
+
+  /**
    * Property openRequested
    *
    * @description
@@ -357,6 +379,68 @@ export class TaskMenu {
    * @readonly
    */
   public readonly menu: Signal<CwMenu> = viewChild.required<CwMenu>('menu');
+
+  /**
+   * Property statusMenu
+   *
+   * @description
+   * The status picker.
+   *
+   * @type {Signal<CwMenu>}
+   * @readonly
+   */
+  private readonly statusMenu: Signal<CwMenu> = viewChild.required<CwMenu>('statusMenu');
+
+  /**
+   * Property priorityMenu
+   *
+   * @description
+   * The priority picker.
+   *
+   * @type {Signal<CwMenu>}
+   * @readonly
+   */
+  private readonly priorityMenu: Signal<CwMenu> = viewChild.required<CwMenu>('priorityMenu');
+
+  /**
+   * Property peopleMenu
+   *
+   * @description
+   * The assignees picker.
+   *
+   * @type {Signal<CwMenu>}
+   * @readonly
+   */
+  private readonly peopleMenu: Signal<CwMenu> = viewChild.required<CwMenu>('peopleMenu');
+
+  /**
+   * Property moveMenu
+   *
+   * @description
+   * The destination picker.
+   *
+   * @type {Signal<CwMenu>}
+   * @readonly
+   */
+  private readonly moveMenu: Signal<CwMenu> = viewChild.required<CwMenu>('moveMenu');
+
+  /**
+   * Property data
+   *
+   * @description
+   * The row supplied to an independently opened property menu or the task menu.
+   *
+   * @type {Signal<unknown>}
+   * @readonly
+   */
+  public readonly data: Signal<unknown> = computed(
+    (): unknown =>
+      this.statusMenu().data() ??
+      this.priorityMenu().data() ??
+      this.peopleMenu().data() ??
+      this.moveMenu().data() ??
+      this.menu().data(),
+  );
 
   /**
    * Property priorities
@@ -526,6 +610,28 @@ export class TaskMenu {
   // #endregion
 
   // #region Methods
+  /**
+   * Method propertyMenu
+   *
+   * @description
+   * The status, priority, assignees or destination menu, opened directly from a sheet cell.
+   *
+   * @param {'status' | 'priority' | 'people' | 'list'} property - The property to edit.
+   * @returns {CwMenu} The menu for that property.
+   */
+  public propertyMenu(property: 'status' | 'priority' | 'people' | 'list'): CwMenu {
+    switch (property) {
+      case 'status':
+        return this.statusMenu();
+      case 'priority':
+        return this.priorityMenu();
+      case 'people':
+        return this.peopleMenu();
+      case 'list':
+        return this.moveMenu();
+    }
+  }
+
   /**
    * Method personLabel
    *

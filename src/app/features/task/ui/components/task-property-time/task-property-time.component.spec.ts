@@ -121,6 +121,25 @@ describe('TaskPropertyTime', () => {
     expect(document.querySelector('[aria-label="Time spent against the estimate"]')).not.toBeNull();
   });
 
+  it('opens the panel on request and keeps it open on repeated requests', async () => {
+    fixture.componentInstance.openPanel();
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+
+    fixture.componentInstance.openPanel();
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+  });
+
+  it('does not open the panel when editing is disabled', async () => {
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    fixture.componentInstance.openPanel();
+    await fixture.whenStable();
+
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+  });
+
   it('adds a shortcut at once', async () => {
     await openPanel();
     buttonNamed('+ 15 min')?.click();

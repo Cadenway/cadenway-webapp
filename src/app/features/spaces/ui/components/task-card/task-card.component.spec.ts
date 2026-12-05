@@ -2,7 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { personOf, type TaskSummary } from '@features/task';
+import { type Person, personOf, type TaskSummary } from '@features/task';
 
 import { TaskCard } from './task-card.component';
 
@@ -80,8 +80,26 @@ describe('TaskCard', () => {
     expect(text).toContain('Auth');
     expect(text).toContain('Design');
     expect(text).toContain('2/3');
-    expect(card.querySelector('[title="Inès Robert"]')?.textContent.trim()).toBe('IR');
+    expect(
+      card.querySelector('[title="Inès Robert"] [aria-hidden="true"]')?.textContent.trim(),
+    ).toBe('IR');
     expect(card.querySelector('[title="Camille Martin"]')).toBeNull();
+  });
+
+  it('keeps additional assignees accessible in the overflow count', () => {
+    const people: Person[] = Array.from({ length: 20 }, (_, index) =>
+      personOf(`u-${String(index)}`, `Member ${String(index)}`),
+    );
+    const card: HTMLButtonElement = render(
+      { ...cad482, assigneeIds: people.map((person) => person.id) },
+      { people },
+    );
+    const hiddenNames: string = people
+      .slice(2)
+      .map((person) => person.name)
+      .join(', ');
+    const overflow: Element | null = card.querySelector(`cw-avatar-group [title="${hiddenNames}"]`);
+    expect(overflow?.querySelector('[aria-hidden="true"]')?.textContent).toBe('+18');
   });
 
   it('falls back on the checklist and shows nothing without either', () => {

@@ -3,7 +3,7 @@
   class="h-full w-full min-w-0 bg-transparent text-sm outline-none aria-invalid:text-destructive"
   [class.text-right]="alignEnd()"
   [class.tabular-nums]="alignEnd()"
-  [type]="kind() === 'date' ? 'date' : 'text'"
+  type="text"
   [attr.inputmode]="kind() === 'number' ? 'decimal' : null"
   [value]="value()"
   [attr.aria-label]="label()"

@@ -77,6 +77,7 @@ describe('TaskPropertiesPanel', () => {
   let canEdit: WritableSignal<boolean>;
   let update: Mock;
   let request: Mock;
+  let takeTime: Mock;
   let toasts: { show: Mock; error: Mock };
 
   beforeEach(async () => {
@@ -84,6 +85,7 @@ describe('TaskPropertiesPanel', () => {
     canEdit = signal(true);
     update = vi.fn(() => Promise.resolve(true));
     request = vi.fn();
+    takeTime = vi.fn(() => false);
     toasts = { show: vi.fn(), error: vi.fn() };
     const none: () => WritableSignal<null> = () => signal(null);
     TestBed.configureTestingModule({
@@ -118,7 +120,7 @@ describe('TaskPropertiesPanel', () => {
           },
         },
         { provide: CwToastService, useValue: toasts },
-        { provide: TaskDetailOpener, useValue: { open: vi.fn() } },
+        { provide: TaskDetailOpener, useValue: { open: vi.fn(), takeTime } },
         { provide: LIST_DIRECTORY, useValue: { lists: signal([]) } },
         { provide: WORKSPACE_CONTEXT, useValue: { user: signal({ id: 'u1' }) } },
       ],
@@ -186,6 +188,15 @@ describe('TaskPropertiesPanel', () => {
     ]);
     expect(document.body.textContent).toContain('Time in status');
     expect(document.body.textContent).toContain('1 / 3 done');
+  });
+
+  it('opens the requested time panel after the selected task is shown', async () => {
+    takeTime.mockImplementation((key: string) => key === 'CAD-483');
+    task.set(taskAt({ id: 'CAD-483', key: 'CAD-483' }));
+    await fixture.whenStable();
+
+    expect(takeTime).toHaveBeenCalledWith('CAD-483');
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
   });
 
   it('leaves out the estimate, the approval and the time in status for a milestone', async () => {

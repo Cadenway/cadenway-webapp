@@ -35,14 +35,14 @@
               {{ current.name.charAt(0).toUpperCase() }}
             }
           </span>
-          {{ current.name }}
+          <span class="max-w-48 truncate" [title]="current.name">{{ current.name }}</span>
         } @else {
           <div cwSkeleton class="h-3 w-16"></div>
           <span class="sr-only" i18n="@@core.ui-labels.spinner.loading">Loading</span>
         }
       </a>
     }
-    <span cwBreadcrumbPage class="max-w-48 truncate">{{ list().name }}</span>
+    <span cwBreadcrumbPage class="max-w-48 truncate" [title]="list().name">{{ list().name }}</span>
   </nav>
 </div>
 
@@ -62,7 +62,8 @@
         <ng-icon [name]="icon()" size="1.125rem" aria-hidden="true" />
       </button>
       <h1
-        class="min-w-0 truncate text-2xl font-semibold tracking-tight"
+        class="line-clamp-2 min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere"
+        [title]="list().name"
         tabindex="-1"
         data-route-focus
         data-testid="list-title"
@@ -101,7 +102,7 @@
     @if (list().sprint?.goal; as goal) {
       <p class="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="list-goal">
         <ng-icon name="phosphorTargetBold" class="shrink-0" size="1rem" aria-hidden="true" />
-        <span class="truncate">{{ goal }}</span>
+        <span class="line-clamp-2 min-w-0 wrap-anywhere" [title]="goal">{{ goal }}</span>
         @if (dialogs().includes('sprint-report')) {
           <button
             cwButton

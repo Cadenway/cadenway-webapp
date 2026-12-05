@@ -560,7 +560,7 @@ export class CalendarViewPage {
    * @constructor
    */
   public constructor() {
-    if (this.calendar.primary.error()) this.calendar.primary.reload();
+    if (this.calendar.primaryError()) this.calendar.reload();
     this.calendar.load(
       computed((): CalendarRead => ({ listId: this.listId(), query: this.view.taskQuery() })),
     );

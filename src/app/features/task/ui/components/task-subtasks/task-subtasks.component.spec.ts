@@ -88,16 +88,31 @@ describe('TaskSubtasks', () => {
     const host: HTMLElement = fixture.nativeElement as HTMLElement;
     const icon: Element | null = host.querySelector('cw-status-icon');
     expect(icon?.getAttribute('data-status')).toBe('testing');
+    const opener: HTMLButtonElement | null = host.querySelector(
+      'button[aria-label="Open CAD-7 · Ship"]',
+    );
+    const advance: HTMLButtonElement | null = host.querySelector(
+      'button[aria-label="Move to done"]',
+    );
+    advance?.focus();
+    expect(document.activeElement).toBe(advance);
     fixture.componentRef.setInput('rows', [
       { ...row, status: 'done', canAdvance: false, advanceLabel: 'Done' },
     ]);
     await fixture.whenStable();
     expect(host.querySelector('[role="img"][aria-label="Done"] cw-status-icon')).toBe(icon);
     expect(icon?.getAttribute('data-status')).toBe('done');
+    expect(document.activeElement).toBe(opener);
     fixture.componentRef.setInput('rows', [row]);
     await fixture.whenStable();
     expect(host.querySelector('cw-status-icon')).toBe(icon);
     expect(host.querySelector('button[aria-label="Move to done"]')).not.toBeNull();
+    field.focus();
+    fixture.componentRef.setInput('rows', [
+      { ...row, status: 'done', canAdvance: false, advanceLabel: 'Done' },
+    ]);
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(field);
   });
 
   it('keeps a name typed while the creation was being saved', () => {

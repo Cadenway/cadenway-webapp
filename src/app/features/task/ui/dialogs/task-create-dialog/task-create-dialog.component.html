@@ -28,6 +28,7 @@
           type="button"
           variant="outline"
           size="xs"
+          class="min-w-0 max-w-full"
           [cwMenuTriggerFor]="lists"
           [disabled]="store.destinationsLoading()"
           data-testid="task-create-destination"
@@ -38,14 +39,16 @@
             aria-hidden="true"
           />
           @if (store.destination(); as destination) {
-            <span class="truncate">{{ destination.spaceName }}</span>
+            <span class="truncate" [title]="destination.spaceName">{{
+              destination.spaceName
+            }}</span>
             <ng-icon
               name="phosphorCaretRightBold"
               size="0.75rem"
               class="text-muted-foreground"
               aria-hidden="true"
             />
-            <span class="truncate">{{ destination.listName }}</span>
+            <span class="truncate" [title]="destination.listName">{{ destination.listName }}</span>
           } @else {
             <span i18n="@@task.create.no-list">No list</span>
           }
@@ -65,10 +68,14 @@
               (triggered)="store.chooseList(destination.listId)"
             >
               <ng-icon name="phosphorListBulletsBold" aria-hidden="true" />
-              <span class="truncate">{{ destination.listName }}</span>
-              <span class="ml-auto pl-3 text-xs text-muted-foreground">{{
-                destination.spaceName
+              <span class="truncate" [title]="destination.listName">{{
+                destination.listName
               }}</span>
+              <span
+                class="ml-auto truncate pl-3 text-xs text-muted-foreground"
+                [title]="destination.spaceName"
+                >{{ destination.spaceName }}</span
+              >
             </button>
           }
         </cw-menu>
@@ -85,13 +92,13 @@
         type="button"
         variant="outline"
         size="xs"
-        class="h-7"
+        class="h-7 min-w-0 max-w-full"
         [cwMenuTriggerFor]="templates"
         data-testid="task-create-template"
       >
         <ng-icon name="phosphorStackSimpleBold" class="text-muted-foreground" aria-hidden="true" />
         @if (template(); as chosen) {
-          <span>{{ chosen.name }}</span>
+          <span class="truncate" [title]="chosen.name">{{ chosen.name }}</span>
         } @else {
           <span i18n="@@task.create.template">Template</span>
         }
@@ -125,7 +132,7 @@
     }
   </cw-dialog-header>
 
-  <div class="grid md:grid-cols-[minmax(0,1fr)_16rem]">
+  <div class="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_16rem]">
     <div class="flex min-w-0 flex-col gap-4 px-5 pt-4 pb-5">
       <div class="flex flex-col gap-2">
         <label for="task-create-name" class="sr-only" i18n="@@task.create.name">Task name</label>

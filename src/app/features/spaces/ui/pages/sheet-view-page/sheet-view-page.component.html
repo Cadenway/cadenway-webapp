@@ -15,9 +15,11 @@
           {{ title() }}
         </h2>
       }
-      <p class="hidden text-xs text-muted-foreground xl:block" i18n="@@spaces.sheet.hint">
-        Click a cell to edit it · arrows to move · Enter validates, Esc cancels.
-      </p>
+      @if (list()?.canEdit) {
+        <p class="hidden text-xs text-muted-foreground xl:block" i18n="@@spaces.sheet.hint">
+          Click a cell to edit it · arrows to move · Enter validates, Esc cancels.
+        </p>
+      }
     </div>
     <button
       cwButton
@@ -38,7 +40,7 @@
     virtual
     fillHeight
     manual
-    editable
+    [editable]="list()?.canEdit === true"
     editOn="click"
     [selectable]="false"
     [stickyColumns]="1"
@@ -137,7 +139,7 @@
       [headerTitle]="sortTitle(labels.status)"
       [width]="148"
     >
-      <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
+      <ng-template #statusCell cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="flex min-w-0 items-center gap-1.5">
           <cw-status-icon
             [status]="row.status"
@@ -149,6 +151,20 @@
           <span class="min-w-0 truncate" [cwSwap]="label">{{ label }}</span>
         </span>
       </ng-template>
+      <ng-template cwCellEditor [cwCellEditorOf]="sheet.rows()" let-row let-cancel="cancel">
+        @if (taskMenu(); as actions) {
+          <button
+            type="button"
+            class="block w-full min-w-0 text-left"
+            [attr.aria-label]="editLabel(labels.status, row)"
+            [cwSheetCellMenu]="actions.propertyMenu('status')"
+            [row]="row"
+            (dismissed)="cancel()"
+          >
+            <ng-container *ngTemplateOutlet="statusCell; context: { $implicit: row }" />
+          </button>
+        }
+      </ng-template>
       <ng-template cwFooterCell>{{ doneText() }}</ng-template>
     </cw-data-table-column>
 
@@ -159,7 +175,7 @@
       [headerTitle]="sortTitle(labels.priority)"
       [width]="128"
     >
-      <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
+      <ng-template #priorityCell cwCell [cwCellOf]="sheet.rows()" let-row>
         <span
           class="flex min-w-0 items-center gap-1.5"
           [class.text-destructive]="row.task.priority === 'urgente'"
@@ -168,6 +184,20 @@
             >{{ priorityText(row.task.priority) }}</span
           ></span
         >
+      </ng-template>
+      <ng-template cwCellEditor [cwCellEditorOf]="sheet.rows()" let-row let-cancel="cancel">
+        @if (taskMenu(); as actions) {
+          <button
+            type="button"
+            class="block w-full min-w-0 text-left"
+            [attr.aria-label]="editLabel(labels.priority, row)"
+            [cwSheetCellMenu]="actions.propertyMenu('priority')"
+            [row]="row"
+            (dismissed)="cancel()"
+          >
+            <ng-container *ngTemplateOutlet="priorityCell; context: { $implicit: row }" />
+          </button>
+        }
       </ng-template>
     </cw-data-table-column>
 
@@ -178,7 +208,7 @@
       [headerTitle]="sortTitle(labels.people)"
       [width]="116"
     >
-      <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
+      <ng-template #peopleCell cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="flex -space-x-1">
           @for (person of rowPeople(row); track person.id) {
             <span
@@ -196,6 +226,20 @@
             /></span>
           }
         </span>
+      </ng-template>
+      <ng-template cwCellEditor [cwCellEditorOf]="sheet.rows()" let-row let-cancel="cancel">
+        @if (taskMenu(); as actions) {
+          <button
+            type="button"
+            class="block w-full min-w-0 text-left"
+            [attr.aria-label]="editLabel(labels.people, row)"
+            [cwSheetCellMenu]="actions.propertyMenu('people')"
+            [row]="row"
+            (dismissed)="cancel()"
+          >
+            <ng-container *ngTemplateOutlet="peopleCell; context: { $implicit: row }" />
+          </button>
+        }
       </ng-template>
     </cw-data-table-column>
 
@@ -216,9 +260,8 @@
         let-commit="commit"
         let-cancel="cancel"
       >
-        <cw-sheet-cell-editor
-          kind="date"
-          [value]="draftOf(row, 'due')"
+        <cw-sheet-due-editor
+          [value]="row.task.due"
           [label]="editLabel(labels.due, row)"
           (committed)="commit($event)"
           (cancelled)="cancel()"
@@ -267,8 +310,10 @@
           [estimate]="row.estimateMinutes"
           [failed]="row.spentFailed"
           [retryLabel]="retryLabel"
+          [openLabel]="list()?.canEdit ? editLabel(labels.spent, row) : null"
           (shown)="sheet.requestSpent(row.task.key)"
           (retried)="sheet.retrySpent(row.task.key)"
+          (openRequested)="writes.open(row.task.key, row.task, { openTime: true })"
         />
       </ng-template>
       <ng-template cwFooterCell>
@@ -287,12 +332,52 @@
       [headerTitle]="sortTitle(labels.labels)"
       [width]="180"
     >
-      <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
+      <ng-template #labelsCell cwCell [cwCellOf]="sheet.rows()" let-row>
         @if (row.task.labels.length > 0) {
           <cw-task-label-chips [labels]="row.task.labels" />
         } @else {
           <span class="text-muted-foreground">—</span>
         }
+      </ng-template>
+      <ng-template cwCellEditor [cwCellEditorOf]="sheet.rows()" let-row let-cancel="cancel">
+        <button
+          type="button"
+          class="block w-full min-w-0 text-left"
+          [attr.aria-label]="editLabel(labels.labels, row)"
+          [cwSheetCellMenu]="labelMenu"
+          [row]="row"
+          (dismissed)="cancel()"
+        >
+          <ng-container *ngTemplateOutlet="labelsCell; context: { $implicit: row }" />
+        </button>
+        <cw-menu #labelMenu minWidth="48" [ariaLabel]="labels.labels">
+          @if (store.labels.error()) {
+            <span role="alert" class="block px-2 py-1.5 text-sm">
+              <ng-container i18n="@@spaces.secondary.labels-failed"
+                >The labels could not be loaded.</ng-container
+              >
+            </span>
+            <button cwMenuItem type="button" (triggered)="store.labels.reload()">
+              {{ retryLabel }}
+            </button>
+          } @else if (store.labels.isLoading()) {
+            <cw-menu-label i18n="@@spaces.sheet.labels-loading">Loading labels</cw-menu-label>
+          }
+          @for (label of availableLabels(row); track label) {
+            <button
+              cwMenuItemCheckbox
+              type="button"
+              [checked]="row.task.labels.includes(label)"
+              (checkedChange)="writes.setLabel(row.task, label, $event)"
+            >
+              {{ label }}
+            </button>
+          } @empty {
+            @if (!store.labels.isLoading() && !store.labels.error()) {
+              <cw-menu-label i18n="@@spaces.sheet.no-labels">No labels</cw-menu-label>
+            }
+          }
+        </cw-menu>
       </ng-template>
     </cw-data-table-column>
 
@@ -303,8 +388,22 @@
       [headerTitle]="sortTitle(labels.list)"
       [width]="150"
     >
-      <ng-template cwCell [cwCellOf]="sheet.rows()" let-row>
+      <ng-template #listCell cwCell [cwCellOf]="sheet.rows()" let-row>
         <span class="min-w-0 truncate">{{ listText(row) }}</span>
+      </ng-template>
+      <ng-template cwCellEditor [cwCellEditorOf]="sheet.rows()" let-row let-cancel="cancel">
+        @if (taskMenu(); as actions) {
+          <button
+            type="button"
+            class="block w-full min-w-0 text-left"
+            [attr.aria-label]="editLabel(labels.list, row)"
+            [cwSheetCellMenu]="actions.propertyMenu('list')"
+            [row]="row"
+            (dismissed)="cancel()"
+          >
+            <ng-container *ngTemplateOutlet="listCell; context: { $implicit: row }" />
+          </button>
+        }
       </ng-template>
     </cw-data-table-column>
 
@@ -422,16 +521,26 @@
 </cw-menu>
 
 <cw-task-menu
+  [readOnly]="list()?.canEdit !== true"
   [tasks]="menuTasks()"
   [status]="menuStatus()"
   [statuses]="writes.statusOptions()"
   [people]="writes.people()"
+  [peopleState]="
+    store.organizationMembers.error()
+      ? 'failed'
+      : store.organizationMembers.isLoading()
+        ? 'loading'
+        : 'ready'
+  "
   [userId]="writes.userId()"
   [lists]="writes.targets()"
+  [currentListName]="list()?.name ?? null"
   (openRequested)="writes.open($event.key, $event)"
   (statusPicked)="writes.setStatus(menuTasks(), $event, menuMilestone())"
   (priorityPicked)="writes.setPriority(menuTasks(), $event)"
   (assigneeToggled)="writes.toggleAssignee(menuTasks(), $event)"
+  (peopleRetried)="store.organizationMembers.reload()"
   (moved)="writes.moveTo(menuTasks(), $event)"
   (remindRequested)="writes.remind(menuTasks())"
   (duplicateRequested)="writes.duplicate(menuTasks())"

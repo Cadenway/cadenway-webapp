@@ -80,7 +80,7 @@ async function open(seatsFree: number | null): Promise<[ComponentFixture<InviteD
  * @returns {Promise<void>} Resolves once rendered.
  */
 async function type(fixture: ComponentFixture<InviteDialog>, value: string): Promise<void> {
-  const field: HTMLTextAreaElement = find('invite-emails') as HTMLTextAreaElement;
+  const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
   field.value = value;
   field.dispatchEvent(new Event('input'));
   await fixture.whenStable();
@@ -145,6 +145,99 @@ describe('parseAddresses', () => {
 describe('InviteDialog', () => {
   afterEach(() => {
     document.body.innerHTML = '';
+  });
+
+  it('adds and removes addresses, and sends the remaining typed address with the list', async () => {
+    const [fixture, submitted]: [ComponentFixture<InviteDialog>, Mock] = await open(null);
+    await type(fixture, 'first@example.com, second@example.com');
+    find('invite-add')?.click();
+    await fixture.whenStable();
+
+    expect(text(find('invite-addresses'))).toContain('first@example.com');
+    expect(text(find('invite-addresses'))).toContain('second@example.com');
+    expect((find('invite-emails') as HTMLInputElement).value).toBe('');
+    document.querySelector<HTMLButtonElement>('[aria-label="Remove first@example.com"]')?.click();
+    await fixture.whenStable();
+    await type(fixture, 'third@example.com');
+    await submit(fixture);
+
+    expect(submitted).toHaveBeenLastCalledWith({
+      emails: ['second@example.com', 'third@example.com'],
+      role: 'member',
+    });
+  });
+
+  it('pastes a multiline batch at the selection and adds distinct addresses on Enter', async () => {
+    const [fixture, submitted]: [ComponentFixture<InviteDialog>, Mock] = await open(null);
+    await type(fixture, 'first@example.com, replace');
+    const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
+    field.setSelectionRange(field.value.indexOf('replace'), field.value.length);
+    const paste: Event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { getData: () => 'second@example.com\r\nFirst@example.com' },
+    });
+    field.dispatchEvent(paste);
+    expect(paste.defaultPrevented).toBe(true);
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    expect(find('invite-addresses')?.querySelectorAll('li')).toHaveLength(2);
+    expect(submitted).not.toHaveBeenCalled();
+    await submit(fixture);
+    expect(submitted).toHaveBeenCalledWith({
+      emails: ['first@example.com', 'second@example.com'],
+      role: 'member',
+    });
+  });
+
+  it('offers domains from added addresses and lets Enter confirm and add the suggestion', async () => {
+    const [fixture]: [ComponentFixture<InviteDialog>, Mock] = await open(null);
+    await type(fixture, 'first@example.com');
+    find('invite-add')?.click();
+    await fixture.whenStable();
+    await type(fixture, 'second@exa');
+    expect(document.body.textContent).toContain('Use second@example.com');
+    find('invite-emails')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect((find('invite-emails') as HTMLInputElement).value).toBe('second@example.com');
+    find('invite-emails')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect(text(find('invite-addresses'))).toContain('second@example.com');
+  });
+
+  it('keeps an invalid typed address available for correction alongside added addresses', async () => {
+    const [fixture, submitted]: [ComponentFixture<InviteDialog>, Mock] = await open(null);
+    await type(fixture, 'first@example.com');
+    find('invite-add')?.click();
+    await fixture.whenStable();
+    await type(fixture, 'second@');
+    find('invite-add')?.click();
+    await fixture.whenStable();
+
+    expect(text(find('invite-addresses'))).toContain('first@example.com');
+    expect((find('invite-emails') as HTMLInputElement).value).toBe('second@');
+    expect(text(find('invite-error'))).toBe('Check these addresses: second@.');
+    await submit(fixture);
+    expect(submitted).not.toHaveBeenCalled();
+  });
+
+  it('explains invitation roles in the menu and shows the chosen role in the trigger', async () => {
+    const [fixture]: [ComponentFixture<InviteDialog>, Mock] = await open(3);
+    const trigger: HTMLElement | null =
+      find('invite-role')?.querySelector('[role="combobox"]') ?? null;
+    expect(text(trigger)).toBe('Member');
+    trigger?.click();
+    await fixture.whenStable();
+    const guest: HTMLElement | undefined = [
+      ...document.querySelectorAll<HTMLElement>('[role="option"]'),
+    ].find((option: HTMLElement) => option.textContent.includes('Guest'));
+    expect(text(guest ?? null)).toContain('Access to specific lists, free');
+    guest?.click();
+    await fixture.whenStable();
+    expect(text(trigger)).toBe('Guest');
   });
 
   it('counts the seats left and refuses more members than free seats', async () => {
@@ -232,7 +325,7 @@ describe('InviteDialog', () => {
     fixture.componentRef.setInput('open', true);
     await fixture.whenStable();
 
-    expect((find('invite-emails') as HTMLTextAreaElement).value).toBe('');
+    expect((find('invite-emails') as HTMLInputElement).value).toBe('');
     await type(fixture, addresses(1));
     await submit(fixture);
     expect(submitted).toHaveBeenCalledWith({ emails: ['p0@ateliernord.fr'], role: 'member' });
@@ -271,7 +364,7 @@ describe('InviteDialog', () => {
         fixture.componentRef.setInput('pending', true);
         await fixture.whenStable();
 
-        const field: HTMLTextAreaElement = find('invite-emails') as HTMLTextAreaElement;
+        const field: HTMLInputElement = find('invite-emails') as HTMLInputElement;
         expect(field.disabled).toBe(true);
         expect(roleLocked()).toBe(true);
 
@@ -281,7 +374,10 @@ describe('InviteDialog', () => {
 
         expect(field.disabled).toBe(false);
         expect(roleLocked()).toBe(false);
-        expect(field.value).toBe(kept.join(', '));
+        expect(field.value).toBe('');
+        for (const address of kept) {
+          expect(text(find('invite-addresses'))).toContain(address);
+        }
         await submit(fixture);
         expect(submitted).toHaveBeenLastCalledWith({ emails: kept, role: 'guest' });
       });
@@ -310,7 +406,8 @@ describe('InviteDialog', () => {
     expect(text(find('invite-role-locked'))).toBe(
       'The role stays the one sent until this dialog closes: the addresses sent may already be invited with it.',
     );
-    await type(fixture, '');
+    document.querySelector<HTMLButtonElement>('[aria-label="Remove p0@ateliernord.fr"]')?.click();
+    await fixture.whenStable();
     expect(roleDisabled()).toBe(true);
     expect(find('invite-role-locked')).not.toBeNull();
     await type(fixture, 'p1@ateliernord.fr');
@@ -327,9 +424,8 @@ describe('InviteDialog', () => {
 
     fixture.componentRef.setInput('kept', ['p1@ateliernord.fr', 'p2@ateliernord.fr']);
     await fixture.whenStable();
-    expect((find('invite-emails') as HTMLTextAreaElement).value).toBe(
-      'p1@ateliernord.fr, p2@ateliernord.fr',
-    );
+    expect(text(find('invite-addresses'))).toContain('p1@ateliernord.fr');
+    expect(text(find('invite-addresses'))).toContain('p2@ateliernord.fr');
     await submit(fixture);
 
     expect(submitted).toHaveBeenLastCalledWith({

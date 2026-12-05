@@ -23,7 +23,7 @@ import {
   CwAlertDialogDescription,
   CwAlertDialogTitle,
 } from '@cadenway/ui/components/alert-dialog';
-import { CwAvatar } from '@cadenway/ui/components/avatar';
+import { CwAvatar, CwAvatarGroup } from '@cadenway/ui/components/avatar';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwContextMenuTriggerFor } from '@cadenway/ui/components/context-menu';
 import {
@@ -213,6 +213,7 @@ function isScale(value: unknown): value is CwTimelineScale {
     CwAlertDialogDescription,
     CwAlertDialogTitle,
     CwAvatar,
+    CwAvatarGroup,
     CwButton,
     CwContextMenuTriggerFor,
     CwEmpty,

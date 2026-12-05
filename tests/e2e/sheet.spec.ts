@@ -68,6 +68,12 @@ const sprint14 = {
   version: 4,
   callerRole: 'edit',
 };
+const backlog = {
+  ...sprint14,
+  id: '019a6000-0000-7000-8000-000000000102',
+  name: 'Backlog',
+  sprint: null,
+};
 const counts = { total: 2, open: 1, done: 1, cancelled: 0, late: 0 };
 const points = '019a6000-0000-7000-8000-000000000201';
 const client = '019a6000-0000-7000-8000-000000000202';
@@ -99,9 +105,12 @@ interface StubTask {
   key: string;
   name: string;
   status: string;
+  dueDate?: string | null;
+  labels?: string[];
   estimateMinutes: number | null;
   values: Record<string, number | string>;
   version: number;
+  milestone?: boolean;
 }
 
 /** A task of Sprint 14 as the gateway answers it. */
@@ -111,14 +120,15 @@ function toTask(task: StubTask) {
     name: task.name,
     description: null,
     status: task.status,
+    milestone: task.milestone ?? false,
     cancelReason: null,
     cancelNote: null,
     priority: 'haute',
     assignees: [{ userId: user.id }],
-    dueDate: null,
+    dueDate: task.dueDate ?? null,
     startDate: null,
     estimateMinutes: task.estimateMinutes,
-    labels: ['Auth'],
+    labels: task.labels ?? ['Auth'],
     parentKey: null,
     listId: sprint14.id,
     spaceId: product.id,
@@ -142,12 +152,23 @@ function problem(statusCode: number, code: string) {
 }
 
 /** Stubs `config.json` and a gateway that keeps the tasks of Sprint 14 for a signed-in owner. */
-async function stubGateway(page: Page): Promise<{ writes: { key: string; body: unknown }[] }> {
+async function stubGateway(
+  page: Page,
+  options: {
+    milestone?: boolean;
+    secondList?: boolean;
+    timeDetail?: boolean;
+    firstTaskLabels?: string[];
+    readOnly?: boolean;
+  } = {},
+): Promise<{ writes: { key: string; body: unknown }[] }> {
   const writes: { key: string; body: unknown }[] = [];
+  const list = options.readOnly ? { ...sprint14, callerRole: 'view' } : sprint14;
   const tasks: StubTask[] = [
     {
       key: 'CAD-482',
       name: 'Redesign the SSO sign-in screen',
+      labels: options.firstTaskLabels,
       status: 'progress',
       estimateMinutes: 240,
       values: { [points]: 5, [client]: 'Lumen Cooperative' },
@@ -157,6 +178,7 @@ async function stubGateway(page: Page): Promise<{ writes: { key: string; body: u
       key: 'CAD-479',
       name: 'Organization quotas page',
       status: 'done',
+      milestone: options.milestone === true,
       estimateMinutes: 60,
       values: { [points]: 3 },
       version: 2,
@@ -172,13 +194,31 @@ async function stubGateway(page: Page): Promise<{ writes: { key: string; body: u
     const request: Request = route.request();
     const url = new URL(request.url());
     const key = `${request.method()} ${url.pathname}`;
+    const taskLabel = /^POST \/v1\/tasks\/(CAD-\d+)\/labels\/(add|remove)$/u.exec(key);
+    if (taskLabel) {
+      const body = request.postDataJSON() as { name: string };
+      writes.push({ key, body });
+      const task = tasks.find((item: StubTask) => item.key === taskLabel[1]);
+      if (!task) return route.fulfill(problem(404, 'task.not-found'));
+      const labels = task.labels ?? ['Auth'];
+      task.labels =
+        taskLabel[2] === 'add'
+          ? [...labels, body.name]
+          : labels.filter((label: string) => label !== body.name);
+      task.version += 1;
+      return route.fulfill({ json: toTask(task) });
+    }
     const taskPatch = /^PATCH \/v1\/tasks\/(CAD-\d+)$/u.exec(key);
     if (taskPatch) {
-      const body = request.postDataJSON() as { name?: string };
+      const body = request.postDataJSON() as {
+        name?: string;
+        dueDate?: string | null;
+      };
       writes.push({ key, body });
       const task = tasks.find((item: StubTask) => item.key === taskPatch[1]);
       if (!task) return route.fulfill(problem(404, 'task.not-found'));
       if (body.name !== undefined) task.name = body.name;
+      if (body.dueDate !== undefined) task.dueDate = body.dueDate;
       task.version += 1;
       return route.fulfill({ json: toTask(task) });
     }
@@ -188,6 +228,36 @@ async function stubGateway(page: Page): Promise<{ writes: { key: string; body: u
       });
     }
     switch (key) {
+      case 'POST /v1/tasks/bulk-actions': {
+        const body = request.postDataJSON() as {
+          selection: { taskKey: string }[];
+          action: { type: 'status'; status: string };
+        };
+        writes.push({ key, body });
+        const results = body.selection.map(({ taskKey }) => {
+          const task = tasks.find((item: StubTask) => item.key === taskKey);
+          if (!task) return { taskKey, status: 404 };
+          task.status = body.action.status;
+          task.version += 1;
+          return { taskKey, version: task.version };
+        });
+        return route.fulfill({ json: { results, affectedCount: results.length } });
+      }
+      case 'GET /v1/tasks/CAD-482/detail':
+        return route.fulfill(
+          options.timeDetail
+            ? {
+                json: {
+                  task: toTask(tasks[0]),
+                  space: product,
+                  list,
+                  parent: null,
+                  subtasks: [],
+                  partial: [],
+                },
+              }
+            : problem(404, 'task.not-found'),
+        );
       case 'GET /v1/me':
         return route.fulfill({ json: user });
       case 'GET /v1/organization':
@@ -221,25 +291,32 @@ async function stubGateway(page: Page): Promise<{ writes: { key: string; body: u
       case `GET /v1/spaces/${product.id}`:
         return route.fulfill({ json: product });
       case `GET /v1/spaces/${product.id}/lists`:
-        return route.fulfill({ json: { items: [sprint14], nextCursor: null } });
+        return route.fulfill({
+          json: { items: options.secondList ? [list, backlog] : [list], nextCursor: null },
+        });
       case `GET /v1/spaces/${product.id}/task-templates`:
         return route.fulfill({ json: { items: [], nextCursor: null } });
       case `GET /v1/spaces/${product.id}/overview`:
         return route.fulfill({
           json: {
             spaceId: product.id,
-            listCount: 1,
+            listCount: options.secondList ? 2 : 1,
             taskCount: tasks.length,
-            items: [{ list: sprint14, counts }],
+            items: options.secondList
+              ? [
+                  { list, counts },
+                  { list: backlog, counts },
+                ]
+              : [{ list, counts }],
             nextCursor: null,
           },
         });
       case `GET /v1/spaces/${product.id}/milestones`:
         return route.fulfill({ json: { items: [], nextCursor: null, total: 0 } });
       case `GET /v1/lists/${sprint14.id}`:
-        return route.fulfill({ json: sprint14 });
+        return route.fulfill({ json: list });
       case `GET /v1/lists/${sprint14.id}/counts`:
-        return route.fulfill({ json: { list: sprint14, counts } });
+        return route.fulfill({ json: { list, counts } });
       case `GET /v1/lists/${sprint14.id}/grants`:
         return route.fulfill({ json: { items: [], nextCursor: null, total: 0 } });
       case `GET /v1/lists/${sprint14.id}/saved-views`:
@@ -271,7 +348,9 @@ async function stubGateway(page: Page): Promise<{ writes: { key: string; body: u
           },
         });
       case 'GET /v1/labels':
-        return route.fulfill({ json: { items: [{ name: 'Auth' }], nextCursor: null } });
+        return route.fulfill({
+          json: { items: [{ name: 'Auth' }, { name: 'Design' }], nextCursor: null },
+        });
       default:
         return route.fulfill(workspaceRead(key) ?? problem(404, 'route.not-found'));
     }
@@ -339,7 +418,267 @@ test('a click edits a cell, Enter validates and Escape cancels', async ({ page }
     });
 });
 
+test('a status cell opens its choices on one click and saves the chosen status', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+  const statusCell = row.getByRole('gridcell').nth(1);
+
+  await expect(statusCell).toContainText('In progress');
+  await statusCell.click({ position: { x: 135, y: 18 } });
+  const menu = page.getByRole('menu', { name: 'Status' });
+  await expect(menu).toBeVisible();
+  await menu.getByRole('menuitem', { name: /^To do/u }).click();
+  await expect(menu).toBeHidden();
+  await expect(statusCell).toContainText('To do');
+  await expect
+    .poll(() => gateway.writes)
+    .toContainEqual({
+      key: 'POST /v1/tasks/bulk-actions',
+      body: {
+        selection: [{ taskKey: 'CAD-482', version: 3 }],
+        action: { type: 'status', status: 'todo' },
+      },
+    });
+});
+
+test('a milestone status cell offers milestone choices', async ({ page }) => {
+  const gateway = await stubGateway(page, { milestone: true });
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Organization quotas page' });
+
+  await row.getByRole('gridcell').nth(1).click();
+  const menu = page.getByRole('menu', { name: 'Status' });
+  await expect(menu.getByRole('menuitem', { name: /^At risk/u })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: /^Reached/u })).toBeVisible();
+  await page.keyboard.press('Escape');
+  expect(gateway.writes).toEqual([]);
+});
+
+test('Enter and F2 open a status cell and Escape returns focus to the grid', async ({ page }) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+  const statusCell = row.getByRole('gridcell').nth(1);
+
+  for (const key of ['Enter', 'F2']) {
+    await statusCell.focus();
+    await page.keyboard.press(key);
+    await expect(page.getByRole('menu', { name: 'Status' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu', { name: 'Status' })).toBeHidden();
+    await expect(statusCell).toBeFocused();
+  }
+  expect(gateway.writes).toEqual([]);
+});
+
+test('priority and assignees open their choices directly from the cells', async ({ page }) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+
+  await row.getByRole('gridcell').nth(2).click();
+  const priority = page.getByRole('menu', { name: 'Priority' });
+  await expect(priority.getByRole('menuitem', { name: 'Urgent' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(priority).toBeHidden();
+
+  await row.getByRole('gridcell').nth(3).click();
+  const assignees = page.getByRole('menu', { name: 'Assign' });
+  await expect(assignees.getByRole('menuitemcheckbox', { name: /Camille Martin/u })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(assignees).toBeHidden();
+  expect(gateway.writes).toEqual([]);
+});
+
+test('label choices stay open while a label is added to the task', async ({ page }) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+
+  await row.getByRole('gridcell').nth(7).click();
+  const menu = page.getByRole('menu');
+  const auth = menu.getByRole('menuitemcheckbox', { name: 'Auth' });
+  const design = menu.getByRole('menuitemcheckbox', { name: 'Design' });
+  await expect(auth).toBeChecked();
+  await expect(design).not.toBeChecked();
+  await design.click();
+  await expect(menu).toBeVisible();
+  await expect(design).toBeChecked();
+  await expect
+    .poll(() => gateway.writes)
+    .toContainEqual({
+      key: 'POST /v1/tasks/CAD-482/labels/add',
+      body: { name: 'Design' },
+    });
+  await expect(row.getByText('Design', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
+test('a list cell offers another list as a destination', async ({ page }) => {
+  const gateway = await stubGateway(page, { secondList: true });
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+
+  await row.getByRole('gridcell').nth(8).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'Sprint 14' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(menu.getByRole('menuitem', { name: /Backlog/u })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  expect(gateway.writes).toEqual([]);
+});
+
+test('a due date cell opens the calendar with shortcuts and Escape keeps the value', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+  const dueCell = row.getByRole('gridcell').nth(4);
+
+  await dueCell.click();
+  const calendar = page.getByRole('dialog', { name: 'Due date of CAD-482' });
+  await expect(calendar).toBeVisible();
+  await expect(calendar.getByRole('button', { name: 'Today' })).toBeVisible();
+  await expect(calendar.getByRole('button', { name: 'Clear' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(calendar).toBeHidden();
+  expect(gateway.writes).toEqual([]);
+});
+
+test('choosing Today in the due date cell saves a date', async ({ page }) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+
+  await row.getByRole('gridcell').nth(4).click();
+  const calendar = page.getByRole('dialog', { name: 'Due date of CAD-482' });
+  await calendar.getByRole('button', { name: 'Today' }).click();
+  await expect(calendar).toBeHidden();
+  await expect
+    .poll(() => gateway.writes)
+    .toContainEqual({
+      key: 'PATCH /v1/tasks/CAD-482',
+      body: { dueDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/u) },
+    });
+});
+
+test('a time spent cell opens the time panel in task detail', async ({ page }) => {
+  await stubGateway(page, { timeDetail: true });
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+  await row.locator('[data-cw-col="estimate"]').click();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('menu', { name: 'Labels' })).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]task=CAD-482/u);
+  await page.keyboard.press('Escape');
+  await expect(row.locator('[data-cw-col="labels"]')).toBeFocused();
+
+  const timeButton = row.getByRole('button', { name: 'Time spent of CAD-482' });
+  await page.keyboard.press('ArrowLeft');
+  await expect(row.locator('[data-cw-col="spent"]')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(timeButton).toBeFocused();
+  await expect(page).not.toHaveURL(/[?&]task=CAD-482/u);
+  await timeButton.press('Enter');
+  await expect(page).toHaveURL(/[?&]task=CAD-482/u);
+  const timePanel = page.getByRole('dialog', { name: 'Add time spent' });
+  await expect(timePanel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(timePanel).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/[?&]task=CAD-482/u);
+  await expect(timeButton).toBeFocused();
+});
+
+test('a reader can navigate the sheet without opening editors or writing', async ({ page }) => {
+  const gateway = await stubGateway(page, { readOnly: true, timeDetail: true });
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+  const statusCell = row.getByRole('gridcell').nth(1);
+
+  await statusCell.click();
+  await expect(page.getByRole('menu', { name: 'Status' })).toBeHidden();
+  await statusCell.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu', { name: 'Status' })).toBeHidden();
+  await expect(page).toHaveURL(/[?&]task=CAD-482/u);
+  await expect(page.getByRole('dialog', { name: /CAD-482/u })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/[?&]task=CAD-482/u);
+
+  await row.getByRole('gridcell').nth(2).click();
+  await expect(page.getByRole('menu', { name: 'Priority' })).toBeHidden();
+  await expect(row.getByRole('gridcell').nth(6)).toContainText('1 h 30');
+  await expect(row.getByRole('button', { name: 'Time spent of CAD-482' })).toHaveCount(0);
+  await row.getByText('Redesign the SSO sign-in screen').click();
+  await expect(grid.getByRole('textbox', { name: 'Name of CAD-482' })).toBeHidden();
+  expect(gateway.writes).toEqual([]);
+});
+
 test.describe('at 375 px', () => {
+  test('long labels and their overflow count fit inside the labels cell', async ({ page }) => {
+    const labels = ['W'.repeat(32), 'M'.repeat(32), 'Release'];
+    await page.setViewportSize({ width: 375, height: 812 });
+    await stubGateway(page, { firstTaskLabels: labels });
+    await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+    const cell = page.getByRole('gridcell').filter({ hasText: labels[0] });
+    const counter = cell.getByTitle('Release');
+    await counter.scrollIntoViewIfNeeded();
+    await expect(cell.getByTitle(labels[0])).toBeVisible();
+    await expect(cell.getByTitle(labels[1])).toBeVisible();
+    await expect(counter.locator('[aria-hidden="true"]')).toHaveText('+1');
+    expect(await counter.ariaSnapshot()).toContain('Release');
+    const content = await cell.locator('cw-task-label-chips').evaluate((element) => ({
+      available: element.clientWidth,
+      occupied: element.scrollWidth,
+    }));
+    expect(content.occupied).toBeLessThanOrEqual(content.available);
+  });
+
+  test('the status cell opens with a click and keyboard and Escape closes it', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const gateway = await stubGateway(page);
+    await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+    const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+    const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+    const status = row.getByRole('gridcell').nth(1);
+    const menu = page.getByRole('menu', { name: 'Status' });
+
+    await status.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(status).toBeFocused();
+
+    const name = row.getByRole('gridcell').first();
+    await name.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(status).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(status).toBeFocused();
+    expect(gateway.writes).toEqual([]);
+  });
+
   test('the grid scrolls sideways with every column, opens the task and the task menu', async ({
     page,
   }) => {
@@ -409,8 +748,6 @@ test('the keyboard alone opens a task: Tab to its open button, or Shift + F10 th
   await expect(nameCell).toBeFocused();
   await page.keyboard.press('Shift+F10');
   const open = page.getByRole('menu').getByRole('menuitem', { name: /^Open/u });
-  await expect(page.getByRole('menuitem', { name: 'Status' })).toBeFocused();
-  await page.keyboard.press('ArrowUp');
   await expect(open).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/task=CAD-482/u);

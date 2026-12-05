@@ -19,7 +19,8 @@ import { NgIcon } from '@ng-icons/core';
  * logged (`1 h 30`, `45 min`), `—` when none or not read yet, in the grenat text color once it
  * goes over the estimate. It emits `shown` once it is created, so the page reads the row's time
  * summary only for the rows the virtual table renders (gap G6). After a failed read (`failed`) it
- * shows a small `Retry` button named `retryLabel`, which emits `retried`.
+ * shows a small `Retry` button named `retryLabel`, which emits `retried`. Activating the
+ * duration opens the time panel in task detail when an opening label is provided.
  */
 @Component({
   selector: 'cw-sheet-spent-cell',
@@ -35,13 +36,25 @@ import { NgIcon } from '@ng-icons/core';
       >
         <ng-icon name="phosphorArrowClockwiseBold" size="0.875rem" aria-hidden="true" />
       </button>
+    } @else if (openLabel(); as label) {
+      <button
+        type="button"
+        class="w-full min-w-0 truncate text-right whitespace-nowrap hover:underline focus-visible:outline-ring"
+        [class.text-muted-foreground]="!minutes()"
+        [class.text-grenat-text]="over()"
+        [attr.aria-label]="label"
+        (click)="openRequested.emit()"
+      >
+        {{ text() }}
+      </button>
     } @else {
       <span
         class="min-w-0 truncate whitespace-nowrap"
         [class.text-muted-foreground]="!minutes()"
         [class.text-grenat-text]="over()"
-        >{{ text() }}</span
       >
+        {{ text() }}
+      </span>
     }`,
 })
 export class SheetSpentCell implements OnInit {
@@ -111,6 +124,28 @@ export class SheetSpentCell implements OnInit {
    * @readonly
    */
   public readonly retried: OutputEmitterRef<void> = output();
+
+  /**
+   * Property openLabel
+   *
+   * @description
+   * Accessible name of the button that opens the time panel, or null for a read-only cell.
+   *
+   * @type {InputSignal<string | null>}
+   * @readonly
+   */
+  public readonly openLabel: InputSignal<string | null> = input<string | null>(null);
+
+  /**
+   * Property openRequested
+   *
+   * @description
+   * A user activated the time button.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly openRequested: OutputEmitterRef<void> = output();
 
   /**
    * Property text

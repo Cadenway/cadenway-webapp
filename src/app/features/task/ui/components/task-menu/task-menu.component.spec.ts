@@ -1,5 +1,6 @@
 import { Component, signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import type { PriorityKey, StatusKey } from '@cadenway/contracts';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { CwContextMenuTriggerFor } from '@cadenway/ui/components/context-menu';
@@ -91,6 +92,8 @@ const lists: readonly TaskMoveTarget[] = [
       [people]="people"
       userId="u-camille"
       [lists]="lists"
+      currentListName="Sprint 14"
+      [readOnly]="readOnly()"
       (openRequested)="events.push('open ' + $event.key)"
       (statusPicked)="events.push('status ' + $event)"
       (priorityPicked)="events.push('priority ' + $event)"
@@ -106,6 +109,17 @@ const lists: readonly TaskMoveTarget[] = [
 })
 class TaskMenuHost {
   // #region Properties
+  /**
+   * Property readOnly
+   *
+   * @description
+   * Whether the view allows task changes.
+   *
+   * @type {WritableSignal<boolean>}
+   * @readonly
+   */
+  public readonly readOnly: WritableSignal<boolean> = signal(false);
+
   /**
    * Property tasks
    *
@@ -399,6 +413,30 @@ describe('TaskMenu', () => {
     );
   });
 
+  it('keeps safe actions and hides task mutations in read-only mode', async () => {
+    (fixture.componentInstance as TaskMenuHost).readOnly.set(true);
+    await open([task('CAD-482', 'Sign-in')]);
+
+    expect(items()).toEqual(
+      expect.arrayContaining([
+        'OpenEnter',
+        'Remind me tomorrow morning',
+        'Copy the link',
+        'Copy the identifier',
+      ]),
+    );
+    for (const label of [
+      'Status',
+      'Priority',
+      'Assign',
+      'Move to',
+      'Duplicate',
+      'Delete the task',
+    ]) {
+      expect(items()).not.toContain(label);
+    }
+  });
+
   it('offers the statuses by category with hints and emits the one picked', async () => {
     await open([task('CAD-482', 'Sign-in')]);
     await openSubmenu('Status');
@@ -410,6 +448,108 @@ describe('TaskMenu', () => {
     await settle();
 
     expect((fixture.componentInstance as TaskMenuHost).events).toEqual(['status progress']);
+  });
+
+  it('opens the status menu directly with its row and emits the chosen status', async () => {
+    const row: TaskSummary = task('CAD-482', 'Sign-in');
+    fixture.componentInstance.tasks.set([row]);
+    await settle();
+    const taskMenu: TaskMenu = fixture.debugElement.query(By.directive(TaskMenu))
+      .componentInstance as TaskMenu;
+    const trigger: HTMLButtonElement | null = (fixture.nativeElement as HTMLElement).querySelector(
+      'button',
+    );
+    if (!trigger) throw new Error('No menu trigger.');
+    taskMenu.propertyMenu('status').open({ origin: trigger, trigger, data: row });
+    await settle();
+
+    expect(taskMenu.data()).toBe(row);
+    expect(document.body.textContent).toContain('Not started');
+    item('In progress').click();
+    await settle();
+
+    expect((fixture.componentInstance as TaskMenuHost).events).toEqual(['status progress']);
+    expect(taskMenu.data()).toBeUndefined();
+  });
+
+  it('opens the assignees menu directly and keeps it open while toggling a person', async () => {
+    const row: TaskSummary = task('CAD-482', 'Sign-in', { assigneeIds: ['u-ines'] });
+    fixture.componentInstance.tasks.set([row]);
+    await settle();
+    const taskMenu: TaskMenu = fixture.debugElement.query(By.directive(TaskMenu))
+      .componentInstance as TaskMenu;
+    const trigger: HTMLButtonElement | null = (fixture.nativeElement as HTMLElement).querySelector(
+      'button',
+    );
+    if (!trigger) throw new Error('No menu trigger.');
+    taskMenu.propertyMenu('people').open({ origin: trigger, trigger, data: row });
+    await settle();
+
+    expect(taskMenu.data()).toBe(row);
+    expect(item('Inès Robert').getAttribute('aria-checked')).toBe('true');
+    item('Camille Martin (me)').click();
+    await settle();
+
+    expect((fixture.componentInstance as TaskMenuHost).events).toEqual(['assignee u-camille']);
+    expect(taskMenu.data()).toBe(row);
+  });
+
+  it('opens the priority menu directly and emits the chosen priority', async () => {
+    const row: TaskSummary = task('CAD-482', 'Sign-in', { priority: 'urgente' });
+    fixture.componentInstance.tasks.set([row]);
+    await settle();
+    const taskMenu: TaskMenu = fixture.debugElement.query(By.directive(TaskMenu))
+      .componentInstance as TaskMenu;
+    const trigger: HTMLButtonElement | null = (fixture.nativeElement as HTMLElement).querySelector(
+      'button',
+    );
+    if (!trigger) throw new Error('No menu trigger.');
+    taskMenu.propertyMenu('priority').open({ origin: trigger, trigger, data: row });
+    await settle();
+
+    expect(taskMenu.data()).toBe(row);
+    item('Low').click();
+    await settle();
+    expect((fixture.componentInstance as TaskMenuHost).events).toEqual(['priority basse']);
+  });
+
+  it('shows the current list in the direct destination menu and emits a different list', async () => {
+    const row: TaskSummary = task('CAD-482', 'Sign-in');
+    fixture.componentInstance.tasks.set([row]);
+    await settle();
+    const taskMenu: TaskMenu = fixture.debugElement.query(By.directive(TaskMenu))
+      .componentInstance as TaskMenu;
+    const trigger: HTMLButtonElement | null = (fixture.nativeElement as HTMLElement).querySelector(
+      'button',
+    );
+    if (!trigger) throw new Error('No menu trigger.');
+    taskMenu.propertyMenu('list').open({ origin: trigger, trigger, data: row });
+    await settle();
+
+    expect(taskMenu.data()).toBe(row);
+    expect(items().filter((text: string) => text.startsWith('Sprint 14'))).toHaveLength(1);
+    item('Backlog').click();
+    await settle();
+    expect((fixture.componentInstance as TaskMenuHost).events).toEqual(['move backlog']);
+  });
+
+  it('offers milestone statuses when the status menu is opened directly', async () => {
+    const row: TaskSummary = task('CAD-490', 'Beta release', { milestone: true });
+    fixture.componentInstance.tasks.set([row]);
+    await settle();
+    const taskMenu: TaskMenu = fixture.debugElement.query(By.directive(TaskMenu))
+      .componentInstance as TaskMenu;
+    const trigger: HTMLButtonElement | null = (fixture.nativeElement as HTMLElement).querySelector(
+      'button',
+    );
+    if (!trigger) throw new Error('No menu trigger.');
+    taskMenu.propertyMenu('status').open({ origin: trigger, trigger, data: row });
+    await settle();
+
+    expect(items().some((text: string) => text.startsWith('In progress'))).toBe(false);
+    item('Reached').click();
+    await settle();
+    expect((fixture.componentInstance as TaskMenuHost).events).toEqual(['status done']);
   });
 
   it("offers a milestone's four statuses only", async () => {

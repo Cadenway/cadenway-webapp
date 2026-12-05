@@ -24,15 +24,17 @@ const VISIBLE_LABELS: number = 2;
   host: { class: 'flex min-w-0 items-center gap-1' },
   template: `
     @for (label of shown(); track label) {
-      <span cwBadge variant="outline" class="shrink-0">{{ label }}</span>
+      <span class="min-w-0" [title]="label">
+        <span cwBadge variant="outline" class="max-w-full">
+          <span class="truncate">{{ label }}</span>
+        </span>
+      </span>
     }
     @if (rest().length > 0) {
-      <span
-        class="text-xs text-muted-foreground"
-        [title]="restNames()"
-        [attr.aria-label]="restNames()"
-        >+{{ rest().length }}</span
-      >
+      <span class="shrink-0 text-xs text-muted-foreground" [title]="restNames()">
+        <span aria-hidden="true">+{{ rest().length }}</span>
+        <span class="sr-only">{{ restNames() }}</span>
+      </span>
     }
   `,
 })

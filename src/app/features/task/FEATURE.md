@@ -100,6 +100,8 @@ for `Create your first task`, and reads its progress again after each `created`.
   `TaskDetailOpenOptions` (`tab`, a `TaskDetailTab`: `details`, `subtasks`, `comments` or
   `activity`) opens the column on that tab, kept out of the address, which the tabs take once
   (`takeTab(taskKey)`); `subtasks` also focuses the new-subtask field (a row's `Add a subtask`).
+  The Sheet can request `openTime` when opening a task. The task detail consumes this request
+  once for the matching task and opens the time panel when the caller can edit it.
 - Presentational components, inputs and outputs only: `cw-task-status-picker` (`statusChanged`
   for the split button's advance, `statusPicked` for a menu option; a block whose split button
   fills the width its owner gives it, caret at the right end, content width in a flex row).
@@ -109,7 +111,10 @@ for `Create your first task`, and reads its progress again after each `created`.
   `cw-task-priority-picker`, `cw-task-people-picker`, `cw-task-label-picker`, `cw-task-due-date`,
   `cw-task-label-chips`, `cw-task-title-cell`, `cw-task-cancel-dialog`, `cw-task-menu` (`TaskMenu`:
   `tasks`, `status`, `statuses`, `people`, `userId`, `lists`; one output per item; the page opens
-  `menu()` from its own `[cwContextMenuTriggerFor]`; the optional `peopleState`, a
+  `menu()` from its own `[cwContextMenuTriggerFor]`. The Sheet can open a single property's
+  menu with `propertyMenu('status' | 'priority' | 'people' | 'list')`; `data()` identifies the
+  row of either menu. A read-only menu offers open, clipboard and personal reminder actions.
+  The optional `peopleState`, a
   `TaskMenuPeopleState` `ready` (the default, `Assign` disabled without people), `loading` or
   `failed`, opens `Assign` on `Loading the members` or on `Could not load the members.` with
   `Retry`, which emits `peopleRetried`) and `cw-task-line` (`TaskLine`: `task`,
@@ -329,6 +334,9 @@ the task` with `Retry`; otherwise Errors' `RouteErrorPanel` renders the typed ro
     `commentsFailed` with `reloadComments()` for the comments' inline error; a detail without
     its Git links (`partial: ['development']`) shows the Development panel's inline error with
     `Retry`.
+    When a manual retry overlaps a pushed comments read, only the latest request for the open
+    task can settle the comments panel. A newer detail read that includes comments supplies
+    the first page even when an older retry is still pending.
   - `TaskDetailStore` is provided by the dialog, so its state dies with it. It keeps the confirmed
     task and its version; `update(patch)` shows the values at once (`pendingFields`,
     `isPending(field)`), sends the writes one after the other, each with `If-Match` set to the
@@ -464,12 +472,14 @@ large` and an empty file with `Empty file`, a name already attached skipped, fil
     read again, a reread ends any `Show more` in flight and the pages of a superseded reread are
     not read; the empty state shows only on the last page with no link (a page can hold only
     links of an unknown host), the inline error stays while `Retry` reads, and the key hint stays
-    with its `Copy the identifier`). `Subtasks`: progress, rows that open the subtask
-    through `TaskDetailOpener` (click, Enter, Space) with a status button that advances through
-    `TaskStatusChangesStore`, the add field (`createSubtask`, toast, detail read again; the name
-    stays in the field until the creation is saved, and a creation sent again reuses its
-    `Idempotency-Key`) and the 3-level and 25-subtask messages instead of it (the depth read again
-    when the task changes parent). `Comments`: the detail's first page, later
+    with its `Copy the identifier`). `Subtasks`: progress, an open button covering each row
+    (click, Enter or Space opens it through `TaskDetailOpener`), and a separate status button
+    that advances through `TaskStatusChangesStore`. When the focused status button disappears
+    at the last status, focus moves to the same subtask's open button. The add field calls
+    `createSubtask` and keeps the name until the creation is saved. Success shows a toast and
+    reloads the detail. A retry reuses the `Idempotency-Key`. At three levels or 25 subtasks,
+    a limit message replaces the field. Moving a task to another parent reloads its depth.
+    `Comments`: the detail's first page, later
     pages with `Show more comments` (read again to the same depth on `commentsRevision`),
     `cw-markdown` bodies, the caller's own in the secondary bubble, the menu (right click, Shift
     F10 or the `More actions` button: `Copy the text`, `Reply` prefilling `@<first name> ` and

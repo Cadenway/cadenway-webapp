@@ -1,4 +1,4 @@
-import { type DebugElement, signal } from '@angular/core';
+import { type DebugElement, type ResourceRef, signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -29,6 +29,7 @@ import type {
   SheetRow,
   SheetTaskFacts,
 } from '../../../models/sheet-view/sheet-view.interface';
+import type { TaskList } from '../../../models/task-list/task-list.interface';
 import type { TaskFieldWriteResult } from '../../../models/view-task-write/view-task-write.interface';
 import { ListPageStore } from '../../../state/list-page/list-page.store';
 import { ListTasksStore } from '../../../state/list-tasks/list-tasks.store';
@@ -275,6 +276,7 @@ describe('SheetViewPage', () => {
             list: ready({ id: 'sprint-14', name: 'Sprint 14', spaceId: 'product', canEdit: true }),
             space: ready({ id: 'product', statuses: [] }),
             organizationMembers: ready([{ userId: 'u-ines', name: 'Inès Robert' }]),
+            labels: ready(['Auth']),
             refreshCounts: vi.fn(),
           },
         },
@@ -425,6 +427,49 @@ describe('SheetViewPage', () => {
     table(fixture).cellEdit.emit({ row, key: 'field:f-points', value: 5, previous: 5 });
     await settle(fixture);
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('discards an edit committed after write access is revoked', async () => {
+    const list: ResourceRef<TaskList | undefined> = TestBed.inject(ListPageStore).list;
+    const details: TaskList | undefined = list.value();
+    if (!details) throw new Error('Expected the list to be loaded.');
+    const canEdit: WritableSignal<boolean> = signal(true);
+    vi.spyOn(list, 'value').mockImplementation(() => ({ ...details, canEdit: canEdit() }));
+    const fixture: ComponentFixture<SheetViewPage> = await render();
+    const grid: CwDataTable<SheetRow> = table(fixture);
+    const row: SheetRow = grid.data()[0];
+
+    canEdit.set(false);
+    grid.cellEdit.emit({ row, key: 'name', value: 'Changed', previous: row.task.name });
+    await settle(fixture);
+
+    expect(grid.editable()).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('keeps an assigned label checked when the catalog uses different case and Unicode composition', async () => {
+    const assigned: string = 'e\u0301quipe';
+    vi.spyOn(TestBed.inject(ListPageStore).labels, 'value').mockReturnValue(['ÉQUIPE']);
+    page.mockResolvedValue({
+      items: [task('CAD-482', 'Release', { labels: [assigned] })],
+      nextCursor: null,
+      total: 1,
+    });
+    const fixture: ComponentFixture<SheetViewPage> = await render();
+    const cell: HTMLElement | null = (
+      fixture.nativeElement as HTMLElement
+    ).querySelector<HTMLElement>('td[data-cw-col="labels"]');
+    if (!cell) throw new Error('Expected the labels cell.');
+    cell.click();
+    await settle(fixture);
+
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].map(
+          (option: HTMLElement) => [option.textContent.trim(), option.getAttribute('aria-checked')],
+        ),
+      )
+      .toEqual([[assigned, 'true']]);
   });
 
   it('hides a column from the Columns menu and sorts from a header, into the presentation', async () => {

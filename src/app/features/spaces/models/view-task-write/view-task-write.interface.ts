@@ -149,6 +149,38 @@ export interface TaskFieldChanges {
 }
 
 /**
+ * Interface TaskLabelChange
+ *
+ * @description
+ * The desired membership of one label on a task.
+ */
+export interface TaskLabelChange {
+  // #region Properties
+  /**
+   * Property name
+   *
+   * @description
+   * The label's name.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly name: string;
+
+  /**
+   * Property selected
+   *
+   * @description
+   * Whether the task should carry the label.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly selected: boolean;
+  // #endregion
+}
+
+/**
  * Type TaskFieldWriteResult
  *
  * @description
@@ -273,6 +305,23 @@ export interface ViewTaskWriter {
   update(
     task: TaskSummary,
     changes: TaskFieldChanges,
+    expected?: Readonly<Partial<Record<string, number>>>,
+  ): Promise<ViewTaskOutcome>;
+
+  /**
+   * Method setLabel
+   *
+   * @description
+   * Adds or removes one label in the task's write queue, with optimistic display and rollback.
+   *
+   * @param {TaskSummary} task - The task, as shown.
+   * @param {TaskLabelChange} change - The label and its desired membership.
+   * @param {Readonly<Partial<Record<string, number>>>} [expected] - The version required by Undo.
+   * @returns {Promise<ViewTaskOutcome>} What the write ended with.
+   */
+  setLabel(
+    task: TaskSummary,
+    change: TaskLabelChange,
     expected?: Readonly<Partial<Record<string, number>>>,
   ): Promise<ViewTaskOutcome>;
 

@@ -106,6 +106,7 @@ function outcomeOf(
 describe('ViewTaskWritesStore', () => {
   let act: Mock<ViewTaskWriter['act']>;
   let update: Mock<ViewTaskWriter['update']>;
+  let setLabel: Mock<ViewTaskWriter['setLabel']>;
   let restore: Mock<ViewTaskWriter['restore']>;
   let remind: Mock<ViewTaskWriter['remind']>;
   let openTask: Mock<(key: string) => void>;
@@ -148,6 +149,9 @@ describe('ViewTaskWritesStore', () => {
     update = vi.fn<ViewTaskWriter['update']>((item: TaskSummary) =>
       Promise.resolve(outcomeOf([item])),
     );
+    setLabel = vi.fn<ViewTaskWriter['setLabel']>((item: TaskSummary) =>
+      Promise.resolve(outcomeOf([item])),
+    );
     restore = vi.fn<ViewTaskWriter['restore']>(() => Promise.resolve(true));
     remind = vi.fn<ViewTaskWriter['remind']>((keys: readonly string[]) => Promise.resolve(keys));
     openTask = vi.fn();
@@ -168,6 +172,7 @@ describe('ViewTaskWritesStore', () => {
           useValue: {
             act,
             update,
+            setLabel,
             restore,
             reload,
             remind,
@@ -384,6 +389,36 @@ describe('ViewTaskWritesStore', () => {
     }
   });
 
+  it('removes a label case-insensitively and undoes it at the saved version and spelling', async () => {
+    const tagged: TaskSummary = task('CAD-482', { labels: ['Frontend'] });
+    await store.setLabel(tagged, 'frontend', false);
+
+    expect(setLabel).toHaveBeenNthCalledWith(1, tagged, { name: 'frontend', selected: false });
+    expect(toasts['show']).toHaveBeenLastCalledWith(
+      'Label removed',
+      expect.objectContaining({ description: 'CAD-482 · Frontend' }),
+    );
+    undoOf()();
+    await flush();
+    expect(setLabel).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ labels: ['Frontend'] }),
+      { name: 'Frontend', selected: true },
+      { 'CAD-482': 4 },
+    );
+  });
+
+  it('sends each requested label state without inferring it from a stale row', async () => {
+    const item: TaskSummary = task('CAD-482');
+    await Promise.all([
+      store.setLabel(item, 'Frontend', true),
+      store.setLabel(item, 'Frontend', false),
+    ]);
+
+    expect(setLabel).toHaveBeenNthCalledWith(1, item, { name: 'Frontend', selected: true });
+    expect(setLabel).toHaveBeenNthCalledWith(2, item, { name: 'Frontend', selected: false });
+  });
+
   it("shows the field write's own wording when the gateway refuses it", async () => {
     update.mockResolvedValueOnce({
       ...outcomeOf([]),
@@ -468,7 +503,19 @@ describe('ViewTaskWritesStore', () => {
     expect(options.description).toBe('CAD-499');
     expect(options.action?.label).toBe('Open');
     options.action?.run();
-    expect(openTask).toHaveBeenCalledWith('CAD-499', undefined);
+    expect(openTask).toHaveBeenCalledWith('CAD-499', undefined, undefined);
+  });
+
+  it('passes a request to open the time panel to the task detail', () => {
+    const shown: TaskSummary = task('CAD-482');
+
+    store.open(shown.key, shown, { openTime: true });
+
+    expect(openTask).toHaveBeenCalledWith(
+      shown.key,
+      { key: shown.key, name: shown.name, status: shown.status, milestone: shown.milestone },
+      { openTime: true },
+    );
   });
 
   it('says so when no reminder could be set', async () => {

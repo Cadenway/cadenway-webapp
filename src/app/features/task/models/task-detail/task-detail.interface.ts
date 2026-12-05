@@ -991,7 +991,7 @@ export type TaskDetailTab = 'details' | 'subtasks' | 'comments' | 'activity';
  *
  * @description
  * How `TaskDetailOpener.open` opens a task beyond its key and preview. The address carries none
- * of it, as in the mockup, where the tab is screen state (`sheetTab`).
+ * of it. The tab (`sheetTab`) and time panel (`sheetPop`) are screen state in the mockup.
  */
 export interface TaskDetailOpenOptions {
   // #region Properties
@@ -1006,5 +1006,16 @@ export interface TaskDetailOpenOptions {
    * @readonly
    */
   readonly tab?: TaskDetailTab;
+
+  /**
+   * Property openTime
+   *
+   * @description
+   * Whether the detail opens its time tracking panel once it is ready.
+   *
+   * @type {boolean | undefined}
+   * @readonly
+   */
+  readonly openTime?: boolean;
   // #endregion
 }

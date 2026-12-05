@@ -325,12 +325,13 @@ describe('TaskDetailTabs', () => {
     expect(detail['write']).toHaveBeenCalledWith('CAD-482', expect.any(Function), 0);
   });
 
-  it('opens a subtask with Enter and advances its status from its button', async () => {
+  it('offers independent open and status buttons for a subtask', async () => {
     await show('Subtasks');
     const row: HTMLElement | null = document.querySelector('[data-testid="task-subtask"]');
-    expect(row?.getAttribute('aria-label')).toBe('Open CAD-483 · Write the SSO error states');
-
-    row?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const openSubtask: HTMLButtonElement | null | undefined = row?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Open CAD-483 · Write the SSO error states"]',
+    );
+    openSubtask?.click();
     expect(open).toHaveBeenCalledWith('CAD-483', {
       key: 'CAD-483',
       name: 'Write the SSO error states',

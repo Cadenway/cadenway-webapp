@@ -80,7 +80,7 @@ function problem(status: number, code: string) {
 }
 
 /** Stubs `config.json` and the `/v1/**` routes of the shell and of the create dialog. */
-async function stubGateway(page: Page): Promise<Gateway> {
+async function stubGateway(page: Page, space = product, list = sprint14): Promise<Gateway> {
   const calls: string[] = [];
   const creations: { body: unknown; key: string | null }[] = [];
   const uploads: unknown[] = [];
@@ -138,13 +138,13 @@ async function stubGateway(page: Page): Promise<Gateway> {
         });
         return;
       case 'GET /v1/spaces':
-        await route.fulfill({ json: { items: [product], nextCursor: null } });
+        await route.fulfill({ json: { items: [space], nextCursor: null } });
         return;
       case 'GET /v1/spaces/product':
-        await route.fulfill({ json: product });
+        await route.fulfill({ json: space });
         return;
       case 'GET /v1/spaces/product/lists':
-        await route.fulfill({ json: { items: [sprint14], nextCursor: null } });
+        await route.fulfill({ json: { items: [list], nextCursor: null } });
         return;
       case 'GET /v1/spaces/product/overview':
         await route.fulfill({
@@ -152,9 +152,7 @@ async function stubGateway(page: Page): Promise<Gateway> {
             spaceId: 'product',
             listCount: 1,
             taskCount: 0,
-            items: [
-              { list: sprint14, counts: { total: 0, open: 0, done: 0, cancelled: 0, late: 0 } },
-            ],
+            items: [{ list, counts: { total: 0, open: 0, done: 0, cancelled: 0, late: 0 } }],
             nextCursor: null,
           },
         });
@@ -223,8 +221,8 @@ async function stubGateway(page: Page): Promise<Gateway> {
             : {
                 json: {
                   task: created,
-                  space: product,
-                  list: sprint14,
+                  space,
+                  list,
                   parent: null,
                   subtasks: [],
                   partial: [],
@@ -319,6 +317,40 @@ test('N opens the create dialog, a task is created and the toast offers Open', a
   await expect(detail.getByRole('textbox', { name: 'Title of the task' })).toHaveValue(
     'Prepare the sprint demo',
   );
+});
+
+test('long destination names fit the create dialog after its viewport narrows', async ({
+  page,
+}) => {
+  const spaceName = 'W'.repeat(200);
+  const listName = 'M'.repeat(200);
+  await stubGateway(page, { ...product, name: spaceName }, { ...sprint14, name: listName });
+  await page.setViewportSize({ width: 900, height: 760 });
+  await page.goto('atelier-nord');
+  await expect(page.getByRole('heading', { name: 'Hello Camille' })).toBeVisible();
+  await page.keyboard.press('n');
+  const dialog = page.getByRole('dialog', { name: 'Create a task' });
+  const destination = dialog.getByTestId('task-create-destination');
+  await expect(destination).toContainText(spaceName);
+  await expect(destination).toContainText(listName);
+  for (const width of [900, 450, 320]) {
+    await page.setViewportSize({ width, height: 380 });
+    for (const control of [destination, dialog.getByPlaceholder('Task name')]) {
+      await expect
+        .poll(() =>
+          control.evaluate((element) => {
+            const dialogBounds = element.closest('[role="dialog"]')?.getBoundingClientRect();
+            const bounds = element.getBoundingClientRect();
+            return (
+              dialogBounds !== undefined &&
+              bounds.left >= dialogBounds.left &&
+              bounds.right <= dialogBounds.right + 1
+            );
+          }),
+        )
+        .toBe(true);
+    }
+  }
 });
 
 test('files dropped in the create dialog are attached to the created task', async ({ page }) => {

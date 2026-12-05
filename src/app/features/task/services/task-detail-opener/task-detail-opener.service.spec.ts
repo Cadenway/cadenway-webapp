@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TaskDetailOpener } from './task-detail-opener.service';
 
@@ -53,6 +53,42 @@ describe('TaskDetailOpener', () => {
     await opener.close();
     expect(opener.takeTab('CAD-482')).toBeNull();
     expect(router.url).toBe('/atelier-nord/l/sprint-14/list?group=status');
+  });
+
+  it('hands off the time tracking request once, even when the task is already open', async () => {
+    await opener.open('CAD-482');
+    await opener.open('CAD-482', undefined, { openTime: true });
+
+    expect(router.url).toBe('/atelier-nord/l/sprint-14/list?group=status&task=CAD-482');
+    expect(opener.takeTime('CAD-470')).toBe(false);
+    expect(opener.takeTime('CAD-482')).toBe(true);
+    expect(opener.takeTime('CAD-482')).toBe(false);
+  });
+
+  it('forgets an unhandled time tracking request when the detail is replaced or closed', async () => {
+    await opener.open('CAD-482', undefined, { openTime: true });
+    await opener.open('CAD-470');
+    await router.navigateByUrl('/atelier-nord/l/sprint-14/list?group=status&task=CAD-482');
+    expect(opener.takeTime('CAD-482')).toBe(false);
+
+    await opener.open('CAD-482', undefined, { openTime: true });
+    await opener.close();
+    await router.navigateByUrl('/atelier-nord/l/sprint-14/list?group=status&task=CAD-482');
+    expect(opener.takeTime('CAD-482')).toBe(false);
+
+    await opener.open('CAD-482', undefined, { openTime: true });
+    await router.navigateByUrl('/atelier-nord/l/sprint-14/list?group=status');
+    await router.navigateByUrl('/atelier-nord/l/sprint-14/list?group=status&task=CAD-482');
+    expect(opener.takeTime('CAD-482')).toBe(false);
+  });
+
+  it('forgets the time tracking request if the detail could not open', async () => {
+    vi.spyOn(router, 'navigate').mockResolvedValueOnce(false);
+
+    await opener.open('CAD-482', undefined, { openTime: true });
+    await router.navigateByUrl('/atelier-nord/l/sprint-14/list?group=status&task=CAD-482');
+
+    expect(opener.takeTime('CAD-482')).toBe(false);
   });
 
   it('opens nothing for a value that is not a task key, and removes it on close', async () => {
