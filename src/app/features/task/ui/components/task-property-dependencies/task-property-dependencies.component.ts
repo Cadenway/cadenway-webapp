@@ -173,7 +173,9 @@ export interface DependencyLink {
       <span
         class="group/dep flex min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs hover:bg-muted"
       >
-        <span class="shrink-0 text-muted-foreground">{{ kinds[dependency.direction] }}</span>
+        <span class="relative top-[0.5px] shrink-0 text-muted-foreground">{{
+          kinds[dependency.direction]
+        }}</span>
         <cw-status-icon
           [status]="dependency.task.status"
           [milestone]="dependency.task.milestone"
@@ -181,7 +183,7 @@ export interface DependencyLink {
         />
         <button
           type="button"
-          class="min-w-0 truncate rounded-sm text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          class="relative top-[0.5px] min-w-0 truncate rounded-sm text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           [title]="dependency.task.name"
           (click)="opened.emit(dependency.task)"
         >
