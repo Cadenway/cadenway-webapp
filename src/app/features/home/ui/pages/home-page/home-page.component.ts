@@ -97,11 +97,12 @@ const SKELETON_SIDE: readonly (readonly string[])[] = [
  * uploaded, shows a dismissible notice pointing to the organization settings. Below come the
  * counters, `My priorities` (Task's `cw-task-line`; a click opens the task detail, the context
  * gestures open Task's `cw-task-menu`, whose writes run through the route's `TaskRowActionsStore`
- * with the cancel reason dialog and the deletion confirmation rendered here), and an aside with
- * the current sprint (hidden when none is current), `Mentions and activity` (Inbox's digest, a
- * secondary read with its own inline error) and `Lists` (hidden when there is none). Below
- * 1024 px the aside stacks under the priorities and the counters form a 2×2 grid; below 640 px the
- * lines drop their priority. While the first read runs, the header stays and a skeleton stands for
+ * with the cancel reason dialog and the deletion confirmation rendered here) above `Lists`,
+ * hidden when there is none. The aside groups the current sprint, when present, and
+ * `Mentions and activity` (Inbox's digest, a secondary read with its own inline error). When
+ * the content is narrower than 48 rem the aside stacks after the lists. Below 1024 px the
+ * counters form a 2×2 grid; below 640 px the lines drop their priority. While the first read runs,
+ * the header stays and a skeleton stands for
  * the rest (`Loading the home page`); its failure reaches the route's error boundary through the
  * template's read. The page reads again after each settled write (`changed`); `HomeStore` also
  * reads on focus, on a realtime reconnection, after the detail or the create dialog (gap G-R1). A

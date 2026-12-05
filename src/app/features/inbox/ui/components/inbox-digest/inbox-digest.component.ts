@@ -46,7 +46,8 @@ const CLOCK_MS: number = 60_000;
  * @description
  * The notifications of the home screen's `Mentions and activity` (mockup `App.dc.html` lines
  * 1725-1734): the first page of the person's notifications in `NotificationRow`, in a bordered
- * list, with relative times renewed every minute. The heading stays with the page that hosts it.
+ * list that scrolls when the first page exceeds its height, with relative times renewed every
+ * minute. The heading stays with the page that hosts it.
  * While the first read runs it shows three skeleton rows (`role="status"`, `Loading the
  * notifications`). A failed read shows an inline error announced as an alert, with `Retry`: the
  * error stays in place with `Retry` busy (focus kept) while the read runs, and once the rows

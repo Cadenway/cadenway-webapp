@@ -88,7 +88,10 @@ organization.context-changed`) keeps them silently, with the error of an earlier
   menu's checkmarks (`tasks`) take the drawn copy (`displayedTask`). After a confirmed deletion the
   focus goes to the line that took its place, else the one before it, else the empty paragraph or
   the `My priorities` heading (both `tabindex="-1"`). Below 640 px
-  the lines drop their priority (Task's line); below 1024 px the aside stacks under them.
+  the lines drop their priority (Task's line).
+- `Lists` follows the priorities. The sprint and activity form an independent column alongside
+  them when the home content has at least 48 rem of width, and stack below them otherwise.
+  The loading skeleton follows the same column structure.
 - The members are read on the first opening of the task menu, not when the page opens; `Assign`
   shows them loading (`peopleState`), then a failure with `Retry`, which reads them again
   (`loadPeople`), as the next opening does.

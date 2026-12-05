@@ -1,3 +1,4 @@
+import type { Home } from '@cadenway/api-client';
 import { expect, test } from '@playwright/test';
 import type { Page, Request, Route } from '@playwright/test';
 
@@ -206,6 +207,75 @@ test('the shell renders its rail, sidebar and banner', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Team plan · 18 / 25 seats' })).toBeVisible();
   await expect(page.getByText('Storage nearly full')).toBeVisible();
   expect(gateway.calls.filter((call) => call === 'GET /v1/billing/subscription')).toHaveLength(1);
+});
+
+test('a full home activity feed leaves the list shortcuts beside it', async ({ page }) => {
+  const longName = 'InternationalMerchantFulfillment'.repeat(3);
+  const home: Home = {
+    stats: { assigned: 0, late: 0, dueToday: 0, done: 0 },
+    priorities: [],
+    sprints: [],
+    lists: [
+      {
+        list: {
+          id: '019a6000-0000-7000-8000-000000000101',
+          spaceId: '019a6000-0000-7000-8000-000000000001',
+          name: longName,
+          icon: 'flag',
+          color: 'violet',
+          sprint: null,
+          createdAt: '2026-11-01T10:00:00Z',
+          version: 1,
+          callerRole: 'edit',
+        },
+        counts: { total: 12, open: 12, done: 0, cancelled: 0, late: 0 },
+      },
+    ],
+  };
+  const items = Array.from({ length: 30 }, (_, index) => ({
+    ...mention,
+    id: `019a7000-1a2b-7c3d-8e4f-${String(index).padStart(12, '0')}`,
+    actor: { ...mention.actor, name: longName },
+    task: { ...mention.task, name: longName },
+    excerpt: longName,
+    readAt: null,
+  }));
+  await stubGateway(page);
+  await page.route(
+    (url: URL) => url.pathname === '/v1/inbox/notifications',
+    (route: Route) =>
+      route.fulfill({ json: { items, nextCursor: null, unreadCount: items.length } }),
+  );
+  await page.route(
+    (url: URL) => url.pathname === '/v1/me/home',
+    (route: Route) => route.fulfill({ json: home }),
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('atelier-nord');
+
+  const priorities = page.getByRole('region', { name: 'My priorities' });
+  const lists = page.getByRole('region', { name: 'Lists', exact: true });
+  const activity = page.getByRole('region', { name: 'Mentions and activity' });
+  const feed = activity.getByTestId('inbox-digest');
+  const rows = feed.getByTestId('notification-row');
+  await expect(rows).toHaveCount(items.length);
+  await expect(lists).toBeInViewport();
+  await expect(lists.getByRole('link')).toHaveAccessibleName(new RegExp(longName, 'u'));
+  expect((await activity.boundingBox())?.x).toBeGreaterThan(
+    (await priorities.boundingBox())?.x ?? 0,
+  );
+  expect((await lists.boundingBox())?.x).toBe((await priorities.boundingBox())?.x);
+  await expect(rows.last()).not.toBeInViewport();
+  await rows.last().focus();
+  await expect(rows.last()).toBeInViewport();
+  expect(await feed.evaluate((list: HTMLElement) => list.scrollTop)).toBeGreaterThan(0);
+
+  for (const width of [1024, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect((await activity.boundingBox())?.y).toBeGreaterThan((await lists.boundingBox())?.y ?? 0);
+    expect((await activity.boundingBox())?.x).toBe((await priorities.boundingBox())?.x);
+    expect(await feed.evaluate((list: HTMLElement) => list.scrollWidth - list.clientWidth)).toBe(0);
+  }
 });
 
 for (const width of [1440, 1024]) {

@@ -29,7 +29,7 @@ const OPEN_OTHER: string = $localize`:@@home.stats.assigned-hint.other:open task
  * Component HomeLists
  *
  * @description
- * `Lists` of the home screen's aside (`App.dc.html` lines 1735-1742): a heading, then one link per
+ * `Lists` below the home screen priorities (`App.dc.html` lines 1735-1742): a heading, then one link per
  * list, with the list icon, the list's name, its space's name and its open tasks, read by
  * screen readers as `name, space, count open task(s)`. Presentational: one input; the page hides the
  * section when the organization has no list.
