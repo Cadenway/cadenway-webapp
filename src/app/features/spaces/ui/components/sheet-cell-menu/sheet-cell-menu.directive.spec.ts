@@ -80,7 +80,17 @@ describe('SheetCellMenu', () => {
     );
     await fixture.whenStable();
     expect(fixture.componentInstance.dismissals).toBe(1);
+    trigger.blur();
+    const restoredFrames: FrameRequestCallback[] = [];
+    const reopen: MockInstance<typeof requestAnimationFrame> = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((callback) => {
+        restoredFrames.push(callback);
+        return restoredFrames.length;
+      });
     trigger.focus();
+    reopen.mockRestore();
+    for (const restoredFrame of restoredFrames) restoredFrame(performance.now());
     await fixture.whenStable();
     expect(document.querySelector('[role="menu"][aria-label="Status"]')).toBeNull();
     expect(fixture.componentInstance.dismissals).toBe(1);
