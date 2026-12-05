@@ -1199,6 +1199,8 @@ text file to the browser's download through a temporary object URL (false when t
   `Group by`, `Sort by`, `Select all`, `Export as CSV` and `Edit the list` (`Edit the sprint` for a sprint, `App.dc.html` line 7310), which opens the list
   dialog through `SpacesNavigationStore.openDialog`. `Name` sorts by name,
   ascending then descending. The row's icon animates from its previous status.
+  Grouped lists indent task names under their headings, with additional indentation for each
+  level of subtasks. Selection checkboxes stay aligned in their own column.
 - `ListViewPage` holds the table's selection. Each group header shows a checkbox alongside its
   fold control. It selects or clears the matching tasks in that group and preserves the other
   groups' selections. A partial selection shows the mixed state. Selecting a group reads its
