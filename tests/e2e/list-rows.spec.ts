@@ -305,6 +305,89 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('the undated task list scrolls without moving the calendar beside it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date('2026-11-26T12:00:00Z'));
+  await stubGateway(page);
+  const tasks = Array.from({ length: 40 }, (_, index) =>
+    toTask({
+      key: `CAD-${(500 + index).toString()}`,
+      name: `Undated task ${(index + 1).toString()}`,
+      status: 'todo',
+      version: 1,
+    }),
+  );
+  const taskToSchedule = tasks[tasks.length - 1];
+  let scheduledDueDate: string | null = null;
+  await page.route(`**/v1/tasks/${taskToSchedule.key}`, (route: Route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const { dueDate } = route.request().postDataJSON() as { dueDate: string };
+    scheduledDueDate = dueDate;
+    return route.fulfill({ json: { ...taskToSchedule, dueDate, version: 2 } });
+  });
+  await page.route(
+    (url: URL): boolean => url.pathname === `/v1/lists/${sprint14.id}/tasks`,
+    (route: Route) => {
+      const { milestone } = route.request().postDataJSON() as { milestone?: boolean };
+      if (milestone) return route.fallback();
+      const items = scheduledDueDate
+        ? [...tasks.slice(0, -1), { ...taskToSchedule, dueDate: scheduledDueDate, version: 2 }]
+        : tasks;
+      return route.fulfill({ json: { items, nextCursor: null, total: items.length } });
+    },
+  );
+
+  await page.goto(`atelier-nord/l/${sprint14.id}/calendar`);
+  const view = page.getByTestId('calendar-view');
+  const calendar = view.locator('section');
+  const monthTitle = calendar.getByRole('heading', { name: 'November 2026' });
+  const sidebar = view.getByRole('complementary', { name: /No due date/ });
+  const undatedCards = sidebar.getByTestId('calendar-undated').getByRole('button');
+  await expect(undatedCards).toHaveCount(tasks.length);
+  await expect(monthTitle).toBeInViewport();
+  await expect(calendar.getByRole('radio', { name: 'Week', exact: true })).toBeInViewport();
+  const titleTop = (await monthTitle.boundingBox())?.y;
+
+  await sidebar.hover({ position: { x: 80, y: 120 } });
+  await page.mouse.wheel(0, 900);
+  await expect
+    .poll(() => sidebar.evaluate((pane: HTMLElement) => pane.scrollTop))
+    .toBeGreaterThan(0);
+  expect((await monthTitle.boundingBox())?.y).toBe(titleTop);
+
+  const day = calendar.getByRole('gridcell', { name: /^Tuesday, November 10, 2026/ });
+  await undatedCards.last().hover();
+  const dropPoint = await day.boundingBox();
+  if (!dropPoint) throw new Error('Expected the target day to be visible');
+  await page.mouse.down();
+  await page.mouse.move(dropPoint.x + dropPoint.width / 2, dropPoint.y + dropPoint.height / 2, {
+    steps: 20,
+  });
+  await page.mouse.up();
+  await expect.poll(() => scheduledDueDate).toBe('2026-11-10');
+  await expect(day.getByText(taskToSchedule.name, { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+
+  await calendar.getByRole('radio', { name: 'Week', exact: true }).click();
+  await expect(calendar.getByRole('grid')).toBeInViewport();
+  const sidebarTop = await sidebar.evaluate((pane: HTMLElement) => pane.scrollTop);
+  await calendar.hover({ position: { x: 200, y: 175 } });
+  await page.mouse.wheel(0, 650);
+  await expect
+    .poll(() => calendar.evaluate((pane: HTMLElement) => pane.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await sidebar.evaluate((pane: HTMLElement) => pane.scrollTop)).toBe(sidebarTop);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(monthTitle).toBeInViewport();
+  expect(await calendar.evaluate((pane: HTMLElement) => pane.scrollWidth)).toBeGreaterThan(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await undatedCards.last().scrollIntoViewIfNeeded();
+  await expect(undatedCards.last()).toBeInViewport();
+});
+
 test('the Gantt draws the list dependencies and hides or restores them without a new read', async ({
   page,
 }) => {
