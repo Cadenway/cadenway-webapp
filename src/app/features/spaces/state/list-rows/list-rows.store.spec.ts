@@ -306,6 +306,227 @@ describe('ListRowsStore', () => {
     expect(store.rows()).toHaveLength(LIST_PAGE_SIZE + 1);
   });
 
+  it('loads every matching member of a folded group without reading a different group', async () => {
+    const filtered: ListTaskQuery = { ...query, search: 'release' };
+    groups.mockResolvedValue([
+      { value: 'todo', count: 1 },
+      { value: 'cancelled', count: 3 },
+    ]);
+    page
+      .mockResolvedValueOnce(pageOf([cad482]))
+      .mockResolvedValueOnce(pageOf([task('CAD-470', 'cancelled')], 'next'))
+      .mockResolvedValueOnce(pageOf([task('CAD-471', 'cancelled')], 'last'))
+      .mockResolvedValueOnce(pageOf([task('CAD-472', 'cancelled')]));
+    const store: InstanceType<typeof ListRowsStore> = setup({
+      ...byStatus,
+      query: filtered,
+      groupQuery: { groupBy: 'status', query: filtered },
+    });
+    await settle();
+    expect(store.collapsed()).toEqual(['cancelled']);
+    expect(store.hasUnloadedGroupMembers('cancelled')).toBe(true);
+
+    const members: Promise<readonly ListRow[] | null> = store.loadGroupForSelection('cancelled');
+    expect(store.groupSelectionBusy()).toBe(true);
+    expect((await members)?.map((row: ListRow): string => row.id)).toEqual([
+      'CAD-470',
+      'CAD-471',
+      'CAD-472',
+    ]);
+    expect(page.mock.calls.slice(2).map((call: Parameters<PageRead>) => call.slice(1, 4))).toEqual([
+      [filtered, { groupBy: 'status', value: 'cancelled' }, 'next'],
+      [filtered, { groupBy: 'status', value: 'cancelled' }, 'last'],
+    ]);
+    expect(store.hasUnloadedGroupMembers('cancelled')).toBe(false);
+    expect(store.groupSelectionBusy()).toBe(false);
+  });
+
+  it('continues from the cursor that an ongoing scroll read advanced', async () => {
+    groups.mockResolvedValue([{ value: 'todo', count: LIST_PAGE_SIZE + 2 }]);
+    const first: TaskSummary[] = Array.from({ length: LIST_PAGE_SIZE }, (_, index) =>
+      task(`CAD-task-${String(index)}`, 'todo'),
+    );
+    let finishScroll: (page: ListTaskPage) => void = () => undefined;
+    page
+      .mockResolvedValueOnce(pageOf(first, 'scroll'))
+      .mockImplementationOnce(
+        () =>
+          new Promise<ListTaskPage>((resolve) => {
+            finishScroll = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(pageOf([task('CAD-last', 'todo')]));
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+    store.loadMore();
+    const members: Promise<readonly ListRow[] | null> = store.loadGroupForSelection('todo');
+    finishScroll(pageOf([task('CAD-scrolled', 'todo')], 'last'));
+
+    expect(await members).toHaveLength(LIST_PAGE_SIZE + 2);
+    expect(page.mock.calls.map((call: Parameters<PageRead>) => call[3])).toEqual([
+      null,
+      'scroll',
+      'last',
+    ]);
+  });
+
+  it('reports a page error without returning a selection and retries the failed cursor', async () => {
+    groups.mockResolvedValue([{ value: 'cancelled', count: 3 }]);
+    page
+      .mockResolvedValueOnce(pageOf([task('CAD-470', 'cancelled')], 'next'))
+      .mockResolvedValueOnce(pageOf([task('CAD-471', 'cancelled')], 'last'))
+      .mockRejectedValueOnce(new Error('503'))
+      .mockResolvedValueOnce(pageOf([task('CAD-472', 'cancelled')]));
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+
+    await expect(store.loadGroupForSelection('cancelled')).rejects.toThrow('503');
+    expect(store.groupSelectionBusy()).toBe(false);
+    expect(store.hasUnloadedGroupMembers('cancelled')).toBe(true);
+    expect(await store.loadGroupForSelection('cancelled')).toHaveLength(3);
+    expect(page.mock.calls.map((call: Parameters<PageRead>) => call[3])).toEqual([
+      null,
+      'next',
+      'last',
+      'last',
+    ]);
+  });
+
+  it('stops at a repeated cursor and can retry from the last successful page', async () => {
+    groups.mockResolvedValue([{ value: 'cancelled', count: 3 }]);
+    page
+      .mockResolvedValueOnce(pageOf([task('CAD-470', 'cancelled')], 'next'))
+      .mockResolvedValueOnce(pageOf([task('CAD-471', 'cancelled')], 'last'))
+      .mockResolvedValueOnce(pageOf([], 'next'))
+      .mockResolvedValueOnce(pageOf([task('CAD-472', 'cancelled')]));
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+
+    await expect(store.loadGroupForSelection('cancelled')).rejects.toThrow('repeated a cursor');
+    expect(store.groupSelectionBusy()).toBe(false);
+    expect(store.hasUnloadedGroupMembers('cancelled')).toBe(true);
+    expect(await store.loadGroupForSelection('cancelled')).toHaveLength(3);
+    expect(page.mock.calls.map((call: Parameters<PageRead>) => call[3])).toEqual([
+      null,
+      'next',
+      'last',
+      'last',
+    ]);
+  });
+
+  it('restores a later folded group to its loaded depth on refresh', async () => {
+    const first: TaskSummary[] = Array.from({ length: LIST_PAGE_SIZE }, (_, index) =>
+      task(`CAD-task-${String(index)}`, 'todo'),
+    );
+    const cancelled: readonly TaskSummary[] = [
+      task('CAD-470', 'cancelled'),
+      task('CAD-471', 'cancelled'),
+    ];
+    groups.mockResolvedValue([
+      { value: 'todo', count: LIST_PAGE_SIZE * 3 },
+      { value: 'cancelled', count: cancelled.length },
+    ]);
+    page.mockImplementation((_listId, _query, group, cursor) =>
+      Promise.resolve(
+        group?.value === 'todo'
+          ? pageOf(first, 'scroll')
+          : cursor === null
+            ? pageOf([cancelled[0]], 'next')
+            : pageOf([cancelled[1]]),
+      ),
+    );
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+    expect(store.groupSelectionRows().get('cancelled')).toBeUndefined();
+    expect(await store.loadGroupForSelection('cancelled')).toHaveLength(2);
+    page.mockClear();
+
+    store.reload();
+    await settle();
+
+    expect(
+      store
+        .groupSelectionRows()
+        .get('cancelled')
+        ?.map((row: ListRow): string => row.id),
+    ).toEqual(cancelled.map((item: TaskSummary): string => item.key));
+    expect(page.mock.calls.map((call: Parameters<PageRead>) => [call[2]?.value, call[3]])).toEqual([
+      ['todo', null],
+      ['cancelled', null],
+      ['cancelled', 'next'],
+    ]);
+  });
+
+  it('discards a late group page after the list query changes', async () => {
+    groups.mockResolvedValue([{ value: 'cancelled', count: 2 }]);
+    let finishGroup: (page: ListTaskPage) => void = () => undefined;
+    page
+      .mockResolvedValueOnce(pageOf([task('CAD-470', 'cancelled')], 'next'))
+      .mockImplementationOnce(
+        () =>
+          new Promise<ListTaskPage>((resolve) => {
+            finishGroup = resolve;
+          }),
+      )
+      .mockResolvedValueOnce(pageOf([task('CAD-filtered', 'cancelled')]));
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+    const members: Promise<readonly ListRow[] | null> = store.loadGroupForSelection('cancelled');
+    await Promise.resolve();
+    const pendingSignal: AbortSignal | undefined = page.mock.calls[1][5];
+    const filtered: ListTaskQuery = { ...query, search: 'updated' };
+    store.load({
+      ...byStatus,
+      query: filtered,
+      groupQuery: { groupBy: 'status', query: filtered },
+    });
+    await settle();
+    finishGroup(pageOf([task('CAD-471', 'cancelled')]));
+
+    expect(pendingSignal?.aborted).toBe(true);
+    expect(await members).toBeNull();
+    expect(store.groupSelectionBusy()).toBe(false);
+    expect(
+      store
+        .groupSelectionRows()
+        .get('cancelled')
+        ?.map((row: ListRow): string => row.id),
+    ).toEqual(['CAD-filtered']);
+  });
+
+  it('counts subtasks as group members only when they are listed separately', async () => {
+    const parent: TaskSummary = { ...cad482, subtasks: { closed: 1, total: 1 } };
+    const child: TaskSummary = task('CAD-490', 'done', { parentKey: parent.key });
+    page.mockResolvedValueOnce(pageOf([parent]));
+    subtasks.mockResolvedValue([child]);
+    const store: InstanceType<typeof ListRowsStore> = setup(byStatus);
+    await settle();
+    store.toggleSubtasks(parent.key);
+    await settle();
+
+    expect(store.rows().map((row: ListRow): string => row.id)).toEqual([parent.key, child.key]);
+    expect(
+      store
+        .groupSelectionRows()
+        .get('todo')
+        ?.map((row: ListRow): string => row.id),
+    ).toEqual([parent.key]);
+
+    const separate: ListTaskQuery = { ...query, level: 'all' };
+    groups.mockResolvedValue([{ value: 'done', count: 1 }]);
+    page.mockResolvedValueOnce(pageOf([child]));
+    store.useSubtasks('separate');
+    store.load({
+      ...byStatus,
+      query: separate,
+      groupQuery: { groupBy: 'status', query: separate },
+    });
+    await settle();
+
+    const members: readonly ListRow[] | null = await store.loadGroupForSelection('done');
+    expect(members?.map((row: ListRow): string => row.id)).toEqual([child.key]);
+  });
+
   it('includes unread group lines in the near-end threshold', async () => {
     groups.mockResolvedValue([
       { value: 'todo', count: 50 },

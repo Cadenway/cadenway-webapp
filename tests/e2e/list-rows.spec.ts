@@ -374,3 +374,41 @@ test('the selection marks its tasks done through the bulk action', async ({ page
     },
   });
 });
+
+test('a group checkbox selects its tasks independently of the disclosure button', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/list`);
+
+  const grid = page.getByRole('grid', { name: 'Tasks of the list Sprint 14' });
+  const group = grid.getByRole('checkbox', { name: 'Select all tasks in To do' });
+  const disclosure = grid.getByRole('button', { name: /^To do/ });
+  const first = grid.getByRole('checkbox', { name: 'Select CAD-482' });
+  const second = grid.getByRole('checkbox', { name: 'Select CAD-483' });
+  const bar = page.getByTestId('bulk-bar');
+
+  await expect(group).toBeVisible();
+  await expect(
+    grid.getByRole('checkbox', { name: 'Select all tasks in In progress' }),
+  ).toBeDisabled();
+  await first.click();
+  await expect(group).toHaveAttribute('aria-checked', 'mixed');
+  await group.focus();
+  await group.press('Space');
+  await expect(group).toBeChecked();
+  await expect(first).toBeChecked();
+  await expect(second).toBeChecked();
+  await expect(bar).toContainText('2 selected');
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+
+  await disclosure.click();
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(first).toBeHidden();
+  await expect(group).toBeChecked();
+  await group.click();
+  await expect(group).not.toBeChecked();
+  await expect(bar).toBeHidden();
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  expect(gateway.writes).toEqual([]);
+});

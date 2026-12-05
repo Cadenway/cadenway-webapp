@@ -3400,6 +3400,8 @@
     "spaces.rows.table": "Tasks of the list {$name}",
     "spaces.rows.count-one": "{$count} task",
     "spaces.rows.add-subtask": "Add a subtask to {$key}",
+    "spaces.list-view.select-group": "Select all tasks in {$group}",
+    "spaces.list-view.select-group-failed": "The group could not be selected. Try again.",
     "spaces.sheet.region": "Sheet",
     "spaces.sheet.hint": " Click a cell to edit it · arrows to move · Enter validates, Esc cancels. ",
     "spaces.sheet.empty": "No task matches the search or the filters.",

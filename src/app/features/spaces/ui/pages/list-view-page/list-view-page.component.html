@@ -32,13 +32,27 @@
       (!snapshot && !rows.hasCurrentSnapshot() && rows.primary.isLoading()) || rows.seekingRows()
     "
     [ariaLabel]="tableLabel()"
-    [(selection)]="tableSelection"
+    [selection]="tableSelection()"
+    (selectionChange)="changeTableSelection($event)"
     (sortChange)="sortChanged($event)"
     (collapsedChange)="rows.setCollapsed($event)"
     (rowOpen)="open($event.task.key, $event.task)"
     (rowAdd)="addInGroup($event)"
     (nearEnd)="rows.loadMore()"
   >
+    <ng-template cwDataTableGroupSelection let-key>
+      @let state = groupSelectionState(key);
+      <cw-checkbox
+        #groupCheckbox
+        [checked]="state === 'checked'"
+        [indeterminate]="state === 'mixed'"
+        [disabled]="state === 'empty' || rows.groupSelectionBusy() || !rows.hasCurrentSnapshot()"
+        [ariaLabel]="groupSelectionLabel(key)"
+        [attr.aria-busy]="pendingGroupSelection() === key ? 'true' : null"
+        (checkedChange)="toggleGroupSelection(key, $event, groupCheckbox)"
+      />
+    </ng-template>
+
     <ng-template cwDataTableGroup let-key>
       @switch (rows.groupBy()) {
         @case ('status') {
