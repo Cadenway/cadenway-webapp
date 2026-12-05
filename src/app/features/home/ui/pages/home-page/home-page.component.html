@@ -1,5 +1,5 @@
 @let read = store.read();
-<div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
+<div class="@container mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6">
   <header class="flex flex-wrap items-end gap-3">
     <div class="flex min-w-0 flex-1 flex-col gap-1">
       <p class="text-sm text-muted-foreground" data-testid="home-date">{{ today }}</p>
@@ -57,14 +57,19 @@
 
     <cw-home-stats [stats]="read.stats" />
 
-    <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <cw-home-priorities
-        [rows]="priorities()"
-        [allLink]="base() + '/my-tasks'"
-        [menu]="taskMenu.menu()"
-        (opened)="rowActions.open($event)"
-        (menuOpened)="openMenu($event)"
-      />
+    <div class="grid grid-cols-1 items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div class="flex min-w-0 flex-col gap-6">
+        <cw-home-priorities
+          [rows]="priorities()"
+          [allLink]="base() + '/my-tasks'"
+          [menu]="taskMenu.menu()"
+          (opened)="rowActions.open($event)"
+          (menuOpened)="openMenu($event)"
+        />
+        @if (lists().length > 0) {
+          <cw-home-lists [rows]="lists()" />
+        }
+      </div>
       <aside class="flex min-w-0 flex-col gap-6">
         @if (read.sprint; as sprint) {
           <cw-home-sprint-card [sprint]="sprint" [link]="base() + '/l/' + sprint.listId" />
@@ -75,9 +80,6 @@
           </h2>
           <cw-inbox-digest />
         </section>
-        @if (lists().length > 0) {
-          <cw-home-lists [rows]="lists()" />
-        }
       </aside>
     </div>
   } @else {
@@ -95,24 +97,38 @@
             <cw-stat label="" value="" loading />
           }
         </cw-stat-group>
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div class="flex min-w-0 flex-col gap-2">
-            <div cwSkeleton class="h-4 w-36"></div>
-            <ul class="flex flex-col overflow-hidden rounded-lg border border-border">
-              @for (width of skeletonRows; track $index) {
-                <li
-                  class="flex h-11 items-center gap-3 border-b border-border px-3 last:border-b-0"
-                >
-                  <div cwSkeleton class="size-4 rounded-full"></div>
-                  <div cwSkeleton class="h-2.5 w-14"></div>
-                  <div cwSkeleton class="h-3" [class]="width"></div>
-                  <div cwSkeleton class="ml-auto h-5 w-16 rounded-full"></div>
-                  <div cwSkeleton class="size-6 rounded-full"></div>
-                </li>
+        <div
+          class="grid grid-cols-1 items-start gap-6 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+        >
+          <div class="flex min-w-0 flex-col gap-6">
+            <div class="flex min-w-0 flex-col gap-2">
+              <div cwSkeleton class="h-4 w-36"></div>
+              <ul class="flex flex-col overflow-hidden rounded-lg border border-border">
+                @for (width of skeletonRows; track $index) {
+                  <li
+                    class="flex h-11 items-center gap-3 border-b border-border px-3 last:border-b-0"
+                  >
+                    <div cwSkeleton class="size-4 rounded-full"></div>
+                    <div cwSkeleton class="h-2.5 w-14"></div>
+                    <div cwSkeleton class="h-3" [class]="width"></div>
+                    <div cwSkeleton class="ml-auto h-5 w-16 rounded-full"></div>
+                    <div cwSkeleton class="size-6 rounded-full"></div>
+                  </li>
+                }
+              </ul>
+            </div>
+            <div class="flex flex-col gap-2">
+              <div cwSkeleton class="h-4 w-16"></div>
+              @for (row of [0, 1, 2]; track row) {
+                <div class="flex h-8 items-center gap-2 px-2">
+                  <div cwSkeleton class="size-4"></div>
+                  <div cwSkeleton class="h-3 w-1/3"></div>
+                  <div cwSkeleton class="ml-auto h-3 w-6"></div>
+                </div>
               }
-            </ul>
+            </div>
           </div>
-          <div class="flex flex-col gap-4">
+          <div class="flex min-w-0 flex-col gap-6">
             @for (card of skeletonSide; track $index) {
               <div class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
                 <div cwSkeleton class="h-4 w-28"></div>

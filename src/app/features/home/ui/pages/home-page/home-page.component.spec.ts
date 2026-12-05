@@ -412,7 +412,7 @@ describe('HomePage', () => {
     expect(element.querySelector('cw-inbox-digest')).toBeNull();
   });
 
-  it('shows the counters, the priorities, the sprint, the mentions and the lists', async () => {
+  it('shows the counters and places the lists after the priorities in reading order', async () => {
     const { element }: { element: HTMLElement } = await open();
 
     expect(read).toHaveBeenCalledWith('2026-11-12', expect.objectContaining({ passive: false }));
@@ -421,9 +421,9 @@ describe('HomePage', () => {
     );
     expect(headings(element)).toEqual([
       'My priorities',
+      'Lists',
       'Sprint 14',
       'Mentions and activity',
-      'Lists',
     ]);
     expect(lines(element)[0]).toContain('Fix the login redirect');
     expect(lines(element)[0]).toContain('CAD-470 · Sprint 14');
@@ -434,8 +434,8 @@ describe('HomePage', () => {
     expect(links).toEqual([
       '/atelier-nord/my-tasks',
       '/atelier-nord/l/l-sprint-14',
-      '/atelier-nord/l/l-sprint-14',
       '/atelier-nord/l/l-research',
+      '/atelier-nord/l/l-sprint-14',
     ]);
     expect(rowActions.sync).toHaveBeenCalledTimes(1);
   });

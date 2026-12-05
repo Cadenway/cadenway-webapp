@@ -21,7 +21,8 @@ None.
 `providers` publishes `withInbox()` (`railNavigation`, order 10).
 
 `.` publishes `InboxDigest` (`cw-inbox-digest`, no inputs or outputs): the first page of
-notifications in `NotificationRow`, for Home's `Mentions and activity`. It provides its own
+notifications in `NotificationRow`, for Home's `Mentions and activity`. The list scrolls when
+its content exceeds the preview height. It provides its own
 `InboxDigestStore`; its host needs `WORKSPACE_CONTEXT`, `TaskDetailOpener`, the shell's toaster
 and, when realtime is on, `RealtimeConnection`.
 
