@@ -295,6 +295,41 @@ test('the sidebar lists the spaces with their lists', async ({ page }) => {
   await expect(spaces.getByRole('link', { name: /Bugs/ })).toBeVisible();
 });
 
+test('the sidebar keeps space actions beside a long space name', async ({ page }) => {
+  const name = 'Returns and Support for Merchant Fulfillment';
+  await stubGateway(page);
+  await page.route(
+    (url: URL) => url.pathname === '/v1/spaces',
+    (route: Route) => route.fulfill({ json: { items: [{ ...product, name }], nextCursor: null } }),
+  );
+  await page.goto('atelier-nord');
+
+  const spaces = page.getByTestId('sidebar-spaces');
+  const trigger = spaces.getByRole('button', { name: new RegExp(`^${name}`, 'u') });
+  const label = trigger.getByText(name, { exact: true });
+  const edit = spaces.getByRole('button', { name: `Edit the space ${name}`, exact: true });
+  const overview = spaces.getByRole('link', { name: `Overview of ${name}`, exact: true });
+
+  await expect(trigger).toBeVisible();
+  await trigger.hover();
+  await expect
+    .poll(async () => {
+      const nameBox = await label.boundingBox();
+      const actionBox = await edit.boundingBox();
+      return nameBox && actionBox
+        ? nameBox.x + nameBox.width - actionBox.x
+        : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThanOrEqual(0);
+
+  await trigger.press('Tab');
+  await expect(edit).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(overview).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(edit).toBeFocused();
+});
+
 test('the space overview opens with its list cards', async ({ page }) => {
   await stubGateway(page);
   await page.goto(`atelier-nord/spaces/${product.id}`);
