@@ -44,7 +44,7 @@ import { PRIORITY_LABELS } from '../../../constants/task-copy/task-copy.constant
       <cw-priority-icon [priority]="priority()" [from]="from()" size="3.5" />
       <span>{{ label() }}</span>
     </button>
-    <cw-menu #menu ariaLabel="Priority" i18n-ariaLabel="@@task.priority-picker.menu">
+    <cw-menu #menu scrollable ariaLabel="Priority" i18n-ariaLabel="@@task.priority-picker.menu">
       @for (key of keys; track key) {
         <button cwMenuItem type="button" [selected]="key === priority()" (triggered)="choose(key)">
           <cw-priority-icon [priority]="key" size="4" />

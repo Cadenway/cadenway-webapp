@@ -747,8 +747,10 @@ The `Calendar` view (`ui/pages/calendar-view-page`, `App.dc.html` lines 775-828,
 6380-6415, day menu lines 7324-7330) shows the list's tasks on their due date in
 `cw-calendar-view`: a month grid of six weeks starting on the account's week start (Monday until
 the account serves it, Sunday or Saturday) (or the brick's week view), three tasks
-a day, then `+N others`, and the `No due date` panel beside it from 1280 px, below it under (the
-grid keeps 720 px and scrolls across). The grid is the mockup's `outlined` look; its header is the
+a day, then `+N others`. From 1280 px the calendar and the `No due date` panel sit side by side and
+scroll vertically independently. At smaller widths the panel sits below the calendar in a shared
+vertical flow, and horizontal scrolling for the 720 px grid stays inside the calendar pane.
+The grid is the mockup's `outlined` look; its header is the
 `title` toolbar (the month as an `h2`, then `Today` and the arrows in the `Calendar navigation`
 group) and the brick's month and week toggle. The mockup draws no toggle (month only); the toggle
 stays because the week view exists and has no other pointer control (the M and S keys also switch).

@@ -350,7 +350,7 @@
         >
           <ng-container *ngTemplateOutlet="labelsCell; context: { $implicit: row }" />
         </button>
-        <cw-menu #labelMenu minWidth="48" [ariaLabel]="labels.labels">
+        <cw-menu #labelMenu scrollable minWidth="48" [ariaLabel]="labels.labels">
           @if (store.labels.error()) {
             <span role="alert" class="block px-2 py-1.5 text-sm">
               <ng-container i18n="@@spaces.secondary.labels-failed"
@@ -492,6 +492,7 @@
 
 <cw-menu
   #columnsMenu
+  scrollable
   minWidth="56"
   ariaLabel="Columns shown"
   i18n-ariaLabel="@@spaces.sheet.columns-menu"

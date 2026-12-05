@@ -459,6 +459,34 @@ test('a milestone status cell offers milestone choices', async ({ page }) => {
   expect(gateway.writes).toEqual([]);
 });
 
+test('the status selector scrolls while all row actions fit in their menu', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+
+  await row.getByRole('gridcell').nth(1).click();
+  const choices = page.getByRole('menu', { name: 'Status' });
+  await expect(choices).toBeVisible();
+  await expect
+    .poll(() => choices.evaluate((menu) => menu.scrollHeight - menu.clientHeight))
+    .toBeGreaterThan(0);
+  await page.keyboard.press('End');
+  await expect(choices.getByRole('menuitem').last()).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(choices).toBeHidden();
+
+  await row.getByRole('gridcell').first().click({ button: 'right' });
+  const actions = page.getByRole('menu', { name: 'Task actions' });
+  await expect(actions).toBeVisible();
+  await expect
+    .poll(() => actions.evaluate((menu) => menu.scrollHeight - menu.clientHeight))
+    .toBeLessThanOrEqual(1);
+  await expect(actions.getByRole('menuitem').last()).toBeInViewport();
+  expect(gateway.writes).toEqual([]);
+});
+
 test('Enter and F2 open a status cell and Escape returns focus to the grid', async ({ page }) => {
   const gateway = await stubGateway(page);
   await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);

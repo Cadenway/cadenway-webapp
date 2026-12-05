@@ -45,7 +45,13 @@ import {
         <span class="text-muted-foreground" i18n="@@task.properties.empty">Empty</span>
       }
     </button>
-    <cw-menu #menu align="end" ariaLabel="Labels" i18n-ariaLabel="@@task.properties.labels">
+    <cw-menu
+      #menu
+      scrollable
+      align="end"
+      ariaLabel="Labels"
+      i18n-ariaLabel="@@task.properties.labels"
+    >
       @if (failed()) {
         <span role="alert" class="block px-2 py-1.5 text-sm" i18n="@@task.create.read-failed"
           >Could not load this information.</span

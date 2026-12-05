@@ -37,7 +37,7 @@ import type { TaskListOption } from '../../dialogs/task-list-picker-dialog/task-
         <span class="truncate text-xs text-muted-foreground">{{ spaceName() }}</span>
       </span>
     </button>
-    <cw-menu #menu align="end" ariaLabel="List" i18n-ariaLabel="@@task.properties.list">
+    <cw-menu #menu scrollable align="end" ariaLabel="List" i18n-ariaLabel="@@task.properties.list">
       @for (list of lists(); track list.id) {
         <button
           cwMenuItem

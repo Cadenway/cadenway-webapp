@@ -366,7 +366,7 @@
   }
 </cw-menu>
 
-<cw-menu #groupMenu ariaLabel="Group by" i18n-ariaLabel="@@spaces.rows.group-by">
+<cw-menu #groupMenu scrollable ariaLabel="Group by" i18n-ariaLabel="@@spaces.rows.group-by">
   @for (option of groupOptions; track option.value) {
     <button
       cwMenuItem
@@ -379,7 +379,7 @@
   }
 </cw-menu>
 
-<cw-menu #sortMenu ariaLabel="Sort by" i18n-ariaLabel="@@spaces.rows.sort-by">
+<cw-menu #sortMenu scrollable ariaLabel="Sort by" i18n-ariaLabel="@@spaces.rows.sort-by">
   @for (option of sortOptions; track option.value) {
     <button
       cwMenuItem

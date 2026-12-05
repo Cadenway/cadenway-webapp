@@ -5,9 +5,10 @@ description: "The placement, sizing and dismissal rules of every menu, popover a
 
 # Overlay placement
 
-- Measure the visible zone (viewport reduced by the dialog and scrolling panels); open on the side
-  with room (up or down), shift horizontally to stay inside, cap the height at the room left (96 px
-  minimum) and scroll inside.
+- Open overlays on the side with room and keep the panel within the viewport.
+- Use `<cw-menu scrollable>` for option pickers, such as status, priority, assignees and
+  field values. Action and context menus open at their natural height whenever it fits the
+  viewport. The default viewport limit keeps actions reachable on short screens or at high zoom.
 - Width follows content with a minimum and `max-w-sm` (384 px); check on the right of the selected
   option; options one line each.
 - Open animation: `menu-bloom` 300 ms from the trigger corner (`menu-from-tl/tr/bl/br`).

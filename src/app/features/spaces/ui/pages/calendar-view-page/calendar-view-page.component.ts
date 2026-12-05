@@ -1,5 +1,6 @@
 import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import { OverlayContainer } from '@angular/cdk/overlay';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import {
   Component,
   computed,
@@ -207,8 +208,9 @@ function isMenuGesture(event: Event): boolean {
  * The `Calendar` view at `/:org/l/:listId/calendar` (`App.dc.html` lines 775-828), below the
  * list frame: `cw-calendar-view`, a month grid of six weeks (or one week) starting on the
  * account's week start (Monday until the account serves it, Sunday or Saturday), with at
- * most three tasks a day, then `+N others`, and the `No due date` panel beside it from 1280 px
- * (below it under, the grid keeping 720 px and scrolling across on a phone). It reads through
+ * most three tasks a day, then `+N others`. The grid and the `No due date` panel scroll independently
+ * when side by side from 1280 px. At smaller widths the panel sits below the grid, and only the
+ * calendar pane scrolls horizontally to fit the 720 px grid. It reads through
  * `CalendarViewStore` (the grid's due window and the unwindowed read of the panel) with the view's
  * query and publishes the summary to the tools. A task opens its detail on a click or Enter
  * (`TaskDetailOpener`); a right click, the Menu key or Shift F10 on a task, in the grid or the
@@ -228,6 +230,7 @@ function isMenuGesture(event: Event): boolean {
   imports: [
     CdkDrag,
     CdkDropList,
+    CdkScrollable,
     CwAlertDialog,
     CwAlertDialogAction,
     CwAlertDialogCancel,
@@ -247,7 +250,7 @@ function isMenuGesture(event: Event): boolean {
     TaskCard,
     TaskMenu,
   ],
-  host: { class: 'flex min-h-0 flex-1 flex-col' },
+  host: { class: 'flex min-h-0 min-w-0 flex-1 flex-col' },
   providers: [
     ViewTaskWritesStore,
     { provide: VIEW_TASK_WRITER, useExisting: CalendarViewStore },

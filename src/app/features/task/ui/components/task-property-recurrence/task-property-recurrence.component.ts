@@ -73,6 +73,7 @@ export const RECURRENCE_LABELS: Readonly<Record<Recurrence, string>> = {
     </button>
     <cw-menu
       #menu
+      scrollable
       side="top"
       align="end"
       ariaLabel="Repeat"

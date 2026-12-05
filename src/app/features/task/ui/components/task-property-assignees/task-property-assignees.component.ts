@@ -102,6 +102,7 @@ export function peopleOf(
     </button>
     <cw-menu
       #menu
+      scrollable
       align="end"
       minWidth="60"
       ariaLabel="Assignees"
