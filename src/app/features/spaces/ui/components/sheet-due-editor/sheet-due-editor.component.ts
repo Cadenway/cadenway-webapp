@@ -71,14 +71,14 @@ import { activatedFromCell } from '../../../utils/sheet-view/sheet-view.util';
           [locale]="locale"
           [weekStartsOn]="firstDay()"
           previousMonthLabel="Previous month"
-          i18n-previousMonthLabel="@@task.properties.due-previous-month"
+          i18n-previousMonthLabel="@@spaces.sheet.due-previous-month"
           nextMonthLabel="Next month"
-          i18n-nextMonthLabel="@@task.properties.due-next-month"
+          i18n-nextMonthLabel="@@spaces.sheet.due-next-month"
           (selectedChange)="pick($event)"
         />
         <div class="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
           <button cwButton type="button" variant="ghost" size="sm" (click)="finish(todayIso())">
-            <ng-container i18n="@@task.create.due-today">Today</ng-container>
+            <ng-container i18n="@@spaces.sheet.due-today">Today</ng-container>
           </button>
           <button cwButton type="button" variant="ghost" size="sm" (click)="finish(null)">
             <ng-container i18n="@@spaces.list-dialog.date-clear">Clear</ng-container>

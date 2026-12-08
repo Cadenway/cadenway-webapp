@@ -491,7 +491,7 @@ export class TaskMenu {
   protected readonly title: Signal<string> = computed((): string => {
     const tasks: readonly TaskSummary[] = this.tasks();
     const count: number = tasks.length;
-    if (count > 1) return $localize`:@@spaces.rows.menu-many:${count}:count: tasks selected`;
+    if (count > 1) return $localize`:@@task.menu.menu-many:${count}:count: tasks selected`;
     return count === 1 ? `${tasks[0].key} · ${tasks[0].name}` : '';
   });
 
@@ -588,8 +588,8 @@ export class TaskMenu {
    */
   protected readonly remindLabel: Signal<string> = computed((): string =>
     this.tasks().length > 1
-      ? $localize`:@@spaces.rows.remind-many:Remind me of these tasks tomorrow morning`
-      : $localize`:@@spaces.rows.remind:Remind me tomorrow morning`,
+      ? $localize`:@@task.menu.remind-many:Remind me of these tasks tomorrow morning`
+      : $localize`:@@task.menu.remind:Remind me tomorrow morning`,
   );
 
   /**
@@ -604,8 +604,8 @@ export class TaskMenu {
   protected readonly deleteLabel: Signal<string> = computed((): string => {
     const count: number = this.tasks().length;
     return count > 1
-      ? $localize`:@@spaces.rows.delete-many:Delete the ${count}:count: tasks`
-      : $localize`:@@spaces.bulk.delete-action-one:Delete the task`;
+      ? $localize`:@@task.menu.delete-many:Delete the ${count}:count: tasks`
+      : $localize`:@@task.menu.delete-action-one:Delete the task`;
   });
   // #endregion
 
@@ -644,7 +644,7 @@ export class TaskMenu {
   protected personLabel(person: Person): string {
     const name: string = person.name;
     return person.id === this.userId()
-      ? $localize`:@@spaces.rows.assign-me:${name}:name: (me)`
+      ? $localize`:@@task.menu.assign-me:${name}:name: (me)`
       : name;
   }
 
