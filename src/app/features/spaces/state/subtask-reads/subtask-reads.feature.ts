@@ -140,11 +140,11 @@ interface SubtaskReadsMethods {
    *
    * @description
    * Reads the subtasks of a parent, keeping the ones shown until the answer; a read already
-   * queued or running is not sent twice unless `refresh` asks for a newer answer, which aborts
-   * the running one.
+   * queued or running is not sent twice. With `refresh`, a running read is never aborted: the
+   * parent is read once more after it ends, however many refreshes came meanwhile.
    *
    * @param {string} taskKey - The parent.
-   * @param {boolean} [refresh] - Whether a running read is superseded by a new one.
+   * @param {boolean} [refresh] - Whether a running read is followed by one more read.
    */
   _readChildren(taskKey: string, refresh?: boolean): void;
 
@@ -167,6 +167,40 @@ interface SubtaskReadsMethods {
    * scope (organization or list) changes.
    */
   _clearChildren(): void;
+
+  /**
+   * Method _beginRead
+   *
+   * @description
+   * Ranks a read of the host's own tasks as it begins, on the clock its subtask reads share, so a
+   * write can tell which read, of either kind, began after it.
+   *
+   * @returns {number} The rank of the read.
+   */
+  _beginRead(): number;
+
+  /**
+   * Method _readsBegun
+   *
+   * @description
+   * Reads begun so far on the shared clock, the host's own and its subtask reads.
+   *
+   * @returns {number} The count.
+   */
+  _readsBegun(): number;
+
+  /**
+   * Method _childRead
+   *
+   * @description
+   * For a subtask shown from a read of its parent's subtasks, the rank of the read that loaded
+   * them (failed reads keep the rank of the last one loaded); null for any other task. A read of
+   * the host's own tasks never contains such a subtask, so only this read can settle a write on it.
+   *
+   * @param {string} key - Task key.
+   * @returns {number | null} The rank.
+   */
+  _childRead(key: string): number | null;
 
   /**
    * Method _childTask
@@ -222,8 +256,10 @@ interface ChildRead {
  * a newer read of the same parent supersedes it, when the parent stops being followed, when the
  * host's scope changes (`_clearChildren`) or when the store is destroyed, so a stalled request
  * never holds a slot. A read still unanswered after `SUBTASK_READ_TIMEOUT_MS` is aborted and
- * fails. A failed read keeps the subtasks last read and says so (`status: 'failed'`); reading it
- * again is the host's `Retry`.
+ * fails. A refresh never aborts a running read: it reads the parent once more after it ends. A
+ * failed read keeps the subtasks last read and says so (`status: 'failed'`); reading it again is
+ * the host's `Retry`. Every read is ranked on one clock with the host's own reads (`_beginRead`),
+ * so the host's writes can tell which read began after them (`_childRead`).
  *
  * @returns {SignalStoreFeature} The feature.
  */
@@ -242,7 +278,12 @@ export function withSubtaskReads(): SignalStoreFeature<
       const queue: string[] = [];
       const versions: Map<string, number> = new Map<string, number>();
       const active: Map<string, ChildRead> = new Map<string, ChildRead>();
+      // Parents refreshed while their read runs: read once more when it ends.
+      const dirty: Set<string> = new Set<string>();
+      // Rank, on the host's read clock, of the read each parent's subtasks were last loaded by.
+      const ranks: Map<string, number> = new Map<string, number>();
       let version: number = 0;
+      let clock: number = 0;
 
       const settle: (
         taskKey: string,
@@ -272,6 +313,7 @@ export function withSubtaskReads(): SignalStoreFeature<
           const read: number | undefined = versions.get(taskKey);
           if (read === undefined) continue;
           const controller: AbortController = new AbortController();
+          const rank: number = ++clock;
           let open: boolean = true;
           const timing: { timer?: ReturnType<typeof setTimeout> } = {};
           // Frees the slot once, whichever comes first: the answer, the timeout or an abort.
@@ -290,20 +332,22 @@ export function withSubtaskReads(): SignalStoreFeature<
             },
           });
           timing.timer = setTimeout((): void => {
-            if (!open) return;
+            if (!release()) return;
+            controller.abort();
             settle(taskKey, read, failed);
-            active.get(taskKey)?.finish();
+            next(taskKey);
           }, SUBTASK_READ_TIMEOUT_MS);
           store._subtasksApi.subtasks(taskKey, controller.signal).then(
             (tasks: readonly TaskSummary[]): void => {
               if (!release()) return;
+              if (versions.get(taskKey) === read) ranks.set(taskKey, rank);
               settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks }));
-              pump();
+              next(taskKey);
             },
             (): void => {
               if (!release()) return;
               settle(taskKey, read, failed);
-              pump();
+              next(taskKey);
             },
           );
         }
@@ -311,6 +355,8 @@ export function withSubtaskReads(): SignalStoreFeature<
 
       const stop: (taskKey: string) => void = (taskKey: string): void => {
         versions.delete(taskKey);
+        dirty.delete(taskKey);
+        ranks.delete(taskKey);
         const index: number = queue.indexOf(taskKey);
         if (index >= 0) queue.splice(index, 1);
         active.get(taskKey)?.finish();
@@ -321,10 +367,11 @@ export function withSubtaskReads(): SignalStoreFeature<
         refresh: boolean = false,
       ): void => {
         if (queue.includes(taskKey)) return;
-        const running: ChildRead | undefined = active.get(taskKey);
-        if (running && !refresh) return;
+        if (active.has(taskKey)) {
+          if (refresh) dirty.add(taskKey);
+          return;
+        }
         versions.set(taskKey, ++version);
-        running?.finish();
         patchState(store, (state: SubtaskReadsState): SubtaskReadsState => ({
           _children: {
             ...state._children,
@@ -335,9 +382,25 @@ export function withSubtaskReads(): SignalStoreFeature<
         pump();
       };
 
+      /**
+       * Function next
+       *
+       * @description
+       * Ends a read (answered, failed or timed out): a parent refreshed meanwhile and still
+       * followed is read once more, then the next queued read starts.
+       *
+       * @param {string} taskKey - The parent whose read ended.
+       */
+      function next(taskKey: string): void {
+        if (dirty.delete(taskKey) && versions.has(taskKey)) readChildren(taskKey);
+        pump();
+      }
+
       const abortAll: () => void = (): void => {
         queue.length = 0;
         versions.clear();
+        dirty.clear();
+        ranks.clear();
         for (const read of [...active.values()]) read.finish();
       };
       inject(DestroyRef).onDestroy(abortAll);
@@ -352,6 +415,20 @@ export function withSubtaskReads(): SignalStoreFeature<
         _clearChildren(): void {
           abortAll();
           patchState(store, { _children: {} });
+        },
+        _beginRead(): number {
+          return ++clock;
+        },
+        _readsBegun(): number {
+          return clock;
+        },
+        _childRead(key: string): number | null {
+          for (const [parent, rows] of Object.entries(store._children())) {
+            if (rows?.tasks.some((child: TaskSummary): boolean => child.key === key)) {
+              return ranks.get(parent) ?? 0;
+            }
+          }
+          return null;
         },
         _childTask(key: string): TaskSummary | undefined {
           for (const rows of Object.values(store._children())) {

@@ -185,7 +185,7 @@ export interface TasksSnapshot {
    * Property generation
    *
    * @description
-   * Rank of the read among the reads begun by the store, from 1.
+   * Rank of the read on the read clock it shares with its subtask reads (`_beginRead`), from 1.
    *
    * @type {number}
    * @readonly
@@ -670,7 +670,6 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         },
         { equal: (a: TasksParams | undefined, b: TasksParams | undefined) => a?.key === b?.key },
       );
-      let reads: number = 0;
       const primary: ResourceRef<TasksSnapshot | undefined> = resource({
         params: () => params(),
         loader: ({
@@ -679,11 +678,10 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         }: {
           params: TasksParams;
           abortSignal: AbortSignal;
-        }): Promise<TasksSnapshot> => readAll(api, read, ++reads, abortSignal),
+        }): Promise<TasksSnapshot> => readAll(api, read, store._beginRead(), abortSignal),
       });
       return {
         _reloadRequests: new Subject<void>(),
-        _reads: (): number => reads,
         _params: params,
         _accessDenied: computed((): boolean => isAccessRefusal(primary.error())),
         _status: inject(TaskStatusChangesStore),
@@ -857,7 +855,9 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         const destroyRef: DestroyRef = inject(DestroyRef);
         store._connectWrites({
           taskOf: (key: string): TaskSummary | undefined => store.taskOf(key),
-          reads: store._reads,
+          reads: (): number => store._readsBegun(),
+          childRead: (key: string): number | null =>
+            Object.hasOwn(store.entityMap(), key) ? null : store._childRead(key),
           scope: (): string | null => scopeOf(store._params()),
           reload: (): void => {
             store.reload();

@@ -228,6 +228,20 @@ export interface ViewTaskWriteSource {
   reads(): number;
 
   /**
+   * Method childRead
+   *
+   * @description
+   * For a subtask the view shows from a read of its parent's subtasks, which a read of the view's
+   * tasks never contains: the rank, counted as `reads()` counts, of the read that loaded it. A
+   * confirmed write without a returned version on it gives way only to such a read begun after
+   * the write. Null for any other task.
+   *
+   * @param {string} key - Task key.
+   * @returns {number | null} The rank.
+   */
+  childRead(key: string): number | null;
+
+  /**
    * Method scope
    *
    * @description

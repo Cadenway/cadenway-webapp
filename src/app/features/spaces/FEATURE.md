@@ -105,8 +105,10 @@ constants belong to the lead):
   - `withSubtaskReads` (`state/subtask-reads`): the subtask reads of `ListRowsStore` and
     `ListTasksStore` (`listSubtasks`, `SUBTASK_READS` parents at a time, versioned answers; the host
     follows its parents with `_syncChildren`, refreshes them with `_refreshChildren` and forgets
-    them with `_clearChildren`; each read is aborted when superseded, unfollowed or cleared, and
-    fails after `SUBTASK_READ_TIMEOUT_MS`).
+    them with `_clearChildren`; each read is aborted when unfollowed or cleared and fails after
+    `SUBTASK_READ_TIMEOUT_MS`; a refresh during a read reads the parent once more after it; its
+    reads share the host's read clock, `_beginRead`, so `_childRead` tells the writes which read
+    loaded a subtask).
   - `cw-task-card` (`ui/components/task-card`): the board card (`card`) and the calendar side
     panel's line (`item`).
 - A dialog package owns `ui/dialogs/<dialog>/*` (`share-dialog`, `sprint-report-dialog`,
@@ -221,9 +223,10 @@ unfolded parent, its subtasks unfiltered (`listSubtasks`), as the `List` view re
   and `N` creates in the list. It follows the unfolded parents outside a folded group
   (`ListTasksStore.followSubtasks`): their subtasks are read once each, four parents at a time,
   read again only with the tasks' own audited refresh (one read per refresh window, never per
-  realtime notice), and dropped when the parent folds; a folded parent reads nothing. Each read is
-  aborted, freeing its slot at once, when the parent folds, when a newer read supersedes it or when
-  the list or organization changes (the parents then followed are read again, the same keys
+  realtime notice), and dropped when the parent folds; a folded parent reads nothing. A refresh
+  never aborts a running subtask read: any number of refreshes during it read the parent once more
+  after it ends. Each read is aborted, freeing its slot at once, when the parent folds or when the
+  list or organization changes (the parents then followed are read again, the same keys
   included), and fails after 10 s (`SUBTASK_READ_TIMEOUT_MS`). A failed subtask read keeps the
   subtasks last read and offers `Retry` in the parent's name cell (`Subtasks not loaded.`) and
   `Retry the subtasks` in its row menu, which the keyboard opens (Menu key or Shift F10); folding
@@ -1296,7 +1299,10 @@ text file to the browser's download through a temporary object URL (false when t
   earlier action), so a second action never fails on a version the first one superseded; a waiting
   status change gives way to a newer status change of the same task, which alone is sent. The
   rows change at once (`_patches`, one patch per action and task, merged in order; a confirmed
-  patch applies until a read reaches the version the gateway returned): the icon, the word or the
+  patch applies until a read reaches the version the gateway returned, one without a returned
+  version, such as a deletion, until the next read begun after it; for a subtask shown from its
+  parent's subtask read, only such a read of its parent's subtasks counts, never a read of the
+  view's tasks, which does not contain it): the icon, the word or the
   people at once, the group 460 ms after the task's last action, a moved or deleted row leaves at
   once; `Mark done` and a move empty the selection at once. A refused or unsent task loses only
   that action's patch; a refused chunk stays selected and a second toast counts it; a task without

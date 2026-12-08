@@ -1797,11 +1797,14 @@ export function withViewTaskWrites(): SignalStoreFeature<
               const version: number | null = task
                 ? store._writeStatus.settledTask(task).version
                 : null;
+              // A subtask shown from its parent's subtask read gives way to that read only: the
+              // view's read never contains it, so it would show the stale subtask again.
+              const childRead: number | null = source?.childRead(key) ?? null;
               return patches.filter(
                 (patch: TaskWritePatch): boolean =>
                   patch.pending ||
                   (patch.until === null
-                    ? generationRead <= patch.reads
+                    ? (childRead ?? generationRead) <= patch.reads
                     : version === null || version < patch.until),
               );
             },

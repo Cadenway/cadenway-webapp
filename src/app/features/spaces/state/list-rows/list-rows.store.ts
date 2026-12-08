@@ -176,7 +176,7 @@ export interface RowsSnapshot {
    * Property generation
    *
    * @description
-   * Rank of the read among the reads of the rows begun by the store, from 1.
+   * Rank of the read on the read clock it shares with its subtask reads (`_beginRead`), from 1.
    *
    * @type {number}
    * @readonly
@@ -973,7 +973,6 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         },
         { equal: (a: RowsParams | undefined, b: RowsParams | undefined) => a?.key === b?.key },
       );
-      let reads: number = 0;
       const primary: ResourceRef<RowsSnapshot | undefined> = resource({
         params: () => params(),
         loader: ({
@@ -1002,14 +1001,21 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
               );
             }
           }
-          return loadSnapshot(api, read, collapsed, hidden, refreshDepth, ++reads, abortSignal);
+          return loadSnapshot(
+            api,
+            read,
+            collapsed,
+            hidden,
+            refreshDepth,
+            store._beginRead(),
+            abortSignal,
+          );
         },
       });
       return {
         _api: api,
         _destroyRef: inject(DestroyRef),
         _reloadRequests: new Subject<void>(),
-        _reads: (): number => reads,
         _params: params,
         _accessDenied: computed((): boolean => isAccessRefusal(primary.error())),
         _status: inject(TaskStatusChangesStore),
@@ -1574,7 +1580,9 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         const timers: Set<ReturnType<typeof setTimeout>> = new Set<ReturnType<typeof setTimeout>>();
         store._connectWrites({
           taskOf: store._taskOf,
-          reads: store._reads,
+          reads: (): number => store._readsBegun(),
+          childRead: (key: string): number | null =>
+            Object.hasOwn(store.entityMap(), key) ? null : store._childRead(key),
           scope: (): string | null => {
             const params: RowsParams | undefined = store._params();
             return params ? `${params.organizationId}\u0000${params.listId}` : null;

@@ -1402,6 +1402,35 @@ describe('ListRowsStore', () => {
     expect(subtasks).toHaveBeenCalledWith('CAD-482', expect.any(AbortSignal));
   });
 
+  it('keeps a deleted subtask hidden after a read of the rows while its subtask read fails', async () => {
+    const child: TaskSummary = task('CAD-486', 'todo', { parentKey: 'CAD-482' });
+    page.mockResolvedValue(pageOf([{ ...cad482, subtasks: { closed: 0, total: 1 } }]));
+    subtasks.mockResolvedValueOnce([child]);
+    bulk.mockResolvedValueOnce({
+      affected: 1,
+      done: [{ taskKey: 'CAD-486', version: null, newTaskKey: null, trashEntryId: 'trash-486' }],
+      failed: [],
+      unknown: [],
+      notSent: [],
+    });
+    const store: InstanceType<typeof ListRowsStore> = setup(flat);
+    await settle();
+    store.toggleSubtasks('CAD-482');
+    await settle();
+    expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482', 'CAD-486']);
+
+    subtasks.mockRejectedValue(new Error('unavailable'));
+    await store.act([child], { type: 'trash' });
+    await settle();
+    expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482']);
+
+    const reads: number = subtasks.mock.calls.length;
+    store.reload();
+    await settle();
+    expect(subtasks.mock.calls.length).toBeGreaterThan(reads);
+    expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482']);
+  });
+
   it('discards a late child response after closing and reopening a parent', async () => {
     let resolveFirst: (tasks: readonly TaskSummary[]) => void = () => undefined;
     page.mockResolvedValue(pageOf([{ ...cad482, subtasks: { closed: 0, total: 1 } }]));
