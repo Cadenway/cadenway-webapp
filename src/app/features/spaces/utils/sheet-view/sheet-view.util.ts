@@ -320,3 +320,22 @@ export function sheetTotals(
   }
   return { count: rows.length, done, estimateMinutes, spentMinutes, fieldSums };
 }
+
+/**
+ * Function activatedFromCell
+ *
+ * @description
+ * Whether an in-cell editor control received the focus from its own grid cell. `cw-data-table`
+ * moves the focus from a cell into its editor only when that cell was activated (a click, Enter or
+ * F2); an editor reached by Tab from another editor gets it from nowhere, since the table blurs the
+ * previous editor first, and a closing overlay restores it from inside the overlay. A popup editor
+ * opens on this hand-off only, never on focus alone.
+ *
+ * @param {FocusEvent} event - Focus received by the editor control.
+ * @param {HTMLElement} control - The editor control.
+ * @returns {boolean} Whether the focus came from the control's own cell.
+ */
+export function activatedFromCell(event: FocusEvent, control: HTMLElement): boolean {
+  const cell: Element | null = control.closest('[data-cw-cell]');
+  return cell !== null && event.relatedTarget === cell;
+}

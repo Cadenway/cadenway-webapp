@@ -580,10 +580,115 @@ test('a due date cell opens the calendar with shortcuts and Escape keeps the val
   await dueCell.click();
   const calendar = page.getByRole('dialog', { name: 'Due date of CAD-482' });
   await expect(calendar).toBeVisible();
-  await expect(calendar.getByRole('button', { name: 'Today' })).toBeVisible();
+  const today = calendar.getByRole('button', { name: 'Today' });
+  await expect(today).toBeVisible();
   await expect(calendar.getByRole('button', { name: 'Clear' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(calendar).toBeHidden();
+  await expect(dueCell).toBeFocused();
+  expect(gateway.writes).toEqual([]);
+});
+
+test('the due date calendar lets Tab and Shift + Tab move freely and Escape returns to the cell', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+  const dueCell = row.getByRole('gridcell').nth(4);
+
+  await dueCell.focus();
+  await page.keyboard.press('Enter');
+  const calendar = page.getByRole('dialog', { name: 'Due date of CAD-482' });
+  await expect(calendar).toBeVisible();
+  await expect(calendar.locator(':focus')).toHaveCount(1);
+  const previous = calendar.getByRole('button', { name: 'Previous month' });
+  const next = calendar.getByRole('button', { name: 'Next month' });
+  const day = calendar
+    .getByRole('grid')
+    .getByRole('button')
+    .and(calendar.locator('[tabindex="0"]'));
+  const today = calendar.getByRole('button', { name: 'Today' });
+
+  await day.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(previous).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(next).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(day).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(today).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(day).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(calendar).toBeHidden();
+  await expect(dueCell).toBeFocused();
+  expect(gateway.writes).toEqual([]);
+});
+
+test('Tab crosses the property cells without opening them, and Enter, F2 or a click opens one', async ({
+  page,
+}) => {
+  const gateway = await stubGateway(page);
+  await page.goto(`atelier-nord/l/${sprint14.id}/sheet`);
+  const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
+  const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
+  const statusMenu = page.getByRole('menu', { name: 'Status' });
+  const priorityMenu = page.getByRole('menu', { name: 'Priority' });
+  const assigneesMenu = page.getByRole('menu', { name: 'Assign' });
+  const calendar = page.getByRole('dialog', { name: 'Due date of CAD-482' });
+
+  await grid.getByText('Redesign the SSO sign-in screen').click();
+  await expect(grid.getByRole('textbox', { name: 'Name of CAD-482' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const status = row.getByRole('button', { name: 'Status of CAD-482' });
+  await expect(status).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(row.getByRole('button', { name: 'Priority of CAD-482' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(row.getByRole('button', { name: 'Assignees of CAD-482' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  const due = row.getByRole('button', { name: 'Due date of CAD-482' });
+  await expect(due).toBeFocused();
+  await expect(statusMenu).toBeHidden();
+  await expect(priorityMenu).toBeHidden();
+  await expect(assigneesMenu).toBeHidden();
+  await expect(calendar).toBeHidden();
+
+  await page.keyboard.press('F2');
+  await expect(calendar).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(calendar).toBeHidden();
+  await expect(row.getByRole('gridcell').nth(4)).toBeFocused();
+
+  await row.getByRole('gridcell').nth(2).focus();
+  await page.keyboard.press('Enter');
+  await expect(priorityMenu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(priorityMenu).toBeHidden();
+  await expect(row.getByRole('gridcell').nth(2)).toBeFocused();
+
+  await row.getByRole('gridcell').nth(1).click();
+  await expect(statusMenu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(statusMenu).toBeHidden();
+  await expect(row.getByRole('gridcell').nth(1)).toBeFocused();
+
+  await grid.getByText('Redesign the SSO sign-in screen').click();
+  await expect(grid.getByRole('textbox', { name: 'Name of CAD-482' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(status).toBeFocused();
+  await expect(statusMenu).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(statusMenu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(statusMenu).toBeHidden();
+  await expect(row.getByRole('gridcell').nth(1)).toBeFocused();
   expect(gateway.writes).toEqual([]);
 });
 
@@ -611,7 +716,11 @@ test('a time spent cell opens the time panel in task detail', async ({ page }) =
   const grid = page.getByRole('grid', { name: 'Sheet of the tasks of Sprint 14' });
   const row = grid.getByRole('row').filter({ hasText: 'Redesign the SSO sign-in screen' });
   await row.locator('[data-cw-col="estimate"]').click();
+  await expect(row.getByRole('textbox', { name: 'Estimate of CAD-482' })).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(row.getByRole('button', { name: 'Labels of CAD-482' })).toBeFocused();
+  await expect(page.getByRole('menu', { name: 'Labels' })).toBeHidden();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('menu', { name: 'Labels' })).toBeVisible();
   await expect(page).not.toHaveURL(/[?&]task=CAD-482/u);
   await page.keyboard.press('Escape');

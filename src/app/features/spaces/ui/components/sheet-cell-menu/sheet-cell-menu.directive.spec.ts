@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { CwMenu, CwMenuItem } from '@cadenway/ui/components/menu';
-import { describe, expect, it, type MockInstance, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 
 import type { SheetRow } from '../../../models/sheet-view/sheet-view.interface';
 import { SheetCellMenu } from './sheet-cell-menu.directive';
@@ -10,19 +10,22 @@ import { SheetCellMenu } from './sheet-cell-menu.directive';
  * Component MenuHost
  *
  * @description
- * Hosts an editable cell with its property menu.
+ * Hosts an editable grid cell whose editor is a property menu trigger, as `cw-data-table` renders
+ * it: the cell carries `data-cw-cell` and a roving `tabindex`.
  */
 @Component({
   imports: [CwMenu, CwMenuItem, SheetCellMenu],
   template: `
-    <button
-      type="button"
-      [cwSheetCellMenu]="menu"
-      [row]="row"
-      (dismissed)="dismissals = dismissals + 1"
-    >
-      Edit status
-    </button>
+    <div role="gridcell" data-cw-cell tabindex="-1" aria-label="Status cell">
+      <button
+        type="button"
+        [cwSheetCellMenu]="menu"
+        [row]="row"
+        (dismissed)="dismissals = dismissals + 1"
+      >
+        Edit status
+      </button>
+    </div>
     <cw-menu #menu ariaLabel="Status">
       <button cwMenuItem type="button">Done</button>
     </cw-menu>
@@ -54,76 +57,136 @@ class MenuHost {
 }
 
 describe('SheetCellMenu', () => {
-  it('opens on focus, cancels once on dismissal and does not reopen on restored focus', async () => {
-    const fixture: ComponentFixture<MenuHost> = TestBed.createComponent(MenuHost);
+  let fixture: ComponentFixture<MenuHost>;
+  let trigger: HTMLButtonElement;
+  let cell: HTMLElement;
+  let frames: Map<number, FrameRequestCallback>;
+  let request: MockInstance<typeof requestAnimationFrame>;
+  let cancel: MockInstance<typeof cancelAnimationFrame>;
+
+  /**
+   * Function flushFrames
+   *
+   * @description
+   * Runs the animation frames the trigger requested, then lets the menu render.
+   *
+   * @returns {Promise<void>} Resolves once the fixture is stable.
+   */
+  async function flushFrames(): Promise<void> {
+    const pending: FrameRequestCallback[] = [...frames.values()];
+    frames.clear();
+    for (const frame of pending) frame(performance.now());
     await fixture.whenStable();
-    const trigger: HTMLButtonElement | null = (fixture.nativeElement as HTMLElement).querySelector(
-      'button',
-    );
-    if (!trigger) throw new Error('The cell editor trigger is missing.');
-    const frames: FrameRequestCallback[] = [];
-    const request: MockInstance<typeof requestAnimationFrame> = vi
-      .spyOn(window, 'requestAnimationFrame')
-      .mockImplementation((callback) => {
-        frames.push(callback);
-        return frames.length;
-      });
-    trigger.focus();
+  }
+
+  /**
+   * Function statusMenu
+   *
+   * @description
+   * The open Status menu, or null when it is closed.
+   *
+   * @returns {HTMLElement | null} The menu element.
+   */
+  function statusMenu(): HTMLElement | null {
+    return document.querySelector<HTMLElement>('[role="menu"][aria-label="Status"]');
+  }
+
+  beforeEach(async () => {
+    fixture = TestBed.createComponent(MenuHost);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement as HTMLElement;
+    const button: HTMLButtonElement | null = host.querySelector('button');
+    const gridcell: HTMLElement | null = host.querySelector('[role="gridcell"]');
+    if (!button || !gridcell) throw new Error('The editable cell is missing.');
+    trigger = button;
+    cell = gridcell;
+    frames = new Map<number, FrameRequestCallback>();
+    let next: number = 0;
+    request = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      next += 1;
+      frames.set(next, callback);
+      return next;
+    });
+    cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      frames.delete(id);
+    });
+  });
+
+  afterEach(() => {
     request.mockRestore();
-    expect(frames.length).toBeGreaterThan(0);
-    for (const frame of frames) frame(performance.now());
-    await fixture.whenStable();
-    expect(document.querySelector('[role="menu"][aria-label="Status"]')).not.toBeNull();
+    cancel.mockRestore();
+  });
+
+  it('keeps the menu closed when the focus arrives by Tab from another editor', async () => {
+    // The table blurs the previous editor before it focuses this one: no related target.
+    (document.activeElement as HTMLElement | null)?.blur();
+    trigger.focus();
+    await flushFrames();
+
+    expect(document.activeElement).toBe(trigger);
+    expect(statusMenu()).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(fixture.componentInstance.dismissals).toBe(0);
+  });
+
+  it('opens once the table hands the focus from the activated cell, and not on restored focus', async () => {
+    cell.focus();
+    trigger.focus();
+    await flushFrames();
+    expect(statusMenu()).not.toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
 
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
     await fixture.whenStable();
+    expect(statusMenu()).toBeNull();
     expect(fixture.componentInstance.dismissals).toBe(1);
+
     trigger.blur();
-    const restoredFrames: FrameRequestCallback[] = [];
-    const reopen: MockInstance<typeof requestAnimationFrame> = vi
-      .spyOn(window, 'requestAnimationFrame')
-      .mockImplementation((callback) => {
-        restoredFrames.push(callback);
-        return restoredFrames.length;
-      });
     trigger.focus();
-    reopen.mockRestore();
-    for (const restoredFrame of restoredFrames) restoredFrame(performance.now());
-    await fixture.whenStable();
-    expect(document.querySelector('[role="menu"][aria-label="Status"]')).toBeNull();
+    await flushFrames();
+    expect(statusMenu()).toBeNull();
     expect(fixture.componentInstance.dismissals).toBe(1);
   });
 
-  it('cancels the scheduled open if the virtual row is destroyed first', async () => {
-    const fixture: ComponentFixture<MenuHost> = TestBed.createComponent(MenuHost);
+  it('opens on F2 pressed on the focused trigger', async () => {
+    trigger.focus();
+    await flushFrames();
+    expect(statusMenu()).toBeNull();
+
+    const f2: KeyboardEvent = new KeyboardEvent('keydown', {
+      key: 'F2',
+      bubbles: true,
+      cancelable: true,
+    });
+    trigger.dispatchEvent(f2);
+    await flushFrames();
+
+    expect(f2.defaultPrevented).toBe(true);
+    expect(statusMenu()).not.toBeNull();
+  });
+
+  it('opens on a click, the activation Enter and Space give a button, and closes on a second one', async () => {
+    trigger.focus();
+    trigger.click();
+    await flushFrames();
+    expect(statusMenu()).not.toBeNull();
+
+    trigger.click();
     await fixture.whenStable();
-    const trigger: HTMLButtonElement | null = (fixture.nativeElement as HTMLElement).querySelector(
-      'button',
-    );
-    if (!trigger) throw new Error('The cell editor trigger is missing.');
-    const frames: Map<number, FrameRequestCallback> = new Map<number, FrameRequestCallback>();
-    let nextFrame: number = 0;
-    const request: MockInstance<typeof requestAnimationFrame> = vi
-      .spyOn(window, 'requestAnimationFrame')
-      .mockImplementation((callback) => {
-        nextFrame += 1;
-        frames.set(nextFrame, callback);
-        return nextFrame;
-      });
-    const cancel: MockInstance<typeof cancelAnimationFrame> = vi
-      .spyOn(window, 'cancelAnimationFrame')
-      .mockImplementation((id) => {
-        frames.delete(id);
-      });
+    expect(statusMenu()).toBeNull();
+    expect(fixture.componentInstance.dismissals).toBe(1);
+  });
+
+  it('cancels the scheduled open if the virtual row is destroyed first', () => {
+    cell.focus();
     trigger.focus();
     expect(frames.size).toBeGreaterThan(0);
     fixture.destroy();
+
     expect(cancel).toHaveBeenCalled();
-    request.mockRestore();
-    cancel.mockRestore();
-    for (const frame of frames.values()) frame(performance.now());
-    expect(document.querySelector('[role="menu"][aria-label="Status"]')).toBeNull();
+    for (const frame of [...frames.values()]) frame(performance.now());
+    expect(statusMenu()).toBeNull();
   });
 });

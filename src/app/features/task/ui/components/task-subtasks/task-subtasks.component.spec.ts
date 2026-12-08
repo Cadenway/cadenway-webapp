@@ -1,6 +1,7 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import type { TaskSummary } from '../../../models/task-summary/task-summary.interface';
 import type { TaskAddRequest } from '../../../models/task-detail-sections/task-detail-sections.interface';
 import { TaskSubtasks, type TaskSubtaskRow } from './task-subtasks.component';
 
@@ -18,10 +19,63 @@ function type(field: HTMLInputElement, text: string): void {
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
 }
 
+/**
+ * Function subtask
+ *
+ * @description
+ * A subtask row of CAD-1 in Sprint 14, in testing and able to move to done.
+ *
+ * @returns {TaskSubtaskRow} The row.
+ */
+function subtask(): TaskSubtaskRow {
+  return {
+    task: {
+      id: 'CAD-7',
+      key: 'CAD-7',
+      name: 'Ship',
+      status: 'testing',
+      cancelReason: null,
+      priority: 'moyenne',
+      assigneeIds: [],
+      due: null,
+      start: null,
+      labels: [],
+      subtasks: { closed: 0, total: 0 },
+      checklist: { closed: 0, total: 0 },
+      comments: 0,
+      parentKey: 'CAD-1',
+      milestone: false,
+      recurrence: 'none',
+      listId: 'sprint-14',
+      spaceId: 'product',
+      version: 1,
+    },
+    status: 'testing',
+    people: [],
+    canAdvance: true,
+    advanceLabel: 'Move to done',
+  };
+}
+
 describe('TaskSubtasks', () => {
   let fixture: ComponentFixture<TaskSubtasks>;
   let requests: TaskAddRequest[];
   let field: HTMLInputElement;
+
+  /**
+   * Function buttonNamed
+   *
+   * @description
+   * A button of the list by its accessible name.
+   *
+   * @param {string} name - The button's `aria-label`.
+   * @returns {HTMLButtonElement | undefined} The button.
+   */
+  function buttonNamed(name: string): HTMLButtonElement | undefined {
+    return Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ).find((button: HTMLButtonElement) => button.getAttribute('aria-label') === name);
+  }
 
   beforeEach(async () => {
     fixture = TestBed.createComponent(TaskSubtasks);
@@ -56,33 +110,7 @@ describe('TaskSubtasks', () => {
   });
 
   it('keeps the painted icon when a subtask reaches its last status or moves back', async () => {
-    const row: TaskSubtaskRow = {
-      task: {
-        id: 'CAD-7',
-        key: 'CAD-7',
-        name: 'Ship',
-        status: 'testing',
-        cancelReason: null,
-        priority: 'moyenne',
-        assigneeIds: [],
-        due: null,
-        start: null,
-        labels: [],
-        subtasks: { closed: 0, total: 0 },
-        checklist: { closed: 0, total: 0 },
-        comments: 0,
-        parentKey: 'CAD-1',
-        milestone: false,
-        recurrence: 'none',
-        listId: 'sprint-14',
-        spaceId: 'product',
-        version: 1,
-      },
-      status: 'testing',
-      people: [],
-      canAdvance: true,
-      advanceLabel: 'Move to done',
-    };
+    const row: TaskSubtaskRow = subtask();
     fixture.componentRef.setInput('rows', [row]);
     await fixture.whenStable();
     const host: HTMLElement = fixture.nativeElement as HTMLElement;
@@ -113,6 +141,56 @@ describe('TaskSubtasks', () => {
     ]);
     await fixture.whenStable();
     expect(document.activeElement).toBe(field);
+  });
+
+  it('emits opened with the subtask from its named open button only', async () => {
+    const row: TaskSubtaskRow = subtask();
+    const opened: TaskSummary[] = [];
+    const advanced: TaskSummary[] = [];
+    fixture.componentInstance.opened.subscribe((task: TaskSummary) => opened.push(task));
+    fixture.componentInstance.advanced.subscribe((task: TaskSummary) => advanced.push(task));
+    fixture.componentRef.setInput('rows', [row]);
+    await fixture.whenStable();
+
+    buttonNamed('Open CAD-7 · Ship')?.click();
+
+    expect(opened).toEqual([row.task]);
+    expect(advanced).toEqual([]);
+  });
+
+  it('emits advanced with the subtask from its status button without opening it', async () => {
+    const row: TaskSubtaskRow = subtask();
+    const opened: TaskSummary[] = [];
+    const advanced: TaskSummary[] = [];
+    fixture.componentInstance.opened.subscribe((task: TaskSummary) => opened.push(task));
+    fixture.componentInstance.advanced.subscribe((task: TaskSummary) => advanced.push(task));
+    fixture.componentRef.setInput('rows', [row]);
+    await fixture.whenStable();
+
+    buttonNamed('Move to done')?.click();
+
+    expect(advanced).toEqual([row.task]);
+    expect(opened).toEqual([]);
+  });
+
+  it('offers no status button without edit rights or a next status, but still opens', async () => {
+    const row: TaskSubtaskRow = subtask();
+    const opened: TaskSummary[] = [];
+    fixture.componentInstance.opened.subscribe((task: TaskSummary) => opened.push(task));
+    fixture.componentRef.setInput('rows', [row]);
+    fixture.componentRef.setInput('canEdit', false);
+    await fixture.whenStable();
+    expect(buttonNamed('Move to done')).toBeUndefined();
+
+    fixture.componentRef.setInput('canEdit', true);
+    fixture.componentRef.setInput('rows', [
+      { ...row, status: 'done', canAdvance: false, advanceLabel: 'Done' },
+    ]);
+    await fixture.whenStable();
+    expect(buttonNamed('Done')).toBeUndefined();
+
+    buttonNamed('Open CAD-7 · Ship')?.click();
+    expect(opened).toEqual([row.task]);
   });
 
   it('keeps a name typed while the creation was being saved', () => {
