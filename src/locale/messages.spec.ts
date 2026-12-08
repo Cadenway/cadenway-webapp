@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { ɵparseTranslation as parseTranslation } from '@angular/localize';
@@ -96,6 +96,76 @@ function findCatalogProblems(source: Catalog, french: Catalog): readonly string[
   }
   return problems;
 }
+
+/**
+ * Constant BORROWED_IDS
+ *
+ * @description
+ * Message ids a feature still borrows from another feature, each a known follow-up: the auth
+ * creation stepper reads the onboarding stepper copy, the sheet due editor the task due copy and
+ * the task menu the row menu copy of spaces. Shared `core.` labels are not borrowed.
+ *
+ * @type {ReadonlySet<string>}
+ */
+const BORROWED_IDS: ReadonlySet<string> = new Set([
+  'auth > onboarding.wizard.stepper.current',
+  'auth > onboarding.wizard.stepper.done',
+  'auth > onboarding.wizard.stepper.error',
+  'auth > onboarding.wizard.stepper.of',
+  'auth > onboarding.wizard.stepper.optional',
+  'auth > onboarding.wizard.stepper.position',
+  'auth > onboarding.wizard.stepper.step',
+  'auth > onboarding.wizard.stepper.todo',
+  'auth > onboarding.wizard.steps',
+  'spaces > task.create.due-today',
+  'spaces > task.properties.due-next-month',
+  'spaces > task.properties.due-previous-month',
+  'task > spaces.bulk.assign',
+  'task > spaces.bulk.delete-action-one',
+  'task > spaces.rows.assign-me',
+  'task > spaces.rows.copy-key',
+  'task > spaces.rows.copy-link',
+  'task > spaces.rows.delete-many',
+  'task > spaces.rows.duplicate',
+  'task > spaces.rows.menu',
+  'task > spaces.rows.menu-many',
+  'task > spaces.rows.move',
+  'task > spaces.rows.open',
+  'task > spaces.rows.open-key',
+  'task > spaces.rows.priority',
+  'task > spaces.rows.remind',
+  'task > spaces.rows.remind-many',
+  'task > spaces.rows.status',
+]);
+
+/**
+ * Function borrowedIds
+ *
+ * @description
+ * Lists, for each feature under `src/app/features/`, the message ids its sources use that belong
+ * to another feature, so that the copy of one screen can change without changing another's.
+ *
+ * @returns {readonly string[]} One `feature > id` entry per borrowed id, sorted.
+ */
+function borrowedIds(): readonly string[] {
+  const root: string = resolve(process.cwd(), 'src/app/features');
+  const found: Set<string> = new Set<string>();
+  for (const path of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
+    if (!/\.(ts|html)$/u.test(path) || path.endsWith('.spec.ts')) continue;
+    const feature: string = path.split(/[\\/]/u)[0];
+    const source: string = readFileSync(resolve(root, path), 'utf8');
+    for (const [, id, owner] of source.matchAll(/@@(([a-z0-9-]+)\.[a-z0-9.-]+)/gu)) {
+      if (owner !== feature && owner !== 'core') found.add(`${feature} > ${id}`);
+    }
+  }
+  return [...found].sort();
+}
+
+describe('Feature message ids', () => {
+  it('gives each feature its own ids, apart from the known borrowed ones', () => {
+    expect(borrowedIds().filter((entry: string): boolean => !BORROWED_IDS.has(entry))).toEqual([]);
+  });
+});
 
 describe('French message catalog', () => {
   it('translates every source message with the same placeholders and keeps no orphan text', () => {

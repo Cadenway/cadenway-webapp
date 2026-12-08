@@ -1066,7 +1066,7 @@ export class ListViewPage {
    */
   protected openLabel(row: ListRow): string {
     const key: string = row.task.key;
-    return $localize`:@@spaces.sheet.open:Open ${key}:key:`;
+    return $localize`:@@spaces.list.open:Open ${key}:key:`;
   }
 
   /**

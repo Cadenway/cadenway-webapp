@@ -748,7 +748,7 @@ export class InviteDialog {
    * @returns {string} The accessible action name.
    */
   protected removeAddressLabel(address: string): string {
-    return $localize`:@@onboarding.invite.remove:Remove ${address}:email:`;
+    return $localize`:@@organization.members.invite-remove:Remove ${address}:email:`;
   }
 
   /**
