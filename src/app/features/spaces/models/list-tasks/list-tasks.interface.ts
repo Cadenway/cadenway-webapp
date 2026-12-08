@@ -113,3 +113,37 @@ export interface ListTaskItem {
   readonly status: StatusKey;
   // #endregion
 }
+
+/**
+ * Interface ListTaskSubtasks
+ *
+ * @description
+ * The subtasks of one parent a flat task view follows (`ListTasksStore.followSubtasks`), read
+ * unfiltered through `listSubtasks`, as shown: the views' writes applied.
+ */
+export interface ListTaskSubtasks {
+  // #region Properties
+  /**
+   * Property status
+   *
+   * @description
+   * Whether the read is running, succeeded, failed (the subtasks last read stay shown, with
+   * `Retry`) or was refused (none shown, no `Retry`, while the view checks its access again).
+   *
+   * @type {'loading' | 'loaded' | 'failed' | 'refused'}
+   * @readonly
+   */
+  readonly status: 'loading' | 'loaded' | 'failed' | 'refused';
+
+  /**
+   * Property items
+   *
+   * @description
+   * The subtasks last read, in the gateway's order, each as shown; a moved or deleted one left out.
+   *
+   * @type {readonly ListTaskItem[]}
+   * @readonly
+   */
+  readonly items: readonly ListTaskItem[];
+  // #endregion
+}

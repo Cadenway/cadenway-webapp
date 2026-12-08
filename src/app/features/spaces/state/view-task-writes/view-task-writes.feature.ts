@@ -131,6 +131,20 @@ interface TaskWritePatch {
   readonly reads: number;
 
   /**
+   * Property parentKey
+   *
+   * @description
+   * The parent whose subtask read showed the task when it was written (`source.parentOf`), null
+   * when the view's own read showed it. Such a change without a returned version gives way only
+   * to a read of that parent's subtasks begun after the confirmation, never to a read of the
+   * view's tasks, whether its subtasks are shown or not.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly parentKey: string | null;
+
+  /**
    * Property changes
    *
    * @description
@@ -536,10 +550,13 @@ export interface ViewTaskWritesMethods extends Pick<
    * Drops the confirmed patches a read replaced: those it read the returned version of, and
    * those without a returned version once a read begun after their confirmation answered. A
    * pending patch stays: a read of the view never settles a write without a certain outcome.
+   * Called without a rank once a subtask read loaded (`source.childRead`), it settles the patches
+   * that read replaced, the view's own read still ranked as the last one that answered.
    *
-   * @param {number} generation - Rank of the read that answered, as `source.reads()` counted it.
+   * @param {number} [generation] - Rank of the view's read that answered, as `source.reads()`
+   * counted it; the last one given when omitted.
    */
-  _settleWrites(generation: number): void;
+  _settleWrites(generation?: number): void;
 
   /**
    * Method _appliedWrite
@@ -1109,6 +1126,8 @@ export function withViewTaskWrites(): SignalStoreFeature<
       // Incremented on every scope change of the reused route store, so a write captured before
       // a change never starts after it, even once the user is back on its list.
       let generation: number = 0;
+      // Rank of the view's last read that answered, for a settlement a subtask read triggers.
+      let lastRead: number = 0;
       // A write queued behind others must not start once its view is gone, its organization
       // changed (the organization pin is read when each request leaves) or the reused route store
       // moved to another list, even if it came back since.
@@ -1403,11 +1422,15 @@ export function withViewTaskWrites(): SignalStoreFeature<
         }
         const shown: TaskSummary | undefined = source?.taskOf(key);
         const begun: number = source?.reads() ?? 0;
+        const written: TaskWritePatch | undefined = store
+          ._patches()
+          [key]?.find((item: TaskWritePatch): boolean => item.seq === seq);
         const patch: TaskWritePatch = {
           seq,
           pending: false,
           until: read.task.version,
           reads: begun,
+          parentKey: written ? written.parentKey : (source?.parentOf(key) ?? null),
           changes: {
             status: read.task.status,
             cancelReason: read.task.cancelReason,
@@ -1609,6 +1632,7 @@ export function withViewTaskWrites(): SignalStoreFeature<
                     pending: true,
                     until: null,
                     reads: 0,
+                    parentKey: source?.parentOf(key) ?? null,
                     changes: change.changes,
                     filed: store._writeReduceMotion() || change.hidden,
                     hidden: change.hidden,
@@ -1782,13 +1806,16 @@ export function withViewTaskWrites(): SignalStoreFeature<
         },
         _resetWrites(): void {
           generation++;
+          lastRead = 0;
           confirmedVersions.clear();
           readBacks.clear();
           notes.clear();
           patchState(store, { _patches: {} });
           wakeAll();
         },
-        _settleWrites(generationRead: number): void {
+        _settleWrites(generationGiven?: number): void {
+          if (generationGiven !== undefined) lastRead = generationGiven;
+          const generationRead: number = lastRead;
           editPatches(
             Object.keys(store._patches()),
             (patches: readonly TaskWritePatch[], key: string) => {
@@ -1797,11 +1824,15 @@ export function withViewTaskWrites(): SignalStoreFeature<
               const version: number | null = task
                 ? store._writeStatus.settledTask(task).version
                 : null;
+              // A subtask written from its parent's subtask read gives way to such a read only:
+              // the view's read never contains it, so it would show a stale subtask again.
               return patches.filter(
                 (patch: TaskWritePatch): boolean =>
                   patch.pending ||
                   (patch.until === null
-                    ? generationRead <= patch.reads
+                    ? (patch.parentKey === null
+                        ? generationRead
+                        : (source?.childrenRead(patch.parentKey) ?? 0)) <= patch.reads
                     : version === null || version < patch.until),
               );
             },

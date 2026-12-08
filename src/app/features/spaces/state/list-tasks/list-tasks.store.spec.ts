@@ -18,7 +18,11 @@ import {
 } from '@features/task';
 import { TaskApi } from '@features/task/data-access/services/task-api/task-api.service';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
-import { AccessDeniedRouteError, UnavailableRouteError } from '@shared/route-errors';
+import {
+  AccessDeniedRouteError,
+  NotFoundRouteError,
+  UnavailableRouteError,
+} from '@shared/route-errors';
 
 import {
   ListTasksApi,
@@ -31,6 +35,7 @@ import type {
   TaskFieldWriteResult,
   ViewTaskOutcome,
 } from '../../models/view-task-write/view-task-write.interface';
+import { SUBTASK_READ_TIMEOUT_MS } from '../subtask-reads/subtask-reads.feature';
 import {
   READ_BACK_TIMEOUT_MS,
   RECONCILE_DELAY_MS,
@@ -197,6 +202,7 @@ describe('ListTasksStore', () => {
   let update: Mock<ListTasksApi['update']>;
   let setLabel: Mock<ListTasksApi['setLabel']>;
   let readBack: Mock<ListTasksApi['readBack']>;
+  let subtasks: Mock<ListTasksApi['subtasks']>;
   let bulk: Mock<TaskActionsApi['bulk']>;
   let notices: Subject<RealtimeChange>;
   let detailClosings: Subject<string>;
@@ -219,7 +225,7 @@ describe('ListTasksStore', () => {
         ListTasksStore,
         {
           provide: ListTasksApi,
-          useValue: { page, update, setLabel, readBack, groups: vi.fn(), subtasks: vi.fn() },
+          useValue: { page, update, setLabel, readBack, groups: vi.fn(), subtasks },
         },
         {
           provide: TaskApi,
@@ -297,6 +303,7 @@ describe('ListTasksStore', () => {
       Promise.resolve<TaskFieldWriteResult>({ kind: 'done', version: 4 }),
     );
     readBack = vi.fn<ListTasksApi['readBack']>(() => Promise.resolve(null));
+    subtasks = vi.fn<ListTasksApi['subtasks']>(() => Promise.resolve([]));
     bulk = vi.fn<TaskActionsApi['bulk']>(() => Promise.resolve(done(4)));
   });
 
@@ -452,6 +459,589 @@ describe('ListTasksStore', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await settle();
     expect(page).toHaveBeenCalledTimes(12);
+  });
+
+  it('reads the followed subtasks four at a time, once each, then once per refresh window', async () => {
+    const parents: readonly TaskSummary[] = Array.from(
+      { length: 10 },
+      (_: unknown, index: number) =>
+        task(`CAD-${String(500 + index)}`, { subtasks: { closed: 0, total: 1 } }),
+    );
+    page.mockResolvedValue(pageOf([...parents, task('CAD-600')]));
+    let inFlight: number = 0;
+    let most: number = 0;
+    subtasks.mockImplementation((taskKey: string): Promise<readonly TaskSummary[]> => {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      return new Promise<readonly TaskSummary[]>((resolve) => {
+        setTimeout(() => {
+          inFlight--;
+          resolve([task(`${taskKey}-1`, { parentKey: taskKey, name: `Step of ${taskKey}` })]);
+        }, 10);
+      });
+    });
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    const followed: WritableSignal<readonly string[]> = signal<readonly string[]>([]);
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(followed);
+    });
+    await settle();
+    expect(subtasks).not.toHaveBeenCalled();
+
+    followed.set(parents.map((parent: TaskSummary): string => parent.key));
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(100);
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(10);
+    expect(most).toBe(4);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual(
+      parents.map((parent: TaskSummary): string => parent.key),
+    );
+    expect(store.subtasks()['CAD-500']?.status).toBe('loaded');
+    expect(
+      store
+        .subtasks()
+        ['CAD-500']?.items.map((item: ListTaskItem) => [item.task.key, item.task.parentKey]),
+    ).toEqual([['CAD-500-1', 'CAD-500']]);
+    expect(store.taskOf('CAD-500-1')?.name).toBe('Step of CAD-500');
+
+    for (let notice: number = 0; notice < 5; notice++) {
+      notices.next({ id: `n${String(notice)}`, type: 'task.updated.v1', at: '', data: {} });
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    await vi.advanceTimersByTimeAsync(100);
+    await settle();
+    expect(page).toHaveBeenCalledTimes(2);
+    expect(subtasks).toHaveBeenCalledTimes(20);
+    expect(most).toBe(4);
+
+    followed.set(['CAD-500']);
+    await settle();
+    expect(Object.keys(store.subtasks())).toEqual(['CAD-500']);
+    expect(store.taskOf('CAD-501-1')).toBeUndefined();
+  });
+
+  it('keeps the subtasks last read after a failed read and reads them again on Retry', async () => {
+    page.mockResolvedValue(pageOf([task('CAD-482', { subtasks: { closed: 0, total: 1 } })]));
+    subtasks.mockRejectedValueOnce(new Error('unavailable'));
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(['CAD-482']);
+    });
+    await settle();
+    expect(store.subtasks()['CAD-482']).toEqual({ status: 'failed', items: [] });
+
+    subtasks.mockResolvedValueOnce([task('CAD-486', { parentKey: 'CAD-482' })]);
+    store.retrySubtasks('CAD-482');
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(2);
+    expect(store.subtasks()['CAD-482']?.items.map((item: ListTaskItem) => item.task.key)).toEqual([
+      'CAD-486',
+    ]);
+  });
+
+  describe('a subtask deleted through a read back', () => {
+    const parent: TaskSummary = task('CAD-482', { subtasks: { closed: 0, total: 1 } });
+    const child: TaskSummary = task('CAD-486', { parentKey: 'CAD-482' });
+
+    /**
+     * Function shownChildren
+     *
+     * @description
+     * The keys of the subtasks shown under CAD-482.
+     *
+     * @param {InstanceType<typeof ListTasksStore>} store - The store.
+     * @returns {readonly string[] | undefined} The keys.
+     */
+    function shownChildren(
+      store: InstanceType<typeof ListTasksStore>,
+    ): readonly string[] | undefined {
+      return store.subtasks()['CAD-482']?.items.map((item: ListTaskItem) => item.task.key);
+    }
+
+    /**
+     * Function trashChild
+     *
+     * @description
+     * Follows CAD-482, reads its subtask, then deletes it with a lost answer that a read back
+     * finds in the trash; the read back settles it and reads the view's tasks again.
+     *
+     * @returns {Promise<InstanceType<typeof ListTasksStore>>} The store, once settled.
+     */
+    async function trashChild(): Promise<InstanceType<typeof ListTasksStore>> {
+      page.mockResolvedValue(pageOf([parent]));
+      subtasks.mockResolvedValueOnce([child]);
+      bulk.mockResolvedValueOnce({ ...lost, unknown: [{ taskKey: 'CAD-486', version: 3 }] });
+      readBack.mockResolvedValue('trashed');
+      const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+      await settle();
+      TestBed.runInInjectionContext(() => {
+        store.followSubtasks(['CAD-482']);
+      });
+      await settle();
+      expect(shownChildren(store)).toEqual(['CAD-486']);
+
+      const outcome: ViewTaskOutcome = await store.act([child], { type: 'trash' });
+      expect(outcome.unknown).toEqual([{ taskKey: 'CAD-486', version: 3 }]);
+      expect(shownChildren(store)).toEqual([]);
+      return store;
+    }
+
+    it('stays hidden after a read of the tasks whose subtask refresh fails', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await trashChild();
+      subtasks.mockRejectedValueOnce(new Error('unavailable'));
+
+      await vi.advanceTimersByTimeAsync(RECONCILE_DELAY_MS);
+      await settle();
+      expect(readBack).toHaveBeenCalledWith('CAD-486', expect.any(AbortSignal));
+      expect(page).toHaveBeenCalledTimes(2);
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(store.subtasks()['CAD-482']?.status).toBe('failed');
+      expect(shownChildren(store)).toEqual([]);
+    });
+
+    it('stays hidden until a delayed subtask refresh lands without it', async () => {
+      let finish: (tasks: readonly TaskSummary[]) => void = () => undefined;
+      const store: InstanceType<typeof ListTasksStore> = await trashChild();
+      subtasks.mockImplementationOnce(
+        () =>
+          new Promise<readonly TaskSummary[]>((resolve) => {
+            finish = resolve;
+          }),
+      );
+
+      await vi.advanceTimersByTimeAsync(RECONCILE_DELAY_MS);
+      await settle();
+      expect(page).toHaveBeenCalledTimes(2);
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(store.subtasks()['CAD-482']?.status).toBe('loading');
+      expect(shownChildren(store)).toEqual([]);
+
+      finish([]);
+      await settle();
+      expect(store.subtasks()['CAD-482']?.status).toBe('loaded');
+      expect(shownChildren(store)).toEqual([]);
+    });
+  });
+
+  describe('a write on a followed subtask', () => {
+    const parent: TaskSummary = task('CAD-482', { subtasks: { closed: 0, total: 1 } });
+    const child: TaskSummary = task('CAD-486', { parentKey: 'CAD-482', priority: 'haute' });
+
+    /**
+     * Function prioritizeChild
+     *
+     * @description
+     * Follows CAD-482, reads its subtask, then sets the subtask's priority to `urgente`, the
+     * gateway confirming it at a version or without one; later subtask reads answer `read`.
+     *
+     * @param {number | null} version - The version the gateway returns.
+     * @param {() => Promise<readonly TaskSummary[]>} read - The later subtask reads.
+     * @returns {Promise<InstanceType<typeof ListTasksStore>>} The store, once settled.
+     */
+    async function prioritizeChild(
+      version: number | null,
+      read: () => Promise<readonly TaskSummary[]>,
+    ): Promise<InstanceType<typeof ListTasksStore>> {
+      page.mockResolvedValue(pageOf([parent]));
+      subtasks.mockResolvedValueOnce([child]).mockImplementation(read);
+      bulk.mockResolvedValueOnce({
+        affected: 1,
+        done: [{ taskKey: 'CAD-486', version, newTaskKey: null, trashEntryId: null }],
+        failed: [],
+        unknown: [],
+        notSent: [],
+      });
+      const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+      await settle();
+      TestBed.runInInjectionContext(() => {
+        store.followSubtasks(['CAD-482']);
+      });
+      await settle();
+      await store.act([child], { type: 'priority', priority: 'urgente' });
+      await settle();
+      return store;
+    }
+
+    /**
+     * Function childPriority
+     *
+     * @description
+     * The priority CAD-486 shows under CAD-482.
+     *
+     * @param {InstanceType<typeof ListTasksStore>} store - The store.
+     * @returns {string | undefined} The priority.
+     */
+    function childPriority(store: InstanceType<typeof ListTasksStore>): string | undefined {
+      return store
+        .subtasks()
+        ['CAD-482']?.items.find((item: ListTaskItem): boolean => item.task.key === 'CAD-486')?.task
+        .priority;
+    }
+
+    it('confirmed without a version gives way to the subtask refresh that read it again', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await prioritizeChild(null, () =>
+        Promise.resolve([{ ...child, priority: 'basse', version: 5 }]),
+      );
+
+      expect(page).toHaveBeenCalledTimes(2);
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(store.subtasks()['CAD-482']?.status).toBe('loaded');
+      expect(childPriority(store)).toBe('basse');
+    });
+
+    it('confirmed without a version gives way to the Retry that read it again after a failed read', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await prioritizeChild(null, () =>
+        Promise.reject(new Error('unavailable')),
+      );
+      notices.next({ id: 'n1', type: 'task.updated.v1', at: '', data: {} });
+      await vi.advanceTimersByTimeAsync(1000);
+      await settle();
+      expect(store.subtasks()['CAD-482']?.status).toBe('failed');
+      expect(childPriority(store)).toBe('urgente');
+
+      subtasks.mockResolvedValueOnce([{ ...child, priority: 'basse', version: 5 }]);
+      store.retrySubtasks('CAD-482');
+      await settle();
+      expect(childPriority(store)).toBe('basse');
+    });
+
+    it('confirmed at a version gives way to the subtask read that reaches it', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await prioritizeChild(4, () =>
+        Promise.resolve([{ ...child, priority: 'basse', version: 4 }]),
+      );
+
+      expect(page).toHaveBeenCalledTimes(2);
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(childPriority(store)).toBe('basse');
+    });
+  });
+
+  it('keeps a subtask write without a version over a subtask read begun before it, after a fold and a read of the tasks', async () => {
+    const parent: TaskSummary = task('CAD-482', { subtasks: { closed: 0, total: 1 } });
+    const child: TaskSummary = task('CAD-486', { parentKey: 'CAD-482', priority: 'haute' });
+    page.mockResolvedValue(pageOf([parent]));
+    const answers: ((tasks: readonly TaskSummary[]) => void)[] = [];
+    subtasks.mockResolvedValueOnce([child]).mockImplementation(
+      () =>
+        new Promise<readonly TaskSummary[]>((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    let confirm: (outcome: TaskBulkOutcome) => void = () => undefined;
+    bulk.mockImplementationOnce(
+      () =>
+        new Promise<TaskBulkOutcome>((resolve) => {
+          confirm = resolve;
+        }),
+    );
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    const followed: WritableSignal<readonly string[]> = signal<readonly string[]>(['CAD-482']);
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(followed);
+    });
+    await settle();
+    const written: Promise<ViewTaskOutcome> = store.act([child], {
+      type: 'priority',
+      priority: 'urgente',
+    });
+    await settle();
+
+    followed.set([]);
+    await settle();
+    followed.set(['CAD-482']);
+    await settle();
+    expect(answers).toHaveLength(1);
+    confirm({
+      affected: 1,
+      done: [{ taskKey: 'CAD-486', version: null, newTaskKey: null, trashEntryId: null }],
+      failed: [],
+      unknown: [],
+      notSent: [],
+    });
+    await written;
+    await settle();
+    notices.next({ id: 'n1', type: 'task.updated.v1', at: '', data: {} });
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(page.mock.calls.length).toBeGreaterThan(1);
+
+    answers[0]([child]);
+    await settle();
+    const priority: () => string | undefined = () =>
+      store
+        .subtasks()
+        ['CAD-482']?.items.find((item: ListTaskItem): boolean => item.task.key === 'CAD-486')?.task
+        .priority;
+    expect(priority()).toBe('urgente');
+
+    expect(answers).toHaveLength(2);
+    answers[1]([{ ...child, priority: 'basse', version: 5 }]);
+    await settle();
+    expect(priority()).toBe('basse');
+  });
+
+  describe('a refused subtask read', () => {
+    const parent: TaskSummary = task('CAD-482', { subtasks: { closed: 0, total: 1 } });
+    const child: TaskSummary = task('CAD-486', { parentKey: 'CAD-482' });
+
+    /**
+     * Function refreshWith
+     *
+     * @description
+     * Follows CAD-482 and reads its subtask, then refreshes the tasks while the subtask read
+     * fails with the given error; later subtask reads answer `then` when given, and the read of
+     * the tasks after the refresh answers `recheck` when given.
+     *
+     * @param {Error} error - The failure of the subtask refresh.
+     * @param {readonly TaskSummary[]} [then] - What later subtask reads answer.
+     * @param {readonly TaskSummary[]} [recheck] - What the next read of the tasks answers.
+     * @returns {Promise<InstanceType<typeof ListTasksStore>>} The store, once settled.
+     */
+    async function refreshWith(
+      error: Error,
+      then?: readonly TaskSummary[],
+      recheck?: readonly TaskSummary[],
+    ): Promise<InstanceType<typeof ListTasksStore>> {
+      page.mockResolvedValue(pageOf([parent]));
+      if (recheck) {
+        page
+          .mockResolvedValueOnce(pageOf([parent]))
+          .mockResolvedValueOnce(pageOf([parent]))
+          .mockResolvedValueOnce(pageOf([...recheck]));
+      }
+      subtasks.mockResolvedValueOnce([child]);
+      if (then) subtasks.mockRejectedValueOnce(error).mockResolvedValue(then);
+      else subtasks.mockRejectedValue(error);
+      const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+      await settle();
+      TestBed.runInInjectionContext(() => {
+        store.followSubtasks(['CAD-482']);
+      });
+      await settle();
+      expect(store.subtasks()['CAD-482']?.items.map((item: ListTaskItem) => item.task.key)).toEqual(
+        ['CAD-486'],
+      );
+      notices.next({ id: 'n1', type: 'task.updated.v1', at: '', data: {} });
+      await vi.advanceTimersByTimeAsync(1000);
+      await settle();
+      return store;
+    }
+
+    it('drops the subtasks on a 403, without Retry, and rechecks access with a read of the tasks', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await refreshWith(
+        new UnavailableRouteError(403, 'req-1'),
+      );
+
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(store.subtasks()['CAD-482']?.items ?? []).toEqual([]);
+      expect(store.subtasks()['CAD-482']?.status).not.toBe('failed');
+      expect(store.taskOf('CAD-486')).toBeUndefined();
+      expect(page).toHaveBeenCalledTimes(3);
+      expect(store.items().map((item: ListTaskItem) => item.task.key)).toEqual(['CAD-482']);
+    });
+
+    it('reads a parent not found once more after the tasks show it again, and shows its subtasks', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await refreshWith(
+        new NotFoundRouteError(),
+        [child],
+      );
+
+      expect(page).toHaveBeenCalledTimes(3);
+      expect(subtasks).toHaveBeenCalledTimes(3);
+      expect(store.subtasks()['CAD-482']?.status).toBe('loaded');
+      expect(store.subtasks()['CAD-482']?.items.map((item: ListTaskItem) => item.task.key)).toEqual(
+        ['CAD-486'],
+      );
+    });
+
+    it('offers Retry, not an empty parent, when the parent is not found again after the recheck', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await refreshWith(
+        new NotFoundRouteError(),
+      );
+
+      expect(page).toHaveBeenCalledTimes(3);
+      expect(subtasks).toHaveBeenCalledTimes(3);
+      expect(store.subtasks()['CAD-482']).toEqual({ status: 'failed', items: [] });
+      expect(store.taskOf('CAD-486')).toBeUndefined();
+    });
+
+    it('shows nothing of a parent not found that the tasks no longer show after the recheck', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await refreshWith(
+        new NotFoundRouteError(),
+        [child],
+        [],
+      );
+
+      expect(page).toHaveBeenCalledTimes(3);
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(store.items()).toEqual([]);
+      expect(store.subtasks()['CAD-482']).toEqual({ status: 'refused', items: [] });
+      expect(store.taskOf('CAD-486')).toBeUndefined();
+    });
+
+    it('keeps the subtasks with Retry through a temporary failure, without reading the tasks again', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await refreshWith(
+        new UnavailableRouteError(503, 'req-1'),
+      );
+
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(store.subtasks()['CAD-482']?.status).toBe('failed');
+      expect(store.subtasks()['CAD-482']?.items.map((item: ListTaskItem) => item.task.key)).toEqual(
+        ['CAD-486'],
+      );
+      expect(page).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('reads a parent once more after a burst of refreshes during its slow read, never aborting it', async () => {
+    const parent: TaskSummary = task('CAD-482', { subtasks: { closed: 0, total: 1 } });
+    page.mockResolvedValue(pageOf([parent]));
+    subtasks.mockResolvedValue([task('CAD-486', { parentKey: 'CAD-482' })]);
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(['CAD-482']);
+    });
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(1);
+
+    const signals: AbortSignal[] = [];
+    let finish: (tasks: readonly TaskSummary[]) => void = () => undefined;
+    subtasks.mockImplementationOnce(
+      (_taskKey: string, abort?: AbortSignal): Promise<readonly TaskSummary[]> => {
+        if (abort) signals.push(abort);
+        return new Promise<readonly TaskSummary[]>((resolve) => {
+          finish = resolve;
+        });
+      },
+    );
+    for (let window: number = 0; window < 4; window++) {
+      notices.next({ id: `n${String(window)}`, type: 'task.updated.v1', at: '', data: {} });
+      await vi.advanceTimersByTimeAsync(1000);
+      await settle();
+    }
+    expect(page).toHaveBeenCalledTimes(5);
+    expect(subtasks).toHaveBeenCalledTimes(2);
+    expect(signals.map((item: AbortSignal) => item.aborted)).toEqual([false]);
+    expect(store.subtasks()['CAD-482']?.status).toBe('loading');
+
+    finish([task('CAD-486', { parentKey: 'CAD-482', name: 'Plan the rollout' })]);
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(SUBTASK_READ_TIMEOUT_MS);
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(3);
+    expect(store.subtasks()['CAD-482']?.status).toBe('loaded');
+  });
+
+  it('aborts the subtask reads of folded parents, freeing their slots for the next parent', async () => {
+    const signals: Map<string, AbortSignal> = new Map<string, AbortSignal>();
+    subtasks.mockImplementation(
+      (taskKey: string, abort?: AbortSignal): Promise<readonly TaskSummary[]> => {
+        if (abort) signals.set(taskKey, abort);
+        return new Promise<readonly TaskSummary[]>(() => undefined);
+      },
+    );
+    const stalled: readonly string[] = ['CAD-501', 'CAD-502', 'CAD-503', 'CAD-504'];
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    const followed: WritableSignal<readonly string[]> = signal<readonly string[]>(stalled);
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(followed);
+    });
+    await settle();
+    followed.set([...stalled, 'CAD-505']);
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(4);
+    expect(store.subtasks()['CAD-505']?.status).toBe('loading');
+
+    followed.set(['CAD-505']);
+    await settle();
+    expect(stalled.map((key: string) => signals.get(key)?.aborted)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual([...stalled, 'CAD-505']);
+    expect(signals.get('CAD-505')?.aborted).toBe(false);
+  });
+
+  it('fails a stalled subtask read after its timeout, freeing its slot, and reads it again on Retry', async () => {
+    const signals: AbortSignal[] = [];
+    subtasks.mockImplementation(
+      (_taskKey: string, abort?: AbortSignal): Promise<readonly TaskSummary[]> => {
+        if (abort) signals.push(abort);
+        return new Promise<readonly TaskSummary[]>(() => undefined);
+      },
+    );
+    const stalled: readonly string[] = ['CAD-501', 'CAD-502', 'CAD-503', 'CAD-504'];
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks([...stalled, 'CAD-505']);
+    });
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(4);
+
+    await vi.advanceTimersByTimeAsync(SUBTASK_READ_TIMEOUT_MS - 1);
+    await settle();
+    expect(store.subtasks()['CAD-501']?.status).toBe('loading');
+    expect(subtasks).toHaveBeenCalledTimes(4);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(stalled.map((key: string) => store.subtasks()[key]?.status)).toEqual([
+      'failed',
+      'failed',
+      'failed',
+      'failed',
+    ]);
+    expect(signals.slice(0, 4).every((item: AbortSignal) => item.aborted)).toBe(true);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual([...stalled, 'CAD-505']);
+
+    subtasks.mockResolvedValueOnce([task('CAD-501-1', { parentKey: 'CAD-501' })]);
+    store.retrySubtasks('CAD-501');
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(6);
+    expect(store.subtasks()['CAD-501']).toMatchObject({ status: 'loaded' });
+    expect(store.subtasks()['CAD-501']?.items.map((item: ListTaskItem) => item.task.key)).toEqual([
+      'CAD-501-1',
+    ]);
+  });
+
+  it('aborts the subtask reads when the list or organization changes and reads the same parents there', async () => {
+    const signals: AbortSignal[] = [];
+    subtasks.mockImplementation(
+      (_taskKey: string, abort?: AbortSignal): Promise<readonly TaskSummary[]> => {
+        if (abort) signals.push(abort);
+        return new Promise<readonly TaskSummary[]>(() => undefined);
+      },
+    );
+    const read: WritableSignal<ListTasksRead> = signal<ListTasksRead>(sprint);
+    const store: InstanceType<typeof ListTasksStore> = setup(read);
+    await settle();
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(['CAD-482']);
+    });
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(1);
+
+    read.set({ listId: 'backlog', query });
+    await settle();
+    expect(signals.map((item: AbortSignal) => item.aborted)).toEqual([true, false]);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual(['CAD-482', 'CAD-482']);
+    expect(store.subtasks()['CAD-482']?.status).toBe('loading');
+
+    organization.set({ id: 'org-studio', slug: 'studio' });
+    await settle();
+    expect(signals.map((item: AbortSignal) => item.aborted)).toEqual([true, true, false]);
+    expect(subtasks).toHaveBeenCalledTimes(3);
   });
 
   it('keeps a pending change over a realtime read, then until a read reaches its version', async () => {

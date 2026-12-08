@@ -228,6 +228,31 @@ export interface ViewTaskWriteSource {
   reads(): number;
 
   /**
+   * Method parentOf
+   *
+   * @description
+   * For a subtask the view shows from a read of its parent's subtasks, which a read of the view's
+   * tasks never contains: that parent's key, recorded on a write of it. Null for any other task.
+   *
+   * @param {string} key - Task key.
+   * @returns {string | null} The parent's key.
+   */
+  parentOf(key: string): string | null;
+
+  /**
+   * Method childrenRead
+   *
+   * @description
+   * The rank, counted as `reads()` counts, of the last read of a parent's subtasks that loaded,
+   * null when none is loaded (never read, folded, refused). A confirmed write without a returned
+   * version on one of its subtasks gives way only to such a read begun after the write.
+   *
+   * @param {string} parentKey - The parent's key.
+   * @returns {number | null} The rank.
+   */
+  childrenRead(parentKey: string): number | null;
+
+  /**
    * Method scope
    *
    * @description

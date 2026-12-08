@@ -30,3 +30,23 @@ export function toRouteError(error: unknown, kind: 'space' | 'list', id: string)
   if (problem.status === 404 || problem.status === 400) return new NotFoundRouteError();
   return new UnavailableRouteError(problem.status, problem.requestId);
 }
+
+/**
+ * Function toSubtasksError
+ *
+ * @description
+ * Turns the failure of a subtask read (`listSubtasks`) into a typed route error the view's
+ * stores classify as their own reads: a `404` (the parent or its list deleted or no longer
+ * visible) or a `400` is not found, anything else is unavailable with its status, so a `403` is an
+ * access refusal (`isAccessRefusal`). A failure without an HTTP answer, such as an aborted read,
+ * is kept.
+ *
+ * @param {unknown} error - Failure of the read.
+ * @returns {Error} The typed route error, or the original failure when it is not an HTTP one.
+ */
+export function toSubtasksError(error: unknown): Error {
+  const problem: ApiProblem | null = readProblem(error);
+  if (!problem) return error instanceof Error ? error : new Error(String(error));
+  if (problem.status === 404 || problem.status === 400) return new NotFoundRouteError();
+  return new UnavailableRouteError(problem.status, problem.requestId);
+}

@@ -313,6 +313,22 @@ describe('ListTasksApi', () => {
     expect(listSubtasks).toHaveBeenCalledWith('CAD-482', { limit: 100 }, { cache: 'no-store' });
   });
 
+  it('types a refused subtask read as an access refusal', async () => {
+    listSubtasks.mockReturnValueOnce(
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 403,
+            error: { type: 'about:blank', title: 'Forbidden', status: 403, code: 'access.denied' },
+          }),
+      ),
+    );
+
+    const refusal: unknown = await api.subtasks('CAD-482').catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(UnavailableRouteError);
+    expect((refusal as UnavailableRouteError).status).toBe(403);
+  });
+
   it('shows only filtered assignee groups and makes a single read for the allowed group', async () => {
     const aOnly: TaskSummaryDto = task('CAD-A', ['a']);
     const bOnly: TaskSummaryDto = task('CAD-B', ['b']);

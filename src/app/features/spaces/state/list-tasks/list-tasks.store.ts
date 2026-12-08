@@ -2,6 +2,7 @@ import {
   computed,
   DestroyRef,
   inject,
+  isSignal,
   resource,
   type ResourceRef,
   type ResourceStatus,
@@ -56,12 +57,14 @@ import type {
   DueWindow,
   ListTaskItem,
   ListTasksRead,
+  ListTaskSubtasks,
 } from '../../models/list-tasks/list-tasks.interface';
 import type {
   TaskFieldChanges,
   TaskLabelChange,
   ViewTaskOutcome,
 } from '../../models/view-task-write/view-task-write.interface';
+import { type ChildRows, withSubtaskReads } from '../subtask-reads/subtask-reads.feature';
 import {
   type AppliedTaskWrite,
   withViewTaskWrites,
@@ -182,7 +185,7 @@ export interface TasksSnapshot {
    * Property generation
    *
    * @description
-   * Rank of the read among the reads begun by the store, from 1.
+   * Rank of the read on the read clock it shares with its subtask reads (`_beginRead`), from 1.
    *
    * @type {number}
    * @readonly
@@ -420,6 +423,18 @@ export interface ListTasksStoreInstance {
   readonly items: Signal<readonly ListTaskItem[]>;
 
   /**
+   * Property subtasks
+   *
+   * @description
+   * The subtasks of the parents the view follows (`followSubtasks`), by parent key, each as shown
+   * like `items`; a parent not followed has no entry.
+   *
+   * @type {Signal<Readonly<Partial<Record<string, ListTaskSubtasks>>>>}
+   * @readonly
+   */
+  readonly subtasks: Signal<Readonly<Partial<Record<string, ListTaskSubtasks>>>>;
+
+  /**
    * Property initialLoading
    *
    * @description
@@ -500,10 +515,35 @@ export interface ListTasksStoreInstance {
   reload(): void;
 
   /**
+   * Method followSubtasks
+   *
+   * @description
+   * Follows the parents whose subtasks the view shows under them (`withSubtaskReads`): the
+   * subtasks of each, unfiltered, read once through `listSubtasks`, four parents at a time, then
+   * again only with the tasks' own audited refresh; a parent no longer followed drops its
+   * subtasks (its running read aborted), and another list or organization drops them all and
+   * reads the parents then followed, the same keys included. While the view lives (its injection
+   * context).
+   *
+   * @param {Signal<readonly string[]> | readonly string[]} parents - The parents' keys.
+   */
+  followSubtasks(parents: Signal<readonly string[]> | readonly string[]): void;
+
+  /**
+   * Method retrySubtasks
+   *
+   * @description
+   * Reads the subtasks of a followed parent again, after a failed read.
+   *
+   * @param {string} taskKey - The parent.
+   */
+  retrySubtasks(taskKey: string): void;
+
+  /**
    * Method taskOf
    *
    * @description
-   * A task as last read, by key.
+   * A task as last read, by key: a task of the read or a subtask of a followed parent.
    *
    * @param {string} key - Task key.
    * @returns {TaskSummary | undefined} The task.
@@ -613,6 +653,7 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
   return signalStore(
     withEntities<TaskSummary>(),
     withState(initialState),
+    withSubtaskReads(),
     withProps((store) => {
       const api: ListTasksApi = inject(ListTasksApi);
       const workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
@@ -629,7 +670,6 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         },
         { equal: (a: TasksParams | undefined, b: TasksParams | undefined) => a?.key === b?.key },
       );
-      let reads: number = 0;
       const primary: ResourceRef<TasksSnapshot | undefined> = resource({
         params: () => params(),
         loader: ({
@@ -638,11 +678,10 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         }: {
           params: TasksParams;
           abortSignal: AbortSignal;
-        }): Promise<TasksSnapshot> => readAll(api, read, ++reads, abortSignal),
+        }): Promise<TasksSnapshot> => readAll(api, read, store._beginRead(), abortSignal),
       });
       return {
         _reloadRequests: new Subject<void>(),
-        _reads: (): number => reads,
         _params: params,
         _accessDenied: computed((): boolean => isAccessRefusal(primary.error())),
         _status: inject(TaskStatusChangesStore),
@@ -653,10 +692,11 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
       };
     }),
     withViewTaskWrites(),
-    withComputed((store) => ({
-      items: (): readonly ListTaskItem[] => {
-        if (store._accessDenied()) return [];
-        return store.entities().flatMap((task: TaskSummary): ListTaskItem[] => {
+    withComputed((store) => {
+      const itemsOf: (tasks: readonly TaskSummary[]) => ListTaskItem[] = (
+        tasks: readonly TaskSummary[],
+      ): ListTaskItem[] =>
+        tasks.flatMap((task: TaskSummary): ListTaskItem[] => {
           const patch: AppliedTaskWrite | null = store._appliedWrite(task);
           if (patch?.hidden) return [];
           const settled: TaskSummary = store._status.settledTask(task);
@@ -668,7 +708,21 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
             },
           ];
         });
-      },
+      return {
+        items: (): readonly ListTaskItem[] =>
+          store._accessDenied() ? [] : itemsOf(store.entities()),
+        subtasks: (): Readonly<Partial<Record<string, ListTaskSubtasks>>> => {
+          if (store._accessDenied()) return {};
+          return Object.fromEntries(
+            Object.entries(store._children()).flatMap(
+              ([key, rows]: [string, ChildRows | undefined]): [string, ListTaskSubtasks][] =>
+                rows ? [[key, { status: rows.status, items: itemsOf(rows.tasks) }]] : [],
+            ),
+          );
+        },
+      };
+    }),
+    withComputed((store) => ({
       initialLoading: (): boolean =>
         store._key() === null && store._params() !== undefined && !store._accessDenied(),
       hasCurrentSnapshot: (): boolean =>
@@ -698,6 +752,7 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
       };
       const discardSnapshot: (scope: string | null) => void = (scope: string | null): void => {
         store._resetWrites();
+        store._clearChildren(scope !== store._scope());
         patchState(store, removeAllEntities(), {
           _scope: scope,
           _key: null,
@@ -706,6 +761,13 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
           _pages: 0,
         });
       };
+      // A refused subtask read may mean the caller lost the list: an access refusal discards the
+      // tasks, as a refused read of them does, and both it and a parent or list not found read
+      // them again, which settles the route's state.
+      store._onChildrenRefused((error: Error): void => {
+        if (isAccessRefusal(error)) discardSnapshot(store._scope());
+        reload();
+      });
       return {
         _follow: signalMethod<TasksParams | undefined>((params: TasksParams | undefined): void => {
           const scope: string | null = scopeOf(params);
@@ -715,6 +777,7 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         _apply: signalMethod<TasksSnapshot | undefined>(
           (snapshot: TasksSnapshot | undefined): void => {
             if (!snapshot || snapshot.key !== store._params()?.key) return;
+            const sameKey: boolean = snapshot.key === store._key();
             patchState(store, setAllEntities([...snapshot.tasks]), {
               _key: snapshot.key,
               _total: snapshot.total,
@@ -722,6 +785,16 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
               _pages: snapshot.pages,
             });
             store._settleWrites(snapshot.generation);
+            // The followed subtasks are read again with the tasks, once per refresh: a refresh
+            // gathers the realtime notices of its window, so a burst never reads them per notice.
+            if (sameKey) {
+              store._refreshChildren(
+                Object.keys(store._children()).filter(
+                  (key: string): boolean =>
+                    Object.hasOwn(store.entityMap(), key) || store._childTask(key) !== undefined,
+                ),
+              );
+            }
           },
         ),
         _flushReload: signalMethod<ResourceStatus>((status: ResourceStatus): void => {
@@ -760,13 +833,33 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
           patchState(store, { _read: read });
         }),
         reload,
+        followSubtasks(parents: Signal<readonly string[]> | readonly string[]): void {
+          const keys: () => readonly string[] = isSignal(parents) ? parents : () => parents;
+          // A new array for each scope: another list or organization clears the subtasks, and
+          // the same keys followed there are read again.
+          store._syncChildren(
+            computed((): readonly string[] => {
+              store._scope();
+              return [...keys()];
+            }),
+          );
+        },
+        retrySubtasks(taskKey: string): void {
+          if (store._children()[taskKey]) store._readChildren(taskKey);
+        },
         taskOf(key: string): TaskSummary | undefined {
-          return store._accessDenied() ? undefined : store.entityMap()[key];
+          if (store._accessDenied()) return undefined;
+          return store.entityMap()[key] ?? store._childTask(key);
         },
         shownStatus(task: TaskSummary): StatusKey {
+          const matches: (item: ListTaskItem) => boolean = (item: ListTaskItem): boolean =>
+            item.task.key === task.key;
           return (
-            store.items().find((item: ListTaskItem): boolean => item.task.key === task.key)
-              ?.status ?? store._status.displayedStatus(task)
+            store.items().find(matches)?.status ??
+            Object.values(store.subtasks())
+              .flatMap((rows: ListTaskSubtasks | undefined) => rows?.items ?? [])
+              .find(matches)?.status ??
+            store._status.displayedStatus(task)
           );
         },
       };
@@ -774,9 +867,15 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
     withHooks({
       onInit(store): void {
         const destroyRef: DestroyRef = inject(DestroyRef);
+        store._onChildrenRead((): void => {
+          store._settleWrites();
+        });
         store._connectWrites({
           taskOf: (key: string): TaskSummary | undefined => store.taskOf(key),
-          reads: store._reads,
+          reads: (): number => store._readsBegun(),
+          parentOf: (key: string): string | null =>
+            Object.hasOwn(store.entityMap(), key) ? null : store._childParent(key),
+          childrenRead: (parentKey: string): number | null => store._childrenRead(parentKey),
           scope: (): string | null => scopeOf(store._params()),
           reload: (): void => {
             store.reload();
@@ -853,7 +952,9 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
  * and a task created in the list (at once). It composes the shared task writes
  * (`withViewTaskWrites`): `act` and `update` change `items` at once and a refusal puts them back.
  * `summary` is what the view publishes with `ListViewStore.followRows` (its count unknown while a
- * due window applies).
+ * due window applies). A view showing subtasks under their parent follows its unfolded parents
+ * (`followSubtasks`, `withSubtaskReads`): their subtasks, unfiltered, in `subtasks`, read again
+ * with each refresh of the same read and found by `taskOf` for the writes.
  *
  * @type {Type<ListTasksStoreInstance>}
  */

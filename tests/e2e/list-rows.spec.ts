@@ -530,6 +530,19 @@ test('the Gantt folds subtasks of other statuses under their parent, with the Li
       return route.fulfill({ json: { items, nextCursor: null, total: items.length } });
     },
   );
+  const subtaskReads: string[] = [];
+  await page.route(
+    (url: URL): boolean => /^\/v1\/tasks\/[^/]+\/subtasks$/u.test(url.pathname),
+    (route: Route) => {
+      subtaskReads.push(new URL(route.request().url()).pathname);
+      return route.fulfill({
+        json: {
+          items: route.request().url().includes('/CAD-482/') ? steps : [],
+          nextCursor: null,
+        },
+      });
+    },
+  );
   const parentCounts = { ...counts, total: 1, open: 1 };
   await page.route(
     (url: URL): boolean => url.pathname === `/v1/lists/${sprint14.id}/counts`,
@@ -564,10 +577,12 @@ test('the Gantt folds subtasks of other statuses under their parent, with the Li
   await expectGroups();
   await expect(chart.getByRole('button', { name: /^Rollout step/u })).toHaveCount(0);
   await expect(page.getByText(/No filter\s+·\s+1 task/u)).toBeVisible();
+  expect(subtaskReads).toEqual([]);
 
   await chart.getByRole('button', { name: 'Show the 5 subtasks of CAD-482' }).click();
   for (const step of steps) await expect(nameCell(step)).toBeVisible();
   await expectGroups();
+  expect(subtaskReads).toEqual(['/v1/tasks/CAD-482/subtasks']);
 
   await page
     .getByRole('region', { name: 'Active filters' })

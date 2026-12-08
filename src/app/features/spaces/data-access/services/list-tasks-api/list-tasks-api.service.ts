@@ -40,7 +40,7 @@ import {
   toTaskFieldPatch,
   toTaskGroupCount,
 } from '../../adapters/list-task/list-task.adapter';
-import { toRouteError } from '../../adapters/route-error/route-error.adapter';
+import { toRouteError, toSubtasksError } from '../../adapters/route-error/route-error.adapter';
 import { abortableRead } from '../../utils/abortable-read/abortable-read.util';
 
 /**
@@ -304,22 +304,27 @@ export class ListTasksApi {
    * @param {string} taskKey - Key of the parent task.
    * @param {AbortSignal | undefined} signal - Cancels a superseded read.
    * @returns {Promise<readonly TaskSummary[]>} The subtasks.
+   * @throws {Error} The typed route error of a failed read (`toSubtasksError`).
    */
   public async subtasks(taskKey: string, signal?: AbortSignal): Promise<readonly TaskSummary[]> {
     const items: TaskSummary[] = [];
     let cursor: string | null = null;
-    do {
-      const page: TaskSummaryPage = await abortableRead(
-        this.tasks.listSubtasks(
-          taskKey,
-          { limit: SUBTASK_PAGE_LIMIT, ...(cursor === null ? {} : { cursor }) },
-          { cache: 'no-store' },
-        ),
-        signal,
-      );
-      items.push(...page.items.map(toListTask));
-      cursor = page.nextCursor;
-    } while (cursor !== null);
+    try {
+      do {
+        const page: TaskSummaryPage = await abortableRead(
+          this.tasks.listSubtasks(
+            taskKey,
+            { limit: SUBTASK_PAGE_LIMIT, ...(cursor === null ? {} : { cursor }) },
+            { cache: 'no-store' },
+          ),
+          signal,
+        );
+        items.push(...page.items.map(toListTask));
+        cursor = page.nextCursor;
+      } while (cursor !== null);
+    } catch (error: unknown) {
+      throw toSubtasksError(error);
+    }
     return items;
   }
 
