@@ -50,6 +50,7 @@ import {
   receivedOwnershipTransfer,
 } from '../../adapters/organization/organization.adapter';
 import { SessionMutation } from '../session-mutation/session-mutation.service';
+import { CreationOutcomeUnknownError } from './creation-outcome-unknown.error';
 
 /**
  * Constant MEMBERSHIP_ATTEMPTS
@@ -74,6 +75,18 @@ const MEMBERSHIP_ATTEMPTS: number = 5;
  * @type {number}
  */
 const LOGO_ENTRY_BOUND_MS: number = 60_000;
+
+/**
+ * Constant CREATION_BOUND_MS
+ *
+ * @description
+ * How long the creation page waits for the organization creation, in milliseconds, its retry of
+ * `404 user.not-synchronized` included. Past it the outcome is unknown: the person may leave the
+ * form, and a late answer is still recorded for the chooser.
+ *
+ * @type {number}
+ */
+export const CREATION_BOUND_MS: number = SESSION_WRITE_BOUND_MS;
 
 /**
  * Constant RETRY_DELAY_MS
@@ -567,11 +580,14 @@ export class OrganizationApi {
    * gateway, and invites the given addresses as members. A `404 user.not-synchronized` is retried
    * once after a second, as the contract asks.
    *
+   * Bounded by `CREATION_BOUND_MS`: past it the call rejects with `CreationOutcomeUnknownError`
+   * without cancelling the request, whose late answer the error's `late` still delivers.
+   *
    * @param {OrganizationDraft} draft - The submitted form.
    * @returns {Promise<OrganizationChoice>} The created organization.
    */
-  public async create(draft: OrganizationDraft): Promise<OrganizationChoice> {
-    const created: OrganizationCreated = await retryOn(
+  public create(draft: OrganizationDraft): Promise<OrganizationChoice> {
+    const request: Promise<OrganizationChoice> = retryOn(
       () =>
         firstValueFrom(
           this.organizations.createOrganization({
@@ -583,8 +599,25 @@ export class OrganizationApi {
         ),
       (status: number, code: string | null) => status === 404 && code === 'user.not-synchronized',
       2,
+    ).then((created: OrganizationCreated): OrganizationChoice =>
+      organizationChoice(created.organization),
     );
-    return organizationChoice(created.organization);
+    let bound: ReturnType<typeof setTimeout> | undefined;
+    const expired: Promise<never> = new Promise<never>(
+      (_resolve: (value: PromiseLike<never>) => void, reject: (error: Error) => void): void => {
+        bound = setTimeout((): void => {
+          reject(
+            new CreationOutcomeUnknownError(
+              CREATION_BOUND_MS,
+              request.catch((): null => null),
+            ),
+          );
+        }, CREATION_BOUND_MS);
+      },
+    );
+    return Promise.race([request, expired]).finally((): void => {
+      clearTimeout(bound);
+    });
   }
 
   /**

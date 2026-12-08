@@ -927,6 +927,10 @@ export class OrganizationCreatePage {
           );
           return undefined;
         }
+        if (result.outcomeUnknown) {
+          await this.open('/organizations');
+          return undefined;
+        }
         if (result.created !== null) {
           const recovery: CreatedOrganizationRecovery = {
             organization: result.created,

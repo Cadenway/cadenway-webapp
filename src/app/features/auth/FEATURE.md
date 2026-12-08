@@ -199,6 +199,14 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   form (the logo, Back, a typed address). Leaving would drop the route's `OrganizationCreateStore`:
   coming back could then start a second creation while the first may still move the session, or a
   creation in the middle of the sign-out. Leaving works again once the request settled.
+- `OrganizationApi.create()` waits at most `CREATION_BOUND_MS` (the session write bound, 20 s) for
+  the creation. Past it the outcome is unknown (`CreationOutcomeUnknownError`, a
+  `WriteOutcomeUnknownError`): the request is not cancelled, the store settles (`creating` turns
+  false, so `leaveWhenCreationSettled` lets the person go) and the page opens `/organizations`
+  without an error. If the creation still answers later for the same signed-in account, the store
+  writes the recovery record (and the lost logo record, the session never moved) above, so the
+  chooser offers the organization on a reload or a later visit, and its organizations read lists it
+  anyway; a creation that did not happen leaves nothing.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store
