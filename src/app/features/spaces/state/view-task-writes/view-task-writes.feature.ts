@@ -131,6 +131,20 @@ interface TaskWritePatch {
   readonly reads: number;
 
   /**
+   * Property parentKey
+   *
+   * @description
+   * The parent whose subtask read showed the task when it was written (`source.parentOf`), null
+   * when the view's own read showed it. Such a change without a returned version gives way only
+   * to a read of that parent's subtasks begun after the confirmation, never to a read of the
+   * view's tasks, whether its subtasks are shown or not.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly parentKey: string | null;
+
+  /**
    * Property changes
    *
    * @description
@@ -1408,11 +1422,15 @@ export function withViewTaskWrites(): SignalStoreFeature<
         }
         const shown: TaskSummary | undefined = source?.taskOf(key);
         const begun: number = source?.reads() ?? 0;
+        const written: TaskWritePatch | undefined = store
+          ._patches()
+          [key]?.find((item: TaskWritePatch): boolean => item.seq === seq);
         const patch: TaskWritePatch = {
           seq,
           pending: false,
           until: read.task.version,
           reads: begun,
+          parentKey: written ? written.parentKey : (source?.parentOf(key) ?? null),
           changes: {
             status: read.task.status,
             cancelReason: read.task.cancelReason,
@@ -1614,6 +1632,7 @@ export function withViewTaskWrites(): SignalStoreFeature<
                     pending: true,
                     until: null,
                     reads: 0,
+                    parentKey: source?.parentOf(key) ?? null,
                     changes: change.changes,
                     filed: store._writeReduceMotion() || change.hidden,
                     hidden: change.hidden,
@@ -1805,14 +1824,15 @@ export function withViewTaskWrites(): SignalStoreFeature<
               const version: number | null = task
                 ? store._writeStatus.settledTask(task).version
                 : null;
-              // A subtask shown from its parent's subtask read gives way to that read only: the
-              // view's read never contains it, so it would show the stale subtask again.
-              const childRead: number | null = source?.childRead(key) ?? null;
+              // A subtask written from its parent's subtask read gives way to such a read only:
+              // the view's read never contains it, so it would show a stale subtask again.
               return patches.filter(
                 (patch: TaskWritePatch): boolean =>
                   patch.pending ||
                   (patch.until === null
-                    ? (childRead ?? generationRead) <= patch.reads
+                    ? (patch.parentKey === null
+                        ? generationRead
+                        : (source?.childrenRead(patch.parentKey) ?? 0)) <= patch.reads
                     : version === null || version < patch.until),
               );
             },

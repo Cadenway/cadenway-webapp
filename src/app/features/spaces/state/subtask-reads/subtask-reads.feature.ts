@@ -51,12 +51,13 @@ export interface ChildRows {
    * Property status
    *
    * @description
-   * Whether the read is running, succeeded or failed.
+   * Whether the read is running, succeeded, failed (`Retry`) or was refused (an access refusal or
+   * not found: no subtasks shown, no `Retry`, while the host checks its access again).
    *
-   * @type {'loading' | 'loaded' | 'failed'}
+   * @type {'loading' | 'loaded' | 'failed' | 'refused'}
    * @readonly
    */
-  readonly status: 'loading' | 'loaded' | 'failed';
+  readonly status: 'loading' | 'loaded' | 'failed' | 'refused';
 
   /**
    * Property tasks
@@ -165,9 +166,12 @@ interface SubtaskReadsMethods {
    *
    * @description
    * Forgets every subtask read and aborts the reads still running or queued, when the host's
-   * scope (organization or list) changes.
+   * scope (organization or list) changes or it discards what it read. Within the same scope, the
+   * parents already refused once are remembered, so a second refusal shows `Retry`.
+   *
+   * @param {boolean} [scopeChanged] - Whether the scope changed (true by default).
    */
-  _clearChildren(): void;
+  _clearChildren(scopeChanged?: boolean): void;
 
   /**
    * Method _onChildrenRead
@@ -186,9 +190,10 @@ interface SubtaskReadsMethods {
    *
    * @description
    * Registers what the host does when a subtask read is refused (`isAccessRefusal`, or not found:
-   * the parent or its list deleted or no longer visible). The parent's subtasks are dropped at
-   * once, without `Retry`, and its refreshes stop until it is followed again; the host checks its
-   * own access with a read of its tasks.
+   * the parent or its list deleted or no longer visible). The parent's subtasks are hidden at once
+   * (`status: 'refused'`, no `Retry`) and the host checks its own access with a read of its tasks;
+   * the host's next refresh (`_refreshChildren`) reads the parent again once if it still shows it.
+   * Refused again, the parent shows `failed` with `Retry` and the host is not called again.
    *
    * @param {(error: Error) => void} refused - Called with the refusal.
    */
@@ -216,17 +221,28 @@ interface SubtaskReadsMethods {
   _readsBegun(): number;
 
   /**
-   * Method _childRead
+   * Method _childParent
    *
    * @description
-   * For a subtask shown from a read of its parent's subtasks, the rank of the read that loaded
-   * them (failed reads keep the rank of the last one loaded); null for any other task. A read of
-   * the host's own tasks never contains such a subtask, so only this read can settle a write on it.
+   * The parent whose subtask read shows a task, null for any other task.
    *
    * @param {string} key - Task key.
+   * @returns {string | null} The parent's key.
+   */
+  _childParent(key: string): string | null;
+
+  /**
+   * Method _childrenRead
+   *
+   * @description
+   * The rank of the last read of a parent's subtasks that loaded (a failed read keeps the rank of
+   * the last one loaded), null when none is loaded. A read of the host's own tasks never contains
+   * these subtasks, so only such a read begun after a write on one of them can settle it.
+   *
+   * @param {string} parentKey - The parent's key.
    * @returns {number | null} The rank.
    */
-  _childRead(key: string): number | null;
+  _childrenRead(parentKey: string): number | null;
 
   /**
    * Method _childTask
@@ -284,9 +300,11 @@ interface ChildRead {
  * never holds a slot. A read still unanswered after `SUBTASK_READ_TIMEOUT_MS` is aborted and
  * fails. A refresh never aborts a running read: it reads the parent once more after it ends. A
  * read that fails temporarily keeps the subtasks last read and says so (`status: 'failed'`);
- * reading it again is the host's `Retry`. A refused read (`isAccessRefusal`, or not found) drops
- * them at once, without `Retry`, and tells the host (`_onChildrenRefused`). Every read is ranked on one clock with the host's own reads (`_beginRead`),
- * so the host's writes can tell which read began after them (`_childRead`).
+ * reading it again is the host's `Retry`. A refused read (`isAccessRefusal`, or not found) hides
+ * them at once (`status: 'refused'`, without `Retry`) and tells the host (`_onChildrenRefused`),
+ * whose next refresh reads the parent again once; refused again, it fails with `Retry`. Every
+ * read is ranked on one clock with the host's own reads (`_beginRead`), so the host's writes can
+ * tell which read of a parent's subtasks began after them (`_childParent`, `_childrenRead`).
  *
  * @returns {SignalStoreFeature} The feature.
  */
@@ -313,7 +331,8 @@ export function withSubtaskReads(): SignalStoreFeature<
       let clock: number = 0;
       let loaded: () => void = (): void => undefined;
       let refusedBy: (error: Error) => void = (): void => undefined;
-      // Parents whose last read was refused: dropped, and not refreshed again until followed anew.
+      // Parents refused once in this scope: refused again, they fail with `Retry` instead of
+      // asking the host to check its access again.
       const refused: Set<string> = new Set<string>();
 
       const settle: (
@@ -372,7 +391,10 @@ export function withSubtaskReads(): SignalStoreFeature<
           store._subtasksApi.subtasks(taskKey, controller.signal).then(
             (tasks: readonly TaskSummary[]): void => {
               if (!release()) return;
-              if (versions.get(taskKey) === read) ranks.set(taskKey, rank);
+              if (versions.get(taskKey) === read) {
+                ranks.set(taskKey, rank);
+                refused.delete(taskKey);
+              }
               if (settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks }))) loaded();
               next(taskKey);
             },
@@ -385,7 +407,9 @@ export function withSubtaskReads(): SignalStoreFeature<
                 // Never keep showing, nor offer to act on, subtasks the caller may no longer see.
                 dirty.delete(taskKey);
                 ranks.delete(taskKey);
-                if (settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks: [] }))) {
+                const again: boolean = refused.has(taskKey);
+                const shown: ChildRows = { status: again ? 'failed' : 'refused', tasks: [] };
+                if (settle(taskKey, read, (): ChildRows => shown) && !again) {
                   refused.add(taskKey);
                   refusedBy(error);
                 }
@@ -419,7 +443,6 @@ export function withSubtaskReads(): SignalStoreFeature<
           return;
         }
         versions.set(taskKey, ++version);
-        refused.delete(taskKey);
         patchState(store, (state: SubtaskReadsState): SubtaskReadsState => ({
           _children: {
             ...state._children,
@@ -449,7 +472,6 @@ export function withSubtaskReads(): SignalStoreFeature<
         versions.clear();
         dirty.clear();
         ranks.clear();
-        refused.clear();
         for (const read of [...active.values()]) read.finish();
       };
       inject(DestroyRef).onDestroy(abortAll);
@@ -458,11 +480,14 @@ export function withSubtaskReads(): SignalStoreFeature<
         _readChildren: readChildren,
         _refreshChildren(taskKeys: readonly string[]): void {
           for (const taskKey of taskKeys) {
-            if (store._children()[taskKey] && !refused.has(taskKey)) readChildren(taskKey, true);
+            const rows: ChildRows | undefined = store._children()[taskKey];
+            // A refused parent the host still shows after checking its access is read again once.
+            if (rows) readChildren(taskKey, rows.status !== 'refused');
           }
         },
-        _clearChildren(): void {
+        _clearChildren(scopeChanged: boolean = true): void {
           abortAll();
+          if (scopeChanged) refused.clear();
           patchState(store, { _children: {} });
         },
         _onChildrenRead(callback: () => void): void {
@@ -477,13 +502,14 @@ export function withSubtaskReads(): SignalStoreFeature<
         _readsBegun(): number {
           return clock;
         },
-        _childRead(key: string): number | null {
+        _childParent(key: string): string | null {
           for (const [parent, rows] of Object.entries(store._children())) {
-            if (rows?.tasks.some((child: TaskSummary): boolean => child.key === key)) {
-              return ranks.get(parent) ?? 0;
-            }
+            if (rows?.tasks.some((child: TaskSummary): boolean => child.key === key)) return parent;
           }
           return null;
+        },
+        _childrenRead(parentKey: string): number | null {
+          return ranks.get(parentKey) ?? null;
         },
         _childTask(key: string): TaskSummary | undefined {
           for (const rows of Object.values(store._children())) {

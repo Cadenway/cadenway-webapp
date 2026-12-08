@@ -1465,16 +1465,20 @@ describe('ListRowsStore', () => {
      *
      * @description
      * Opens CAD-482 and reads its subtask, then reads the rows again while the subtask read
-     * fails with the given error.
+     * fails with the given error; later subtask reads answer `then` when given.
      *
      * @param {Error} error - The failure of the subtask refresh.
+     * @param {readonly TaskSummary[]} [then] - What later subtask reads answer.
      * @returns {Promise<InstanceType<typeof ListRowsStore>>} The store, once settled.
      */
-    async function refreshWith(error: Error): Promise<InstanceType<typeof ListRowsStore>> {
+    async function refreshWith(
+      error: Error,
+      then?: readonly TaskSummary[],
+    ): Promise<InstanceType<typeof ListRowsStore>> {
       page.mockResolvedValue(pageOf([{ ...cad482, subtasks: { closed: 0, total: 1 } }]));
-      subtasks
-        .mockResolvedValueOnce([task('CAD-486', 'todo', { parentKey: 'CAD-482' })])
-        .mockRejectedValue(error);
+      subtasks.mockResolvedValueOnce([task('CAD-486', 'todo', { parentKey: 'CAD-482' })]);
+      if (then) subtasks.mockRejectedValueOnce(error).mockResolvedValue(then);
+      else subtasks.mockRejectedValue(error);
       const store: InstanceType<typeof ListRowsStore> = setup(flat);
       await settle();
       store.toggleSubtasks('CAD-482');
@@ -1482,7 +1486,6 @@ describe('ListRowsStore', () => {
       expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482', 'CAD-486']);
       store.reload();
       await settle();
-      expect(subtasks).toHaveBeenCalledTimes(2);
       return store;
     }
 
@@ -1492,17 +1495,31 @@ describe('ListRowsStore', () => {
         new UnavailableRouteError(403, 'req-1'),
       );
 
+      expect(subtasks).toHaveBeenCalledTimes(2);
       expect(page.mock.calls.length).toBeGreaterThan(reads + 2);
       expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482']);
       expect(rowOf(store, 'CAD-482')?.childrenFailed).toBe(false);
     });
 
-    it('drops the subtasks of a parent not found, without Retry, and reads the rows again', async () => {
+    it('reads a parent not found once more after the rows show it again, and shows its subtasks', async () => {
+      const store: InstanceType<typeof ListRowsStore> = await refreshWith(
+        new NotFoundRouteError(),
+        [task('CAD-486', 'todo', { parentKey: 'CAD-482' })],
+      );
+
+      expect(page).toHaveBeenCalledTimes(3);
+      expect(subtasks).toHaveBeenCalledTimes(3);
+      expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482', 'CAD-486']);
+      expect(rowOf(store, 'CAD-482')?.childrenFailed).toBe(false);
+    });
+
+    it('offers Retry, not an empty parent, when the parent is not found again after the recheck', async () => {
       const store: InstanceType<typeof ListRowsStore> = await refreshWith(new NotFoundRouteError());
 
-      expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482']);
-      expect(rowOf(store, 'CAD-482')?.childrenFailed).toBe(false);
       expect(page).toHaveBeenCalledTimes(3);
+      expect(subtasks).toHaveBeenCalledTimes(3);
+      expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482']);
+      expect(rowOf(store, 'CAD-482')?.childrenFailed).toBe(true);
     });
 
     it('keeps the subtasks with Retry through a temporary failure', async () => {
@@ -1510,6 +1527,7 @@ describe('ListRowsStore', () => {
         new UnavailableRouteError(503, 'req-1'),
       );
 
+      expect(subtasks).toHaveBeenCalledTimes(2);
       expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482', 'CAD-486']);
       expect(rowOf(store, 'CAD-482')?.childrenFailed).toBe(true);
       expect(page).toHaveBeenCalledTimes(2);

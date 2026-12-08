@@ -107,10 +107,12 @@ constants belong to the lead):
     follows its parents with `_syncChildren`, refreshes them with `_refreshChildren` and forgets
     them with `_clearChildren`; each read is aborted when unfollowed or cleared and fails after
     `SUBTASK_READ_TIMEOUT_MS`; a refresh during a read reads the parent once more after it; its
-    reads share the host's read clock, `_beginRead`, so `_childRead` tells the writes which read
-    loaded a subtask; after each read that loaded, the host settles its writes through
-    `_onChildrenRead`; a refused read, `403` or not found (`toSubtasksError`), drops the parent's
-    subtasks without `Retry` and the host rechecks its access through `_onChildrenRefused`).
+    reads share the host's read clock, `_beginRead`, so `_childParent` and `_childrenRead` tell
+    the writes which parent showed a subtask and which read of its subtasks loaded last; after
+    each read that loaded, the host settles its writes through `_onChildrenRead`; a refused read,
+    `403` or not found (`toSubtasksError`), hides the parent's subtasks (`status: 'refused'`,
+    without `Retry`), the host rechecks its access through `_onChildrenRefused` and its next
+    refresh reads a parent it still shows once more; refused again, it fails with `Retry`).
   - `cw-task-card` (`ui/components/task-card`): the board card (`card`) and the calendar side
     panel's line (`item`).
 - A dialog package owns `ui/dialogs/<dialog>/*` (`share-dialog`, `sprint-report-dialog`,
@@ -230,9 +232,10 @@ unfolded parent, its subtasks unfiltered (`listSubtasks`), as the `List` view re
   after it ends. Each read is aborted, freeing its slot at once, when the parent folds or when the
   list or organization changes (the parents then followed are read again, the same keys
   included), and fails after 10 s (`SUBTASK_READ_TIMEOUT_MS`). A refused subtask read (`403`, or
-  the parent or its list not found) drops that parent's subtasks at once, without `Retry`, and
-  reads the tasks again (discarding them first on a `403`, as a refused read of them does). A
-  subtask read that fails otherwise keeps the
+  the parent or its list not found) hides that parent's subtasks at once, without `Retry`, and
+  reads the tasks again (discarding them first on a `403`, as a refused read of them does); a
+  parent they still show is then read once more, and refused again shows `Retry`. A subtask read
+  that fails otherwise keeps the
   subtasks last read and offers `Retry` in the parent's name cell (`Subtasks not loaded.`) and
   `Retry the subtasks` in its row menu, which the keyboard opens (Menu key or Shift F10); folding
   and unfolding the parent reads them again too.
@@ -1305,9 +1308,10 @@ text file to the browser's download through a temporary object URL (false when t
   status change gives way to a newer status change of the same task, which alone is sent. The
   rows change at once (`_patches`, one patch per action and task, merged in order; a confirmed
   patch applies until a read reaches the version the gateway returned, one without a returned
-  version, such as a deletion, until the next read begun after it; for a subtask shown from its
-  parent's subtask read, only such a read of its parent's subtasks counts, never a read of the
-  view's tasks, which does not contain it, and the writes settle as soon as it loads, a `Retry`
+  version, such as a deletion, until the next read begun after it; for a subtask written while
+  its parent's subtask read showed it, the patch records that parent and only a read of its
+  subtasks counts, never a read of the view's tasks, which does not contain it, whether the
+  subtasks are shown at the time or not, and the writes settle as soon as it loads, a `Retry`
   included): the icon, the word or the
   people at once, the group 460 ms after the task's last action, a moved or deleted row leaves at
   once; `Mark done` and a move empty the selection at once. A refused or unsent task loses only

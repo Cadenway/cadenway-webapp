@@ -1339,7 +1339,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         store._resetWrites();
         abortMore();
         abortGroupSelection();
-        store._clearChildren();
+        store._clearChildren(scope !== store._scope());
         patchState(store, removeAllEntities(), {
           _scope: scope,
           _key: null,
@@ -1589,8 +1589,9 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         store._connectWrites({
           taskOf: store._taskOf,
           reads: (): number => store._readsBegun(),
-          childRead: (key: string): number | null =>
-            Object.hasOwn(store.entityMap(), key) ? null : store._childRead(key),
+          parentOf: (key: string): string | null =>
+            Object.hasOwn(store.entityMap(), key) ? null : store._childParent(key),
+          childrenRead: (parentKey: string): number | null => store._childrenRead(parentKey),
           scope: (): string | null => {
             const params: RowsParams | undefined = store._params();
             return params ? `${params.organizationId}\u0000${params.listId}` : null;

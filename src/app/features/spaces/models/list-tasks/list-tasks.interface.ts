@@ -127,12 +127,13 @@ export interface ListTaskSubtasks {
    * Property status
    *
    * @description
-   * Whether the read is running, succeeded or failed (the subtasks last read stay shown).
+   * Whether the read is running, succeeded, failed (the subtasks last read stay shown, with
+   * `Retry`) or was refused (none shown, no `Retry`, while the view checks its access again).
    *
-   * @type {'loading' | 'loaded' | 'failed'}
+   * @type {'loading' | 'loaded' | 'failed' | 'refused'}
    * @readonly
    */
-  readonly status: 'loading' | 'loaded' | 'failed';
+  readonly status: 'loading' | 'loaded' | 'failed' | 'refused';
 
   /**
    * Property items

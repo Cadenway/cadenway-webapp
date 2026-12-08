@@ -752,7 +752,7 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
       };
       const discardSnapshot: (scope: string | null) => void = (scope: string | null): void => {
         store._resetWrites();
-        store._clearChildren();
+        store._clearChildren(scope !== store._scope());
         patchState(store, removeAllEntities(), {
           _scope: scope,
           _key: null,
@@ -787,7 +787,14 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
             store._settleWrites(snapshot.generation);
             // The followed subtasks are read again with the tasks, once per refresh: a refresh
             // gathers the realtime notices of its window, so a burst never reads them per notice.
-            if (sameKey) store._refreshChildren(Object.keys(store._children()));
+            if (sameKey) {
+              store._refreshChildren(
+                Object.keys(store._children()).filter(
+                  (key: string): boolean =>
+                    Object.hasOwn(store.entityMap(), key) || store._childTask(key) !== undefined,
+                ),
+              );
+            }
           },
         ),
         _flushReload: signalMethod<ResourceStatus>((status: ResourceStatus): void => {
@@ -866,8 +873,9 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         store._connectWrites({
           taskOf: (key: string): TaskSummary | undefined => store.taskOf(key),
           reads: (): number => store._readsBegun(),
-          childRead: (key: string): number | null =>
-            Object.hasOwn(store.entityMap(), key) ? null : store._childRead(key),
+          parentOf: (key: string): string | null =>
+            Object.hasOwn(store.entityMap(), key) ? null : store._childParent(key),
+          childrenRead: (parentKey: string): number | null => store._childrenRead(parentKey),
           scope: (): string | null => scopeOf(store._params()),
           reload: (): void => {
             store.reload();
