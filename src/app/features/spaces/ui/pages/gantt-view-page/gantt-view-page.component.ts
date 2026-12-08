@@ -995,7 +995,8 @@ export class GanttViewPage {
    * Method retrySubtasks
    *
    * @description
-   * `Retry` of a parent whose subtasks could not be read: reads them again.
+   * `Retry` of a parent whose subtasks could not be read, in its name cell for the pointer and
+   * `Retry the subtasks` in its row menu for the keyboard: reads them again.
    *
    * @param {string} id - The item id.
    */

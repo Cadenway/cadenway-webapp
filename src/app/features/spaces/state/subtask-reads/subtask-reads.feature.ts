@@ -1,4 +1,4 @@
-import { inject } from '@angular/core';
+import { DestroyRef, inject } from '@angular/core';
 import {
   type EmptyFeatureResult,
   patchState,
@@ -25,6 +25,18 @@ import { ListTasksApi } from '../../data-access/services/list-tasks-api/list-tas
  * @type {number}
  */
 export const SUBTASK_READS: number = 4;
+
+/**
+ * Constant SUBTASK_READ_TIMEOUT_MS
+ *
+ * @description
+ * How long a subtask read may run, in milliseconds, every page included, as the views' other
+ * reads (10 s): past it the read is aborted and fails, so `Retry` can read it again and a stalled
+ * request never keeps one of the `SUBTASK_READS` slots.
+ *
+ * @type {number}
+ */
+export const SUBTASK_READ_TIMEOUT_MS: number = 10_000;
 
 /**
  * Interface ChildRows
@@ -112,8 +124,8 @@ interface SubtaskReadsMethods {
    * Property _syncChildren
    *
    * @description
-   * Follows the parents whose subtasks show: drops the subtasks of the others (a late answer for
-   * them is ignored) and reads those of a parent not read yet. A parent already read is not read
+   * Follows the parents whose subtasks show: drops the subtasks of the others (their running read
+   * is aborted) and reads those of a parent not read yet. A parent already read is not read
    * again.
    *
    * @type {SignalMethod<readonly string[]>}
@@ -128,7 +140,8 @@ interface SubtaskReadsMethods {
    *
    * @description
    * Reads the subtasks of a parent, keeping the ones shown until the answer; a read already
-   * queued or running is not sent twice unless `refresh` asks for a newer answer.
+   * queued or running is not sent twice unless `refresh` asks for a newer answer, which aborts
+   * the running one.
    *
    * @param {string} taskKey - The parent.
    * @param {boolean} [refresh] - Whether a running read is superseded by a new one.
@@ -150,8 +163,8 @@ interface SubtaskReadsMethods {
    * Method _clearChildren
    *
    * @description
-   * Forgets every subtask read and drops the answers still to come, when the host's scope
-   * (organization or list) changes.
+   * Forgets every subtask read and aborts the reads still running or queued, when the host's
+   * scope (organization or list) changes.
    */
   _clearChildren(): void;
 
@@ -180,15 +193,36 @@ interface SubtaskReadsMethods {
 type Literal<T> = { [K in keyof T]: T[K] };
 
 /**
+ * Interface ChildRead
+ *
+ * @description
+ * A subtask read in flight, holding one of the `SUBTASK_READS` slots until it ends.
+ */
+interface ChildRead {
+  // #region Methods
+  /**
+   * Method finish
+   *
+   * @description
+   * Ends the read at once: aborts its request, stops its timeout and frees its slot for the next
+   * read queued. Its answer, if one still comes, is ignored. Calling it again does nothing.
+   */
+  finish(): void;
+  // #endregion
+}
+
+/**
  * Function withSubtaskReads
  *
  * @description
  * The subtask reads of a view that shows subtasks under their parent (the `List` and `Gantt`
  * views): the subtasks of each parent the host follows, unfiltered, through
  * `ListTasksApi.subtasks` (`listSubtasks`, every page), `SUBTASK_READS` at a time, the others
- * queued. Each parent's answer is versioned, so an answer superseded by a newer read, or arriving
- * after the parent stopped being followed or the host's scope changed (`_clearChildren`), is
- * ignored. A failed read keeps the subtasks last read and says so (`status: 'failed'`); reading it
+ * queued. Each read has its own `AbortController`: it is aborted, and its slot freed at once, when
+ * a newer read of the same parent supersedes it, when the parent stops being followed, when the
+ * host's scope changes (`_clearChildren`) or when the store is destroyed, so a stalled request
+ * never holds a slot. A read still unanswered after `SUBTASK_READ_TIMEOUT_MS` is aborted and
+ * fails. A failed read keeps the subtasks last read and says so (`status: 'failed'`); reading it
  * again is the host's `Retry`.
  *
  * @returns {SignalStoreFeature} The feature.
@@ -207,9 +241,8 @@ export function withSubtaskReads(): SignalStoreFeature<
     withMethods((store) => {
       const queue: string[] = [];
       const versions: Map<string, number> = new Map<string, number>();
-      const inFlight: Set<string> = new Set<string>();
+      const active: Map<string, ChildRead> = new Map<string, ChildRead>();
       let version: number = 0;
-      let reads: number = 0;
 
       const settle: (
         taskKey: string,
@@ -226,43 +259,72 @@ export function withSubtaskReads(): SignalStoreFeature<
         }));
       };
 
+      const failed: (previous?: ChildRows) => ChildRows = (previous?: ChildRows): ChildRows => ({
+        status: 'failed',
+        tasks: previous?.tasks ?? [],
+      });
+
       const pump: () => void = (): void => {
-        while (reads < SUBTASK_READS) {
-          const index: number = queue.findIndex((key: string) => !inFlight.has(key));
+        while (active.size < SUBTASK_READS) {
+          const index: number = queue.findIndex((key: string) => !active.has(key));
           if (index < 0) return;
           const taskKey: string = queue.splice(index, 1)[0];
           const read: number | undefined = versions.get(taskKey);
           if (read === undefined) continue;
-          inFlight.add(taskKey);
-          reads++;
-          store._subtasksApi
-            .subtasks(taskKey)
-            .then(
-              (tasks: readonly TaskSummary[]): void => {
-                settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks }));
-              },
-              (): void => {
-                settle(taskKey, read, (previous?: ChildRows): ChildRows => ({
-                  status: 'failed',
-                  tasks: previous?.tasks ?? [],
-                }));
-              },
-            )
-            .finally((): void => {
-              inFlight.delete(taskKey);
-              reads--;
+          const controller: AbortController = new AbortController();
+          let open: boolean = true;
+          const timing: { timer?: ReturnType<typeof setTimeout> } = {};
+          // Frees the slot once, whichever comes first: the answer, the timeout or an abort.
+          const release: () => boolean = (): boolean => {
+            if (!open) return false;
+            open = false;
+            clearTimeout(timing.timer);
+            active.delete(taskKey);
+            return true;
+          };
+          active.set(taskKey, {
+            finish(): void {
+              if (!release()) return;
+              controller.abort();
               pump();
-            });
+            },
+          });
+          timing.timer = setTimeout((): void => {
+            if (!open) return;
+            settle(taskKey, read, failed);
+            active.get(taskKey)?.finish();
+          }, SUBTASK_READ_TIMEOUT_MS);
+          store._subtasksApi.subtasks(taskKey, controller.signal).then(
+            (tasks: readonly TaskSummary[]): void => {
+              if (!release()) return;
+              settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks }));
+              pump();
+            },
+            (): void => {
+              if (!release()) return;
+              settle(taskKey, read, failed);
+              pump();
+            },
+          );
         }
+      };
+
+      const stop: (taskKey: string) => void = (taskKey: string): void => {
+        versions.delete(taskKey);
+        const index: number = queue.indexOf(taskKey);
+        if (index >= 0) queue.splice(index, 1);
+        active.get(taskKey)?.finish();
       };
 
       const readChildren: (taskKey: string, refresh?: boolean) => void = (
         taskKey: string,
         refresh: boolean = false,
       ): void => {
-        if (queue.includes(taskKey) || (!refresh && inFlight.has(taskKey) && versions.has(taskKey)))
-          return;
+        if (queue.includes(taskKey)) return;
+        const running: ChildRead | undefined = active.get(taskKey);
+        if (running && !refresh) return;
         versions.set(taskKey, ++version);
+        running?.finish();
         patchState(store, (state: SubtaskReadsState): SubtaskReadsState => ({
           _children: {
             ...state._children,
@@ -273,6 +335,13 @@ export function withSubtaskReads(): SignalStoreFeature<
         pump();
       };
 
+      const abortAll: () => void = (): void => {
+        queue.length = 0;
+        versions.clear();
+        for (const read of [...active.values()]) read.finish();
+      };
+      inject(DestroyRef).onDestroy(abortAll);
+
       return {
         _readChildren: readChildren,
         _refreshChildren(taskKeys: readonly string[]): void {
@@ -281,8 +350,7 @@ export function withSubtaskReads(): SignalStoreFeature<
           }
         },
         _clearChildren(): void {
-          queue.length = 0;
-          versions.clear();
+          abortAll();
           patchState(store, { _children: {} });
         },
         _childTask(key: string): TaskSummary | undefined {
@@ -300,11 +368,7 @@ export function withSubtaskReads(): SignalStoreFeature<
             (key: string) => !followed.has(key),
           );
           if (stale.length > 0) {
-            for (const key of stale) {
-              versions.delete(key);
-              const index: number = queue.indexOf(key);
-              if (index >= 0) queue.splice(index, 1);
-            }
+            for (const key of stale) stop(key);
             patchState(store, (state: SubtaskReadsState): SubtaskReadsState => ({
               _children: Object.fromEntries(
                 Object.entries(state._children).filter(([key]: [string, ChildRows | undefined]) =>

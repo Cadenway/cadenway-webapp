@@ -3385,6 +3385,7 @@
     "spaces.gantt.show-dependencies": "Show dependencies",
     "spaces.rows.new-task": "New task",
     "spaces.rows.menu": "Task actions",
+    "spaces.gantt.retry-subtasks": "Retry the subtasks",
     "spaces.gantt.zoom-out": "Zoom out (Ctrl −)",
     "spaces.gantt.zoom-in": "Zoom in (Ctrl +)",
     "spaces.gantt.truncated": "Only the first {$count} tasks are shown.",

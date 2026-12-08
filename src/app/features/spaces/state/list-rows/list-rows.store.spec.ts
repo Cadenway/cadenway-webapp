@@ -1363,7 +1363,7 @@ describe('ListRowsStore', () => {
     store.toggleSubtasks('CAD-482');
     await settle();
 
-    expect(subtasks).toHaveBeenCalledExactlyOnceWith('CAD-482');
+    expect(subtasks).toHaveBeenCalledExactlyOnceWith('CAD-482', expect.any(AbortSignal));
     expect(store.rows().map((row: ListRow) => [row.task.key, row.depth, row.group])).toEqual([
       ['CAD-482', 0, 'todo'],
       ['CAD-484', 1, 'todo'],
@@ -1396,10 +1396,10 @@ describe('ListRowsStore', () => {
     subtasks.mockClear();
     store.reload();
     await settle();
-    expect(subtasks).toHaveBeenCalledExactlyOnceWith('CAD-483');
+    expect(subtasks).toHaveBeenCalledExactlyOnceWith('CAD-483', expect.any(AbortSignal));
     store.setCollapsed([]);
     await settle();
-    expect(subtasks).toHaveBeenCalledWith('CAD-482');
+    expect(subtasks).toHaveBeenCalledWith('CAD-482', expect.any(AbortSignal));
   });
 
   it('discards a late child response after closing and reopening a parent', async () => {

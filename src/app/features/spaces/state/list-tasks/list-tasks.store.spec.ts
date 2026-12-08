@@ -31,6 +31,7 @@ import type {
   TaskFieldWriteResult,
   ViewTaskOutcome,
 } from '../../models/view-task-write/view-task-write.interface';
+import { SUBTASK_READ_TIMEOUT_MS } from '../subtask-reads/subtask-reads.feature';
 import {
   READ_BACK_TIMEOUT_MS,
   RECONCILE_DELAY_MS,
@@ -536,6 +537,111 @@ describe('ListTasksStore', () => {
     expect(store.subtasks()['CAD-482']?.items.map((item: ListTaskItem) => item.task.key)).toEqual([
       'CAD-486',
     ]);
+  });
+
+  it('aborts the subtask reads of folded parents, freeing their slots for the next parent', async () => {
+    const signals: Map<string, AbortSignal> = new Map<string, AbortSignal>();
+    subtasks.mockImplementation(
+      (taskKey: string, abort?: AbortSignal): Promise<readonly TaskSummary[]> => {
+        if (abort) signals.set(taskKey, abort);
+        return new Promise<readonly TaskSummary[]>(() => undefined);
+      },
+    );
+    const stalled: readonly string[] = ['CAD-501', 'CAD-502', 'CAD-503', 'CAD-504'];
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    const followed: WritableSignal<readonly string[]> = signal<readonly string[]>(stalled);
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(followed);
+    });
+    await settle();
+    followed.set([...stalled, 'CAD-505']);
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(4);
+    expect(store.subtasks()['CAD-505']?.status).toBe('loading');
+
+    followed.set(['CAD-505']);
+    await settle();
+    expect(stalled.map((key: string) => signals.get(key)?.aborted)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual([...stalled, 'CAD-505']);
+    expect(signals.get('CAD-505')?.aborted).toBe(false);
+  });
+
+  it('fails a stalled subtask read after its timeout, freeing its slot, and reads it again on Retry', async () => {
+    const signals: AbortSignal[] = [];
+    subtasks.mockImplementation(
+      (_taskKey: string, abort?: AbortSignal): Promise<readonly TaskSummary[]> => {
+        if (abort) signals.push(abort);
+        return new Promise<readonly TaskSummary[]>(() => undefined);
+      },
+    );
+    const stalled: readonly string[] = ['CAD-501', 'CAD-502', 'CAD-503', 'CAD-504'];
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks([...stalled, 'CAD-505']);
+    });
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(4);
+
+    await vi.advanceTimersByTimeAsync(SUBTASK_READ_TIMEOUT_MS - 1);
+    await settle();
+    expect(store.subtasks()['CAD-501']?.status).toBe('loading');
+    expect(subtasks).toHaveBeenCalledTimes(4);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(stalled.map((key: string) => store.subtasks()[key]?.status)).toEqual([
+      'failed',
+      'failed',
+      'failed',
+      'failed',
+    ]);
+    expect(signals.slice(0, 4).every((item: AbortSignal) => item.aborted)).toBe(true);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual([...stalled, 'CAD-505']);
+
+    subtasks.mockResolvedValueOnce([task('CAD-501-1', { parentKey: 'CAD-501' })]);
+    store.retrySubtasks('CAD-501');
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(6);
+    expect(store.subtasks()['CAD-501']).toMatchObject({ status: 'loaded' });
+    expect(store.subtasks()['CAD-501']?.items.map((item: ListTaskItem) => item.task.key)).toEqual([
+      'CAD-501-1',
+    ]);
+  });
+
+  it('aborts the subtask reads when the list or organization changes and reads the same parents there', async () => {
+    const signals: AbortSignal[] = [];
+    subtasks.mockImplementation(
+      (_taskKey: string, abort?: AbortSignal): Promise<readonly TaskSummary[]> => {
+        if (abort) signals.push(abort);
+        return new Promise<readonly TaskSummary[]>(() => undefined);
+      },
+    );
+    const read: WritableSignal<ListTasksRead> = signal<ListTasksRead>(sprint);
+    const store: InstanceType<typeof ListTasksStore> = setup(read);
+    await settle();
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(['CAD-482']);
+    });
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(1);
+
+    read.set({ listId: 'backlog', query });
+    await settle();
+    expect(signals.map((item: AbortSignal) => item.aborted)).toEqual([true, false]);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual(['CAD-482', 'CAD-482']);
+    expect(store.subtasks()['CAD-482']?.status).toBe('loading');
+
+    organization.set({ id: 'org-studio', slug: 'studio' });
+    await settle();
+    expect(signals.map((item: AbortSignal) => item.aborted)).toEqual([true, true, false]);
+    expect(subtasks).toHaveBeenCalledTimes(3);
   });
 
   it('keeps a pending change over a realtime read, then until a read reaches its version', async () => {

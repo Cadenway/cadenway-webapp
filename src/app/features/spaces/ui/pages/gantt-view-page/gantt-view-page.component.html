@@ -391,6 +391,12 @@
         />
         {{ subtasksLabel(id) }}
       </button>
+      @if (parent.failed) {
+        <button cwMenuItem type="button" (triggered)="retrySubtasks(id)">
+          <ng-icon name="phosphorArrowClockwiseBold" aria-hidden="true" />
+          <ng-container i18n="@@spaces.gantt.retry-subtasks">Retry the subtasks</ng-container>
+        </button>
+      }
     }
   }
   <cw-menu-separator />

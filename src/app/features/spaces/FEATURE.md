@@ -105,7 +105,8 @@ constants belong to the lead):
   - `withSubtaskReads` (`state/subtask-reads`): the subtask reads of `ListRowsStore` and
     `ListTasksStore` (`listSubtasks`, `SUBTASK_READS` parents at a time, versioned answers; the host
     follows its parents with `_syncChildren`, refreshes them with `_refreshChildren` and forgets
-    them with `_clearChildren`).
+    them with `_clearChildren`; each read is aborted when superseded, unfollowed or cleared, and
+    fails after `SUBTASK_READ_TIMEOUT_MS`).
   - `cw-task-card` (`ui/components/task-card`): the board card (`card`) and the calendar side
     panel's line (`item`).
 - A dialog package owns `ui/dialogs/<dialog>/*` (`share-dialog`, `sprint-report-dialog`,
@@ -220,9 +221,13 @@ unfolded parent, its subtasks unfiltered (`listSubtasks`), as the `List` view re
   and `N` creates in the list. It follows the unfolded parents outside a folded group
   (`ListTasksStore.followSubtasks`): their subtasks are read once each, four parents at a time,
   read again only with the tasks' own audited refresh (one read per refresh window, never per
-  realtime notice), and dropped when the parent folds; a folded parent reads nothing. A failed
-  subtask read keeps the subtasks last read and offers `Retry` in the parent's name cell
-  (`Subtasks not loaded.`); folding and unfolding the parent reads them again too.
+  realtime notice), and dropped when the parent folds; a folded parent reads nothing. Each read is
+  aborted, freeing its slot at once, when the parent folds, when a newer read supersedes it or when
+  the list or organization changes (the parents then followed are read again, the same keys
+  included), and fails after 10 s (`SUBTASK_READ_TIMEOUT_MS`). A failed subtask read keeps the
+  subtasks last read and offers `Retry` in the parent's name cell (`Subtasks not loaded.`) and
+  `Retry the subtasks` in its row menu, which the keyboard opens (Menu key or Shift F10); folding
+  and unfolding the parent reads them again too.
 - `GanttViewStore` (`state/gantt-view`, route-scoped) keeps the scale, the zoom on the mockup's
   ladder (`GANTT_ZOOM_LADDER`), the period (null for the scale's period around `today`), the
   folded groups of each grouping (`Cancelled` by status) and the subtasks the user folded or
@@ -355,12 +360,13 @@ subtasks of CAD-482` for a parent (the chevron's toggle, so the keyboard reaches
     row are one level down.
   - The brick's T key and Page Up/Down derive the period from the day `today` last read.
 
-| Unit                                                                                                                                                                                                                                                                          | Reason                                                                          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `spaces.gantt.truncated`, `spaces.gantt.fit-title-truncated`, `spaces.gantt.nothing-to-fit-truncated`                                                                                                                                                                         | The mockup reads every task; it draws no capped read.                           |
-| `spaces.gantt.dependencies-failed`, `spaces.gantt.dependencies-loading`, `spaces.gantt.dependencies-truncated`                                                                                                                                                                | The mockup does not read dependencies asynchronously or cap the read.           |
-| `spaces.gantt.assignees`                                                                                                                                                                                                                                                      | The name cell's reading of the decorative avatars, which the mockup only draws. |
-| `spaces.gantt.undated`, `spaces.gantt.week`, `spaces.gantt.late*`, `spaces.gantt.conflict*`, `spaces.gantt.moved`, `spaces.gantt.scale-announce`, `spaces.gantt.zoom-announce`, `spaces.gantt.percent`, `spaces.gantt.move`, `spaces.gantt.fitted*`, `spaces.gantt.milestone` | The brick's own texts, which the mockup does not show as copy.                  |
+| Unit                                                                                                                                                                                                                                                                          | Reason                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `spaces.gantt.truncated`, `spaces.gantt.fit-title-truncated`, `spaces.gantt.nothing-to-fit-truncated`                                                                                                                                                                         | The mockup reads every task; it draws no capped read.                                  |
+| `spaces.gantt.dependencies-failed`, `spaces.gantt.dependencies-loading`, `spaces.gantt.dependencies-truncated`                                                                                                                                                                | The mockup does not read dependencies asynchronously or cap the read.                  |
+| `spaces.gantt.assignees`                                                                                                                                                                                                                                                      | The name cell's reading of the decorative avatars, which the mockup only draws.        |
+| `spaces.gantt.retry-subtasks`                                                                                                                                                                                                                                                 | The row menu's keyboard path to a failed subtask read, which the mockup does not draw. |
+| `spaces.gantt.undated`, `spaces.gantt.week`, `spaces.gantt.late*`, `spaces.gantt.conflict*`, `spaces.gantt.moved`, `spaces.gantt.scale-announce`, `spaces.gantt.zoom-announce`, `spaces.gantt.percent`, `spaces.gantt.move`, `spaces.gantt.fitted*`, `spaces.gantt.milestone` | The brick's own texts, which the mockup does not show as copy.                         |
 
 ## Sheet view
 

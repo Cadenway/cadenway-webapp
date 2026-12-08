@@ -2,6 +2,7 @@ import {
   computed,
   DestroyRef,
   inject,
+  isSignal,
   resource,
   type ResourceRef,
   type ResourceStatus,
@@ -520,8 +521,9 @@ export interface ListTasksStoreInstance {
    * Follows the parents whose subtasks the view shows under them (`withSubtaskReads`): the
    * subtasks of each, unfiltered, read once through `listSubtasks`, four parents at a time, then
    * again only with the tasks' own audited refresh; a parent no longer followed drops its
-   * subtasks, and another list or organization drops them all. While the view lives (its
-   * injection context).
+   * subtasks (its running read aborted), and another list or organization drops them all and
+   * reads the parents then followed, the same keys included. While the view lives (its injection
+   * context).
    *
    * @param {Signal<readonly string[]> | readonly string[]} parents - The parents' keys.
    */
@@ -820,7 +822,15 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         }),
         reload,
         followSubtasks(parents: Signal<readonly string[]> | readonly string[]): void {
-          store._syncChildren(parents);
+          const keys: () => readonly string[] = isSignal(parents) ? parents : () => parents;
+          // A new array for each scope: another list or organization clears the subtasks, and
+          // the same keys followed there are read again.
+          store._syncChildren(
+            computed((): readonly string[] => {
+              store._scope();
+              return [...keys()];
+            }),
+          );
         },
         retrySubtasks(taskKey: string): void {
           if (store._children()[taskKey]) store._readChildren(taskKey);

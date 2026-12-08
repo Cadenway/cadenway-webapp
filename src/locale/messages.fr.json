@@ -2761,6 +2761,7 @@
     "spaces.gantt.scale-month": "Mois",
     "spaces.gantt.scale-week": "Semaine",
     "spaces.gantt.schedule": "Planifier",
+    "spaces.gantt.retry-subtasks": "Réessayer les sous-tâches",
     "spaces.gantt.timeline": "Frise du Gantt : Ctrl + molette ou Ctrl +/− pour zoomer",
     "spaces.gantt.today": "Aujourd’hui",
     "spaces.gantt.truncated": "Seules les {$count} premières tâches sont affichées.",

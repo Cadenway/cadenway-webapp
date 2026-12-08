@@ -1133,6 +1133,38 @@ describe('GanttViewPage', () => {
     await settle(harness);
     expect(rowsOf(harness)).toEqual([['CAD-482', '0']]);
   });
+
+  it('reads the subtasks of a parent again from its keyboard menu after a failed read', async () => {
+    serve([
+      sprintTasks[0],
+      task('CAD-486', 'Plan the SSO rollout', { parentKey: 'CAD-482', due: '2026-11-25' }),
+    ]);
+    subtasks.mockRejectedValueOnce(new Error('unavailable'));
+    const harness: RouterTestingHarness = await open();
+    const menuItem: (name: string) => HTMLElement | undefined = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+        (element: HTMLElement): boolean => element.textContent.trim() === name,
+      );
+
+    key(barOf(harness, 'CAD-482'), 'F10', { shiftKey: true });
+    await settle(harness);
+    expect(menuItem('Retry the subtasks')).toBeUndefined();
+    menuItem('Show the 1 subtasks of CAD-482')?.click();
+    await settle(harness);
+    expect(hostOf(harness).textContent).toContain('Subtasks not loaded.');
+
+    key(barOf(harness, 'CAD-482'), 'F10', { shiftKey: true });
+    await settle(harness);
+    menuItem('Retry the subtasks')?.click();
+    await settle(harness);
+    expect(subtasks).toHaveBeenCalledTimes(2);
+    expect(rowsOf(harness)).toEqual([
+      ['CAD-482', '0'],
+      ['CAD-486', '1'],
+    ]);
+    expect(hostOf(harness).textContent).not.toContain('Subtasks not loaded.');
+  });
+
   it('schedules an undated task over three days from its keyboard menu', async () => {
     const harness: RouterTestingHarness = await open();
     const row: Element | null | undefined = hostOf(harness)
