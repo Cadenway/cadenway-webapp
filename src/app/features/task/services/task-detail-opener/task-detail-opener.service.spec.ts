@@ -1,8 +1,10 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TaskVersionConflict } from '../../models/task-write-error/task-write-error.model';
 import { TaskDetailOpener } from './task-detail-opener.service';
 
 /**
@@ -126,7 +128,7 @@ describe('TaskDetailOpener', () => {
     expect(changed).toEqual(['CAD-482']);
   });
 
-  it('reports a task whose dependencies the detail wrote apart from the other changes', () => {
+  it('reports a write at once when no detail is open for the task, apart from `changed`', () => {
     const written: string[] = [];
     const changed: string[] = [];
     opener.dependenciesChanged.subscribe((key: string) => written.push(key));
@@ -136,5 +138,64 @@ describe('TaskDetailOpener', () => {
 
     expect(written).toEqual(['CAD-482']);
     expect(changed).toEqual([]);
+  });
+
+  it('keeps the writes of an open detail for its closing and reports them once', async () => {
+    const written: string[] = [];
+    opener.dependenciesChanged.subscribe((key: string) => written.push(key));
+    await opener.open('CAD-482');
+
+    opener.notifyDependenciesChanged('CAD-482');
+    opener.notifyDependenciesChanged('CAD-482');
+    opener.notifyDependenciesChanged('CAD-482');
+    expect(written).toEqual([]);
+
+    await opener.close();
+    expect(written).toEqual(['CAD-482']);
+
+    await opener.open('CAD-482');
+    await opener.close();
+    expect(written).toEqual(['CAD-482']);
+  });
+
+  it('reports nothing when a detail closes or gives way without such a write', async () => {
+    const written: string[] = [];
+    opener.dependenciesChanged.subscribe((key: string) => written.push(key));
+
+    await opener.open('CAD-482');
+    await opener.open('CAD-470');
+    await opener.close();
+
+    expect(written).toEqual([]);
+  });
+
+  it('reports a write of another task at once and the open one when it gives way', async () => {
+    const written: string[] = [];
+    opener.dependenciesChanged.subscribe((key: string) => written.push(key));
+    await opener.open('CAD-482');
+
+    opener.notifyDependenciesChanged('CAD-470');
+    opener.notifyDependenciesChanged('CAD-482');
+    expect(written).toEqual(['CAD-470']);
+
+    await opener.open('CAD-470');
+    expect(written).toEqual(['CAD-470', 'CAD-482']);
+  });
+
+  it('reports a failed write only when it may have been applied', () => {
+    const written: string[] = [];
+    opener.dependenciesChanged.subscribe((key: string) => written.push(key));
+
+    opener.notifyDependenciesWriteFailed('CAD-1', new HttpErrorResponse({ status: 0 }));
+    opener.notifyDependenciesWriteFailed('CAD-2', new HttpErrorResponse({ status: 408 }));
+    opener.notifyDependenciesWriteFailed('CAD-3', new HttpErrorResponse({ status: 503 }));
+    opener.notifyDependenciesWriteFailed('CAD-4', new Error('aborted'));
+    expect(written).toEqual(['CAD-1', 'CAD-2', 'CAD-3', 'CAD-4']);
+
+    opener.notifyDependenciesWriteFailed('CAD-5', new HttpErrorResponse({ status: 422 }));
+    opener.notifyDependenciesWriteFailed('CAD-6', new HttpErrorResponse({ status: 409 }));
+    opener.notifyDependenciesWriteFailed('CAD-7', new HttpErrorResponse({ status: 412 }));
+    opener.notifyDependenciesWriteFailed('CAD-8', new TaskVersionConflict('CAD-8'));
+    expect(written).toEqual(['CAD-1', 'CAD-2', 'CAD-3', 'CAD-4']);
   });
 });

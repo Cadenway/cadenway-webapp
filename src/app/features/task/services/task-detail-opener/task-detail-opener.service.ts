@@ -3,11 +3,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { type Event, NavigationEnd, Router } from '@angular/router';
 import { filter, map, type Observable, Subject, tap } from 'rxjs';
 
+import { isUnknownWriteOutcome } from '@core/api';
+
 import type {
   TaskDetailOpenOptions,
   TaskDetailPreview,
   TaskDetailTab,
 } from '../../models/task-detail/task-detail.interface';
+import { TaskVersionConflict } from '../../models/task-write-error/task-write-error.model';
 
 /**
  * Constant TASK_DETAIL_PARAM
@@ -42,8 +45,8 @@ const TASK_KEY_PATTERN: RegExp = /^[A-Z]{2,5}-[1-9][0-9]{0,8}$/u;
  * (`{ tab: 'subtasks' }`) or for the time tracking panel. The detail takes each request once.
  * The preview and these requests stay out of the address and are replaced on the next opening.
  * `closed` names each task whose detail closed or gave way to another, `changed` each task an
- * `Undo` of the detail restored, and `dependenciesChanged` each task whose dependencies the detail
- * wrote, for the view under it.
+ * `Undo` of the detail restored, and `dependenciesChanged` each task whose detail session wrote
+ * something that can change the edges a view draws, for the view under it.
  */
 @Service()
 export class TaskDetailOpener {
@@ -165,12 +168,28 @@ export class TaskDetailOpener {
   private readonly dependencyChanges: Subject<string> = new Subject<string>();
 
   /**
+   * Property staleEdges
+   *
+   * @description
+   * Keys of the tasks whose open detail session wrote something that can change the edges (see
+   * `notifyDependenciesChanged`); each is reported once when its detail closes or gives way.
+   *
+   * @type {Set<string>}
+   * @readonly
+   */
+  private readonly staleEdges: Set<string> = new Set<string>();
+
+  /**
    * Property dependenciesChanged
    *
    * @description
-   * Emits the key of a task whose dependency the detail added or removed (or whose `Undo` did),
-   * once the gateway confirmed it, so a view that draws the edges reads them again without
-   * rereading them each time a detail closes.
+   * Emits the key of a task whose detail session wrote something that can change the dependency
+   * edges a view draws: a dependency added or removed, a move to another list, an archive or a
+   * deletion, each confirmed or of unknown outcome. While that task's detail is open the report
+   * waits and is emitted once when the detail closes or gives way, however many such writes
+   * there were; a write settling with no detail open for the task is emitted at once. A detail
+   * that closes without such a write emits nothing, so a view that draws the edges does not read
+   * them again for each close.
    *
    * @type {Observable<string>}
    * @readonly
@@ -195,6 +214,7 @@ export class TaskDetailOpener {
         this.shownKey = key;
         if (left !== null && left !== key) {
           if (this.timeRequest()?.key === left) this.timeRequest.set(null);
+          if (this.staleEdges.delete(left)) this.dependencyChanges.next(left);
           this.departures.next(left);
         }
       }),
@@ -302,13 +322,33 @@ export class TaskDetailOpener {
    * Method notifyDependenciesChanged
    *
    * @description
-   * Reports a confirmed dependency write of a task to the `dependenciesChanged` listeners; called
-   * by the detail.
+   * Reports a write of a task that can change the dependency edges (a dependency added or
+   * removed, a move to another list, an archive or a deletion) to the `dependenciesChanged`
+   * listeners; called by the detail once the write is confirmed or its outcome is unknown. While
+   * the task's detail is open the report is kept for its closing.
    *
-   * @param {string} taskKey - Key of the task whose dependencies were written.
+   * @param {string} taskKey - Key of the task written.
    */
   public notifyDependenciesChanged(taskKey: string): void {
-    this.dependencyChanges.next(taskKey);
+    if (this.shownKey === taskKey) this.staleEdges.add(taskKey);
+    else this.dependencyChanges.next(taskKey);
+  }
+
+  /**
+   * Method notifyDependenciesWriteFailed
+   *
+   * @description
+   * Reports a failed write that can change the dependency edges when it may still have been
+   * applied: no answer, an unreadable `2xx`, a `408`, a `5xx` or a request still being processed
+   * (`isUnknownWriteOutcome`). A definite refusal (another `4xx`) and a version conflict prove
+   * nothing was written and report nothing.
+   *
+   * @param {string} taskKey - Key of the task written.
+   * @param {unknown} error - The failure of the write.
+   */
+  public notifyDependenciesWriteFailed(taskKey: string, error: unknown): void {
+    if (error instanceof TaskVersionConflict || !isUnknownWriteOutcome(error)) return;
+    this.notifyDependenciesChanged(taskKey);
   }
 
   /**

@@ -206,7 +206,8 @@ const DEPENDENCY_REFRESH_WINDOW_MS: number = 1000;
  * @description
  * How long the tab stays hidden before its return reads the edges again: the browser may have
  * throttled the realtime connection meanwhile, so a longer absence cannot be trusted to have
- * delivered every notice. A shorter one (switching windows) reads nothing.
+ * delivered every notice. A shorter one (switching windows) reads nothing while the realtime
+ * connection is up; without it every return reads.
  *
  * @type {number}
  */
@@ -239,12 +240,14 @@ function affectsDependencies(notice: RealtimeChange, listId: string): boolean {
  *
  * @description
  * Emits when the tab becomes visible again after being hidden for `DEPENDENCY_AWAY_REFRESH_MS` or
- * more, or when no hiding was seen.
+ * more, when no hiding was seen, or when the realtime connection is not up at that moment (a
+ * socket that dropped while the tab was hidden may have missed notices, and none is replayed).
  *
  * @param {Document} document - The page's document.
+ * @param {() => boolean} connected - Whether realtime notices are being received now.
  * @returns {Observable<Event>} The qualifying `visibilitychange` events.
  */
-function longReturns(document: Document): Observable<Event> {
+function longReturns(document: Document, connected: () => boolean): Observable<Event> {
   let hiddenAt: number | null = null;
   return fromEvent(document, 'visibilitychange').pipe(
     filter((): boolean => {
@@ -254,7 +257,7 @@ function longReturns(document: Document): Observable<Event> {
       }
       const away: number = hiddenAt === null ? Infinity : Date.now() - hiddenAt;
       hiddenAt = null;
-      return away >= DEPENDENCY_AWAY_REFRESH_MS;
+      return away >= DEPENDENCY_AWAY_REFRESH_MS || !connected();
     }),
   );
 }
@@ -666,7 +669,8 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
                 notices,
                 opener.dependenciesChanged,
                 opener.changed,
-                longReturns(document),
+                realtime?.reconnected ?? EMPTY,
+                longReturns(document, (): boolean => realtime?.status() === 'connected'),
               ).pipe(auditTime(DEPENDENCY_REFRESH_WINDOW_MS));
             }),
             tap(refreshDependencies),
@@ -735,9 +739,9 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
  * scale change, so a view left open past midnight moves on), the folded groups of each grouping
  * (`Cancelled` by status until the user unfolds it), the subtasks the user folded or unfolded,
  * the current list's dependencies and whether their arrows are shown. The dependencies are read
- * only while shown and again, once per burst, on a relevant notice, a dependency write or an
- * `Undo` of the task detail, and the return of a tab hidden for a while; the detail's closing
- * alone reads nothing.
+ * only while shown and again, once per burst, on a relevant notice, a realtime reconnection, a
+ * write of the task detail that can change the edges or an `Undo` of it, and the return of a tab
+ * hidden for a while or while realtime is down; the detail's closing alone reads nothing.
  * Nothing is saved: leaving the view forgets it, as in the mockup. The tasks come from
  * `ListTasksStore`.
  *

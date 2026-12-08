@@ -929,6 +929,7 @@ function createTaskPropertiesStore(): Type<TaskPropertiesStoreInstance> {
           });
           return created.dependency;
         } catch (error: unknown) {
+          store._opener.notifyDependenciesWriteFailed(key, error);
           if (!current(key)) return null;
           store._toasts.error(
             $localize`:@@task.properties.dependency-failed:Could not change the dependencies`,
@@ -963,6 +964,7 @@ function createTaskPropertiesStore(): Type<TaskPropertiesStoreInstance> {
           store._opener.notifyDependenciesChanged(key);
           return true;
         } catch (error: unknown) {
+          store._opener.notifyDependenciesWriteFailed(key, error);
           if (!current(key)) return false;
           patchState(store, { dependencies: before });
           failed(

@@ -184,6 +184,8 @@ describe('TaskDetailStore', () => {
   let saveReminderNote: Mock<(reminderId: string, note: string) => Promise<TaskReminder>>;
   let reminderRead: Mock<() => Promise<TaskReminder | null>>;
   let notifyChanged: Mock<(key: string) => void>;
+  let notifyDependenciesChanged: Mock<(key: string) => void>;
+  let notifyDependenciesWriteFailed: Mock<(key: string, error: unknown) => void>;
   let openedKey: WritableSignal<string | null>;
   let openTask: Mock<(key: string, preview?: unknown) => Promise<boolean>>;
   let watch: Mock<() => Subject<RealtimeChange>>;
@@ -226,7 +228,13 @@ describe('TaskDetailStore', () => {
         { provide: RealtimeConnection, useValue: { watch, reconnected } },
         {
           provide: TaskDetailOpener,
-          useValue: { open: openTask, notifyChanged, taskKey: openedKey },
+          useValue: {
+            open: openTask,
+            notifyChanged,
+            notifyDependenciesChanged,
+            notifyDependenciesWriteFailed,
+            taskKey: openedKey,
+          },
         },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
         { provide: CwToastService, useValue: { show, error, warning, dismiss: vi.fn() } },
@@ -264,6 +272,8 @@ describe('TaskDetailStore', () => {
     );
     reminderRead = vi.fn(() => Promise.resolve(null));
     notifyChanged = vi.fn();
+    notifyDependenciesChanged = vi.fn();
+    notifyDependenciesWriteFailed = vi.fn();
     openedKey = signal<string | null>('CAD-482');
     openTask = vi.fn(() => Promise.resolve(true));
     watch = vi.fn(() => notices);
@@ -292,7 +302,13 @@ describe('TaskDetailStore', () => {
         },
         {
           provide: TaskDetailOpener,
-          useValue: { open: vi.fn(), notifyChanged: vi.fn(), taskKey: signal('CAD-482') },
+          useValue: {
+            open: vi.fn(),
+            notifyChanged: vi.fn(),
+            notifyDependenciesChanged: vi.fn(),
+            notifyDependenciesWriteFailed: vi.fn(),
+            taskKey: signal('CAD-482'),
+          },
         },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
         { provide: CwToastService, useValue: { show, error, warning } },
@@ -351,7 +367,13 @@ describe('TaskDetailStore', () => {
         },
         {
           provide: TaskDetailOpener,
-          useValue: { open: vi.fn(), notifyChanged: vi.fn(), taskKey: signal('CAD-482') },
+          useValue: {
+            open: vi.fn(),
+            notifyChanged: vi.fn(),
+            notifyDependenciesChanged: vi.fn(),
+            notifyDependenciesWriteFailed: vi.fn(),
+            taskKey: signal('CAD-482'),
+          },
         },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
         { provide: CwToastService, useValue: { show, error, warning } },
@@ -587,7 +609,13 @@ describe('TaskDetailStore', () => {
         { provide: RealtimeConnection, useValue: { watch, reconnected } },
         {
           provide: TaskDetailOpener,
-          useValue: { open: openTask, notifyChanged, taskKey: openedKey },
+          useValue: {
+            open: openTask,
+            notifyChanged,
+            notifyDependenciesChanged,
+            notifyDependenciesWriteFailed,
+            taskKey: openedKey,
+          },
         },
         { provide: WORKSPACE_CONTEXT, useValue: workspace },
         { provide: CwToastService, useValue: { show, error, warning, dismiss: vi.fn() } },
@@ -1053,6 +1081,42 @@ describe('TaskDetailStore', () => {
     expect(notifyChanged).not.toHaveBeenCalled();
   });
 
+  it('tells the opener a move into or out of the list, an archive and a deletion can change the edges', async () => {
+    const store: TaskDetailStoreInstance = await setup();
+
+    await expect(store.moveTo({ id: 'sprint-15', name: 'Sprint 15' })).resolves.toBe(true);
+    expect(notifyDependenciesChanged).toHaveBeenCalledTimes(1);
+    await expect(store.moveTo({ id: 'sprint-14', name: 'Sprint 14' })).resolves.toBe(true);
+    expect(notifyDependenciesChanged).toHaveBeenCalledTimes(2);
+
+    await store.archive();
+    expect(notifyDependenciesChanged).toHaveBeenCalledTimes(3);
+    await store.trash();
+    expect(notifyDependenciesChanged).toHaveBeenCalledTimes(4);
+    expect(notifyDependenciesChanged).toHaveBeenCalledWith('CAD-482');
+    expect(notifyDependenciesWriteFailed).not.toHaveBeenCalled();
+  });
+
+  it('does not report a write that cannot change the edges, only the ones that failed', async () => {
+    const store: TaskDetailStoreInstance = await setup();
+    await store.attachTo({ key: 'CAD-470', name: 'Parent' });
+    expect(notifyDependenciesChanged).not.toHaveBeenCalled();
+
+    const lost: HttpErrorResponse = new HttpErrorResponse({ status: 503 });
+    update.mockRejectedValueOnce(lost);
+    await store.moveTo({ id: 'sprint-15', name: 'Sprint 15' });
+    archive.mockRejectedValueOnce(lost);
+    await store.archive();
+    trash.mockRejectedValueOnce(lost);
+    await store.trash();
+
+    expect(notifyDependenciesChanged).not.toHaveBeenCalled();
+    expect(notifyDependenciesWriteFailed.mock.calls).toEqual([
+      ['CAD-482', lost],
+      ['CAD-482', lost],
+      ['CAD-482', lost],
+    ]);
+  });
   it('keeps the detail open when the deletion is refused', async () => {
     trash.mockRejectedValueOnce(new HttpErrorResponse({ status: 409 }));
     const store: TaskDetailStoreInstance = await setup();
