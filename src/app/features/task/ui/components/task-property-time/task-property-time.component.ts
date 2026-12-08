@@ -3,18 +3,17 @@ import {
   booleanAttribute,
   Component,
   computed,
-  ElementRef,
   inject,
   input,
   type InputSignal,
   type InputSignalWithTransform,
+  linkedSignal,
   LOCALE_ID,
   output,
   type OutputEmitterRef,
   type Signal,
   signal,
   type WritableSignal,
-  viewChild,
 } from '@angular/core';
 import {
   CwAlertDialog,
@@ -130,7 +129,9 @@ interface TimeEntryRow {
  * entries have a delete button whose confirmation (`Delete this 45 min entry?`) emits `removed`.
  * Next to the trigger, the timer button starts the timer, then shows the running duration and
  * stops it (`timerToggled`). The container records (`added`), deletes and runs the timer; `now`
- * is its clock. `disabled` hides the timer and leaves the panel closed.
+ * is its clock. `disabled` hides the timer and leaves the panel closed. `openRequested` opens the
+ * panel through the popover's `open` state (no synthetic click on the trigger) and `closed`
+ * reports its dismissal.
  */
 @Component({
   selector: 'cw-task-property-time',
@@ -149,7 +150,6 @@ interface TimeEntryRow {
   template: `
     <div class="flex items-center gap-1">
       <button
-        #trigger
         type="button"
         class="relative isolate flex min-h-8 min-w-0 flex-1 flex-col justify-center gap-1 overflow-hidden rounded-md border border-transparent px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none aria-expanded:bg-selected"
         [disabled]="disabled()"
@@ -423,18 +423,6 @@ interface TimeEntryRow {
 export class TaskPropertyTime {
   // #region Properties
   /**
-   * Property trigger
-   *
-   * @description
-   * The time control that anchors the add-time panel.
-   *
-   * @type {Signal<ElementRef<HTMLButtonElement> | undefined>}
-   * @readonly
-   */
-  private readonly trigger: Signal<ElementRef<HTMLButtonElement> | undefined> =
-    viewChild<ElementRef<HTMLButtonElement>>('trigger');
-
-  /**
    * Property totalMinutes
    *
    * @description
@@ -606,6 +594,31 @@ export class TaskPropertyTime {
   public readonly retried: OutputEmitterRef<void> = output();
 
   /**
+   * Property openRequested
+   *
+   * @description
+   * Whether the container asks for the panel (the Sheet's `openTime`): turning true opens it
+   * through the popover's `open` state, emptied, unless editing is disabled.
+   *
+   * @type {InputSignalWithTransform<boolean, unknown>}
+   * @readonly
+   */
+  public readonly openRequested: InputSignalWithTransform<boolean, unknown> = input(false, {
+    transform: booleanAttribute,
+  });
+
+  /**
+   * Property closed
+   *
+   * @description
+   * The panel was dismissed, which ends any request that opened it.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly closed: OutputEmitterRef<void> = output();
+
+  /**
    * Property quick
    *
    * @description
@@ -637,45 +650,63 @@ export class TaskPropertyTime {
    * Property open
    *
    * @description
-   * Whether the panel is open.
+   * Whether the panel is open: the popover's `open` state. A new `openRequested` opens it when
+   * editing is permitted; the trigger and a dismissal change it afterwards.
    *
    * @type {WritableSignal<boolean>}
    * @readonly
    */
-  protected readonly open: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly open: WritableSignal<boolean> = linkedSignal<boolean, boolean>({
+    source: (): boolean => this.openRequested() && !this.disabled(),
+    computation: (requested: boolean, previous?: { value: boolean }): boolean =>
+      requested || (previous?.value ?? false),
+  });
 
   /**
    * Property draft
    *
    * @description
-   * The typed duration.
+   * The typed duration, empty again when a request opens the panel.
    *
    * @type {WritableSignal<string>}
    * @readonly
    */
-  protected readonly draft: WritableSignal<string> = signal<string>('');
+  protected readonly draft: WritableSignal<string> = linkedSignal<boolean, string>({
+    source: (): boolean => this.openRequested(),
+    computation: (requested: boolean, previous?: { value: string }): string =>
+      requested ? '' : (previous?.value ?? ''),
+  });
 
   /**
    * Property note
    *
    * @description
-   * The typed note.
+   * The typed note, empty again when a request opens the panel.
    *
    * @type {WritableSignal<string>}
    * @readonly
    */
-  protected readonly note: WritableSignal<string> = signal<string>('');
+  protected readonly note: WritableSignal<string> = linkedSignal<boolean, string>({
+    source: (): boolean => this.openRequested(),
+    computation: (requested: boolean, previous?: { value: string }): string =>
+      requested ? '' : (previous?.value ?? ''),
+  });
 
   /**
    * Property tried
    *
    * @description
-   * Whether `Add` was tried with an unreadable duration (the error shows until it changes).
+   * Whether `Add` was tried with an unreadable duration (the error shows until it changes),
+   * cleared when a request opens the panel.
    *
    * @type {WritableSignal<boolean>}
    * @readonly
    */
-  protected readonly tried: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly tried: WritableSignal<boolean> = linkedSignal<boolean, boolean>({
+    source: (): boolean => this.openRequested(),
+    computation: (requested: boolean, previous?: { value: boolean }): boolean =>
+      !requested && (previous?.value ?? false),
+  });
 
   /**
    * Property confirming
@@ -860,16 +891,6 @@ export class TaskPropertyTime {
 
   // #region Methods
   /**
-   * Method openPanel
-   *
-   * @description
-   * Opens the time panel through its existing trigger when editing is permitted.
-   */
-  public openPanel(): void {
-    if (!this.disabled() && !this.open()) this.trigger()?.nativeElement.click();
-  }
-
-  /**
    * Method format
    *
    * @description
@@ -886,7 +907,7 @@ export class TaskPropertyTime {
    * Method openChange
    *
    * @description
-   * Follows the panel; it starts empty each time it opens.
+   * Follows the panel; it starts empty each time it opens, and `closed` reports a dismissal.
    *
    * @param {boolean} open - Whether it opens.
    */
@@ -897,6 +918,7 @@ export class TaskPropertyTime {
       this.tried.set(false);
     }
     this.open.set(open);
+    if (!open) this.closed.emit();
   }
 
   /**

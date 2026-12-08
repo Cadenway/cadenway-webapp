@@ -369,16 +369,30 @@ export class TaskDetailOpener {
   }
 
   /**
+   * Method hasTimeRequest
+   *
+   * @description
+   * Whether a time tracking request is pending for the task whose detail is active. Reads
+   * signals only, so a template or a `computed` can follow it; `takeTime` consumes it.
+   *
+   * @param {string} taskKey - Key of the task the detail shows.
+   * @returns {boolean} Whether the time tracking panel is requested.
+   */
+  public hasTimeRequest(taskKey: string): boolean {
+    return this.timeRequest()?.key === taskKey && this.taskKey() === taskKey;
+  }
+
+  /**
    * Method takeTime
    *
    * @description
    * Consumes the pending time tracking request when the matching task's detail is active.
    *
    * @param {string} taskKey - Key of the task the detail shows.
-   * @returns {boolean} Whether to open the time tracking panel.
+   * @returns {boolean} Whether a request was pending.
    */
   public takeTime(taskKey: string): boolean {
-    if (this.timeRequest()?.key !== taskKey || this.taskKey() !== taskKey) return false;
+    if (!this.hasTimeRequest(taskKey)) return false;
     this.timeRequest.set(null);
     return true;
   }

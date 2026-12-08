@@ -63,7 +63,11 @@ describe('TaskDetailOpener', () => {
 
     expect(router.url).toBe('/atelier-nord/l/sprint-14/list?group=status&task=CAD-482');
     expect(opener.takeTime('CAD-470')).toBe(false);
+    expect(opener.hasTimeRequest('CAD-470')).toBe(false);
+    expect(opener.hasTimeRequest('CAD-482')).toBe(true);
+    expect(opener.hasTimeRequest('CAD-482')).toBe(true);
     expect(opener.takeTime('CAD-482')).toBe(true);
+    expect(opener.hasTimeRequest('CAD-482')).toBe(false);
     expect(opener.takeTime('CAD-482')).toBe(false);
   });
 

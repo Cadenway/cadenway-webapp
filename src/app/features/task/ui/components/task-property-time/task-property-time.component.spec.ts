@@ -153,20 +153,57 @@ describe('TaskPropertyTime', () => {
     expect(text).toContain('Subtasks 30 min');
   });
 
-  it('opens the panel on request and keeps it open on repeated requests', async () => {
-    fixture.componentInstance.openPanel();
-    await fixture.whenStable();
-    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+  it('opens the panel on request without clicking its trigger, and reports its dismissal', async () => {
+    let clicks: number = 0;
+    byTestId('task-property-time').addEventListener('click', () => {
+      clicks += 1;
+    });
+    let closed: number = 0;
+    fixture.componentInstance.closed.subscribe(() => {
+      closed += 1;
+    });
 
-    fixture.componentInstance.openPanel();
+    fixture.componentRef.setInput('openRequested', true);
     await fixture.whenStable();
     expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+    expect(byTestId('task-property-time').getAttribute('aria-expanded')).toBe('true');
+    expect(clicks).toBe(0);
+
+    document
+      .querySelector('[aria-label="Add time spent"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+    await fixture.whenStable();
+    expect(closed).toBe(1);
+    expect(byTestId('task-property-time').getAttribute('aria-expanded')).toBe('false');
+
+    fixture.componentRef.setInput('openRequested', false);
+    await fixture.whenStable();
+    expect(byTestId('task-property-time').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('starts a requested panel empty after an earlier draft', async () => {
+    await openPanel();
+    const duration: HTMLInputElement | null = document.querySelector<HTMLInputElement>(
+      '[aria-label="Add time spent"] input',
+    );
+    if (!duration) throw new Error('No duration field');
+    duration.value = '45';
+    duration.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    byTestId('task-property-time').click();
+    await fixture.whenStable();
+
+    fixture.componentRef.setInput('openRequested', true);
+    await fixture.whenStable();
+    expect(
+      document.querySelector<HTMLInputElement>('[aria-label="Add time spent"] input')?.value,
+    ).toBe('');
   });
 
   it('does not open the panel when editing is disabled', async () => {
     fixture.componentRef.setInput('disabled', true);
     await fixture.whenStable();
-    fixture.componentInstance.openPanel();
+    fixture.componentRef.setInput('openRequested', true);
     await fixture.whenStable();
 
     expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();

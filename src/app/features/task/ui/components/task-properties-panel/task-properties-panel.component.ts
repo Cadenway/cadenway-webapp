@@ -2,14 +2,11 @@ import {
   Component,
   computed,
   DestroyRef,
-  effect,
   inject,
   linkedSignal,
   type Signal,
   signal,
   type WritableSignal,
-  untracked,
-  viewChild,
 } from '@angular/core';
 import type { StatusKey } from '@cadenway/contracts';
 import { CwToastService } from '@cadenway/ui/components/toast';
@@ -119,17 +116,6 @@ export const CLOCK_MS: number = 15_000;
 })
 export class TaskPropertiesPanel {
   // #region Properties
-  /**
-   * Property timeControl
-   *
-   * @description
-   * The time control, rendered after the task has loaded.
-   *
-   * @type {Signal<TaskPropertyTime | undefined>}
-   * @readonly
-   */
-  private readonly timeControl: Signal<TaskPropertyTime | undefined> = viewChild(TaskPropertyTime);
-
   /**
    * Property store
    *
@@ -241,6 +227,22 @@ export class TaskPropertiesPanel {
   protected readonly userId: Signal<string> = computed((): string => this.workspace.user().id);
 
   /**
+   * Property timeRequested
+   *
+   * @description
+   * Whether the opening asked for the time panel of the task shown (the Sheet's `openTime`).
+   * The request stays until the panel is dismissed (`timeClosed`), so the time control opens it
+   * from its own state without a write in a reaction.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly timeRequested: Signal<boolean> = computed((): boolean => {
+    const task: TaskDetailTask | null = this.store.task();
+    return task !== null && this.opener.hasTimeRequest(task.key);
+  });
+
+  /**
    * Property lists
    *
    * @description
@@ -314,16 +316,6 @@ export class TaskPropertiesPanel {
    * @constructor
    */
   public constructor() {
-    effect((): void => {
-      const task: TaskDetailTask | null = this.store.task();
-      const control: TaskPropertyTime | undefined = this.timeControl();
-      if (!task || !control) return;
-      if (this.opener.takeTime(task.key)) {
-        untracked((): void => {
-          control.openPanel();
-        });
-      }
-    });
     const clock: ReturnType<typeof setInterval> = setInterval((): void => {
       this.now.set(Date.now());
     }, CLOCK_MS);
@@ -387,6 +379,18 @@ export class TaskPropertiesPanel {
     this.toasts.error($localize`:@@task.properties.estimate-rejected:Unrecognized duration`, {
       description: $localize`:@@task.properties.estimate-rejected-text:“${text}:text:”: try 1 h 30, 45 min or 2h15.`,
     });
+  }
+
+  /**
+   * Method timeClosed
+   *
+   * @description
+   * The time panel was dismissed: the request that opened it, if any, is consumed so it does
+   * not open again.
+   */
+  protected timeClosed(): void {
+    const task: TaskDetailTask | null = this.store.task();
+    if (task) this.opener.takeTime(task.key);
   }
 
   /**
