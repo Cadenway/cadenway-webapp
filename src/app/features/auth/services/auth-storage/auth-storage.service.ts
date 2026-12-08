@@ -272,15 +272,22 @@ export class AuthStorageService {
    * @description
    * Keeps an entry in place of the one of its account. The record stays bounded
    * (`keptPendingCreations`): entries older than 24 hours are dropped, and at most five entries of
-   * other accounts are kept, the most recent.
+   * other accounts are kept, the most recent. The write is read back: a storage that is
+   * unavailable, full or refused reports that the entry was not kept, since a reload would then
+   * lose its key.
    *
    * @param {PendingCreation} entry - The entry.
+   * @returns {boolean} Whether the tab's storage now holds the entry as given.
    */
-  public keepPendingCreation(entry: PendingCreation): void {
+  public keepPendingCreation(entry: PendingCreation): boolean {
     this.set(
       PENDING_CREATIONS_KEY,
       pendingCreationsText(keptPendingCreations(this.pendingCreations(), entry, Date.now())),
     );
+    const kept: PendingCreation | undefined = this.pendingCreations().find(
+      (stored: PendingCreation) => stored.accountId === entry.accountId,
+    );
+    return kept?.key === entry.key && kept.sendings === entry.sendings;
   }
 
   /**

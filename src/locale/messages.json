@@ -899,6 +899,7 @@
     "auth.organizations.action-failed": "The action is unavailable. Try again in a moment.",
     "auth.organization-create.clock-wrong": "The date or time of this device seems wrong. Correct it, then create the organization again.",
     "auth.organization-create.creation-limit": "Too many organizations were created recently. Try again later.",
+    "auth.organization-create.storage-unavailable": "This browser does not let Cadenway keep the creation in this tab, so it was not sent. Allow site data for Cadenway, then try again.",
     "auth.organization-create.retrying": "The connection was interrupted: the creation is being sent again. Your organization will not be created twice.",
     "auth.organization-create.sign-in-again-text": "Your session has ended. Sign in again with the same account to finish creating the organization.",
     "auth.organization-create.sign-in-again": "Sign in again",

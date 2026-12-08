@@ -561,6 +561,48 @@ describe('OrganizationCreatePage', () => {
     }
   });
 
+  it('says that nothing was sent when the tab storage cannot keep the creation', async () => {
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'unsaved' },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(host.querySelector('cw-alert[role="alert"]')?.textContent).toContain(
+      'This browser does not let Cadenway keep the creation in this tab, so it was not sent.',
+    );
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps an organization created for another account for that account, showing it to nobody else', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 8, 9, 0), toFake: ['Date'] });
+    sessionStorage.clear();
+    const studioNord: OrganizationChoice = {
+      id: 'org-studio',
+      name: 'Studio Nord',
+      slug: 'studio-nord',
+      role: 'owner',
+      memberCount: 1,
+      plan: 'free',
+      deletion: null,
+    };
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'other-account', created: studioNord, accountId: 'user-camille', logoLost: false },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(navigate).toHaveBeenCalledWith('/organizations', { replaceUrl: true });
+    expect(
+      JSON.parse(sessionStorage.getItem('cadenway-created-organization') ?? 'null'),
+    ).toMatchObject({ accountId: 'user-camille', organization: { id: 'org-studio' } });
+    expect(sessionStorage.getItem('cadenway-created-logo-lost')).toBeNull();
+    vi.useRealTimers();
+    sessionStorage.clear();
+  });
+
   it('opens the organizations with a notice when the outcome is not known', async () => {
     for (const reason of ['key-reused', 'unknown'] as const) {
       TestBed.resetTestingModule();

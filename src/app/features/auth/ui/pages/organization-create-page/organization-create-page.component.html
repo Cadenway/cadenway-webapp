@@ -50,6 +50,13 @@
           >Too many organizations were created recently. Try again later.</cw-alert-description
         >
       </cw-alert>
+    } @else if (problem() === 'storage') {
+      <cw-alert variant="destructive" role="alert">
+        <cw-alert-description i18n="@@auth.organization-create.storage-unavailable"
+          >This browser does not let Cadenway keep the creation in this tab, so it was not sent.
+          Allow site data for Cadenway, then try again.</cw-alert-description
+        >
+      </cw-alert>
     }
     @if (store.pause() === 'retrying') {
       <cw-alert

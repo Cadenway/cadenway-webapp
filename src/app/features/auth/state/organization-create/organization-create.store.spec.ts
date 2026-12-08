@@ -220,7 +220,7 @@ function fakes(): Fakes {
   return {
     creationContext: vi.fn().mockResolvedValue(context()),
     sendCreation: vi.fn().mockResolvedValue(created('recorded')),
-    enterCreated: vi.fn().mockResolvedValue({ logoFailed: false }),
+    enterCreated: vi.fn().mockResolvedValue({ kind: 'entered', logoFailed: false }),
     signOut: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
   };
 }
@@ -352,7 +352,7 @@ describe('OrganizationCreateStore', () => {
       expect(Number.parseInt(key.replaceAll('-', '').slice(0, 12), 16)).toBe(NOW);
       expect(sent).toEqual(body);
       expect(api.creationContext).toHaveBeenCalledOnce();
-      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', draft.logo);
+      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', draft.logo);
       expect(storage().pendingCreations()).toEqual([]);
       expect(store.creating()).toBe(false);
     });
@@ -415,6 +415,74 @@ describe('OrganizationCreateStore', () => {
         accountId: 'user-camille',
         logoLost: true,
       });
+    });
+
+    it('keeps the created organization for its own account when another account signed in before the switch', async () => {
+      const api: Fakes = fakes();
+      api.enterCreated.mockResolvedValue({ kind: 'other-account' });
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toEqual({
+        kind: 'other-account',
+        created: atelierNord,
+        accountId: 'user-camille',
+        logoLost: true,
+      });
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('keeps the chosen logo across a resend on the same page and uploads it on success', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(503, 'upstream.unavailable', null, 3))
+        .mockResolvedValueOnce(created('replayed'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      await expect(result).resolves.toEqual({
+        kind: 'opened',
+        destination: '/atelier-nord?onboarding=start',
+        logoFailed: false,
+      });
+      expect(api.sendCreation).toHaveBeenCalledTimes(2);
+      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', draft.logo);
+    });
+
+    it('sends nothing when the tab storage cannot keep the pending creation', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation((): never => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      });
+
+      try {
+        await expect(store.create(draft)).resolves.toEqual({ kind: 'unsaved' });
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('stops resending with an unknown outcome once the tab storage can no longer keep the entry', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(NO_ANSWER);
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation((): never => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      });
+      try {
+        await vi.advanceTimersByTimeAsync(2_000);
+        await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(api.sendCreation).toHaveBeenCalledOnce();
     });
 
     it('refuses a submission when the session cannot be read, sending nothing', async () => {
@@ -883,7 +951,7 @@ describe('OrganizationCreateStore', () => {
         logoFailed: true,
       });
       expect(api.sendCreation).toHaveBeenCalledWith(pendingEntry().key, body);
-      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', null);
+      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', null);
       expect(storage().pendingCreations()).toEqual([]);
     });
 

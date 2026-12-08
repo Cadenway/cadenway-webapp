@@ -98,11 +98,12 @@ type CreationStep = 0 | 1 | 2;
  * A refusal shown above the form rather than on a field: `unavailable` for any failure without
  * its own wording, `clock` for `422 idempotency.key-expired` on the first sending of a key (the
  * device clock is wrong, nothing was created), `creation-limit` for
- * `429 organization.keyed-creation-limit-reached` on a first sending (nothing was created).
+ * `429 organization.keyed-creation-limit-reached` on a first sending (nothing was created),
+ * `storage` when the tab's storage could not keep the pending creation, which was then not sent.
  *
- * @type {'unavailable' | 'clock' | 'creation-limit'}
+ * @type {'unavailable' | 'clock' | 'creation-limit' | 'storage'}
  */
-type FormProblem = 'unavailable' | 'clock' | 'creation-limit';
+type FormProblem = 'unavailable' | 'clock' | 'creation-limit' | 'storage';
 
 /**
  * Function isInviteAddress
@@ -995,8 +996,10 @@ export class OrganizationCreatePage {
    *
    * @description
    * Shows how a creation ended: opens the workspace, hands a created organization the session
-   * could not move to over to the chooser, opens the chooser with a notice when the outcome is not
-   * known, or shows a refusal on its field or above the form.
+   * could not move to over to the chooser, keeps one created while another account signed in for
+   * its own account (the chooser shows it to that account only) and opens the chooser without a
+   * word about it, opens the chooser with a notice when the outcome is not known, or shows a
+   * refusal on its field or above the form.
    *
    * @param {CreationResult} result - How the creation ended.
    * @param {FieldTree<CreateModel>} fields - The submitted form.
@@ -1034,6 +1037,20 @@ export class OrganizationCreatePage {
         );
         return undefined;
       }
+      case 'other-account': {
+        const now: number = Date.now();
+        this.authStorage.keepCreatedOrganization(
+          storedCreatedOrganization(result.created, result.accountId, now),
+        );
+        this.authStorage.keepLostLogo(
+          result.logoLost ? storedLostLogo(result.created, result.accountId, now) : null,
+        );
+        await this.open('/organizations');
+        return undefined;
+      }
+      case 'unsaved':
+        this.problem.set('storage');
+        return undefined;
       case 'uncertain':
         await this.open('/organizations', creationOutcomeState(result.reason));
         return undefined;

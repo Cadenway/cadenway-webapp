@@ -37,6 +37,7 @@ import type {
   CreationAdmission,
   CreationAnswer,
   CreationContext,
+  EnteredCreation,
   OrganizationCreationBody,
 } from '../../../models/organization-creation/organization-creation.interface';
 import type {
@@ -749,7 +750,10 @@ export class OrganizationApi {
    * @description
    * Moves the session to an organization the caller has just created and uploads its logo, all
    * under one exclusive session lock, so no other tab can switch the session in between and send
-   * the logo to another organization. The switch retries its `404` for a few seconds while the
+   * the logo to another organization. Under that lock it first reads `GET /v1/me` (within
+   * `SESSION_READ_BOUND_MS`): when another account than the creating one is signed in by then (a
+   * sign-in of another tab since the creation released the lock), it leaves the session as it is
+   * and answers `other-account`. The switch retries its `404` for a few seconds while the
    * membership propagates. Before uploading, the session's current organization is read again and
    * must be the created one; a logo that cannot be uploaded never undoes the creation.
    *
@@ -758,17 +762,21 @@ export class OrganizationApi {
    * `WriteOutcomeUnknownError`.
    *
    * @param {string} organizationId - The created organization.
+   * @param {string} accountId - The account that created it.
    * @param {File | null} logo - A PNG or SVG image of at most 5 MiB, or null.
-   * @returns {Promise<{ readonly logoFailed: boolean }>} Whether a chosen logo was not uploaded;
-   * rejects when the session could not move to the organization, or may not have.
+   * @returns {Promise<EnteredCreation>} Whether the session moved, and whether a chosen logo was
+   * not uploaded; rejects when the session could not be read or could not move to the
+   * organization, or may not have.
    */
   public async enterCreated(
     organizationId: string,
+    accountId: string,
     logo: File | null,
-  ): Promise<{ readonly logoFailed: boolean }> {
+  ): Promise<EnteredCreation> {
     return firstValueFrom(
       this.mutations.run(
-        (signal: AbortSignal) => from(this.enterCreatedUnlocked(organizationId, logo, signal)),
+        (signal: AbortSignal) =>
+          from(this.enterCreatedUnlocked(organizationId, accountId, logo, signal)),
         'signed-in',
         logo === null ? SESSION_WRITE_BOUND_MS : LOGO_ENTRY_BOUND_MS,
       ),
@@ -783,32 +791,42 @@ export class OrganizationApi {
    * request goes through `underLock`, so none runs once the lock is released.
    *
    * @param {string} organizationId - The created organization.
+   * @param {string} accountId - The account that created it.
    * @param {File | null} logo - The logo, or null.
    * @param {AbortSignal} signal - The lock's signal.
-   * @returns {Promise<{ readonly logoFailed: boolean }>} Whether a chosen logo was not uploaded.
+   * @returns {Promise<EnteredCreation>} Whether the session moved, and whether a chosen logo was
+   * not uploaded.
    */
   private async enterCreatedUnlocked(
     organizationId: string,
+    accountId: string,
     logo: File | null,
     signal: AbortSignal,
-  ): Promise<{ readonly logoFailed: boolean }> {
+  ): Promise<EnteredCreation> {
+    const user: CurrentUser = await underLock(
+      this.auth
+        .getCurrentUser({ cache: 'no-store' })
+        .pipe(timeout({ first: SESSION_READ_BOUND_MS })),
+      signal,
+    );
+    if (user.id !== accountId) return { kind: 'other-account' };
     await retryOn(
       () => underLock(this.organizations.switchOrganization({ organizationId }), signal),
       (status: number) => status === 404,
       MEMBERSHIP_ATTEMPTS,
       signal,
     );
-    if (logo === null) return { logoFailed: false };
+    if (logo === null) return { kind: 'entered', logoFailed: false };
     try {
       const current: Organization = await underLock(
         this.organizations.getCurrentOrganization({ cache: 'no-store' }),
         signal,
       );
-      if (current.id !== organizationId) return { logoFailed: true };
+      if (current.id !== organizationId) return { kind: 'entered', logoFailed: true };
       await this.uploadLogo(logo, signal);
-      return { logoFailed: false };
+      return { kind: 'entered', logoFailed: false };
     } catch {
-      return { logoFailed: true };
+      return { kind: 'entered', logoFailed: true };
     }
   }
 

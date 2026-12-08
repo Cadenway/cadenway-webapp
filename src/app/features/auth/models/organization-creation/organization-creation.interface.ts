@@ -156,6 +156,19 @@ export type CheckedCreation<T> =
   | { readonly kind: 'sent'; readonly note: T; readonly answer: CreationAnswer };
 
 /**
+ * Type EnteredCreation
+ *
+ * @description
+ * How moving the session to a just created organization ended: `entered` (with whether a chosen
+ * logo was not uploaded), or `other-account` when another account was signed in by then, in
+ * which case the session was left as it was.
+ *
+ * @type {{ readonly kind: 'entered'; readonly logoFailed: boolean } | { readonly kind: 'other-account' }}
+ */
+export type EnteredCreation =
+  { readonly kind: 'entered'; readonly logoFailed: boolean } | { readonly kind: 'other-account' };
+
+/**
  * Interface PendingCreation
  *
  * @description

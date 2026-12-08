@@ -11,6 +11,7 @@ import type {
   CheckedCreation,
   CreationAdmission,
   CreationContext,
+  EnteredCreation,
   OrganizationCreationBody,
 } from '../../../models/organization-creation/organization-creation.interface';
 import type {
@@ -509,11 +510,12 @@ describe('OrganizationApi', () => {
     const api: OrganizationApi = TestBed.inject(OrganizationApi);
     const logo: File = new File(['<svg/>'], 'logo.svg', { type: 'image/svg+xml' });
 
-    const entered: Promise<{ readonly logoFailed: boolean }> = api.enterCreated(
+    const entered: Promise<EnteredCreation> = api.enterCreated(
       'org-atelier-nord',
+      'user-camille',
       logo,
     );
-    await settle();
+    await signedIn();
     http()
       .expectOne('/v1/session/organization')
       .flush({ organizationId: 'org-atelier-nord', role: 'owner' });
@@ -538,21 +540,39 @@ describe('OrganizationApi', () => {
     const publish: TestRequest = http().expectOne('/v1/organization/logo');
     expect(publish.request.body).toEqual({ uploadId: 'upload-1' });
     publish.flush(null, { status: 204, statusText: 'No Content' });
-    await expect(entered).resolves.toEqual({ logoFailed: false });
+    await expect(entered).resolves.toEqual({ kind: 'entered', logoFailed: false });
   });
 
   it('does not upload the logo when another organization became current', async () => {
-    const entered: Promise<{ readonly logoFailed: boolean }> = TestBed.inject(
-      OrganizationApi,
-    ).enterCreated('org-studio', new File(['png'], 'logo.png', { type: 'image/png' }));
-    await settle();
+    const entered: Promise<EnteredCreation> = TestBed.inject(OrganizationApi).enterCreated(
+      'org-studio',
+      'user-camille',
+      new File(['png'], 'logo.png', { type: 'image/png' }),
+    );
+    await signedIn();
     http()
       .expectOne('/v1/session/organization')
       .flush({ organizationId: 'org-studio', role: 'owner' });
     await settle();
     http().expectOne('/v1/organization').flush(currentOrganization);
 
-    await expect(entered).resolves.toEqual({ logoFailed: true });
+    await expect(entered).resolves.toEqual({ kind: 'entered', logoFailed: true });
+    http().expectNone('/v1/organization/logo/uploads');
+  });
+
+  it('leaves the session as it is when another account signed in before the switch to the created organization', async () => {
+    const entered: Promise<EnteredCreation> = TestBed.inject(OrganizationApi).enterCreated(
+      'org-studio',
+      'user-camille',
+      new File(['png'], 'logo.png', { type: 'image/png' }),
+    );
+    await settle();
+    http()
+      .expectOne('/v1/me')
+      .flush({ id: 'user-hugo', name: 'Hugo Dubois', email: 'hugo.dubois@ateliernord.fr' });
+
+    await expect(entered).resolves.toEqual({ kind: 'other-account' });
+    http().expectNone('/v1/session/organization');
     http().expectNone('/v1/organization/logo/uploads');
   });
 
@@ -613,9 +633,13 @@ describe('OrganizationApi', () => {
 
   it('stops entering a created organization at the lock bound and uploads nothing after it', async () => {
     const entered: Promise<unknown> = TestBed.inject(OrganizationApi)
-      .enterCreated('org-atelier-nord', new File(['png'], 'logo.png', { type: 'image/png' }))
+      .enterCreated(
+        'org-atelier-nord',
+        'user-camille',
+        new File(['png'], 'logo.png', { type: 'image/png' }),
+      )
       .catch((error: unknown) => error);
-    await settle();
+    await signedIn();
     http()
       .expectOne('/v1/session/organization')
       .flush({ organizationId: 'org-atelier-nord', role: 'owner' });

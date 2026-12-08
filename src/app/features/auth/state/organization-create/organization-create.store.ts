@@ -27,6 +27,7 @@ import type {
   CreationAnswer,
   CreationContext,
   CreationProof,
+  EnteredCreation,
   OrganizationCreationBody,
   PendingCreation,
 } from '../../models/organization-creation/organization-creation.interface';
@@ -81,13 +82,17 @@ export type CreationPause = 'retrying' | 'sign-in';
  *   for a reserved slug); `logoFailed` when a chosen logo was not uploaded;
  * - `created-not-opened`: created, but the session could not move to it; the page keeps it for
  *   the chooser, bound to `accountId`;
+ * - `other-account`: created, but another account was signed in by the time the session would
+ *   move to it; the session is left as it is, and the page keeps it for the chooser of its own
+ *   account (`accountId`) without showing it to the signed-in one;
+ * - `unsaved`: the tab's storage could not keep the pending creation, so nothing was sent;
  * - `refused`: nothing was created; the refusal is shown as a first answer;
  * - `uncertain`: automatic sending stopped and an organization may exist (`key-reused`) or the
  *   outcome is unknown (`unknown`); the person checks their organizations before submitting again;
  * - `held`: another account is signed in; the creation stays pending for its own account;
  * - `stopped`: the page closed, or the session was signed out, before the creation ended.
  *
- * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly reason: 'key-reused' | 'unknown' } | { readonly kind: 'held' } | { readonly kind: 'stopped' }}
+ * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly reason: 'key-reused' | 'unknown' } | { readonly kind: 'held' } | { readonly kind: 'stopped' }}
  */
 export type CreationResult =
   | { readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean }
@@ -97,6 +102,13 @@ export type CreationResult =
       readonly accountId: string;
       readonly logoLost: boolean;
     }
+  | {
+      readonly kind: 'other-account';
+      readonly created: OrganizationChoice;
+      readonly accountId: string;
+      readonly logoLost: boolean;
+    }
+  | { readonly kind: 'unsaved' }
   | { readonly kind: 'refused'; readonly problem: AuthProblem }
   | { readonly kind: 'uncertain'; readonly reason: 'key-reused' | 'unknown' }
   | { readonly kind: 'held' }
@@ -234,7 +246,8 @@ interface FreshCreation {
  *
  * @description
  * What the store decided under the session lock, handed back with the outcome: `sending` the
- * entry (with the logo of this submission, null for an entry resumed from the tab's storage),
+ * entry (with the logo chosen for its key on this page, kept in memory while the page lives, null
+ * for an entry resumed after a reload),
  * `stopped` because the page closed or a sign-out started, `nothing` pending for the account,
  * `held` for another account, `ended` with a result, or `waiting` for an entry resumed before its
  * next sending is due.
@@ -268,6 +281,19 @@ interface CreationRuntime {
    * @readonly
    */
   readonly destroyed: AbortController;
+
+  /**
+   * Property logos
+   *
+   * @description
+   * The logo chosen for each pending key on this page, kept in memory for the page's lifetime so
+   * that every sending of the key, and its success, still has the file; the tab's storage never
+   * holds it.
+   *
+   * @type {Map<string, File>}
+   * @readonly
+   */
+  readonly logos: Map<string, File>;
 
   /**
    * Property signOut
@@ -533,6 +559,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         destroyed: new AbortController(),
         signOut: null,
         signedOut: false,
+        logos: new Map<string, File>(),
       };
       return { _runtime: runtime, _storage: inject(AuthStorageService) };
     }),
@@ -608,6 +635,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           result: CreationResult,
         ): CreationResult => {
           storage.forgetPendingCreation(entry.key);
+          runtime.logos.delete(entry.key);
           return result;
         };
 
@@ -621,12 +649,22 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           logo: File | null,
         ): Promise<CreationResult> => {
           storage.forgetPendingCreation(entry.key);
+          runtime.logos.delete(entry.key);
           patchState(store, { sending: true });
           try {
-            const entered: { readonly logoFailed: boolean } = await api.enterCreated(
+            const entered: EnteredCreation = await api.enterCreated(
               organization.id,
+              entry.accountId,
               logo,
             );
+            if (entered.kind === 'other-account') {
+              return {
+                kind: 'other-account',
+                created: organization,
+                accountId: entry.accountId,
+                logoLost: entry.withLogo,
+              };
+            }
             return {
               kind: 'opened',
               destination: creationDestination(organization.slug),
@@ -661,7 +699,6 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           noteSupport(context);
           const now: number = Date.now();
           let entry: PendingCreation;
-          let logo: File | null = null;
           if (current !== null) {
             if (current.accountId !== context.accountId) {
               return { kind: 'hold', note: { kind: 'held' } };
@@ -673,7 +710,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               entry = pending;
             } else if (fresh !== null) {
               entry = newEntry(fresh, context.accountId);
-              logo = fresh.logo;
+              if (fresh.logo !== null) runtime.logos.set(entry.key, fresh.logo);
             } else {
               return { kind: 'hold', note: { kind: 'nothing' } };
             }
@@ -686,7 +723,16 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           }
           if (entry.notBefore > now) return { kind: 'hold', note: { kind: 'waiting', entry } };
           const sent: PendingCreation = { ...entry, sendings: entry.sendings + 1 };
-          storage.keepPendingCreation(sent);
+          if (!storage.keepPendingCreation(sent)) {
+            // Without a kept entry a reload would lose the key: the contract keeps every pending
+            // creation in the tab's storage, so nothing is sent.
+            const result: CreationResult =
+              entry.sendings === 0
+                ? end(entry, { kind: 'unsaved' })
+                : end(entry, { kind: 'uncertain', reason: 'unknown' });
+            return { kind: 'hold', note: { kind: 'ended', result } };
+          }
+          const logo: File | null = runtime.logos.get(sent.key) ?? null;
           patchState(store, { sending: true });
           return {
             kind: 'send',
@@ -796,6 +842,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                   return end(entry, { kind: 'refused', problem: resolution.problem });
                 }
                 storage.forgetPendingCreation(entry.key);
+                runtime.logos.delete(entry.key);
                 fresh = { body: entry.body, logo: note.logo, renewed: true };
                 entry = null;
                 await sleep(NOT_SYNCHRONIZED_DELAY_MS, signal);

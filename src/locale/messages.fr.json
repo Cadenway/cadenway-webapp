@@ -792,6 +792,7 @@
     "auth.organization-create.invites-limit": "Trop d’invitations aujourd’hui : invitez moins de personnes, ou invitez-les plus tard depuis les réglages.",
     "auth.organization-create.clock-wrong": "La date ou l’heure de cet appareil semble incorrecte. Corrigez-la, puis créez à nouveau l’organisation.",
     "auth.organization-create.creation-limit": "Trop d’organisations ont été créées récemment. Réessayez plus tard.",
+    "auth.organization-create.storage-unavailable": "Ce navigateur ne permet pas à Cadenway de conserver la création dans cet onglet : elle n’a pas été envoyée. Autorisez les données de site pour Cadenway, puis réessayez.",
     "auth.organization-create.retrying": "La connexion a été interrompue : la création est renvoyée. Votre organisation ne sera pas créée deux fois.",
     "auth.organization-create.sign-in-again-text": "Votre session a pris fin. Reconnectez-vous avec le même compte pour terminer la création de l’organisation.",
     "auth.organization-create.sign-in-again": "Se reconnecter",
