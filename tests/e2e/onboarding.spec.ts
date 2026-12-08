@@ -550,7 +550,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('the creation header signs out, even after the person left the form', async ({ page }) => {
+test('the creation form cannot be left while its header signs out, then the sign-out completes', async ({
+  page,
+}) => {
   await stubGateway(page);
   let releaseSignOut: () => void = () => undefined;
   const signOutResponse = new Promise<void>((resolve) => {
@@ -567,8 +569,12 @@ test('the creation header signs out, even after the person left the form', async
   await signOut.click();
   await signOutRequest;
   await expect(signOut).toBeDisabled();
-  await page.getByRole('link', { name: 'My organizations' }).click();
-  await expect(page.getByRole('heading', { name: 'Choose an organization' })).toBeVisible();
+  const back = page.getByRole('link', { name: 'My organizations' });
+  await expect(back).toHaveAttribute('aria-disabled', 'true');
+  // The header logo is an in-app link the route guard refuses while the sign-out runs.
+  await page.getByRole('link', { name: 'Cadenway, sign-in page' }).click();
+  await expect(page).toHaveURL(/\/organizations\/new$/);
+  await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
   releaseSignOut();
 
   await expect(page).toHaveURL(/\/logged-out\?reason=signed-out$/);

@@ -283,10 +283,21 @@
       @if (store.recovery(); as recovered) {
         <ul class="flex flex-col gap-1" data-testid="created-recovery">
           <li>
-            <ng-container
-              [ngTemplateOutlet]="organizationRow"
-              [ngTemplateOutletContext]="{ $implicit: recovered }"
-            />
+            @if (deletionOf(recovered); as deletion) {
+              <ng-container
+                [ngTemplateOutlet]="scheduled"
+                [ngTemplateOutletContext]="{
+                  name: recovered.name,
+                  organizationId: recovered.id,
+                  deletion,
+                }"
+              />
+            } @else {
+              <ng-container
+                [ngTemplateOutlet]="organizationRow"
+                [ngTemplateOutletContext]="{ $implicit: recovered }"
+              />
+            }
           </li>
         </ul>
       }

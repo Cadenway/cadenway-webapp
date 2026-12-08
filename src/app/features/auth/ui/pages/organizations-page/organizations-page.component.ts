@@ -497,8 +497,9 @@ export class OrganizationsPage {
    * Property scheduledOnly
    *
    * @description
-   * The pending deletions of organizations the organization list does not show (a list read
-   * before the scheduling, or a release that leaves the owner's entry out), shown after it.
+   * The pending deletions of organizations neither the organization list nor the recovery shows
+   * (a list read before the scheduling, or a release that leaves the owner's entry out), shown
+   * after it; a recovered organization shows its own pending deletion in its row.
    *
    * @type {Signal<readonly OwnedOrganizationDeletion[]>}
    * @readonly
@@ -510,6 +511,7 @@ export class OrganizationsPage {
             .listed()
             .filter(
               (deletion: OwnedOrganizationDeletion) =>
+                deletion.organizationId !== this.store.recovery()?.id &&
                 !this.store
                   .choices()
                   .some((choice: OrganizationChoice) => choice.id === deletion.organizationId),

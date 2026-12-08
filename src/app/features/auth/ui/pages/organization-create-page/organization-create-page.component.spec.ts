@@ -384,7 +384,7 @@ describe('OrganizationCreatePage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('disables My organizations while the creation request runs', async () => {
+  it('disables My organizations while the creation request or the sign-out runs', async () => {
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
       { ok: true, destination: '/studio-nord', logoFailed: false },
       'Studio Nord',
@@ -398,6 +398,20 @@ describe('OrganizationCreatePage', () => {
     await fixture.whenStable();
     expect(back?.getAttribute('aria-disabled')).toBe('true');
     expect(back?.getAttribute('tabindex')).toBe('-1');
+
+    const creation: { creating: WritableSignal<boolean>; signingOut: WritableSignal<boolean> } =
+      TestBed.inject(OrganizationCreateStore) as unknown as {
+        creating: WritableSignal<boolean>;
+        signingOut: WritableSignal<boolean>;
+      };
+    creation.creating.set(false);
+    creation.signingOut.set(true);
+    await fixture.whenStable();
+    expect(back?.getAttribute('aria-disabled')).toBe('true');
+
+    creation.signingOut.set(false);
+    await fixture.whenStable();
+    expect(back?.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('adds and removes invitations and completes a domain from the current list', async () => {

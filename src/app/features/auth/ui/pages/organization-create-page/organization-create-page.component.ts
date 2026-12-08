@@ -192,8 +192,8 @@ interface CreateModel {
  * `/organizations` opens with the created organization in the navigation state, so the chooser
  * offers it instead of sending the person back here; the tab also keeps it, and its lost logo,
  * for the signed-in account (`AuthStorageService`), so a reload or a later visit of the chooser
- * still offers it. While the creation request runs, `My organizations` is disabled and the
- * route's `canDeactivate` guard refuses to leave the page.
+ * still offers it. While the creation request or the header's sign-out runs, `My organizations`
+ * is disabled and the route's `canDeactivate` guard refuses to leave the page.
  */
 @Component({
   selector: 'cw-organization-create-page',

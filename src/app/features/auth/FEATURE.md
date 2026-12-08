@@ -186,21 +186,25 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   shown with `auth.organizations.created-not-opened`: its card shows above the list, also above a
   failed list and its `Retry`, until a successful organizations read lists it, which forgets its
   record; from then on only the listed record shows, its scheduled deletion and `Cancel deletion`
-  included. Opening the card retries the switch's `404` like a joined organization. The mockup has
+  included. A recovered organization whose deletion the owner's pending deletions list (scheduled
+  from another session) shows as that scheduled row, with `Cancel deletion` and no way to open
+  it, and is left out of the deletions shown after the list. Opening the card retries the switch's `404` like a joined organization. The mockup has
   no dismissal for it, so there is none.
 - The lost logo (`OrganizationChoiceStore.lostLogo`) does not depend on the recovery nor the reads:
   `auth.organizations.created-logo-lost` names the organization even when the first read already
   lists it. It counts as seen once the chooser has rendered it: its record is then forgotten, and it
   stays on screen for that visit only. A sign-out (`SignOut.leaveLocally()`) forgets both records.
-- While the creation request runs, `My organizations` is disabled and the route's
-  `leaveWhenCreationSettled` (`canDeactivate`) refuses any navigation away from the form (the
-  logo, Back, a typed address), so a second creation cannot start while the first may still move
-  the session; leaving works again once the request settled.- `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
+- While the creation request or the header's `Sign out` runs, `My organizations` is disabled and
+  the route's `leaveWhenCreationSettled` (`canDeactivate`) refuses any navigation away from the
+  form (the logo, Back, a typed address). Leaving would drop the route's `OrganizationCreateStore`:
+  coming back could then start a second creation while the first may still move the session, or a
+  creation in the middle of the sign-out. Leaving works again once the request settled.
+- `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store
-  refuses a sign-out during a creation and a creation during a sign-out. A successful sign-out
-  forgets the device data and opens the signed-out screen even if the person left the form while it
-  was pending; a failed one shows `auth.organizations.sign-out-failed` on the form and is gone when
+  refuses a sign-out during a creation and a creation during a sign-out, and the person cannot
+  leave the form while either runs. A successful sign-out forgets the device data and opens the
+  signed-out screen; a failed one shows `auth.organizations.sign-out-failed` on the form and is gone when
   the form opens again. The chooser shares the other screens' slots, so its `Sign out` sits at the
   top of its card. It behaves the same way: success forgets the device data and opens the
   signed-out screen even if the chooser closed meanwhile; failure keeps the person on the chooser

@@ -8,7 +8,7 @@
           size="sm"
           class="-ml-2 self-start text-muted-foreground hover:text-foreground"
           routerLink="/organizations"
-          [disabled]="store.creating()"
+          [disabled]="store.creating() || store.signingOut()"
           data-testid="creation-back"
         >
           <ng-icon name="phosphorArrowLeftBold" aria-hidden="true" />

@@ -599,6 +599,37 @@ describe('OrganizationsPage', () => {
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/studio-nord', { replaceUrl: true });
     });
 
+    it('shows a recovered organization whose deletion is scheduled as the scheduled row only, once', async () => {
+      const deletions: Record<string, unknown> = ownedDeletions([
+        {
+          id: 'deletion-studio',
+          deleteAt: '2027-01-09T10:00:00Z',
+          organizationId: studioNord.id,
+          organizationName: 'Studio Nord',
+        },
+      ]);
+      const { host }: Awaited<ReturnType<typeof render>> = await render(
+        recovering(),
+        undefined,
+        undefined,
+        deletions,
+        { createdOrganization: studioNord },
+      );
+
+      const card: Element | null = host.querySelector('[data-testid="created-recovery"]');
+      expect(
+        card?.querySelector('[data-testid="scheduled-deletion-deletion-studio"]')?.textContent,
+      ).toContain('Deletion scheduled for');
+      expect(
+        Array.from(card?.querySelectorAll('button') ?? [], (button: HTMLButtonElement) =>
+          button.textContent.trim(),
+        ),
+      ).toEqual(['Cancel deletion']);
+      expect(
+        host.querySelectorAll('[data-testid="scheduled-deletion-deletion-studio"]'),
+      ).toHaveLength(1);
+    });
+
     it('keeps the recovery card above a failed list and its Retry', async () => {
       const fake: FakeChooser = recovering();
       fake.loadProblem.set({ status: 503, code: 'upstream.unavailable', remainingAttempts: null });
