@@ -26,13 +26,13 @@ const TWO_STEP_METHODS: readonly TwoStepMethod[] = [
  * Function signedInAccount
  *
  * @description
- * Keeps the name and the address of the account a session was opened for.
+ * Keeps the identifier, the name and the address of the account a session was opened for.
  *
  * @param {SignedIn} signedIn - The `200` body of a sign-in.
  * @returns {SignedInAccount} The account shown and remembered on this device.
  */
 export function signedInAccount(signedIn: SignedIn): SignedInAccount {
-  return { name: signedIn.user.name, email: signedIn.user.email };
+  return { id: signedIn.user.id, name: signedIn.user.name, email: signedIn.user.email };
 }
 
 /**

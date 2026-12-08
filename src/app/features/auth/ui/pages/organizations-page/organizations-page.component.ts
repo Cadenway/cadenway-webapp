@@ -259,7 +259,8 @@ export class OrganizationsPage {
    * @description
    * The organization the person has just created while the session could not move to it, and
    * whether its chosen logo was lost, handed over once by the creation page in the navigation
-   * state, or null. The history entry is then rewritten without it.
+   * state, or null. The history entry is then rewritten without it; the creation page also keeps
+   * it in the tab's storage, which the store reads back after a reload or a later visit.
    *
    * @type {CreatedOrganizationRecovery | null}
    * @readonly
@@ -272,27 +273,34 @@ export class OrganizationsPage {
    * Property createdNotice
    *
    * @description
-   * Says that the created organization could not be opened yet, or null without one.
+   * Says that the created organization could not be opened yet, while it is offered as the
+   * recovery, or null.
    *
-   * @type {string | null}
+   * @type {Signal<string | null>}
    * @readonly
    */
-  protected readonly createdNotice: string | null = this.handedOver
-    ? $localize`:@@auth.organizations.created-not-opened:${this.handedOver.organization.name}:name: was created but could not be opened yet. Open it below to continue.`
-    : null;
+  protected readonly createdNotice: Signal<string | null> = computed((): string | null => {
+    const name: string | undefined = this.store.recovery()?.organization.name;
+    return name === undefined
+      ? null
+      : $localize`:@@auth.organizations.created-not-opened:${name}:name: was created but could not be opened yet. Open it below to continue.`;
+  });
 
   /**
    * Property createdLogoNotice
    *
    * @description
-   * Says that the logo chosen for the created organization was not saved, or null.
+   * Says that the logo chosen for the created organization was not saved, while it is offered
+   * as the recovery, or null.
    *
-   * @type {string | null}
+   * @type {Signal<string | null>}
    * @readonly
    */
-  protected readonly createdLogoNotice: string | null = this.handedOver?.logoLost
-    ? $localize`:@@auth.organizations.created-logo-lost:Its logo was not saved: you can add it later from the organization settings.`
-    : null;
+  protected readonly createdLogoNotice: Signal<string | null> = computed((): string | null =>
+    this.store.recovery()?.logoLost === true
+      ? $localize`:@@auth.organizations.created-logo-lost:Its logo was not saved: you can add it later from the organization settings.`
+      : null,
+  );
 
   /**
    * Property checkedFirstOrganization
@@ -519,14 +527,15 @@ export class OrganizationsPage {
    *
    * @description
    * Returns to `/login` when the session is gone, or opens creation when the chooser is empty,
-   * unless the person arrives with an organization just created, which the chooser then offers.
+   * unless an organization just created is offered as the recovery (handed over now, or kept by
+   * the tab for the signed-in account), which also cancels that redirect.
    *
    * @constructor
    */
   public constructor() {
+    this.store.restoreCreated(this.flow.account()?.id ?? null, this.handedOver);
+    if (this.store.recovery() !== null) this.settleFirstOrganization();
     if (this.handedOver !== null) {
-      this.settleFirstOrganization();
-      this.store.recordCreated(this.handedOver.organization);
       afterNextRender(() => {
         this.location.replaceState(
           this.location.path(),
@@ -712,7 +721,7 @@ export class OrganizationsPage {
    */
   protected isNew(organization: OrganizationChoice): boolean {
     return (
-      this.store.recovery()?.id === organization.id ||
+      this.store.recovery()?.organization.id === organization.id ||
       this.store.joined().some((item: OrganizationChoice) => item.id === organization.id)
     );
   }

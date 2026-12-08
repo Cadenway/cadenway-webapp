@@ -51,7 +51,8 @@ short; `SessionMutation`, which runs a session mutation under that lock behind t
 fence, and `SessionUnconfirmedError`, the fence's refusal; and `SignOut`, which closes the session under that lock and opens
 `/logged-out?reason=signed-out` with a replacing navigation (the account menu and the command
 palette use it; a refusal resolves `false` and leaves the page as it was). `SignOut.leaveLocally()`
-does the same on the device without the request: it forgets the person's device data and opens the
+does the same on the device without the request: it forgets the person's device data (the tab's
+record of a created organization not yet opened included) and opens the
 signed-out screen; Account calls it when the sign-out request fails after the account's deletion
 was scheduled, whose session the gateway already ended.
 
@@ -170,14 +171,21 @@ was scheduled, whose session the gateway already ended.
   cancelling a deletion, opening an organization) cancels it for good, so its `Undo`, notice or
   failure alert stays on the chooser.
 - When a creation succeeds but the session cannot move to the new organization, the creation page
-  opens `/organizations` with that organization, and a flag saying whether a chosen logo was lost
-  (never the file), in the router navigation state, never in the address. The chooser reads it
-  once, rewrites the history entry without it (back, forward and later visits cannot revive it),
-  cancels the first organization redirect and shows `auth.organizations.created-not-opened`, plus
-  `auth.organizations.created-logo-lost` when the logo was lost. The organization is a transient
-  `OrganizationChoiceStore.recovery`, never merged into `joined`: its card shows above the list,
-  also above a failed list and its `Retry`, until a successful organizations read lists it; from
-  then on only the listed record shows, its scheduled deletion and `Cancel deletion` included.
+  keeps a record in the tab's `sessionStorage` (`cadenway-created-organization`, through
+  `AuthStorageService`): the signed-in account's id, the creation time, whether a chosen logo was
+  lost (never the file) and the organization fields its chooser row needs. It then opens
+  `/organizations` with the same organization and flag in the router navigation state, never in
+  the address. The chooser takes the handed-over organization, else the stored record when it
+  belongs to the signed-in account and is less than 24 hours old (another account's record is
+  ignored, an expired or unreadable one forgotten), so a reload or a later visit still offers it.
+  It rewrites the history entry without the navigation state (back and forward cannot replay it).
+  While offered, the organization cancels the first organization redirect and shows
+  `auth.organizations.created-not-opened`, plus `auth.organizations.created-logo-lost` when the logo
+  was lost. It is a transient `OrganizationChoiceStore.recovery`, never merged into `joined`: its
+  card shows above the list, also above a failed list and its `Retry`, until a successful
+  organizations read lists it, which forgets the stored record; from then on only the listed
+  record shows, its scheduled deletion and `Cancel deletion` included. A sign-out
+  (`SignOut.leaveLocally()`) also forgets it. The mockup has no dismissal for it, so there is none.
   Opening the card retries the switch's `404` like a joined organization.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout

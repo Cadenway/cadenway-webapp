@@ -6,6 +6,7 @@ import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { OrganizationChoice } from '../../../models/organization/organization.interface';
 
+import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationCreateStore } from '../../../state/organization-create/organization-create.store';
 import { OrganizationCreatePage } from './organization-create-page.component';
 
@@ -37,6 +38,16 @@ async function render(
     providers: [
       provideRouter([]),
       provideCadenwayIcons(),
+      {
+        provide: AuthFlowStore,
+        useValue: {
+          account: signal({
+            id: 'user-camille',
+            name: 'Camille Martin',
+            email: 'camille@atelier-nord.fr',
+          }),
+        },
+      },
       {
         provide: OrganizationCreateStore,
         useValue: {
@@ -299,7 +310,7 @@ describe('OrganizationCreatePage', () => {
     }
   });
 
-  it('opens the chooser with the created organization and its unsaved logo flag when the session could not move', async () => {
+  it('keeps the created organization for the account and opens the chooser with it and its unsaved logo flag when the session could not move', async () => {
     const studioNord: OrganizationChoice = {
       id: 'org-studio',
       name: 'Studio Nord',
@@ -313,8 +324,10 @@ describe('OrganizationCreatePage', () => {
       'URL',
       Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:logo'), revokeObjectURL: vi.fn() }),
     );
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 8, 9, 0), toFake: ['Date'] });
     for (const withLogo of [false, true]) {
       TestBed.resetTestingModule();
+      sessionStorage.clear();
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
         {
           ok: false,
@@ -341,7 +354,24 @@ describe('OrganizationCreatePage', () => {
           state: { createdOrganization: studioNord, createdLogoLost: withLogo },
         },
       );
+      expect(JSON.parse(sessionStorage.getItem('cadenway-created-organization') ?? 'null')).toEqual(
+        {
+          accountId: 'user-camille',
+          createdAt: Date.UTC(2026, 11, 8, 9, 0),
+          logoLost: withLogo,
+          organization: {
+            id: 'org-studio',
+            name: 'Studio Nord',
+            slug: 'studio-nord',
+            role: 'owner',
+            memberCount: 1,
+            plan: 'free',
+          },
+        },
+      );
     }
+    sessionStorage.clear();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 

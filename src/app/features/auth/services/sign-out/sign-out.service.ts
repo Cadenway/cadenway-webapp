@@ -2,6 +2,7 @@ import { DOCUMENT, inject, Service } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { AuthApi } from '../../data-access/services/auth-api/auth-api.service';
+import { AuthStorageService } from '../auth-storage/auth-storage.service';
 
 /**
  * Constant PERSONAL_STORAGE_PREFIXES
@@ -9,7 +10,9 @@ import { AuthApi } from '../../data-access/services/auth-api/auth-api.service';
  * @description
  * `localStorage` key prefixes of what a signed-in person leaves on the device and a sign-out must
  * forget: the command palette's recent tasks of Search (`cadenway-recent-tasks:<user>:<org>`).
- * The accounts remembered for the signed-out screen are kept on purpose.
+ * The tab's record of an organization created while the session could not move to it is
+ * forgotten with them (`AuthStorageService`). The accounts remembered for the signed-out screen
+ * are kept on purpose.
  *
  * @type {readonly string[]}
  */
@@ -60,6 +63,18 @@ export class SignOut {
    * @readonly
    */
   private readonly document: Document = inject(DOCUMENT);
+
+  /**
+   * Property authStorage
+   *
+   * @description
+   * The tab storage holding the record of an organization created while the session could not
+   * move to it.
+   *
+   * @type {AuthStorageService}
+   * @readonly
+   */
+  private readonly authStorage: AuthStorageService = inject(AuthStorageService);
   // #endregion
 
   // #region Methods
@@ -102,9 +117,11 @@ export class SignOut {
    * Method forgetPersonalData
    *
    * @description
-   * Removes the person's device data from `localStorage`, tolerating inaccessible storage.
+   * Removes the person's device data from `localStorage` and the tab's created organization
+   * record, tolerating inaccessible storage.
    */
   private forgetPersonalData(): void {
+    this.authStorage.keepCreatedOrganization(null);
     try {
       const storage: Storage | undefined = this.document.defaultView?.localStorage;
       if (!storage) return;

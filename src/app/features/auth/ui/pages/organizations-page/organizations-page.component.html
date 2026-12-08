@@ -30,11 +30,11 @@
       }
     </div>
 
-    @if (createdNotice; as notice) {
+    @if (createdNotice(); as notice) {
       <cw-alert role="status" data-testid="created-not-opened">
         <cw-alert-description>
           {{ notice }}
-          @if (createdLogoNotice; as logoNotice) {
+          @if (createdLogoNotice(); as logoNotice) {
             {{ logoNotice }}
           }
         </cw-alert-description>
@@ -280,12 +280,12 @@
       >
         Your organizations
       </p>
-      @if (store.recovery(); as organization) {
+      @if (store.recovery(); as recovered) {
         <ul class="flex flex-col gap-1" data-testid="created-recovery">
           <li>
             <ng-container
               [ngTemplateOutlet]="organizationRow"
-              [ngTemplateOutletContext]="{ $implicit: organization }"
+              [ngTemplateOutletContext]="{ $implicit: recovered.organization }"
             />
           </li>
         </ul>

@@ -21,11 +21,17 @@ import { workspacePath } from '@core/routing';
 
 import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
+import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
 import type { AuthProblem } from '../../models/auth-problem/auth-problem.interface';
 import type {
   OrganizationChoice,
   ReceivedInvitation,
 } from '../../models/organization/organization.interface';
+import {
+  type CreatedOrganizationRecovery,
+  readStoredCreatedOrganization,
+  type StoredCreatedOrganization,
+} from '../../utils/created-organization/created-organization.util';
 
 /**
  * Constant UNDO_DELAY_MS
@@ -114,13 +120,13 @@ interface OrganizationChoiceState {
    * Property _created
    *
    * @description
-   * An organization just created whose session switch failed, kept apart from the reads until a
-   * successful organizations read lists it; never merged into `joined`.
+   * An organization just created whose session switch failed, with its logo flag, kept apart
+   * from the reads until a successful organizations read lists it; never merged into `joined`.
    *
-   * @type {OrganizationChoice | null}
+   * @type {CreatedOrganizationRecovery | null}
    * @readonly
    */
-  readonly _created: OrganizationChoice | null;
+  readonly _created: CreatedOrganizationRecovery | null;
   // #endregion
 }
 
@@ -169,14 +175,15 @@ interface OrganizationChoiceStoreInstance {
    * Property recovery
    *
    * @description
-   * The organization just created whose switch failed (`recordCreated`), while no successful
-   * organizations read lists it yet, or null. Once listed, the listed record, deletion included,
-   * is the only one shown and the recovery is dropped for good.
+   * The organization just created whose switch failed (`restoreCreated`), with whether its logo
+   * was lost, while no successful organizations read lists it yet, or null. Once listed, the
+   * listed record, deletion included, is the only one shown and the recovery is forgotten for
+   * good, its stored record included.
    *
-   * @type {Signal<OrganizationChoice | null>}
+   * @type {Signal<CreatedOrganizationRecovery | null>}
    * @readonly
    */
-  readonly recovery: Signal<OrganizationChoice | null>;
+  readonly recovery: Signal<CreatedOrganizationRecovery | null>;
 
   /**
    * Property pendingInvitations
@@ -297,16 +304,20 @@ interface OrganizationChoiceStoreInstance {
   accept(invitation: ReceivedInvitation): Promise<void>;
 
   /**
-   * Method recordCreated
+   * Method restoreCreated
    *
    * @description
-   * Offers an organization the person has just created, whose session switch failed, as the
-   * transient `recovery` until a successful organizations read lists it; choosing it retries the
-   * switch's `404` like a joined one. It never stands for the listed record.
+   * Offers, as the `recovery`, an organization the person has just created whose session switch
+   * failed: the one the navigation from the creation hands over, else the record the tab keeps for
+   * the signed-in account (`AuthStorageService`), which survives a reload or a later visit. A
+   * record of another account is ignored; an expired or unreadable one is forgotten. It stays until a successful organizations read lists it;
+   * choosing it retries the switch's `404` like a joined one. It never stands for the listed
+   * record.
    *
-   * @param {OrganizationChoice} organization - The created organization.
+   * @param {string | null} accountId - The signed-in account, or null when unknown.
+   * @param {CreatedOrganizationRecovery | null} handedOver - What the navigation handed over.
    */
-  recordCreated(organization: OrganizationChoice): void;
+  restoreCreated(accountId: string | null, handedOver: CreatedOrganizationRecovery | null): void;
 
   /**
    * Method refuse
@@ -363,6 +374,7 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
       const api: OrganizationApi = inject(OrganizationApi);
       return {
         _api: api,
+        _storage: inject(AuthStorageService),
         organizations: resource({ loader: () => api.listMine() }),
         invitations: resource({ loader: () => api.listReceivedInvitations() }),
       };
@@ -388,12 +400,12 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
         const error: Error | undefined = store.organizations.error();
         return error === undefined ? null : authProblem(error.cause ?? error);
       },
-      recovery: (): OrganizationChoice | null => {
-        const created: OrganizationChoice | null = store._created();
+      recovery: (): CreatedOrganizationRecovery | null => {
+        const created: CreatedOrganizationRecovery | null = store._created();
         if (created === null || !store.organizations.hasValue()) return created;
         return store.organizations
           .value()
-          .some((item: OrganizationChoice) => item.id === created.id)
+          .some((item: OrganizationChoice) => item.id === created.organization.id)
           ? null
           : created;
       },
@@ -439,7 +451,7 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           try {
             await store._api.choose(
               organization.id,
-              store._created()?.id === organization.id ||
+              store._created()?.organization.id === organization.id ||
                 store.joined().some((item: OrganizationChoice) => item.id === organization.id),
             );
             patchState(store, { pendingId: null });
@@ -471,17 +483,33 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
             });
           }
         },
-        recordCreated(organization: OrganizationChoice): void {
-          patchState(store, { _created: organization });
+        restoreCreated(
+          accountId: string | null,
+          handedOver: CreatedOrganizationRecovery | null,
+        ): void {
+          const stored: string | null = store._storage.createdOrganization();
+          let kept: CreatedOrganizationRecovery | null = null;
+          if (stored !== null && accountId !== null) {
+            const read: StoredCreatedOrganization = readStoredCreatedOrganization(
+              stored,
+              accountId,
+              Date.now(),
+            );
+            if (read === 'stale') store._storage.keepCreatedOrganization(null);
+            else if (read !== 'foreign') kept = read;
+          }
+          patchState(store, { _created: handedOver ?? kept });
         },
         _forgetListedCreated: signalMethod<readonly OrganizationChoice[] | null>(
           (listed: readonly OrganizationChoice[] | null): void => {
-            const created: OrganizationChoice | null = store._created();
+            const created: CreatedOrganizationRecovery | null = store._created();
             if (
               created !== null &&
-              listed?.some((item: OrganizationChoice) => item.id === created.id) === true
+              listed?.some((item: OrganizationChoice) => item.id === created.organization.id) ===
+                true
             ) {
               patchState(store, { _created: null });
+              store._storage.keepCreatedOrganization(null);
             }
           },
         ),

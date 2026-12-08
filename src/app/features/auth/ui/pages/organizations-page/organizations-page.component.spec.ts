@@ -3,7 +3,7 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { type Navigation, provideRouter, Router } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { OrganizationApi } from '../../../data-access/services/organization-api/organization-api.service';
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
@@ -20,7 +20,22 @@ import {
   OwnedDeletionsStore,
 } from '../../../state/owned-deletions/owned-deletions.store';
 import { ReceivedTransfersStore } from '../../../state/received-transfers/received-transfers.store';
+import {
+  CREATED_ORGANIZATION_LIFETIME_MS,
+  type CreatedOrganizationRecovery,
+  storedCreatedOrganization,
+} from '../../../utils/created-organization/created-organization.util';
 import { OrganizationsPage } from './organizations-page.component';
+
+/**
+ * Constant CREATED_KEY
+ *
+ * @description
+ * The tab storage key of a created organization the session could not move to.
+ *
+ * @type {string}
+ */
+const CREATED_KEY: string = 'cadenway-created-organization';
 
 /**
  * Constant atelierNord
@@ -134,7 +149,7 @@ function chooser(): FakeChooser {
       refuse: vi.fn(),
       undoRefuse: vi.fn(),
       recovery: signal(null),
-      recordCreated: vi.fn(),
+      restoreCreated: vi.fn(),
     },
   };
 }
@@ -215,7 +230,11 @@ async function render(
       {
         provide: AuthFlowStore,
         useValue: {
-          account: signal({ name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' }),
+          account: signal({
+            id: 'user-camille',
+            name: 'Camille Martin',
+            email: 'camille.martin@ateliernord.fr',
+          }),
           signOut,
         },
       },
@@ -360,22 +379,140 @@ describe('OrganizationsPage', () => {
      * Function recovering
      *
      * @description
-     * Builds a faked chooser whose `recordCreated` fills its transient `recovery`, with no
-     * organization listed and nothing to answer.
+     * Builds a faked chooser whose `restoreCreated` offers the handed-over organization as its
+     * `recovery`, with no organization listed and nothing to answer.
      *
      * @returns {FakeChooser} The fake.
      */
     function recovering(): FakeChooser {
       const fake: FakeChooser = chooser();
-      const recovery: WritableSignal<OrganizationChoice | null> = signal(null);
+      const recovery: WritableSignal<CreatedOrganizationRecovery | null> = signal(null);
       fake.store['choices'] = signal([]);
       fake.store['pendingInvitations'] = signal([]);
       fake.store['recovery'] = recovery;
-      fake.store['recordCreated'] = vi.fn((organization: OrganizationChoice): void => {
-        recovery.set(organization);
-      });
+      fake.store['restoreCreated'] = vi.fn(
+        (_accountId: string | null, handedOver: CreatedOrganizationRecovery | null): void => {
+          recovery.set(handedOver);
+        },
+      );
       return fake;
     }
+
+    /**
+     * Function renderWithStore
+     *
+     * @description
+     * Renders the chooser with its real store and the tab's real storage, for the signed-in
+     * account `user-camille`: the organizations read answers when the spec resolves it, the
+     * invitations, transfers and deletions are empty.
+     *
+     * @param {Record<string, unknown>} [deletions] - The faked store of the pending deletions.
+     * @param {Record<string, unknown>} [navigationState] - State of the navigation that opens it.
+     * @returns {{ host: HTMLElement; fixture: ComponentFixture<OrganizationsPage>; navigate: Mock; answer: (listed: readonly OrganizationChoice[]) => Promise<void> }}
+     * The page, the navigation spy and the answer of the organizations read.
+     */
+    function renderWithStore(
+      deletions: Record<string, unknown> = ownedDeletions(),
+      navigationState?: Record<string, unknown>,
+    ): {
+      host: HTMLElement;
+      fixture: ComponentFixture<OrganizationsPage>;
+      navigate: Mock;
+      answer: (listed: readonly OrganizationChoice[]) => Promise<void>;
+    } {
+      let resolve!: (listed: readonly OrganizationChoice[]) => void;
+      TestBed.configureTestingModule({
+        imports: [OrganizationsPage],
+        providers: [
+          provideRouter([]),
+          provideCadenwayIcons(),
+          {
+            provide: AuthFlowStore,
+            useValue: {
+              account: signal({
+                id: 'user-camille',
+                name: 'Camille Martin',
+                email: 'camille@a.fr',
+              }),
+              signOut: vi.fn(),
+            },
+          },
+          {
+            provide: OrganizationApi,
+            useValue: {
+              listMine: vi.fn(
+                () =>
+                  new Promise<readonly OrganizationChoice[]>(
+                    (settle: (listed: readonly OrganizationChoice[]) => void) => {
+                      resolve = settle;
+                    },
+                  ),
+              ),
+              listReceivedInvitations: vi.fn(() => Promise.resolve([])),
+            },
+          },
+        ],
+      });
+      TestBed.overrideComponent(OrganizationsPage, {
+        set: {
+          providers: [
+            OrganizationChoiceStore,
+            { provide: ReceivedTransfersStore, useValue: receivedTransfers([]) },
+            { provide: OwnedDeletionsStore, useValue: deletions },
+          ],
+        },
+      });
+      if (navigationState !== undefined) {
+        vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
+          extras: { state: navigationState },
+        } as unknown as Navigation);
+      }
+      const navigate: Mock = vi
+        .spyOn(TestBed.inject(Router), 'navigateByUrl')
+        .mockResolvedValue(true) as Mock;
+      const fixture: ComponentFixture<OrganizationsPage> =
+        TestBed.createComponent(OrganizationsPage);
+      fixture.detectChanges();
+      return {
+        host: fixture.nativeElement as HTMLElement,
+        fixture,
+        navigate,
+        answer: async (listed: readonly OrganizationChoice[]): Promise<void> => {
+          await new Promise<void>((done: () => void) => setTimeout(done));
+          resolve(listed);
+          await new Promise<void>((done: () => void) => setTimeout(done));
+          await fixture.whenStable();
+        },
+      };
+    }
+
+    /**
+     * Function keep
+     *
+     * @description
+     * Stores Studio Nord in the tab as created by an account some time ago.
+     *
+     * @param {string} accountId - The account that created it.
+     * @param {number} age - How long ago, in milliseconds.
+     */
+    function keep(accountId: string, age: number): void {
+      sessionStorage.setItem(
+        CREATED_KEY,
+        storedCreatedOrganization(
+          { organization: studioNord, logoLost: true },
+          accountId,
+          Date.now() - age,
+        ),
+      );
+    }
+
+    beforeEach(() => {
+      sessionStorage.clear();
+    });
+
+    afterEach(() => {
+      sessionStorage.clear();
+    });
 
     /**
      * Function recoveryButton
@@ -407,7 +544,10 @@ describe('OrganizationsPage', () => {
       fake.loading.set(false);
       await fixture.whenStable();
 
-      expect(fake.store['recordCreated']).toHaveBeenCalledWith(studioNord);
+      expect(fake.store['restoreCreated']).toHaveBeenCalledWith('user-camille', {
+        organization: studioNord,
+        logoLost: false,
+      });
       expect(TestBed.inject(Location).getState()).toEqual({ navigationId: 2 });
       expect(navigate).not.toHaveBeenCalled();
       const notice: string | undefined = host.querySelector(
@@ -469,70 +609,67 @@ describe('OrganizationsPage', () => {
       );
     });
 
-    it('shows the listed record with its scheduled deletion once read, and drops the recovery', async () => {
+    it('shows the listed record with its scheduled deletion once read, and forgets the recovery', async () => {
       const scheduledStudio: OrganizationChoice = {
         ...studioNord,
         deletion: { id: 'deletion-studio', deleteAt: '2027-01-09T10:00:00Z' },
       };
-      let answer!: (listed: readonly OrganizationChoice[]) => void;
       const deletions: Record<string, unknown> = ownedDeletions();
       deletions['deletions'] = { hasValue: (): boolean => false };
       deletions['failed'] = signal(true);
-      TestBed.configureTestingModule({
-        imports: [OrganizationsPage],
-        providers: [
-          provideRouter([]),
-          provideCadenwayIcons(),
-          { provide: AuthFlowStore, useValue: { account: signal(null), signOut: vi.fn() } },
-          {
-            provide: OrganizationApi,
-            useValue: {
-              listMine: vi.fn(
-                () =>
-                  new Promise<readonly OrganizationChoice[]>(
-                    (resolve: (listed: readonly OrganizationChoice[]) => void) => {
-                      answer = resolve;
-                    },
-                  ),
-              ),
-              listReceivedInvitations: vi.fn(() => Promise.resolve([])),
-            },
-          },
-        ],
-      });
-      TestBed.overrideComponent(OrganizationsPage, {
-        set: {
-          providers: [
-            OrganizationChoiceStore,
-            { provide: ReceivedTransfersStore, useValue: receivedTransfers([]) },
-            { provide: OwnedDeletionsStore, useValue: deletions },
-          ],
-        },
-      });
-      vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
-        extras: { state: { createdOrganization: studioNord } },
-      } as unknown as Navigation);
-      const navigate: Mock = vi
-        .spyOn(TestBed.inject(Router), 'navigateByUrl')
-        .mockResolvedValue(true) as Mock;
-      const fixture: ComponentFixture<OrganizationsPage> =
-        TestBed.createComponent(OrganizationsPage);
-      const host: HTMLElement = fixture.nativeElement as HTMLElement;
-      fixture.detectChanges();
+      keep('user-camille', 60_000);
+      const { host, fixture, navigate, answer }: ReturnType<typeof renderWithStore> =
+        renderWithStore(deletions, { createdOrganization: studioNord });
       await new Promise<void>((resolve: () => void) => setTimeout(resolve));
       fixture.detectChanges();
       expect(recoveryButton(host)?.textContent).toContain('Studio Nord');
 
-      answer([scheduledStudio]);
-      await fixture.whenStable();
+      await answer([scheduledStudio]);
 
       expect(recoveryButton(host)).toBeNull();
+      expect(host.querySelector('[data-testid="created-not-opened"]')).toBeNull();
+      expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
       expect(host.querySelector('[data-testid="deletions-error"]')).not.toBeNull();
       expect(
         host.querySelector('[data-testid="scheduled-deletion-deletion-studio"]')?.textContent,
       ).toContain('Studio Nord');
       expect(host.querySelector('[data-testid="cancel-deletion-deletion-studio"]')).not.toBeNull();
       expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('still offers it after a reload before it is listed, without the first organization redirect', async () => {
+      keep('user-camille', 60_000);
+      const { host, navigate, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+
+      await answer([]);
+
+      expect(recoveryButton(host)?.textContent).toContain('Studio Nord');
+      expect(host.querySelector('[data-testid="created-not-opened"]')?.textContent).toContain(
+        'Its logo was not saved',
+      );
+      expect(navigate).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem(CREATED_KEY)).not.toBeNull();
+    });
+
+    it('ignores the organization another account created in this tab', async () => {
+      keep('user-noah', 60_000);
+      const { host, navigate, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+
+      await answer([]);
+
+      expect(recoveryButton(host)).toBeNull();
+      expect(navigate).toHaveBeenCalledWith('/organizations/new?first=true', { replaceUrl: true });
+    });
+
+    it('ignores and forgets an expired record', async () => {
+      keep('user-camille', CREATED_ORGANIZATION_LIFETIME_MS + 60_000);
+      const { host, navigate, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+
+      await answer([]);
+
+      expect(recoveryButton(host)).toBeNull();
+      expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
+      expect(navigate).toHaveBeenCalledWith('/organizations/new?first=true', { replaceUrl: true });
     });
   });
   it('keeps the Undo of the last invitation refused before a slower list arrives empty', async () => {

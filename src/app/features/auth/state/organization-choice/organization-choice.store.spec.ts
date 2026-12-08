@@ -7,7 +7,31 @@ import type {
   OrganizationChoice,
   ReceivedInvitation,
 } from '../../models/organization/organization.interface';
+import {
+  CREATED_ORGANIZATION_LIFETIME_MS,
+  storedCreatedOrganization,
+} from '../../utils/created-organization/created-organization.util';
 import { OrganizationChoiceStore } from './organization-choice.store';
+
+/**
+ * Constant CREATED_KEY
+ *
+ * @description
+ * The tab storage key of a created organization the session could not move to.
+ *
+ * @type {string}
+ */
+const CREATED_KEY: string = 'cadenway-created-organization';
+
+/**
+ * Constant NOW
+ *
+ * @description
+ * The fixed current time of these specs.
+ *
+ * @type {number}
+ */
+const NOW: number = Date.UTC(2026, 11, 8, 9, 0);
 
 /**
  * Constant atelierNord
@@ -95,10 +119,12 @@ async function setup(
 
 describe('OrganizationChoiceStore', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ now: NOW });
+    sessionStorage.clear();
   });
 
   afterEach(() => {
+    sessionStorage.clear();
     vi.useRealTimers();
   });
 
@@ -190,7 +216,7 @@ describe('OrganizationChoiceStore', () => {
     expect(choose).toHaveBeenCalledWith('org-lumen', true);
   });
 
-  it('offers a created organization apart from the list, then drops it once a read lists it', async () => {
+  it('offers a created organization kept for the account apart from the list, then forgets it once a read lists it', async () => {
     const scheduledLumen: OrganizationChoice = {
       ...lumen,
       deletion: { id: 'deletion-lumen', deleteAt: '2027-01-09T10:00:00Z' },
@@ -210,22 +236,68 @@ describe('OrganizationChoiceStore', () => {
       TestBed.tick();
     };
 
-    store.recordCreated(lumen);
+    sessionStorage.setItem(
+      CREATED_KEY,
+      storedCreatedOrganization(
+        { organization: lumen, logoLost: true },
+        'user-camille',
+        NOW - 60_000,
+      ),
+    );
+    store.restoreCreated('user-camille', null);
     TestBed.tick();
-    expect(store.recovery()).toEqual(lumen);
+    expect(store.recovery()).toEqual({ organization: lumen, logoLost: true });
     expect(store.choices()).toEqual([atelierNord]);
     expect(store.joined()).toEqual([]);
     await expect(store.choose(lumen)).resolves.toBe('/lumen');
     expect(choose).toHaveBeenCalledWith('org-lumen', true);
 
+    expect(sessionStorage.getItem(CREATED_KEY)).not.toBeNull();
+
     await settle();
     expect(store.recovery()).toBeNull();
     expect(store.choices()).toEqual([scheduledLumen, atelierNord]);
+    expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
 
     await settle();
     expect(store.loadProblem()).toMatchObject({ status: 503 });
     expect(store.recovery()).toBeNull();
   });
+
+  it('prefers the organization handed over by the creation, kept or not', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+
+    store.restoreCreated(null, { organization: lumen, logoLost: false });
+
+    expect(store.recovery()).toEqual({ organization: lumen, logoLost: false });
+  });
+
+  it('ignores the record of another account and forgets an expired one', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const foreign: string = storedCreatedOrganization(
+      { organization: lumen, logoLost: false },
+      'user-noah',
+      NOW - 60_000,
+    );
+    sessionStorage.setItem(CREATED_KEY, foreign);
+
+    store.restoreCreated('user-camille', null);
+    expect(store.recovery()).toBeNull();
+    expect(sessionStorage.getItem(CREATED_KEY)).toBe(foreign);
+
+    sessionStorage.setItem(
+      CREATED_KEY,
+      storedCreatedOrganization(
+        { organization: lumen, logoLost: false },
+        'user-camille',
+        NOW - CREATED_ORGANIZATION_LIFETIME_MS,
+      ),
+    );
+    store.restoreCreated('user-camille', null);
+    expect(store.recovery()).toBeNull();
+    expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
+  });
+
   it('refuses an invitation after 6 seconds unless undone', async () => {
     const refuseInvitation: Mock = vi.fn(() => Promise.resolve());
     const store: OrganizationChoiceStore = await setup({ refuseInvitation });

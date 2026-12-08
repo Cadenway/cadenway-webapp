@@ -21,7 +21,11 @@ import { AuthFlowStore, type SessionResult, type StepResult } from './auth-flow.
  *
  * @type {SignedInAccount}
  */
-const camille: SignedInAccount = { name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' };
+const camille: SignedInAccount = {
+  id: 'user-camille',
+  name: 'Camille Martin',
+  email: 'camille.martin@ateliernord.fr',
+};
 
 /**
  * Constant challenge
@@ -106,7 +110,9 @@ describe('AuthFlowStore', () => {
 
     store.setRememberMe(true);
     await store.signInWithPassword(camille.email, 'secret');
-    expect(TestBed.inject(RememberedAccountsService).accounts()).toEqual([camille]);
+    expect(TestBed.inject(RememberedAccountsService).accounts()).toEqual([
+      { name: camille.name, email: camille.email },
+    ]);
   });
 
   it('opens the chooser without a current organization and prefers a ?next= path', async () => {

@@ -45,11 +45,17 @@ import { NgIcon } from '@ng-icons/core';
 import { initialsOf } from '@shared/initials';
 
 import type { PrimaryUse, TeamSize } from '../../../models/organization/organization.interface';
+import { AuthStorageService } from '../../../services/auth-storage/auth-storage.service';
+import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import {
   type CreationResult,
   OrganizationCreateStore,
 } from '../../../state/organization-create/organization-create.store';
-import { createdOrganizationState } from '../../../utils/created-organization/created-organization.util';
+import {
+  type CreatedOrganizationRecovery,
+  createdOrganizationState,
+  storedCreatedOrganization,
+} from '../../../utils/created-organization/created-organization.util';
 import { serverError } from '../../../utils/form-focus/form-focus.util';
 import { slugFromName } from '../../../utils/slug/slug.util';
 
@@ -183,7 +189,8 @@ interface CreateModel {
  * `notice=logo-upload-failed`, added to the query the destination already has, which the home
  * screen explains. When the organization was created but the session could not move to it,
  * `/organizations` opens with the created organization in the navigation state, so the chooser
- * offers it instead of sending the person back here.
+ * offers it instead of sending the person back here; the tab also keeps it for the signed-in
+ * account (`AuthStorageService`), so a reload or a later visit of the chooser still offers it.
  */
 @Component({
   selector: 'cw-organization-create-page',
@@ -253,6 +260,28 @@ export class OrganizationCreatePage {
    * @readonly
    */
   private readonly router: Router = inject(Router);
+
+  /**
+   * Property flow
+   *
+   * @description
+   * Flow state with the session's account, which a kept created organization belongs to.
+   *
+   * @type {AuthFlowStore}
+   * @readonly
+   */
+  private readonly flow: AuthFlowStore = inject(AuthFlowStore);
+
+  /**
+   * Property authStorage
+   *
+   * @description
+   * The tab storage keeping a created organization the session could not move to.
+   *
+   * @type {AuthStorageService}
+   * @readonly
+   */
+  private readonly authStorage: AuthStorageService = inject(AuthStorageService);
 
   /**
    * Property destroyRef
@@ -896,9 +925,19 @@ export class OrganizationCreatePage {
           return undefined;
         }
         if (result.created !== null) {
+          const recovery: CreatedOrganizationRecovery = {
+            organization: result.created,
+            logoLost: this.logo() !== null,
+          };
+          const accountId: string | undefined = this.flow.account()?.id;
+          if (accountId !== undefined) {
+            this.authStorage.keepCreatedOrganization(
+              storedCreatedOrganization(recovery, accountId, Date.now()),
+            );
+          }
           await this.open(
             '/organizations',
-            createdOrganizationState(result.created, this.logo() !== null),
+            createdOrganizationState(recovery.organization, recovery.logoLost),
           );
           return undefined;
         }

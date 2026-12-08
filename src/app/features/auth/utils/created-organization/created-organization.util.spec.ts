@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { OrganizationChoice } from '../../models/organization/organization.interface';
 import {
+  CREATED_ORGANIZATION_LIFETIME_MS,
   createdOrganizationOf,
   createdOrganizationState,
+  readStoredCreatedOrganization,
+  storedCreatedOrganization,
   withoutCreatedOrganization,
 } from './created-organization.util';
 
@@ -43,6 +46,58 @@ describe('createdOrganizationOf', () => {
     expect(
       createdOrganizationOf({ createdOrganization: { ...studioNord, role: 'superuser' } }),
     ).toBeNull();
+  });
+});
+
+describe('readStoredCreatedOrganization', () => {
+  const createdAt: number = Date.UTC(2026, 11, 8, 9, 0);
+  const stored: string = storedCreatedOrganization(
+    { organization: studioNord, logoLost: true },
+    'user-camille',
+    createdAt,
+  );
+
+  it('reads back the record of the signed-in account within its lifetime', () => {
+    expect(readStoredCreatedOrganization(stored, 'user-camille', createdAt + 60_000)).toEqual({
+      organization: studioNord,
+      logoLost: true,
+    });
+    expect(JSON.parse(stored)).toEqual({
+      accountId: 'user-camille',
+      createdAt,
+      logoLost: true,
+      organization: {
+        id: 'org-studio-nord',
+        name: 'Studio Nord',
+        slug: 'studio-nord',
+        role: 'owner',
+        memberCount: 1,
+        plan: 'free',
+      },
+    });
+  });
+
+  it('tells apart the record of another account', () => {
+    expect(readStoredCreatedOrganization(stored, 'user-noah', createdAt + 60_000)).toBe('foreign');
+  });
+
+  it('treats an expired, future-dated or unreadable record as stale', () => {
+    expect(
+      readStoredCreatedOrganization(
+        stored,
+        'user-camille',
+        createdAt + CREATED_ORGANIZATION_LIFETIME_MS,
+      ),
+    ).toBe('stale');
+    expect(readStoredCreatedOrganization(stored, 'user-camille', createdAt - 1)).toBe('stale');
+    expect(readStoredCreatedOrganization('{', 'user-camille', createdAt)).toBe('stale');
+    expect(
+      readStoredCreatedOrganization(
+        JSON.stringify({ accountId: 'user-camille', createdAt, organization: { id: 'x' } }),
+        'user-camille',
+        createdAt,
+      ),
+    ).toBe('stale');
   });
 });
 
