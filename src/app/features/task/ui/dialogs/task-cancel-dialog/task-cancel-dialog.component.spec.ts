@@ -1,4 +1,6 @@
+import { getDebugNode } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { CwRadioGroupItem } from '@cadenway/ui/components/radio-group';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import type { TaskCancellation } from '../../../models/task-status-change/task-status-change.interface';
@@ -51,6 +53,19 @@ describe('TaskCancelDialog', () => {
     buttonNamed('Cancel the task')?.click();
 
     expect(confirmed).toEqual([{ reason: 'obsolete', note: 'Replaced by CAD-490' }]);
+  });
+
+  it('shows the reasons as cards without a radio indicator, as the mockup does', async () => {
+    const fixture: ComponentFixture<TaskCancelDialog> = TestBed.createComponent(TaskCancelDialog);
+    fixture.componentRef.setInput('taskKeys', ['CAD-482']);
+    await fixture.whenStable();
+
+    const cards: Element[] = Array.from(document.querySelectorAll('cw-radio-group-item'));
+    expect(cards.length).toBeGreaterThan(1);
+    for (const card of cards) {
+      const item: CwRadioGroupItem = getDebugNode(card)?.componentInstance as CwRadioGroupItem;
+      expect(item.indicator()).toBe(false);
+    }
   });
 
   it('keeps the task and names several tasks in its title', async () => {

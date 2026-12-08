@@ -1959,7 +1959,7 @@ describe('WORKSPACE_ROUTES', () => {
       '[data-testid="settings-organization-home"] img',
     );
     expect(railLogo?.getAttribute('src')).toBe('blob:organization-logo');
-    expect(railLogo?.closest('a')?.getAttribute('data-variant')).toBe('default');
+    expect(railLogo?.closest('a')?.textContent).not.toContain('AN');
     expect(organizationApi.logo).toHaveBeenCalledTimes(1);
   });
 
@@ -1972,10 +1972,6 @@ describe('WORKSPACE_ROUTES', () => {
       expect(location?.textContent).toContain('AN');
       expect(location?.querySelector('img')).toBeNull();
     }
-    const homeLink: Element | null = element.querySelector(
-      '[data-testid="settings-organization-home"]',
-    );
-    expect(homeLink?.getAttribute('data-variant')).toBe('primary');
     expect(organizationApi.logo).not.toHaveBeenCalled();
   });
 

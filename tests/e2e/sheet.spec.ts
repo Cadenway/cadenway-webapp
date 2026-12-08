@@ -602,13 +602,13 @@ test('the due date calendar lets Tab and Shift + Tab move freely and Escape retu
   await page.keyboard.press('Enter');
   const calendar = page.getByRole('dialog', { name: 'Due date of CAD-482' });
   await expect(calendar).toBeVisible();
-  await expect(calendar.locator(':focus')).toHaveCount(1);
   const previous = calendar.getByRole('button', { name: 'Previous month' });
   const next = calendar.getByRole('button', { name: 'Next month' });
   const day = calendar
     .getByRole('grid')
     .getByRole('button')
     .and(calendar.locator('[tabindex="0"]'));
+  await expect(day).toBeFocused();
   const today = calendar.getByRole('button', { name: 'Today' });
 
   await day.focus();

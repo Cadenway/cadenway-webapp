@@ -152,7 +152,7 @@ describe('SheetDueEditor', () => {
   it('lets every control of the panel keep the focus, so Tab and Shift + Tab move freely', async () => {
     await openFromCell();
     const panel: HTMLElement | null = calendar();
-    expect(panel?.querySelector('[cdkFocusInitial]')).toBeNull();
+    expect(panel?.querySelectorAll('[cdkFocusInitial]')).toHaveLength(1);
     const controls: HTMLElement[] = Array.from(
       panel?.querySelectorAll<HTMLElement>('button:not([tabindex="-1"]), [tabindex="0"]') ?? [],
     );
@@ -169,28 +169,16 @@ describe('SheetDueEditor', () => {
     }
   });
 
-  it('keeps Tab and Shift + Tab inside the panel, away from the table around the editor', async () => {
-    const reached: string[] = [];
-    const listener: (event: KeyboardEvent) => void = (event: KeyboardEvent): void => {
-      reached.push(event.shiftKey ? 'Shift+' + event.key : event.key);
-    };
-    document.addEventListener('keydown', listener);
+  it('marks the active day as the initial focus of the panel, so the calendar needs no focus helper', async () => {
     await openFromCell();
+    const panel: HTMLElement | null = calendar();
     const day: HTMLButtonElement | null =
-      calendar()?.querySelector('td[aria-selected="true"] button') ?? null;
-    day?.focus();
-    for (const key of ['Tab', 'Escape']) {
-      for (const shiftKey of [false, true]) {
-        buttonNamed('Today')?.dispatchEvent(
-          new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }),
-        );
-      }
-    }
-    document.removeEventListener('keydown', listener);
+      panel?.querySelector('td[aria-selected="true"] button') ?? null;
 
-    expect(reached).not.toContain('Tab');
-    expect(reached).not.toContain('Shift+Tab');
-    expect(reached).toContain('Escape');
+    expect(day).not.toBeNull();
+    expect(panel?.querySelectorAll('[cdkFocusInitial]')).toHaveLength(1);
+    expect(day?.hasAttribute('cdkFocusInitial')).toBe(true);
+    expect(buttonNamed('Previous month')?.hasAttribute('cdkFocusInitial')).toBe(false);
   });
   it('chooses the selected local day', async () => {
     await openFromCell();

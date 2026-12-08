@@ -226,6 +226,7 @@ describe('ReauthenticationDialog email verification', () => {
       remainingAttempts: null,
       resendAvailableAt: null,
       emailExpired: false,
+      deliveryUncertain: false,
     });
     answer = vi.fn(() => Promise.resolve());
     requestEmailCode = vi.fn(() => {
@@ -359,6 +360,7 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
       emailDelivery: null,
       resendAvailableAt: null,
       emailExpired: false,
+      deliveryUncertain: false,
       ...overrides,
     };
   }
@@ -465,6 +467,20 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
   }
 
   /**
+   * Function throttleWait
+   *
+   * @description
+   * The countdown the dialog shows under a throttling refusal, outside its live region.
+   *
+   * @returns {HTMLElement | null} The countdown, null when none shows.
+   */
+  function throttleWait(): HTMLElement | null {
+    return (
+      dialog()?.querySelector<HTMLElement>('[data-testid="reauthentication-throttle-wait"]') ?? null
+    );
+  }
+
+  /**
    * Function refuseNext
    *
    * @description
@@ -545,7 +561,8 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     await fixture.whenStable();
 
     expect(button('Resend code in 0:45')?.disabled).toBe(true);
-    expect(alert()).toContain('A code was requested recently. Try again in 0:45.');
+    expect(alert()).toBe('A code was requested recently.');
+    expect(throttleWait()?.textContent.trim()).toBe('Try again in 0:45.');
     await elapse(44);
     expect(button('Resend code in 0:01')?.disabled).toBe(true);
     await elapse(1);
@@ -665,7 +682,8 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     );
     await fixture.whenStable();
 
-    expect(alert()).toContain('Try again in 0:20.');
+    expect(alert()).toBe('A code was requested recently.');
+    expect(throttleWait()?.textContent.trim()).toBe('Try again in 0:20.');
     await elapse(20);
 
     expect(alert()).toContain('This email code has expired. Request a new code.');
@@ -736,14 +754,126 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     );
     await fixture.whenStable();
 
-    expect(alert()).toContain('A code was requested recently. Try again in 0:27.');
+    expect(alert()).toBe('A code was requested recently.');
+    expect(throttleWait()?.textContent.trim()).toBe('Try again in 0:27.');
+    expect(throttleWait()?.closest('[role="alert"]')).toBeNull();
     expect(button('Send code')?.disabled).toBe(true);
     await elapse(10);
-    expect(alert()).toContain('Try again in 0:17.');
+    expect(alert()).toBe('A code was requested recently.');
+    expect(throttleWait()?.textContent.trim()).toBe('Try again in 0:17.');
     await elapse(17);
 
     expect(alert()).toBe('');
+    expect(throttleWait()).toBeNull();
     expect(button('Send code')?.disabled).toBe(false);
+  });
+
+  it('shows the code field and Confirm when the first request got no answer, and submits the code', async () => {
+    await mount(question('email-code'));
+    expect(button('Send code')).toBeDefined();
+    prompt.set(
+      question('email-code', { failure: 'email-code-unconfirmed', deliveryUncertain: true }),
+    );
+    await fixture.whenStable();
+
+    expect(alert()).toContain('A new code may have been sent. Use the latest code you receive.');
+    expect(button('Send code')).toBeUndefined();
+    expect(button('Resend code')?.disabled).toBe(false);
+    typeCode('reauthentication-email-code', '123456');
+    button('Confirm')?.click();
+    await fixture.whenStable();
+
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ emailCode: '123456' });
+  });
+
+  it('shows the uncertain resend instead of the expiry of the previous code', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(30, 60);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    await elapse(60);
+    expect(alert()).toContain('This email code has expired. Request a new code.');
+    requestEmailCode.mockImplementationOnce(async (): Promise<void> => {
+      prompt.update((current) => (current === null ? null : { ...current, pending: true }));
+      await fixture.whenStable();
+      prompt.update((current) =>
+        current === null
+          ? null
+          : {
+              ...current,
+              pending: false,
+              failure: 'email-code-unconfirmed',
+              emailExpired: false,
+              deliveryUncertain: true,
+            },
+      );
+    });
+
+    button('Resend code')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('A new code may have been sent. Use the latest code you receive.');
+    });
+
+    expect(alert()).not.toContain('expired');
+  });
+
+  it('announces the refusal once while the countdown ticks outside the live region', async () => {
+    await mount(question('email-code'));
+    prompt.set(
+      question('email-code', {
+        failure: 'email-code-throttled',
+        resendAvailableAt: Date.now() + 27_000,
+      }),
+    );
+    await fixture.whenStable();
+    const announced: Element | null = dialog()?.querySelector('[role="alert"]') ?? null;
+    const before: string = announced?.textContent.trim() ?? '';
+    const mutations: MutationRecord[] = [];
+    const observer: MutationObserver = new MutationObserver((records: MutationRecord[]) => {
+      mutations.push(...records);
+    });
+    if (announced)
+      observer.observe(announced, { childList: true, characterData: true, subtree: true });
+
+    await elapse(5);
+    mutations.push(...observer.takeRecords());
+    observer.disconnect();
+
+    expect(throttleWait()?.textContent.trim()).toBe('Try again in 0:22.');
+    expect(announced?.textContent.trim()).toBe(before);
+    expect(mutations).toEqual([]);
+  });
+
+  it('empties the typed email code and says a new code may have been sent when a resend got no answer', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(0, 600);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123456');
+    requestEmailCode.mockImplementationOnce(async (): Promise<void> => {
+      prompt.update((current) => (current === null ? null : { ...current, pending: true }));
+      await fixture.whenStable();
+      prompt.update((current) =>
+        current === null ? null : { ...current, pending: false, failure: 'email-code-unconfirmed' },
+      );
+    });
+
+    button('Resend code')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('A new code may have been sent. Use the latest code you receive.');
+    });
+    await fixture.whenStable();
+
+    expect(field('reauthentication-email-code').value).toBe('');
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(field('reauthentication-email-code'));
+    });
   });
 
   it('falls back to the generic throttling message when the gateway gives no wait', async () => {

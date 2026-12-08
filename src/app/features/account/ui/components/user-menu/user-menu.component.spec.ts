@@ -380,6 +380,32 @@ describe('UserMenu', () => {
     });
   });
 
+  it('names each status by its label and describes it with its hint', async () => {
+    await openMenu();
+    item('Status').click();
+    await fixture.whenStable();
+
+    const radios: HTMLElement[] = Array.from(
+      document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
+    );
+    const described: string[] = radios.map((radio: HTMLElement): string => {
+      const id: string | null = radio.getAttribute('aria-describedby');
+      return id === null ? '' : (document.getElementById(id)?.textContent.trim() ?? '');
+    });
+    expect(radios.map((radio: HTMLElement) => radio.hasAttribute('title'))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(described).toEqual([
+      'You appear online',
+      'Notifications paused',
+      'You appear away',
+      'Signed in, but shown offline',
+    ]);
+  });
+
   it('opens the account sections of the current organization', async () => {
     await openMenu();
 

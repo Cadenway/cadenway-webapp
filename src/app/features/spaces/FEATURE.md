@@ -390,9 +390,10 @@ for a text).
   previous one) and only focuses a menu or calendar cell: nothing opens on focus alone, so a
   keyboard user crosses the row without popups. A menu or the calendar opens on the cell's own
   click, Enter or F2, which hands the focus from the cell to its editor (`activatedFromCell`), or
-  on Enter, Space, F2 or a click on the focused editor. Inside the calendar, Tab and Shift + Tab
-  move between its controls in document order (the panel, rendered in the cell, keeps them from
-  the table); Escape closes it and returns the focus to the cell. Read-only lists expose task details and personal or clipboard actions in the
+  on Enter, Space, F2 or a click on the focused editor. The calendar opens with the focus on its
+  active day (`cw-calendar [initialFocus]`), and Tab and Shift + Tab move between its controls in
+  document order (the table's editor ignores the keys of an overlay rendered in its cell); Escape
+  closes it and returns the focus to the cell. Read-only lists expose task details and personal or clipboard actions in the
   context menu. Typed values and dates go through `ViewTaskWritesStore.updateFields`
   (`If-Match`) with a toast and `Undo`; the
   reader shows the name and the due date at once, `SheetViewStore.editFacts` the estimate and the
@@ -424,11 +425,6 @@ for a text).
     pending until it succeeds. Until a list-level aggregate exists, `Time spent` does not sort and its
     footer sum shows only once every row's summary is read (rows never rendered are never read).
     `spentMinutes` on `TaskSummary` (contracts, then task-service from time entries) is the fix.
-  - The calendar opens with the focus on its first control (`Previous month`), not on the
-    selected day as in the mockup (`tblPopDue`): `cw-popover` focuses its `[cdkFocusInitial]` or
-    first tabbable element and cannot hand the initial focus to `CwCalendar.focus()`, and the
-    calendar cannot mark its tab-stop day as the initial focus. A design-system input for either
-    (for example `cw-calendar focusInitial`) is the fix; `SheetDueEditor` then sets it on its calendar.
   - No realtime notice covers custom field definitions or time entries (G13).
 
 | Unit                                                                                 | Reason                                          |
