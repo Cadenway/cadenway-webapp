@@ -259,10 +259,40 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   The brick draws only links between scheduled tasks with bars in the visible range, including
   milestones, and marks overlapping schedules while the blocking task is open. The chart applies
   Task's `isClosedStatus` rule to the displayed status, including pending changes. A done or
-  cancelled blocker keeps its link and skips the warning. A reload follows relevant task
-  and list notices, the task detail closing or confirming a change, and the tab becoming visible
-  again. If the read fails, the chart stays usable and its dependency warning offers a separate
-  `Retry`. A read stopped after 50 pages says that only part of the list's dependencies are shown.
+  cancelled blocker keeps its link and skips the warning. If the read fails, the chart stays
+  usable and its dependency warning offers a separate `Retry`. A read stopped after 50 pages says
+  that only part of the list's dependencies are shown. Read rules (`GanttViewStore`):
+  - No read runs while `Hide dependencies` is on (the toggle and the chart menu); hiding aborts
+    the read in flight and drops its edges, and showing them reads once, so a toggle never
+    leaves edges older than the moment they were shown.
+  - While shown, a read starts on a list notice that can touch the edges (`list.tasks-changed.v1`
+    of the list, `task.updated.v1` with `dependencies` among the changed fields), on
+    `TaskDetailOpener.dependenciesChanged` and on `TaskDetailOpener.changed` (an `Undo` restored
+    a task). `dependenciesChanged` is emitted, once, when a task detail session that wrote
+    something able to change the edges closes or gives way (see Task's `FEATURE.md`: a dependency
+    added or removed, a move into or out of a list, an archive, a deletion, each confirmed or of
+    unknown outcome, such as a lost answer, a timeout or a `5xx`), or at once for such a write
+    from the chart's own row menu and selection bar (`ViewTaskWritesStore`: a move, its `Undo`, a
+    deletion, its restore).
+  - Delivery assured: the store tracks whether no change by someone else can have been missed
+    since its last read. It is true only while the realtime connection is `connected`, the list's
+    room is joined (`RealtimeConnection.joined`, from the join acknowledgement on) and its watch
+    has not failed, without interruption, and a read that began after that point has completed
+    (a failed read clears it). Any other status, a failed room watch, a reconnection, the first
+    connection (until the room is joined and a read then completes) or a missing connection
+    ends it. While assured, a task detail closing without a write and a tab returning after
+    less than 30 s read nothing. While not assured, every task detail close and every tab return
+    reads, as before; the realtime connection absent or disabled therefore reads on each. Each
+    time the delivery becomes assured (the room joined after a connection or a reconnection) one
+    read follows, which also closes the gap before the join: with a healthy connection a page
+    opens with two reads, the second about a second after the first. A tab returning after 30 s
+    or more always reads once.
+  - The triggers share one 1 s window (`auditTime`): a burst of notices, writes and a tab return
+    gives one read, started when the window ends.
+  - One read runs at a time. A trigger during a read queues a single new read for when it
+    settles (a request issued after the change cannot be older than it); a read left behind by
+    another list or organization, or by hiding the dependencies, is aborted and its late answer
+    is dropped, so an older answer never replaces a newer one.
 - Empty: a read without a task keeps the grid down to the chart's bottom and centres the
   `ganttEmpty` template over it (`cw-timeline`'s `emptyTemplate`, a mockup-style `cw-empty`):
   `No task matches the search or the filters.` and `Clear filters` (search, filters and

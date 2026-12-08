@@ -333,6 +333,17 @@ export class RealtimeConnection {
   private readonly reconnects: Subject<void> = new Subject<void>();
 
   /**
+   * Property joins
+   *
+   * @description
+   * Local keys of the rooms the gateway acknowledged a join of, once per acknowledgement.
+   *
+   * @type {Subject<string>}
+   * @readonly
+   */
+  private readonly joins: Subject<string> = new Subject<string>();
+
+  /**
    * Property seen
    *
    * @description
@@ -716,6 +727,31 @@ export class RealtimeConnection {
   }
 
   /**
+   * Method joined
+   *
+   * @description
+   * Tells when a watched room is joined: at once when it already is, then after each later
+   * acknowledged join (the first one, or the rejoin after a reconnection). Notices published
+   * before the join are never delivered, so a consumer that must not miss a change reads again
+   * when this emits. Nothing is emitted for a room nobody watches or whose join was refused.
+   *
+   * @param {RealtimeRoom} room - The room watched.
+   * @returns {Observable<void>} One emission per join of the room.
+   */
+  public joined(room: RealtimeRoom): Observable<void> {
+    const key: string = room.kind === 'task' ? `task:${room.taskKey}` : `list:${room.listId}`;
+    return new Observable<void>((subscriber) => {
+      if (this.rooms.get(key)?.joined) subscriber.next();
+      const subscription: Subscription = this.joins.subscribe((joined: string): void => {
+        if (joined === key) subscriber.next();
+      });
+      return () => {
+        subscription.unsubscribe();
+      };
+    });
+  }
+
+  /**
    * Method setPresence
    *
    * @description
@@ -966,6 +1002,7 @@ export class RealtimeConnection {
         if (generation !== this.generation) return;
         entry.joined = joining;
         operation = null;
+        if (joining) this.joins.next(key);
       } catch (error: unknown) {
         if (generation !== this.generation) return;
         if (
@@ -1297,6 +1334,7 @@ export class RealtimeConnection {
     this.memberStatusMessages.complete();
     this.ownStatusMessages.complete();
     this.reconnects.complete();
+    this.joins.complete();
   }
   // #endregion
 }

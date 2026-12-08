@@ -221,7 +221,15 @@ describe('GanttViewPage', () => {
         { provide: TaskActionsApi, useValue: { bulk: vi.fn(), restore: vi.fn(), remind: vi.fn() } },
         { provide: TaskApi, useValue: { changeStatus: vi.fn(() => of()), read: vi.fn() } },
         { provide: CwToastService, useValue: toasts },
-        { provide: RealtimeConnection, useValue: { watch: () => of() } },
+        {
+          provide: RealtimeConnection,
+          useValue: {
+            watch: () => of(),
+            joined: () => of(),
+            status: signal('disabled'),
+            reconnected: of(),
+          },
+        },
         {
           provide: WORKSPACE_CONTEXT,
           useValue: {
