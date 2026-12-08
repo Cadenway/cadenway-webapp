@@ -140,10 +140,10 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * A refused answer shows its reason under the field (wrong password or code with the attempts
  * left, 15-minute lockout, gateway unavailable), empties only the field that was refused and
  * focuses it again: with the combined challenge, a wrong authenticator code keeps the email code,
- * which Identity still holds as valid. `Resend code` counts down to the receipt's
- * `resendAvailableAt`; once the code's `expiresAt` passed, or Identity refuses it as expired, the
- * dialog says so and `Resend code` is available. A throttled request shows the wait the gateway
- * gave. Closing it (`Cancel`, Escape, the close button) cancels the waiting operation. It is a
+ * which Identity still holds as valid. `Resend code` counts down to the latest `resendAvailableAt`
+ * the gateway gave (the receipt's, or the wait of a throttled request), expired code or not. One
+ * message is shown, by precedence: lockout, throttling wait, expired email code (its `expiresAt`
+ * passed, or Identity refused it as expired), then the refusal of a field. Closing it (`Cancel`, Escape, the close button) cancels the waiting operation. It is a
  * settings shell `overlays` contribution.
  */
 @Component({
@@ -360,22 +360,26 @@ export class ReauthenticationDialog {
    * Property resendDisabled
    *
    * @description
-   * Whether `Resend code` waits: while a request runs, and until `resendAvailableAt` unless the
-   * code expired, which makes a new one the only way on.
+   * Whether `Resend code` waits: while a request runs, and until the latest `resendAvailableAt`
+   * the gateway gave (the receipt's, or the wait of a throttled request), whether or not the code
+   * expired.
    *
    * @type {Signal<boolean>}
    * @readonly
    */
   protected readonly resendDisabled: Signal<boolean> = computed(
-    (): boolean => this.prompt()?.pending === true || (this.resendIn() > 0 && !this.emailExpired()),
+    (): boolean => this.prompt()?.pending === true || this.resendIn() > 0,
   );
 
   /**
    * Property shownFailure
    *
    * @description
-   * The refusal the dialog explains: the prompt's own, or the expiry of the email code once its
-   * time passed; a throttling is not shown once its wait is over.
+   * The one explanation the dialog shows, chosen by precedence: the lockout, then the throttling
+   * while its wait runs (or when the gateway gave none), then the expiry of the email code, then
+   * the refusal of a field (wrong password or code, unavailable gateway). A throttling whose wait
+   * is over is not shown. An expired code takes precedence over the refusal of an earlier
+   * answer, which no longer helps the person.
    *
    * @type {Signal<ReauthenticationFailure | null>}
    * @readonly
@@ -384,9 +388,15 @@ export class ReauthenticationDialog {
     (): ReauthenticationFailure | null => {
       const prompt: ReauthenticationPrompt | null = this.prompt();
       const failure: ReauthenticationFailure | null = prompt?.failure ?? null;
-      if (failure === null) return this.emailExpired() ? 'email-code-expired' : null;
-      const waitOver: boolean = prompt?.resendAvailableAt !== null && this.resendIn() === 0;
-      return failure === 'email-code-throttled' && waitOver ? null : failure;
+      if (failure === 'locked') return failure;
+      if (
+        failure === 'email-code-throttled' &&
+        (this.resendIn() > 0 || prompt?.resendAvailableAt === null)
+      ) {
+        return failure;
+      }
+      if (this.emailExpired()) return 'email-code-expired';
+      return failure === 'email-code-throttled' ? null : failure;
     },
   );
 

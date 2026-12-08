@@ -225,11 +225,7 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   spinner (`loading`) while the answer is checked and keeps focus. Only the refused field is
   emptied: with the email code and the authenticator code together, a wrong authenticator code
   keeps the email code (Identity keeps it valid) and a wrong email code keeps the authenticator
-  code. `Resend code` counts down to the receipt's `resendAvailableAt` (`Resend code in m:ss`,
-  the clock of `utils/resend-countdown`, shared with the email-change dialog); an email code past
-  its `expiresAt`, or refused as expired, shows `This email code has expired. Request a new
-code.` with `Resend code` available. A throttled request (`429 auth.code-throttled`) shows the
-  wait of `details.resendAvailableAt` and holds `Send code` until then. A `401` on `reauthenticate` cancels the waiting
+  code. `Resend code` is disabled, with `Resend code in m:ss` (the clock of `utils/resend-countdown`, shared with the email-change dialog), until the latest `resendAvailableAt` the gateway gave: the receipt's, or the `details.resendAvailableAt` of a throttled request (`429 auth.code-throttled`), which also holds `Send code`. An expired code does not lift that wait. The dialog shows one message, by precedence: the lockout, then the throttling (with its wait, or generic when the gateway gave none; not shown once its wait is over), then `This email code has expired. Request a new code.` (the code's `expiresAt` passed, or Identity refused it as expired; it takes precedence over the refusal of an earlier answer), then the refusal of a field (wrong password or code, unavailable gateway), then nothing. A `401` on `reauthenticate` cancels the waiting
   operations and opens `/login?next=<current address>`. A `403` with
   other methods (a password sent for an account with two-step verification) or
   `409 auth.two-step-not-enabled` switches what it asks for. Operations refused while it is open

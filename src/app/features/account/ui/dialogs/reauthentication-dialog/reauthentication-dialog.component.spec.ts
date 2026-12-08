@@ -515,6 +515,83 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     expect(requestEmailCode).toHaveBeenCalledOnce();
   });
 
+  it('keeps the new wait of a throttled resend after the code expired, then offers Resend code', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(30, 60);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    requestEmailCode.mockImplementationOnce((): Promise<void> => {
+      prompt.update((current) =>
+        current === null
+          ? null
+          : {
+              ...current,
+              failure: 'email-code-throttled',
+              resendAvailableAt: Date.now() + 45_000,
+            },
+      );
+      return Promise.resolve();
+    });
+    await elapse(60);
+    expect(alert()).toContain('This email code has expired. Request a new code.');
+    expect(button('Resend code')?.disabled).toBe(false);
+
+    button('Resend code')?.click();
+    await fixture.whenStable();
+
+    expect(button('Resend code in 0:45')?.disabled).toBe(true);
+    expect(alert()).toContain('A code was requested recently. Try again in 0:45.');
+    await elapse(44);
+    expect(button('Resend code in 0:01')?.disabled).toBe(true);
+    await elapse(1);
+    expect(button('Resend code')?.disabled).toBe(false);
+    expect(alert()).toContain('This email code has expired. Request a new code.');
+  });
+
+  it('shows the expiry over the refusal of an earlier wrong code', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(0, 60);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123456');
+    refuseNext({ failure: 'email-code-incorrect' });
+    button('Confirm')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('Incorrect or already used email code.');
+    });
+
+    await elapse(60);
+
+    expect(alert()).toContain('This email code has expired. Request a new code.');
+    expect(alert()).not.toContain('Incorrect');
+  });
+
+  it('shows the lockout over an expired code', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(0, 60);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123456');
+    refuseNext({ failure: 'locked' });
+    button('Confirm')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('Too many attempts.');
+    });
+
+    await elapse(60);
+
+    expect(alert()).toContain('Too many attempts.');
+  });
+
   it('keeps Resend code disabled while a code is requested', async () => {
     const delivery: ReauthenticationEmailDelivery = receipt(0, 600);
     await mount(
@@ -549,8 +626,8 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     expect(button('Resend code')?.disabled).toBe(false);
   });
 
-  it('offers Resend code at once when Identity refuses the code as expired', async () => {
-    const delivery: ReauthenticationEmailDelivery = receipt(20, 600);
+  it('offers Resend code once Identity refuses the code as expired and the wait is over', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(0, 600);
     await mount(
       question('email-code', {
         emailDelivery: delivery,

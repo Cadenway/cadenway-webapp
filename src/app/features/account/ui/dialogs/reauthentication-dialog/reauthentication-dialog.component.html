@@ -70,7 +70,7 @@
         [disabled]="resendDisabled()"
         (click)="requestEmailCode()"
       >
-        @if (resendIn() > 0 && !emailExpired()) {
+        @if (resendIn() > 0) {
           <ng-container i18n="@@account.reauthentication.email-resend-in"
             >Resend code in {{ resendWait() }}</ng-container
           >
