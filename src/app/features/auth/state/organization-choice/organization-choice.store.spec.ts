@@ -3,7 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
-import { LateCreation } from '../../services/late-creation/late-creation.service';
 import type {
   OrganizationChoice,
   ReceivedInvitation,
@@ -311,108 +310,6 @@ describe('OrganizationChoiceStore', () => {
     expect(store.lostLogo()).toBeNull();
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
     expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
-  });
-
-  it('says a creation without an answer is pending, then lists it with its lost logo once it settles late', async () => {
-    const studio: OrganizationChoice = {
-      ...lumen,
-      id: 'org-studio',
-      name: 'Studio Nord',
-      role: 'owner',
-    };
-    const listMine: Mock = vi
-      .fn()
-      .mockResolvedValueOnce([atelierNord])
-      .mockResolvedValue([studio, atelierNord]);
-    const store: OrganizationChoiceStore = await setup({ listMine });
-    const relay: LateCreation = TestBed.inject(LateCreation);
-    let answer: (created: OrganizationChoice | null) => void = () => undefined;
-    store.restoreCreated('user-camille', null);
-    relay.follow(
-      { accountId: 'user-camille', name: 'Studio Nord' },
-      new Promise<OrganizationChoice | null>((resolve) => {
-        answer = resolve;
-      }),
-    );
-    TestBed.tick();
-
-    expect(store.creationPending()).toEqual({ accountId: 'user-camille', name: 'Studio Nord' });
-    expect(store.lostLogo()).toBeNull();
-
-    // The creation store records the late success for the account, then the relay settles.
-    sessionStorage.setItem(CREATED_KEY, storedCreatedOrganization(studio, 'user-camille', NOW));
-    sessionStorage.setItem(LOGO_KEY, storedLostLogo(studio, 'user-camille', NOW));
-    answer(studio);
-    await vi.advanceTimersByTimeAsync(0);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-    TestBed.tick();
-
-    expect(store.creationPending()).toBeNull();
-    expect(listMine).toHaveBeenCalledTimes(2);
-    expect(store.choices()).toEqual([studio, atelierNord]);
-    expect(store.recovery()).toBeNull();
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-studio', name: 'Studio Nord' });
-    expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
-    expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
-  });
-
-  it('ends a pending creation on a late failure without reading the list again', async () => {
-    const listMine: Mock = vi.fn(() => Promise.resolve([atelierNord]));
-    const store: OrganizationChoiceStore = await setup({ listMine });
-    const relay: LateCreation = TestBed.inject(LateCreation);
-    let answer: (created: OrganizationChoice | null) => void = () => undefined;
-    store.restoreCreated('user-camille', null);
-    relay.follow(
-      { accountId: 'user-camille', name: 'Studio Nord' },
-      new Promise<OrganizationChoice | null>((resolve) => {
-        answer = resolve;
-      }),
-    );
-    TestBed.tick();
-    expect(store.creationPending()).not.toBeNull();
-
-    answer(null);
-    await vi.advanceTimersByTimeAsync(0);
-    TestBed.tick();
-
-    expect(store.creationPending()).toBeNull();
-    expect(listMine).toHaveBeenCalledOnce();
-    expect(store.recovery()).toBeNull();
-    expect(store.lostLogo()).toBeNull();
-  });
-
-  it('ends a pending creation once a read lists it, and ignores the creation of another account', async () => {
-    const studio: OrganizationChoice = {
-      ...lumen,
-      id: 'org-studio',
-      name: 'Studio Nord',
-      role: 'owner',
-    };
-    const listMine: Mock = vi
-      .fn()
-      .mockResolvedValueOnce([atelierNord])
-      .mockResolvedValue([studio, atelierNord]);
-    const store: OrganizationChoiceStore = await setup({ listMine });
-    const relay: LateCreation = TestBed.inject(LateCreation);
-    store.restoreCreated('user-camille', null);
-
-    relay.follow({ accountId: 'user-noah', name: 'Studio Nord' }, new Promise(() => undefined));
-    TestBed.tick();
-    expect(store.creationPending()).toBeNull();
-
-    relay.follow({ accountId: 'user-camille', name: 'Studio Nord' }, new Promise(() => undefined));
-    TestBed.tick();
-    expect(store.creationPending()).not.toBeNull();
-
-    store.reload();
-    await vi.advanceTimersByTimeAsync(0);
-    TestBed.tick();
-    await vi.advanceTimersByTimeAsync(0);
-    TestBed.tick();
-
-    expect(store.creationPending()).toBeNull();
-    expect(relay.pending()).toBeNull();
   });
 
   it('refuses an invitation after 6 seconds unless undone', async () => {

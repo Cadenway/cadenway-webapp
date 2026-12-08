@@ -207,16 +207,6 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   writes the recovery record (and the lost logo record, the session never moved) above, so the
   chooser offers the organization on a reload or a later visit, and its organizations read lists it
   anyway; a creation that did not happen leaves nothing.
-- The root `LateCreation` service relays that pending creation to the chooser open meanwhile.
-  Until the late answer arrives, `OrganizationChoiceStore.creationPending` makes the chooser say
-  `auth.organizations.creation-pending`, hides `No organization yet` and disables
-  `Create an organization`. `OrganizationCreateStore.create()` also refuses another creation for
-  the same account and settles it as `outcomeUnknown`, which opens the chooser. A late success
-  restores the recovery and lost-logo records and reads the organizations again, without a reload.
-  The lost logo is then said at once and forgotten from the tab. A late failure only ends the
-  pending state. A read that lists an owned organization under the submitted name ends it too: its
-  answer was lost, so the name is the only link. The relay lives in memory. After a reload, only
-  the records of a late success remain.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store

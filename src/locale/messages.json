@@ -987,7 +987,6 @@
     "auth.organizations.join-hint": " To join an existing organization, ask one of its administrators for an invitation. ",
     "auth.organizations.created-not-opened": "{$name} was created but could not be opened yet. Open it below to continue.",
     "auth.organizations.created-logo-lost": "The logo of {$name} was not saved: you can add it later from the organization settings.",
-    "auth.organizations.creation-pending": "{$name} may still be being created. It will appear here as soon as it is confirmed.",
     "auth.organizations.mfa-required": "This organization requires two-step verification.",
     "auth.organizations.gone": "This organization is no longer available. Refresh the list.",
     "auth.role.owner": "Owner",

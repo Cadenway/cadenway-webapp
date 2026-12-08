@@ -30,11 +30,6 @@
       }
     </div>
 
-    @if (creationPendingNotice(); as pendingNotice) {
-      <cw-alert role="status" data-testid="creation-pending">
-        <cw-alert-description id="org-creation-pending">{{ pendingNotice }}</cw-alert-description>
-      </cw-alert>
-    }
     @if (createdNotice(); as notice) {
       <cw-alert role="status" data-testid="created-not-opened">
         <cw-alert-description>{{ notice }}</cw-alert-description>
@@ -511,24 +506,10 @@
     </ng-template>
 
     <div class="flex flex-col gap-2 border-t border-border pt-4">
-      @if (store.creationPending() !== null) {
-        <button
-          cwButton
-          type="button"
-          variant="outline"
-          class="w-full"
-          disabled
-          aria-describedby="org-creation-pending"
-        >
-          <ng-icon name="phosphorPlusBold" aria-hidden="true" />
-          <span i18n="@@auth.organizations.create">Create an organization</span>
-        </button>
-      } @else {
-        <a cwButton variant="outline" class="w-full" routerLink="/organizations/new">
-          <ng-icon name="phosphorPlusBold" aria-hidden="true" />
-          <span i18n="@@auth.organizations.create">Create an organization</span>
-        </a>
-      }
+      <a cwButton variant="outline" class="w-full" routerLink="/organizations/new">
+        <ng-icon name="phosphorPlusBold" aria-hidden="true" />
+        <span i18n="@@auth.organizations.create">Create an organization</span>
+      </a>
       <p class="text-start text-xs text-muted-foreground" i18n="@@auth.organizations.join-hint">
         To join an existing organization, ask one of its administrators for an invitation.
       </p>

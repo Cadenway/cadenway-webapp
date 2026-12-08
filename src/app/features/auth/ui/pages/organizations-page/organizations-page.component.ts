@@ -306,30 +306,11 @@ export class OrganizationsPage {
   });
 
   /**
-   * Property creationPendingNotice
-   *
-   * @description
-   * Says that a creation which got no answer in time may still be under way, while
-   * `Create an organization` stays disabled so that it is not created twice, or null. Its late
-   * answer, or a read that lists it, ends it.
-   *
-   * @type {Signal<string | null>}
-   * @readonly
-   */
-  protected readonly creationPendingNotice: Signal<string | null> = computed((): string | null => {
-    const name: string | undefined = this.store.creationPending()?.name;
-    return name === undefined
-      ? null
-      : $localize`:@@auth.organizations.creation-pending:${name}:name: may still be being created. It will appear here as soon as it is confirmed.`;
-  });
-
-  /**
    * Property noOrganization
    *
    * @description
    * Whether a successful read shows no organization at all (none listed, no pending deletion, no
-   * recovery, no creation that may still be under way), which the chooser says above
-   * `Create an organization`.
+   * recovery), which the chooser says above `Create an organization`.
    *
    * @type {Signal<boolean>}
    * @readonly
@@ -339,7 +320,6 @@ export class OrganizationsPage {
       this.store.organizations.hasValue() &&
       this.store.choices().length === 0 &&
       this.store.recovery() === null &&
-      this.store.creationPending() === null &&
       this.scheduledOnly().length === 0,
   );
 

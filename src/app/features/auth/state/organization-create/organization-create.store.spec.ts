@@ -10,7 +10,6 @@ import type {
   OrganizationDraft,
 } from '../../models/organization/organization.interface';
 import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
-import { LateCreation } from '../../services/late-creation/late-creation.service';
 import { readStoredCreatedOrganization } from '../../utils/created-organization/created-organization.util';
 import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
 import { OrganizationCreateStore } from './organization-create.store';
@@ -209,57 +208,5 @@ describe('OrganizationCreateStore', () => {
     ).toEqual(studio);
     expect(storage.lostLogo()).not.toBeNull();
     sessionStorage.clear();
-  });
-
-  it('refuses a second creation while the first one may still be applied, and relays its late answer', async () => {
-    sessionStorage.clear();
-    let answer: (created: OrganizationChoice | null) => void = () => undefined;
-    const late: Promise<OrganizationChoice | null> = new Promise<OrganizationChoice | null>(
-      (resolve) => {
-        answer = resolve;
-      },
-    );
-    const create: Mock = vi.fn().mockRejectedValue(new CreationOutcomeUnknownError(20_000, late));
-    const store: OrganizationCreateStore = setup({ create });
-    const relay: LateCreation = TestBed.inject(LateCreation);
-
-    await store.create(draft);
-    expect(relay.pending()).toEqual({ accountId: 'account-camille', name: 'Studio Nord' });
-    await expect(store.create(draft)).resolves.toMatchObject({ ok: false, outcomeUnknown: true });
-    expect(create).toHaveBeenCalledOnce();
-
-    answer(studio);
-    await vi.waitFor(() => {
-      expect(relay.settled()).toEqual({ accountId: 'account-camille', created: studio });
-    });
-    expect(relay.pending()).toBeNull();
-    expect(TestBed.inject(AuthStorageService).createdOrganization()).not.toBeNull();
-    sessionStorage.clear();
-  });
-
-  it('ends the pending creation on a late failure and lets the person create again', async () => {
-    let answer: (created: OrganizationChoice | null) => void = () => undefined;
-    const late: Promise<OrganizationChoice | null> = new Promise<OrganizationChoice | null>(
-      (resolve) => {
-        answer = resolve;
-      },
-    );
-    const create: Mock = vi
-      .fn()
-      .mockRejectedValueOnce(new CreationOutcomeUnknownError(20_000, late))
-      .mockRejectedValue(new HttpErrorResponse({ status: 503 }));
-    const store: OrganizationCreateStore = setup({ create });
-    const relay: LateCreation = TestBed.inject(LateCreation);
-
-    await store.create(draft);
-    answer(null);
-    await vi.waitFor(() => {
-      expect(relay.settled()).toEqual({ accountId: 'account-camille', created: null });
-    });
-    expect(relay.pending()).toBeNull();
-    expect(TestBed.inject(AuthStorageService).createdOrganization()).toBeNull();
-
-    await expect(store.create(draft)).resolves.toMatchObject({ ok: false, outcomeUnknown: false });
-    expect(create).toHaveBeenCalledTimes(2);
   });
 });
