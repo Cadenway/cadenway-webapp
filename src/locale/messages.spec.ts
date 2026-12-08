@@ -98,47 +98,6 @@ function findCatalogProblems(source: Catalog, french: Catalog): readonly string[
 }
 
 /**
- * Constant BORROWED_IDS
- *
- * @description
- * Message ids a feature still borrows from another feature, each a known follow-up: the auth
- * creation stepper reads the onboarding stepper copy, the sheet due editor the task due copy and
- * the task menu the row menu copy of spaces. Shared `core.` labels are not borrowed.
- *
- * @type {ReadonlySet<string>}
- */
-const BORROWED_IDS: ReadonlySet<string> = new Set([
-  'auth > onboarding.wizard.stepper.current',
-  'auth > onboarding.wizard.stepper.done',
-  'auth > onboarding.wizard.stepper.error',
-  'auth > onboarding.wizard.stepper.of',
-  'auth > onboarding.wizard.stepper.optional',
-  'auth > onboarding.wizard.stepper.position',
-  'auth > onboarding.wizard.stepper.step',
-  'auth > onboarding.wizard.stepper.todo',
-  'auth > onboarding.wizard.steps',
-  'spaces > task.create.due-today',
-  'spaces > task.properties.due-next-month',
-  'spaces > task.properties.due-previous-month',
-  'task > spaces.bulk.assign',
-  'task > spaces.bulk.delete-action-one',
-  'task > spaces.rows.assign-me',
-  'task > spaces.rows.copy-key',
-  'task > spaces.rows.copy-link',
-  'task > spaces.rows.delete-many',
-  'task > spaces.rows.duplicate',
-  'task > spaces.rows.menu',
-  'task > spaces.rows.menu-many',
-  'task > spaces.rows.move',
-  'task > spaces.rows.open',
-  'task > spaces.rows.open-key',
-  'task > spaces.rows.priority',
-  'task > spaces.rows.remind',
-  'task > spaces.rows.remind-many',
-  'task > spaces.rows.status',
-]);
-
-/**
  * Function borrowedIds
  *
  * @description
@@ -162,8 +121,8 @@ function borrowedIds(): readonly string[] {
 }
 
 describe('Feature message ids', () => {
-  it('gives each feature its own ids, apart from the known borrowed ones', () => {
-    expect(borrowedIds().filter((entry: string): boolean => !BORROWED_IDS.has(entry))).toEqual([]);
+  it('gives each feature its own ids', () => {
+    expect(borrowedIds()).toEqual([]);
   });
 });
 
