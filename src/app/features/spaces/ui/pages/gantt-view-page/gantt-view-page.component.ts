@@ -430,7 +430,9 @@ export class GanttViewPage {
    * top-level tasks in their groups, each followed by its subtasks, indented, unless the view
    * shows subtasks apart; the subtasks of a folded parent left out; the statuses the space no
    * longer uses left out and the default status groups shown without a task while nothing
-   * narrows the view.
+   * narrows the view. A subtask whose parent is not read shows only when the read stopped at the
+   * cap (its parent may lie beyond it), as a top-level task: a filter matching a subtask but not
+   * its parent shows nothing, as in the `List` view.
    *
    * @type {Signal<GanttTimeline>}
    * @readonly
@@ -452,6 +454,7 @@ export class GanttViewPage {
                 .map((option: StatusOption): string => option.key)
             : [],
         shownEmpty: emptyGroupsShown(grouping, this.filtered()),
+        partial: this.tasks.truncated(),
       },
     );
   });

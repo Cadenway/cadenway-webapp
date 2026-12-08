@@ -370,6 +370,32 @@ describe('gantt-timeline util', () => {
     expect(emptyGroupsShown('priority', false)).toEqual([]);
   });
 
+  it('draws a subtask whose parent the read lacks only when the read stopped at the cap', () => {
+    const items: readonly ListTaskItem[] = [
+      shown(task('CAD-486', { parentKey: 'CAD-482', status: 'review', milestone: true })),
+      shown(task('CAD-488', { parentKey: 'CAD-486', status: 'done' })),
+      shown(task('CAD-483', { status: 'todo' })),
+    ];
+    const statuses: readonly { value: string; label: string }[] = [
+      { value: 'todo', label: 'To do' },
+      { value: 'review', label: 'In review' },
+      { value: 'done', label: 'Done' },
+    ];
+
+    const filtered: GanttTimeline = ganttTimelineOf(items, 'status', statuses, String, () => true);
+    expect(filtered.items.map((item) => item.id)).toEqual(['CAD-483']);
+
+    const capped: GanttTimeline = ganttTimelineOf(items, 'status', statuses, String, () => false, {
+      partial: true,
+    });
+    expect(capped.items.map((item) => [item.id, item.group, item.depth])).toEqual([
+      ['CAD-486', 'review', 0],
+      ['CAD-483', 'todo', 0],
+    ]);
+    expect([...capped.parents]).toEqual([['CAD-486', { open: false, count: 1 }]]);
+    expect(capped.groups.map((group) => group.id)).toEqual(['todo', 'review']);
+  });
+
   it('draws no subtask that points at another without a top-level task above them', () => {
     const nested: GanttTimeline = ganttTimelineOf(
       [

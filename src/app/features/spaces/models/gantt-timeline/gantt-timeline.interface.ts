@@ -113,6 +113,18 @@ export interface GanttGroupRules {
    * @readonly
    */
   readonly shownEmpty?: readonly string[];
+
+  /**
+   * Property partial
+   *
+   * @description
+   * Whether the read stopped at `LIST_TASKS_CAP`: a subtask whose parent the read does not hold
+   * is then drawn as a top-level task, since its parent may lie beyond the cap.
+   *
+   * @type {boolean | undefined}
+   * @readonly
+   */
+  readonly partial?: boolean;
   // #endregion
 }
 

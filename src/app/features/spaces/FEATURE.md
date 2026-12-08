@@ -231,8 +231,11 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   only the top-level tasks (the `List` view's `roots` level) are filed by their own status,
   priority or assignees; each is followed by its subtasks of the read, then theirs, indented up to
   `SUBTASK_DEPTH` (`utils/list-rows`, shared with `ListRowsStore`), in its group whatever their
-  own status, priority or assignees. A subtask whose top-level task is not drawn (filtered out,
-  or beyond the cap) is not drawn either. Since the read applies the view's filters at every
+  own status, priority or assignees. As in the `List` view, which reads only the top-level tasks
+  that match the filters, the search and `Milestones` (`App.dc.html` lines 6160 and 6203-6209), a
+  subtask whose parent is filtered out is not drawn, even when it matches. When the read stopped at
+  `LIST_TASKS_CAP`, a subtask whose parent the read lacks may have lost it to the cap: it is drawn as
+  a top-level task of its own groups, with its subtasks under it. Since the read applies the view's filters at every
   level, a filtered view shows under a parent only its subtasks that match, where the `List`
   view reads them all (`listSubtasks`). A parent with subtasks shows the `List`
   view's chevron (`Show the n subtasks of CAD-482`); its subtasks are folded by default

@@ -340,14 +340,20 @@ interface GroupedRows {
  * depth 0. When nesting, only the top-level tasks (no `parentKey`, the `List` view's `roots`
  * level) are filed by their own groups; each is followed by its subtasks of the read, then
  * theirs, up to `SUBTASK_DEPTH`, in its group whatever their own status, priority or assignees,
- * unless the parent is folded. A subtask whose top-level task is not drawn is not drawn either.
- * A group of `hidden` is left out with its top-level tasks.
+ * unless the parent is folded. A subtask whose top-level task is not drawn is not drawn either:
+ * the `List` view reads only the top-level tasks that match the view's filters, search and
+ * `Milestones`, so a matching subtask under a parent that does not match is not shown there either
+ * (`App.dc.html` lines 6160 and 6203-6209). When the read stopped at the cap (`partial`), a subtask
+ * whose parent the read does not hold may have lost it to the cap: it is filed as a top-level task
+ * by its own groups, with its own subtasks under it, so no task the read holds goes missing. A
+ * group of `hidden` is left out with its top-level tasks.
  *
  * @param {readonly ListTaskItem[]} items - The tasks as shown, in the read's order.
  * @param {GanttGrouping} grouping - What the groups follow.
  * @param {((taskKey: string) => boolean) | null} subtasksOpen - Whether a parent's subtasks show,
  * or null when subtasks show apart.
  * @param {ReadonlySet<string>} hidden - The groups left out.
+ * @param {boolean} partial - Whether the read stopped at the cap.
  * @returns {GroupedRows} The rows of each group.
  */
 function groupedRowsOf(
@@ -355,6 +361,7 @@ function groupedRowsOf(
   grouping: GanttGrouping,
   subtasksOpen: ((taskKey: string) => boolean) | null,
   hidden: ReadonlySet<string>,
+  partial: boolean,
 ): GroupedRows {
   const rows: Map<string, GroupRows> = new Map<string, GroupRows>();
   const met: string[] = [];
@@ -402,8 +409,12 @@ function groupedRowsOf(
     row.parents.set(key, { open, count: kids.length });
     if (open) for (const kid of kids) walk(row, kid, depth + 1);
   };
+  const keys: ReadonlySet<string> = new Set<string>(
+    items.map((item: ListTaskItem): string => item.task.key),
+  );
   for (const item of items) {
-    if (item.task.parentKey !== null) continue;
+    const parent: string | null = item.task.parentKey;
+    if (parent !== null && !(partial && !keys.has(parent))) continue;
     for (const group of shownGroups(item)) walk(rowsOf(group), item, 0);
   }
   return { rows, met };
@@ -445,7 +456,8 @@ function statusOfGroup(value: string): StatusKey | undefined {
  * @param {(value: string) => string} fallbackLabel - The name of a group the options lack.
  * @param {((taskKey: string) => boolean) | null} [subtasksOpen] - Whether a parent's subtasks
  * show under it, indented; null (the default) when subtasks show apart, as tasks.
- * @param {GanttGroupRules} [rules] - The groups left out and those shown without a task.
+ * @param {GanttGroupRules} [rules] - The groups left out, those shown without a task and whether
+ * the read stopped at the cap.
  * @returns {GanttTimeline} The timeline.
  */
 export function ganttTimelineOf(
@@ -457,7 +469,13 @@ export function ganttTimelineOf(
   rules: GanttGroupRules = {},
 ): GanttTimeline {
   const hidden: ReadonlySet<string> = new Set<string>(rules.hidden ?? []);
-  const grouped: GroupedRows = groupedRowsOf(items, grouping, subtasksOpen, hidden);
+  const grouped: GroupedRows = groupedRowsOf(
+    items,
+    grouping,
+    subtasksOpen,
+    hidden,
+    rules.partial ?? false,
+  );
   const parents: Map<string, GanttParent> = new Map<string, GanttParent>();
   const depths: Map<string, number> = new Map<string, number>();
   const timelineItems: CwTimelineItem[] = [];
