@@ -554,6 +554,16 @@ interface AuthFlowStoreInstance {
 }
 
 /**
+ * Constant FIRST_ORGANIZATION_PATH
+ *
+ * @description
+ * The first organization form, opened once an account's sign-up is verified.
+ *
+ * @type {string}
+ */
+const FIRST_ORGANIZATION_PATH: string = '/organizations/new?first=true';
+
+/**
  * Constant initialState
  *
  * @description
@@ -580,8 +590,11 @@ const initialState: AuthFlowState = {
  * pending challenge and the pending sign-up while the person moves between them. A session that
  * opens remembers its account on this device when `Stay signed in for 30 days` is ticked, clears the tab's
  * challenge token, and resolves the
- * destination: the `?next=` path, else `/<slug>` of the session's organization, else
- * `/organizations` when the person must still choose. A sign-in, a second step, an address
+ * destination: the `?next=` path, else `/<slug>` of the session's organization, else, for an
+ * account whose sign-up was just verified and that no invitation waits for, the first
+ * organization form (`/organizations/new?first=true`), else `/organizations`, where the person
+ * chooses, answers an invitation or creates an organization (the chooser never opens the creation
+ * on its own). A sign-in, a second step, an address
  * verification or a federated continuation not answered within the session lock's bound opens
  * only the session `AuthApi` proves it opened; otherwise it fails with `outcomeUnknown`, which no
  * screen shows as a refusal.
@@ -604,24 +617,36 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
       ) => {
         let finishing: Promise<SessionResult> | null = null;
 
-        const destination: () => Promise<string> = async (): Promise<string> => {
+        const destination: (signedUp: boolean) => Promise<string> = async (
+          signedUp: boolean,
+        ): Promise<string> => {
           const next: string | null = safeReturnUrl(storage.returnUrl());
           storage.keepReturnUrl(null);
           if (next !== null) return next;
           try {
             return workspacePath((await organizations.current()).slug);
           } catch {
+            if (!signedUp) return '/organizations';
+          }
+          try {
+            const invited: readonly unknown[] = await organizations.listReceivedInvitations();
+            return invited.length === 0 ? FIRST_ORGANIZATION_PATH : '/organizations';
+          } catch {
             return '/organizations';
           }
         };
 
-        const opened: (account: SignedInAccount) => Promise<SessionResult> = async (
+        const opened: (
           account: SignedInAccount,
+          signedUp?: boolean,
+        ) => Promise<SessionResult> = async (
+          account: SignedInAccount,
+          signedUp: boolean = false,
         ): Promise<SessionResult> => {
           if (store.rememberMe()) accounts.remember(account);
           storage.keepChallengeToken(null);
           patchState(store, { account, challenge: null, _challengeToken: null, _signUp: null });
-          return { kind: 'signed-in', destination: await destination() };
+          return { kind: 'signed-in', destination: await destination(signedUp) };
         };
 
         const settle: (outcome: () => Promise<SignInOutcome>) => Promise<SessionResult> = async (
@@ -807,7 +832,7 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
               api.verifySignUp(pending.email, code, pending.password),
             );
             return account.ok
-              ? opened(account.value)
+              ? opened(account.value, true)
               : { kind: 'failed', problem: account.problem };
           },
           resendSignUpCode(): Promise<StepResult> {

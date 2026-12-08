@@ -17,6 +17,17 @@ export type TwoStepMethod = 'authenticator-app' | 'security-key' | 'backup-code'
 export interface SignedInAccount {
   // #region Properties
   /**
+   * Property id
+   *
+   * @description
+   * Identifier of the account, scoping what the tab keeps for it (never shown nor remembered).
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly id: string;
+
+  /**
    * Property name
    *
    * @description

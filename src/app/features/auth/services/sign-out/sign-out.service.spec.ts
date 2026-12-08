@@ -36,22 +36,40 @@ describe('SignOut', () => {
     });
   });
 
+  it('forgets the organization the tab kept as created but not opened, and its lost logo', async () => {
+    sessionStorage.setItem('cadenway-created-organization', '{}');
+    sessionStorage.setItem('cadenway-created-logo-lost', '{}');
+    sessionStorage.setItem('cadenway-sign-in-return', '/atelier-nord');
+
+    await expect(TestBed.inject(SignOut).run()).resolves.toBe(true);
+
+    expect(sessionStorage.getItem('cadenway-created-organization')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-created-logo-lost')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-sign-in-return')).toBe('/atelier-nord');
+    sessionStorage.clear();
+  });
+
   it('stays on the page when the gateway refuses', async () => {
     signOut.mockRejectedValueOnce(new Error('unavailable'));
     localStorage.setItem('cadenway-recent-tasks:u1:o1', '[]');
+    sessionStorage.setItem('cadenway-created-organization', '{}');
 
     await expect(TestBed.inject(SignOut).run()).resolves.toBe(false);
     expect(navigateByUrl).not.toHaveBeenCalled();
     expect(localStorage.getItem('cadenway-recent-tasks:u1:o1')).toBe('[]');
+    expect(sessionStorage.getItem('cadenway-created-organization')).toBe('{}');
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   it('leaves locally without asking the gateway: forgets the recent tasks and opens the signed-out screen', async () => {
     localStorage.setItem('cadenway-recent-tasks:u1:o1', '[]');
     localStorage.setItem('cadenway-remembered-accounts', '[]');
+    sessionStorage.setItem('cadenway-created-organization', '{}');
 
     await TestBed.inject(SignOut).leaveLocally();
 
+    expect(sessionStorage.getItem('cadenway-created-organization')).toBeNull();
     expect(localStorage.getItem('cadenway-recent-tasks:u1:o1')).toBeNull();
     expect(localStorage.getItem('cadenway-remembered-accounts')).toBe('[]');
     localStorage.clear();

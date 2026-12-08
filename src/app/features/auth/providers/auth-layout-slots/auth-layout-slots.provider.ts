@@ -3,6 +3,7 @@ import type { SlotContribution, SlotFeature } from '@shared/layout-slot';
 
 import { RuntimeConfigStore } from '@core/config';
 
+import { CreationSignOut } from '../../ui/components/creation-sign-out/creation-sign-out.component';
 import { LegalLinks } from '../../ui/components/legal-links/legal-links.component';
 import { ThemeToggle } from '../../ui/components/theme-toggle/theme-toggle.component';
 
@@ -17,6 +18,25 @@ import { ThemeToggle } from '../../ui/components/theme-toggle/theme-toggle.compo
 export function withThemeToggle(): SlotFeature<SlotContribution> {
   return {
     useFactory: (): SlotContribution => ({ id: 'auth-theme', order: 20, component: ThemeToggle }),
+  };
+}
+
+/**
+ * Function withCreationSignOut
+ *
+ * @description
+ * Contributes `Sign out`, before the theme button, to the header actions of organization
+ * creation. The route providing it must also provide `OrganizationCreateStore`.
+ *
+ * @returns {SlotFeature<SlotContribution>} The contribution factory.
+ */
+export function withCreationSignOut(): SlotFeature<SlotContribution> {
+  return {
+    useFactory: (): SlotContribution => ({
+      id: 'auth-creation-sign-out',
+      order: 10,
+      component: CreationSignOut,
+    }),
   };
 }
 

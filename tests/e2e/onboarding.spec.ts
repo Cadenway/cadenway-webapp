@@ -274,6 +274,8 @@ async function stubGateway(page: Page, options: GatewayOptions = {}): Promise<Ga
       case 'GET /v1/organizations':
         return route.fulfill({ json: { items: created ? [atelierNord] : [], nextCursor: null } });
       case 'GET /v1/me/invitations':
+      case 'GET /v1/me/ownership-transfers':
+      case 'GET /v1/me/organization-deletions':
         return route.fulfill({ json: { items: [], nextCursor: null } });
       case 'POST /v1/organizations':
         created = true;
@@ -548,16 +550,121 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('the creation form cannot be left while its header signs out, then the sign-out completes', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  let releaseSignOut: () => void = () => undefined;
+  const signOutResponse = new Promise<void>((resolve) => {
+    releaseSignOut = resolve;
+  });
+  await page.route('**/v1/auth/sign-out', async (route) => {
+    await signOutResponse;
+    await route.fulfill({ status: 204 });
+  });
+
+  await page.goto('organizations/new');
+  const signOut = page.getByRole('banner').getByRole('button', { name: 'Sign out' });
+  const signOutRequest = page.waitForRequest('**/v1/auth/sign-out');
+  await signOut.click();
+  await signOutRequest;
+  await expect(signOut).toBeDisabled();
+  const back = page.getByRole('link', { name: 'My organizations' });
+  await expect(back).toHaveAttribute('aria-disabled', 'true');
+  // The header logo is an in-app link the route guard refuses while the sign-out runs.
+  await page.getByRole('link', { name: 'Cadenway, sign-in page' }).click();
+  await expect(page).toHaveURL(/\/organizations\/new$/);
+  await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
+  releaseSignOut();
+
+  await expect(page).toHaveURL(/\/logged-out\?reason=signed-out$/);
+});
+
+test('a failed creation header sign-out is cleared when opening the form again', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  await page.route('**/v1/auth/sign-out', (route) =>
+    route.fulfill(problem(503, 'upstream.unavailable')),
+  );
+
+  await page.goto('organizations/new');
+  await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
+  const failure = page.getByText('The session could not be closed. Try again.');
+  await expect(failure).toBeVisible();
+
+  await page.getByRole('link', { name: 'My organizations' }).click();
+  await page.getByRole('link', { name: 'Create an organization' }).click();
+  await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+});
+
 test('a new organization opens the assistant, which provisions the space and shows the checklist', async ({
   page,
 }) => {
   const gateway = await stubGateway(page, { creating: true, holdFirstDraft: true });
 
-  await page.goto('organizations/new');
-  await page.getByLabel('Organization name').fill('Atelier Nord');
-  await page.getByRole('button', { name: 'Create the organization' }).click();
+  await page.goto('organizations');
+  await expect(page.getByText('No organization yet')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Create an organization' })).toBeVisible();
+  await expect(page).toHaveURL(/\/organizations$/);
+  await page.goto('organizations/new?first=true');
+  await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'My organizations' })).toHaveCount(0);
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('button')).toHaveText(['Sign out', '']);
+  await expect(header.getByRole('button', { name: /^Switch to the/u })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  const organizationName = page.getByLabel('Organization name');
+  const continueCreation = page.getByRole('button', { name: 'Continue', exact: true });
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  const create = page.getByRole('button', { name: 'Create the organization', exact: true });
+  const teamSize = page.getByRole('radio', { name: /21–100/u });
+  const email = page.getByLabel('Email address', { exact: true });
+  const invitedEmail = 'nora.robert@ateliernord.fr';
+
+  await expect(create).toHaveCount(0);
+  await organizationName.fill('Atelier Nord');
+  await continueCreation.click();
+  await teamSize.click();
+  await continueCreation.click();
+  await email.fill(invitedEmail);
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible();
+  await expect(email).toHaveValue('');
+
+  await back.click();
+  await back.click();
+  await expect(organizationName).toHaveValue('Atelier Nord');
+  await continueCreation.click();
+  await expect(teamSize).toBeChecked();
+  await continueCreation.click();
+  await expect(page.getByText(invitedEmail, { exact: true })).toBeVisible();
+  const secondEmail = 'ines.robert@ateliernord.fr';
+  const thirdEmail = 'lumen@atelier.example';
+  await email.evaluate((input, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', text);
+    input.dispatchEvent(
+      new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }),
+    );
+  }, [invitedEmail.toUpperCase(), secondEmail, thirdEmail].join('\n'));
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText(secondEmail, { exact: true })).toBeVisible();
+  await expect(page.getByText(thirdEmail, { exact: true })).toBeVisible();
+  expect(gateway.calls).not.toContain('POST /v1/organizations');
+  expect(gateway.calls).not.toContain('POST /v1/invitations');
+  await create.click();
 
   await expect(page).toHaveURL(/\/atelier-nord\?onboarding=start$/);
+  expect(gateway.bodies.get('POST /v1/organizations')).toEqual([
+    {
+      name: 'Atelier Nord',
+      teamSize: '21-100',
+      primaryUse: 'product-engineering',
+      inviteEmails: [invitedEmail, secondEmail, thirdEmail],
+    },
+  ]);
   const wizard = page.getByTestId('onboarding-wizard');
   await expect(wizard.getByRole('heading', { name: 'Welcome to Atelier Nord' })).toBeVisible();
   // The launch is durable only once the first draft is saved: the parameter stays until then.

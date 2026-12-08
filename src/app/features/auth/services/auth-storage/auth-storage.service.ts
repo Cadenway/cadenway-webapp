@@ -32,13 +32,36 @@ const RETURN_KEY: string = 'cadenway-sign-in-return';
 const LINK_TOKEN_KEY: string = 'cadenway-invitation-link-token';
 
 /**
+ * Constant CREATED_ORGANIZATION_KEY
+ *
+ * @description
+ * `sessionStorage` key of the organization created while the session could not move to it.
+ *
+ * @type {string}
+ */
+const CREATED_ORGANIZATION_KEY: string = 'cadenway-created-organization';
+
+/**
+ * Constant LOST_LOGO_KEY
+ *
+ * @description
+ * `sessionStorage` key of the created organization whose chosen logo could not be uploaded.
+ *
+ * @type {string}
+ */
+const LOST_LOGO_KEY: string = 'cadenway-created-logo-lost';
+
+/**
  * Service AuthStorageService
  *
  * @description
  * What a sign-in must keep across a reload or a provider redirect, in this tab only
  * (`sessionStorage`, never a URL): the two-step challenge token, as the contract recommends, and
  * the path to open once signed in. Both are cleared when the session opens or the person starts
- * over. Storage the browser refuses leaves nothing behind.
+ * over. It also keeps the organization created while the session could not move to it, until
+ * the chooser lists it, it expires or the person signs out, and a logo lost by a creation, until
+ * the chooser has said so once. Storage the browser refuses leaves
+ * nothing behind.
  */
 @Service()
 export class AuthStorageService {
@@ -133,6 +156,68 @@ export class AuthStorageService {
    */
   public keepInvitationLinkToken(token: string | null): void {
     this.set(LINK_TOKEN_KEY, token);
+  }
+
+  /**
+   * Method createdOrganization
+   *
+   * @description
+   * The record of an organization created in this tab while the session could not move to it
+   * (see `storedCreatedOrganization`), kept so that a reload or a later visit of the chooser
+   * still offers it instead of the first organization form.
+   *
+   * @returns {string | null} The record, or null.
+   */
+  public createdOrganization(): string | null {
+    return this.get(CREATED_ORGANIZATION_KEY);
+  }
+
+  /**
+   * Method keepCreatedOrganization
+   *
+   * @description
+   * Keeps or forgets the record of the created organization; a sign-out forgets it.
+   *
+   * @param {string | null} record - The record, or null to forget it.
+   */
+  public keepCreatedOrganization(record: string | null): void {
+    this.set(CREATED_ORGANIZATION_KEY, record);
+  }
+
+  /**
+   * Method lostLogo
+   *
+   * @description
+   * The record of an organization created in this tab whose chosen logo could not be uploaded
+   * (see `storedLostLogo`), kept until the chooser has said so once.
+   *
+   * @returns {string | null} The record, or null.
+   */
+  public lostLogo(): string | null {
+    return this.get(LOST_LOGO_KEY);
+  }
+
+  /**
+   * Method keepLostLogo
+   *
+   * @description
+   * Keeps or forgets the record of a lost logo; a sign-out forgets it.
+   *
+   * @param {string | null} record - The record, or null to forget it.
+   */
+  public keepLostLogo(record: string | null): void {
+    this.set(LOST_LOGO_KEY, record);
+  }
+
+  /**
+   * Method forgetCreatedOrganization
+   *
+   * @description
+   * Forgets what the tab keeps of a creation: its recovery and its lost logo (a sign-out).
+   */
+  public forgetCreatedOrganization(): void {
+    this.set(CREATED_ORGANIZATION_KEY, null);
+    this.set(LOST_LOGO_KEY, null);
   }
 
   /**

@@ -50,7 +50,11 @@ describe('signInOutcome', () => {
   it('opens a session only for a 200 with a session', () => {
     expect(signInOutcome(new HttpResponse({ status: 200, body: signedIn }))).toEqual({
       kind: 'signed-in',
-      account: { name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' },
+      account: {
+        id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
+        name: 'Camille Martin',
+        email: 'camille.martin@ateliernord.fr',
+      },
     });
     expect(() => signInOutcome(new HttpResponse({ status: 202, body: signedIn }))).toThrow();
   });

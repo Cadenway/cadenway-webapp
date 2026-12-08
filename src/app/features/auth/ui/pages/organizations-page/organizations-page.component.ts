@@ -1,5 +1,6 @@
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, Location, NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
@@ -38,6 +39,7 @@ import type {
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
+import { SignOut } from '../../../services/sign-out/sign-out.service';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationChoiceStore } from '../../../state/organization-choice/organization-choice.store';
 import {
@@ -50,6 +52,11 @@ import {
   ReceivedTransfersStore,
   type ReceivedTransfersStoreInstance,
 } from '../../../state/received-transfers/received-transfers.store';
+import {
+  type CreatedOrganizationRecovery,
+  createdOrganizationOf,
+  withoutCreatedOrganization,
+} from '../../../utils/created-organization/created-organization.util';
 
 /**
  * Interface TransferNotice
@@ -135,7 +142,9 @@ interface DeletionNotice {
  * invitations addressed to it (`Accept`, `Refuse` with `Undo`), its organizations, `Create an
  * organization` and `Sign out`. Choosing an organization moves the session to it and
  * opens `/<slug>`. An invitation named by `?invitation=` stands out. A failed list shows
- * `This page could not be loaded` with `Retry`; a lost session returns to `/login`.
+ * `This page could not be loaded` with `Retry`; a lost session returns to `/login`. An
+ * account without organizations sees `No organization yet` above `Create an organization`: the
+ * chooser never opens the creation on its own (a new account goes there from its sign-up).
  *
  * An organization the person owns whose deletion is scheduled (its `deletion`, or listed by
  * `GET /v1/me/organization-deletions`) cannot be opened: its row says `Deletion scheduled for
@@ -221,6 +230,98 @@ export class OrganizationsPage {
    * @readonly
    */
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
+
+  /**
+   * Property signedOut
+   *
+   * @description
+   * Leaves the device once the session is closed: forgets the person's data and opens
+   * `/logged-out`, whether or not the chooser is still shown.
+   *
+   * @type {SignOut}
+   * @readonly
+   */
+  private readonly signedOut: SignOut = inject(SignOut);
+
+  /**
+   * Property location
+   *
+   * @description
+   * Replaces the history entry once the created organization is taken from it.
+   *
+   * @type {Location}
+   * @readonly
+   */
+  private readonly location: Location = inject(Location);
+
+  /**
+   * Property handedOver
+   *
+   * @description
+   * The organization the person has just created while the session could not move to it, and
+   * whether its chosen logo was lost, handed over once by the creation page in the navigation
+   * state, or null. The history entry is then rewritten without it; the creation page also keeps
+   * it in the tab's storage, which the store reads back after a reload or a later visit.
+   *
+   * @type {CreatedOrganizationRecovery | null}
+   * @readonly
+   */
+  private readonly handedOver: CreatedOrganizationRecovery | null = createdOrganizationOf(
+    this.router.currentNavigation()?.extras.state,
+  );
+
+  /**
+   * Property createdNotice
+   *
+   * @description
+   * Says that the created organization could not be opened yet, while it is offered as the
+   * recovery, or null.
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly createdNotice: Signal<string | null> = computed((): string | null => {
+    const name: string | undefined = this.store.recovery()?.name;
+    return name === undefined
+      ? null
+      : $localize`:@@auth.organizations.created-not-opened:${name}:name: was created but could not be opened yet. Open it below to continue.`;
+  });
+
+  /**
+   * Property createdLogoNotice
+   *
+   * @description
+   * Says that the logo chosen for a created organization was not saved, or null. It does not
+   * depend on the recovery: it shows even when the organization is already listed, during the
+   * first visit of the chooser that shows it (the stored record is then forgotten).
+   *
+   * @type {Signal<string | null>}
+   * @readonly
+   */
+  protected readonly createdLogoNotice: Signal<string | null> = computed((): string | null => {
+    const name: string | undefined = this.store.lostLogo()?.name;
+    return name === undefined
+      ? null
+      : $localize`:@@auth.organizations.created-logo-lost:The logo of ${name}:name: was not saved: you can add it later from the organization settings.`;
+  });
+
+  /**
+   * Property noOrganization
+   *
+   * @description
+   * Whether a successful read shows no organization at all (none listed, no pending deletion, no
+   * recovery), which the chooser says above `Create an organization`.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly noOrganization: Signal<boolean> = computed(
+    (): boolean =>
+      this.store.organizations.hasValue() &&
+      this.store.choices().length === 0 &&
+      this.store.recovery() === null &&
+      this.scheduledOnly().length === 0,
+  );
 
   /**
    * Property signingOut
@@ -396,8 +497,9 @@ export class OrganizationsPage {
    * Property scheduledOnly
    *
    * @description
-   * The pending deletions of organizations the organization list does not show (a list read
-   * before the scheduling, or a release that leaves the owner's entry out), shown after it.
+   * The pending deletions of organizations neither the organization list nor the recovery shows
+   * (a list read before the scheduling, or a release that leaves the owner's entry out), shown
+   * after it; a recovered organization shows its own pending deletion in its row.
    *
    * @type {Signal<readonly OwnedOrganizationDeletion[]>}
    * @readonly
@@ -409,6 +511,7 @@ export class OrganizationsPage {
             .listed()
             .filter(
               (deletion: OwnedOrganizationDeletion) =>
+                deletion.organizationId !== this.store.recovery()?.id &&
                 !this.store
                   .choices()
                   .some((choice: OrganizationChoice) => choice.id === deletion.organizationId),
@@ -433,11 +536,24 @@ export class OrganizationsPage {
    * Constructor
    *
    * @description
-   * Returns to `/login` when a read or an action finds the session gone.
+   * Offers an organization just created (handed over now, or kept by the tab for the signed-in
+   * account) and says once that its logo was lost, then returns to `/login` when the session is
+   * gone. The chooser never opens the creation on its own.
    *
    * @constructor
    */
   public constructor() {
+    this.store.restoreCreated(this.flow.account()?.id ?? null, this.handedOver);
+    afterNextRender(() => {
+      if (this.handedOver !== null) {
+        this.location.replaceState(
+          this.location.path(),
+          '',
+          withoutCreatedOrganization(this.location.getState()),
+        );
+      }
+      if (this.store.lostLogo() !== null) this.store.acknowledgeLostLogo();
+    });
     effect(() => {
       if (
         this.store.loadProblem()?.status === 401 ||
@@ -449,7 +565,6 @@ export class OrganizationsPage {
     });
   }
   // #endregion
-
   // #region Methods
   /**
    * Method plan
@@ -462,6 +577,19 @@ export class OrganizationsPage {
    */
   protected plan(key: string): string {
     return this.plans[key] ?? key;
+  }
+
+  /**
+   * Method roleOf
+   *
+   * @description
+   * Label of the person's role in an organization.
+   *
+   * @param {OrganizationChoice} organization - The organization.
+   * @returns {string} The role label.
+   */
+  protected roleOf(organization: OrganizationChoice): string {
+    return this.roles[organization.role];
   }
 
   /**
@@ -577,7 +705,10 @@ export class OrganizationsPage {
    * @returns {boolean} Whether it shows `New`.
    */
   protected isNew(organization: OrganizationChoice): boolean {
-    return this.store.joined().some((item: OrganizationChoice) => item.id === organization.id);
+    return (
+      this.store.recovery()?.id === organization.id ||
+      this.store.joined().some((item: OrganizationChoice) => item.id === organization.id)
+    );
   }
 
   /**
@@ -692,7 +823,8 @@ export class OrganizationsPage {
    * Method signOut
    *
    * @description
-   * Closes the session and opens `/logged-out`.
+   * Closes the session, then forgets the person's device data and opens `/logged-out` through
+   * `SignOut.leaveLocally()`, even when the chooser closed meanwhile.
    *
    * @returns {Promise<void>} Resolves once handled.
    */
@@ -706,9 +838,7 @@ export class OrganizationsPage {
       this.signOutFailed.set(true);
       return;
     }
-    if (!this.destroyRef.destroyed) {
-      await this.router.navigateByUrl('/logged-out?reason=signed-out', { replaceUrl: true });
-    }
+    await this.signedOut.leaveLocally();
   }
   // #endregion
 }

@@ -406,7 +406,8 @@ test('sign-up verifies the address with its code', async ({ page }) => {
   await typeCode(page, 'Verification code', '654321');
   await page.getByRole('button', { name: 'Confirm my address' }).click();
 
-  await expect(page).toHaveURL(/\/organizations$/);
+  // A new account that no invitation waits for goes straight to its first organization.
+  await expect(page).toHaveURL(/\/organizations\/new\?first=true$/);
   expect(gateway.bodies.get('POST /v1/auth/sign-up/verification')).toEqual([
     { email, code: '654321', password: 'atelier-nord-2026' },
   ]);

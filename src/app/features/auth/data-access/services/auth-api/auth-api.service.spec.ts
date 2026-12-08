@@ -163,7 +163,11 @@ describe('AuthApi', () => {
     http().expectOne('/v1/auth/sign-in').flush(signedIn);
     await expect(second).resolves.toEqual({
       kind: 'signed-in',
-      account: { name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' },
+      account: {
+        id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
+        name: 'Camille Martin',
+        email: 'camille.martin@ateliernord.fr',
+      },
     });
   });
 
@@ -287,6 +291,7 @@ describe('AuthApi', () => {
     });
     request.flush(signedIn);
     await expect(result).resolves.toEqual({
+      id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
       name: 'Camille Martin',
       email: 'camille.martin@ateliernord.fr',
     });
@@ -478,7 +483,11 @@ describe('AuthApi', () => {
 
       await expect(signIn).resolves.toEqual({
         kind: 'signed-in',
-        account: { name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' },
+        account: {
+          id: '019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30',
+          name: 'Camille Martin',
+          email: 'camille.martin@ateliernord.fr',
+        },
       });
     });
 

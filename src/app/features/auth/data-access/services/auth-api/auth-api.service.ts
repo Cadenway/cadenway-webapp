@@ -652,7 +652,7 @@ export class AuthApi {
     const user: SignedIn['user'] = await firstValueFrom(
       this.auth.getCurrentUser({ cache: 'no-store' }),
     );
-    return { name: user.name, email: user.email };
+    return { id: user.id, name: user.name, email: user.email };
   }
 
   /**
@@ -678,7 +678,7 @@ export class AuthApi {
       if (readProblem(error)?.status !== 401) throw error;
       return null;
     }
-    return { name: user.name, email: user.email };
+    return { id: user.id, name: user.name, email: user.email };
   }
 
   /**
@@ -800,7 +800,7 @@ export class AuthApi {
           .pipe(timeout({ first: SESSION_READ_BOUND_MS })),
         signal,
       );
-      return { name: user.name, email: user.email };
+      return { id: user.id, name: user.name, email: user.email };
     } catch (error: unknown) {
       signal.throwIfAborted();
       return readProblem(error)?.status === 401 ? null : undefined;

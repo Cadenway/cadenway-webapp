@@ -7,30 +7,31 @@ The public entry screens of the mockup (`Main`, `Otp`, `Mfa`, `Inscription`, `Mo
 SSO or e-mail code, the two-step challenge, sign-up and its address verification, the forgotten
 and reset password, the signed-out screen with the accounts remembered on the device, and the
 choice or creation of an organization. Auth owns the `AuthLayout` slot contributions it binds
-(theme button, legal links). Its ownership ends once a session has an organization: `/:org` and
-everything below it belong to `workspace`.
+(theme button, creation `Sign out`, legal links). Its ownership ends once a session has an
+organization: `/:org` and everything below it belong to `workspace`.
 
 ## Routes
 
-`AUTH_ROUTES`, mounted at `''` by `APP_ROUTES`. Its root route loads `AuthLayout`; a path none of
-its children matches falls through to the next application route.
+`AUTH_ROUTES`, mounted at `''` by `APP_ROUTES`. Two branches of its root route load `AuthLayout`
+and bind its slots: `/organizations/new` and every other screen. A path neither branch matches
+falls through to the next application route.
 
-| Path                       | Screen                                                            | Guard            |
-| -------------------------- | ----------------------------------------------------------------- | ---------------- |
-| `/login`                   | Configured providers, company SSO entry, password, e-mail code    |                  |
-| `/login/sso`               | Work address checked with `discoverSignInMethods`                 |                  |
-| `/login/code`              | E-mail code sign-in (`Otp`, sign-in usage)                        |                  |
-| `/login/two-step`          | Two-step challenge: app, security key, backup code                |                  |
-| `/signup`                  | Account creation                                                  |                  |
-| `/signup/verify`           | Address verification (`Otp`, verification usage)                  |                  |
-| `/forgot`                  | Reset link request                                                |                  |
-| `/reset#token=…`           | New password from the e-mail link                                 |                  |
-| `/logged-out?reason=`      | `signed-out` (default), `expired` or `all-devices`                |                  |
-| `/organizations`           | Organizations and received invitations; `?invitation=` stands out | `requireSession` |
-| `/organizations/new`       | Organization creation                                             | `requireSession` |
-| `/invite/link#token=…`     | Join page of a reusable invitation link                           |                  |
-| `/invite/:invitationId`    | E-mail invitation link; renders nothing                           | `openInvitation` |
-| `/auth/federated/continue` | Provider return imposed by the gateway                            |                  |
+| Path                       | Screen                                                            | Guard                                        |
+| -------------------------- | ----------------------------------------------------------------- | -------------------------------------------- |
+| `/login`                   | Configured providers, company SSO entry, password, e-mail code    |                                              |
+| `/login/sso`               | Work address checked with `discoverSignInMethods`                 |                                              |
+| `/login/code`              | E-mail code sign-in (`Otp`, sign-in usage)                        |                                              |
+| `/login/two-step`          | Two-step challenge: app, security key, backup code                |                                              |
+| `/signup`                  | Account creation                                                  |                                              |
+| `/signup/verify`           | Address verification (`Otp`, verification usage)                  |                                              |
+| `/forgot`                  | Reset link request                                                |                                              |
+| `/reset#token=…`           | New password from the e-mail link                                 |                                              |
+| `/logged-out?reason=`      | `signed-out` (default), `expired` or `all-devices`                |                                              |
+| `/organizations`           | Organizations and received invitations; `?invitation=` stands out | `requireSession`                             |
+| `/organizations/new`       | Organization creation; `?first=true` hides the way back           | `requireSession`, `leaveWhenCreationSettled` |
+| `/invite/link#token=…`     | Join page of a reusable invitation link                           |                                              |
+| `/invite/:invitationId`    | E-mail invitation link; renders nothing                           | `openInvitation`                             |
+| `/auth/federated/continue` | Provider return imposed by the gateway                            |                                              |
 
 `/login?next=<path>` keeps an application path (checked by `safeReturnUrl`) to open after sign-in.
 `invite/link` is declared before `invite/:invitationId`: an invitation id is a UUID, `link` never is
@@ -50,7 +51,8 @@ short; `SessionMutation`, which runs a session mutation under that lock behind t
 fence, and `SessionUnconfirmedError`, the fence's refusal; and `SignOut`, which closes the session under that lock and opens
 `/logged-out?reason=signed-out` with a replacing navigation (the account menu and the command
 palette use it; a refusal resolves `false` and leaves the page as it was). `SignOut.leaveLocally()`
-does the same on the device without the request: it forgets the person's device data and opens the
+does the same on the device without the request: it forgets the person's device data (the tab's
+record of a created organization not yet opened included) and opens the
 signed-out screen; Account calls it when the sign-out request fails after the account's deletion
 was scheduled, whose session the gateway already ended.
 
@@ -62,7 +64,7 @@ was scheduled, whose session the gateway already ended.
   `OrganizationDeletionService` (`listOwnedOrganizationDeletions`, `cancelOrganizationDeletion`),
   `ProfileMediaService`, `SignInProvidersService.listEnabledSignInProviders`)
   through `data-access/`; `@simplewebauthn/browser` for the security key.
-- `@layouts/auth-layout` and `@layouts/auth-layout/providers` (root route only), `@core/theme`,
+- `@layouts/auth-layout` and `@layouts/auth-layout/providers` (`auth.routes` only), `@core/theme`,
   `@core/config` (`siteUrl`), `@core/api` (`readProblem`), `@core/locale`
   (`LocaleService.remember()` before the login and SSO pages hand the browser to a
   provider, so the return to `/auth/federated/continue` keeps the locale; `LocaleService.current`,
@@ -151,21 +153,70 @@ was scheduled, whose session the gateway already ended.
   mutations).
 - A session that opens remembers its account (name and address only) in `localStorage` only when
   `Stay signed in for 30 days` (`auth.login.remember`) is ticked, then opens `?next=`, else `/<slug>` of the
-  session's organization, else `/organizations`. A reserved slug (`RESERVED_SLUGS` of
+  session's organization, else (a verified sign-up only) the first organization form, else
+  `/organizations`. A reserved slug (`RESERVED_SLUGS` of
   `@core/routing`) always opens `/organizations`.
 - The reset token is read from the URL fragment, then removed with a replacing navigation to
   `/reset`, so neither the address bar nor `router.url` keeps it; it is sent in bodies only.
 - `AuthFlowStore` is provided by the auth root route and destroyed by the router when the person
   leaves the auth screens (`withAutoCleanupInjectors`), which also clears the tab's challenge
-  token. `OrganizationChoiceStore` and `OrganizationCreateStore` are provided by their pages. A
+  token. `OrganizationChoiceStore` is provided by its page. A
   refused invitation waits 6 seconds for `Undo` (`auth.undo`) and is sent when the page closes.
 - A failed organization list or invitation list shows its own inline error with `Retry` (`auth.retry`),
   never an empty list.
-- `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header, sits at the top of the
-  chooser card: the header slots are bound once by the auth root route, so one screen cannot add
-  its own header action.
+- The chooser never opens the creation on its own. A verified sign-up (`/signup/verify`) that no
+  `?next=` path, organization or pending invitation claims opens `/organizations/new?first=true`,
+  whose form hides the link back to the chooser; a failed invitations read opens `/organizations`
+  instead. Any other session without an organization opens the chooser, whose successful empty read
+  shows `auth.organizations.empty-title` and `auth.organizations.empty-text` above `Create an
+organization`. `Organisations.dc.html` draws no empty chooser: this state reuses the page's own
+  `cw-empty` brick, without a second action.
+- When a creation succeeds but the session cannot move to the new organization, the creation page
+  keeps, in the tab's `sessionStorage` through `AuthStorageService`, a recovery record
+  (`cadenway-created-organization`: the signed-in account's id, the creation time and the
+  organization fields its chooser row needs) and, when a chosen logo could not be uploaded, a lost
+  logo record (`cadenway-created-logo-lost`: account id, creation time, organization id and name;
+  never the file). It then opens `/organizations` with the organization and the logo flag in the
+  router navigation state, never in the address. The chooser takes what is handed over, else the
+  stored records when they belong to the signed-in account and are less than 24 hours old (another
+  account's records are ignored, expired or unreadable ones forgotten), so a reload or a later
+  visit still offers the organization. It rewrites the history entry without the navigation state
+  (back and forward cannot replay it).
+- The organization is a transient `OrganizationChoiceStore.recovery`, never merged into `joined`,
+  shown with `auth.organizations.created-not-opened`: its card shows above the list, also above a
+  failed list and its `Retry`, until a successful organizations read lists it, which forgets its
+  record; from then on only the listed record shows, its scheduled deletion and `Cancel deletion`
+  included. A recovered organization whose deletion the owner's pending deletions list (scheduled
+  from another session) shows as that scheduled row, with `Cancel deletion` and no way to open
+  it, and is left out of the deletions shown after the list. Opening the card retries the switch's `404` like a joined organization. The mockup has
+  no dismissal for it, so there is none.
+- The lost logo (`OrganizationChoiceStore.lostLogo`) does not depend on the recovery nor the reads:
+  `auth.organizations.created-logo-lost` names the organization even when the first read already
+  lists it. It counts as seen once the chooser has rendered it: its record is then forgotten, and it
+  stays on screen for that visit only. A sign-out (`SignOut.leaveLocally()`) forgets both records.
+- While the creation request or the header's `Sign out` runs, `My organizations` is disabled and
+  the route's `leaveWhenCreationSettled` (`canDeactivate`) refuses any navigation away from the
+  form (the logo, Back, a typed address). Leaving would drop the route's `OrganizationCreateStore`:
+  coming back could then start a second creation while the first may still move the session, or a
+  creation in the middle of the sign-out. Leaving works again once the request settled.
+- `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
+  the theme button, is a header action of `/organizations/new`: that route binds its own layout
+  slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store
+  refuses a sign-out during a creation and a creation during a sign-out, and the person cannot
+  leave the form while either runs. A successful sign-out forgets the device data and opens the
+  signed-out screen; a failed one shows `auth.organizations.sign-out-failed` on the form and is gone when
+  the form opens again. The chooser shares the other screens' slots, so its `Sign out` sits at the
+  top of its card. It behaves the same way: success forgets the device data and opens the
+  signed-out screen even if the chooser closed meanwhile; failure keeps the person on the chooser
+  with `auth.organizations.sign-out-failed`.
 - A sign-up replaced by a newer one (`auth.sign-up-replaced`) returns to
   `/signup?reason=sign-up-replaced`.
+- Organization creation keeps a single draft across Organization, Team and Invitations. The
+  optional invitations are validated and deduplicated as they are added. Domain suggestions use
+  only addresses already in the draft. The last step submits the organization and optional Member
+  invitations together; the API may skip individual addresses. Address conflicts return to the
+  organization name and preserve the draft. The step layout is not drawn by `Organisations.dc.html`,
+  which shows one form; the fields, copy and team size cards follow it.
 - A creation opens `/<slug>?onboarding=start`, which asks Onboarding's assistant to open
   (`OrganizationCreateStore` builds it); a reserved slug opens `/organizations` without the
   parameter. A creation whose logo could not be uploaded adds `notice=logo-upload-failed` to the

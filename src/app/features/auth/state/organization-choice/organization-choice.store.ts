@@ -1,6 +1,14 @@
-import { inject, resource, type ResourceRef, type Signal, type Type } from '@angular/core';
+import {
+  computed,
+  inject,
+  resource,
+  type ResourceRef,
+  type Signal,
+  type Type,
+} from '@angular/core';
 import {
   patchState,
+  signalMethod,
   signalStore,
   withComputed,
   withHooks,
@@ -13,11 +21,19 @@ import { workspacePath } from '@core/routing';
 
 import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
+import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
 import type { AuthProblem } from '../../models/auth-problem/auth-problem.interface';
 import type {
   OrganizationChoice,
   ReceivedInvitation,
 } from '../../models/organization/organization.interface';
+import {
+  type CreatedOrganizationRecovery,
+  type LostLogo,
+  readStoredCreatedOrganization,
+  readStoredLostLogo,
+  type StoredForAccount,
+} from '../../utils/created-organization/created-organization.util';
 
 /**
  * Constant UNDO_DELAY_MS
@@ -101,6 +117,30 @@ interface OrganizationChoiceState {
    * @readonly
    */
   readonly _answered: readonly string[];
+
+  /**
+   * Property _created
+   *
+   * @description
+   * An organization just created whose session switch failed, kept apart from the reads until a
+   * successful organizations read lists it; never merged into `joined`.
+   *
+   * @type {OrganizationChoice | null}
+   * @readonly
+   */
+  readonly _created: OrganizationChoice | null;
+
+  /**
+   * Property _lostLogo
+   *
+   * @description
+   * The organization just created whose chosen logo could not be uploaded, or null; independent
+   * of `_created` and of the reads.
+   *
+   * @type {LostLogo | null}
+   * @readonly
+   */
+  readonly _lostLogo: LostLogo | null;
   // #endregion
 }
 
@@ -144,6 +184,31 @@ interface OrganizationChoiceStoreInstance {
    * @readonly
    */
   readonly choices: Signal<readonly OrganizationChoice[]>;
+
+  /**
+   * Property recovery
+   *
+   * @description
+   * The organization just created whose switch failed (`restoreCreated`), while no successful
+   * organizations read lists it yet, or null. Once listed, the listed record, deletion included,
+   * is the only one shown and the recovery is forgotten for good, its stored record included.
+   *
+   * @type {Signal<OrganizationChoice | null>}
+   * @readonly
+   */
+  readonly recovery: Signal<OrganizationChoice | null>;
+
+  /**
+   * Property lostLogo
+   *
+   * @description
+   * The organization just created whose chosen logo could not be uploaded (`restoreCreated`), or
+   * null. It does not depend on the reads: the organization may already be listed.
+   *
+   * @type {Signal<LostLogo | null>}
+   * @readonly
+   */
+  readonly lostLogo: Signal<LostLogo | null>;
 
   /**
    * Property pendingInvitations
@@ -264,6 +329,32 @@ interface OrganizationChoiceStoreInstance {
   accept(invitation: ReceivedInvitation): Promise<void>;
 
   /**
+   * Method restoreCreated
+   *
+   * @description
+   * Offers, as the `recovery`, an organization the person has just created whose session switch
+   * failed, and as `lostLogo` one whose chosen logo could not be uploaded: what the navigation
+   * from the creation hands over, else the records the tab keeps for the signed-in account
+   * (`AuthStorageService`), which survive a reload or a later visit. A record of another account is
+   * ignored; an expired or unreadable one is forgotten. The recovery stays until a successful
+   * organizations read lists it; choosing it retries the switch's `404` like a joined one. It
+   * never stands for the listed record.
+   *
+   * @param {string | null} accountId - The signed-in account, or null when unknown.
+   * @param {CreatedOrganizationRecovery | null} handedOver - What the navigation handed over.
+   */
+  restoreCreated(accountId: string | null, handedOver: CreatedOrganizationRecovery | null): void;
+
+  /**
+   * Method acknowledgeLostLogo
+   *
+   * @description
+   * Forgets the stored lost logo once the chooser has said so: it stays in `lostLogo` for this
+   * visit only.
+   */
+  acknowledgeLostLogo(): void;
+
+  /**
    * Method refuse
    *
    * @description
@@ -298,6 +389,8 @@ const initialState: OrganizationChoiceState = {
   joined: [],
   refused: null,
   _answered: [],
+  _created: null,
+  _lostLogo: null,
 };
 
 /**
@@ -317,6 +410,7 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
       const api: OrganizationApi = inject(OrganizationApi);
       return {
         _api: api,
+        _storage: inject(AuthStorageService),
         organizations: resource({ loader: () => api.listMine() }),
         invitations: resource({ loader: () => api.listReceivedInvitations() }),
       };
@@ -342,6 +436,16 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
         const error: Error | undefined = store.organizations.error();
         return error === undefined ? null : authProblem(error.cause ?? error);
       },
+      recovery: (): OrganizationChoice | null => {
+        const created: OrganizationChoice | null = store._created();
+        if (created === null || !store.organizations.hasValue()) return created;
+        return store.organizations
+          .value()
+          .some((item: OrganizationChoice) => item.id === created.id)
+          ? null
+          : created;
+      },
+      lostLogo: (): LostLogo | null => store._lostLogo(),
       invitationsProblem: (): AuthProblem | null => {
         const error: Error | undefined = store.invitations.error();
         return error === undefined ? null : authProblem(error.cause ?? error);
@@ -384,7 +488,8 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           try {
             await store._api.choose(
               organization.id,
-              store.joined().some((item: OrganizationChoice) => item.id === organization.id),
+              store._created()?.id === organization.id ||
+                store.joined().some((item: OrganizationChoice) => item.id === organization.id),
             );
             patchState(store, { pendingId: null });
             return workspacePath(organization.slug);
@@ -415,6 +520,61 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
             });
           }
         },
+        restoreCreated(
+          accountId: string | null,
+          handedOver: CreatedOrganizationRecovery | null,
+        ): void {
+          const read: <T>(
+            stored: string | null,
+            parse: (stored: string, accountId: string, now: number) => StoredForAccount<T>,
+            forget: () => void,
+          ) => T | null = <T>(
+            stored: string | null,
+            parse: (stored: string, accountId: string, now: number) => StoredForAccount<T>,
+            forget: () => void,
+          ): T | null => {
+            if (stored === null || accountId === null) return null;
+            const kept: StoredForAccount<T> = parse(stored, accountId, Date.now());
+            if (kept === 'stale') forget();
+            return kept === 'stale' || kept === 'foreign' ? null : kept;
+          };
+          const created: OrganizationChoice | null = read(
+            store._storage.createdOrganization(),
+            readStoredCreatedOrganization,
+            () => {
+              store._storage.keepCreatedOrganization(null);
+            },
+          );
+          const lostLogo: LostLogo | null = read(
+            store._storage.lostLogo(),
+            readStoredLostLogo,
+            () => {
+              store._storage.keepLostLogo(null);
+            },
+          );
+          patchState(store, {
+            _created: handedOver?.organization ?? created,
+            _lostLogo:
+              handedOver?.logoLost === true
+                ? { organizationId: handedOver.organization.id, name: handedOver.organization.name }
+                : lostLogo,
+          });
+        },
+        acknowledgeLostLogo(): void {
+          store._storage.keepLostLogo(null);
+        },
+        _forgetListedCreated: signalMethod<readonly OrganizationChoice[] | null>(
+          (listed: readonly OrganizationChoice[] | null): void => {
+            const created: OrganizationChoice | null = store._created();
+            if (
+              created !== null &&
+              listed?.some((item: OrganizationChoice) => item.id === created.id) === true
+            ) {
+              patchState(store, { _created: null });
+              store._storage.keepCreatedOrganization(null);
+            }
+          },
+        ),
         refuse(invitation: ReceivedInvitation): void {
           flush();
           patchState(store, (state: OrganizationChoiceState) => ({
@@ -443,6 +603,13 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
       };
     }),
     withHooks({
+      onInit(store): void {
+        store._forgetListedCreated(
+          computed((): readonly OrganizationChoice[] | null =>
+            store.organizations.hasValue() ? store.organizations.value() : null,
+          ),
+        );
+      },
       onDestroy(store): void {
         store._flush();
       },

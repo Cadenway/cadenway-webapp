@@ -1,12 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
 import type {
   OrganizationChoice,
   OrganizationDraft,
 } from '../../models/organization/organization.interface';
+import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
 import { OrganizationCreateStore } from './organization-create.store';
 
 /**
@@ -50,16 +51,49 @@ const draft: OrganizationDraft = {
  * Provides the store with a faked organization API.
  *
  * @param {Partial<Record<keyof OrganizationApi, unknown>>} api - Faked operations.
+ * @param {() => Promise<StepResult>} [signOut] - The session operation.
  * @returns {OrganizationCreateStore} The store.
  */
-function setup(api: Partial<Record<keyof OrganizationApi, unknown>>): OrganizationCreateStore {
+function setup(
+  api: Partial<Record<keyof OrganizationApi, unknown>>,
+  signOut: () => Promise<StepResult> = vi.fn().mockResolvedValue({ ok: true, value: undefined }),
+): OrganizationCreateStore {
   TestBed.configureTestingModule({
-    providers: [OrganizationCreateStore, { provide: OrganizationApi, useValue: api }],
+    providers: [
+      OrganizationCreateStore,
+      { provide: OrganizationApi, useValue: api },
+      { provide: AuthFlowStore, useValue: { signOut } },
+    ],
   });
   return TestBed.inject(OrganizationCreateStore);
 }
 
 describe('OrganizationCreateStore', () => {
+  it('keeps the creation and a second sign-out blocked while closing the session', async () => {
+    let finish: ((result: StepResult) => void) | undefined;
+    const request: Promise<StepResult> = new Promise<StepResult>((resolve) => {
+      finish = resolve;
+    });
+    const signOut: Mock = vi.fn(() => request);
+    const create: Mock = vi.fn();
+    const store: OrganizationCreateStore = setup({ create }, signOut);
+    const closing: Promise<boolean> = store.signOut();
+
+    expect(store.signingOut()).toBe(true);
+    await expect(store.signOut()).resolves.toBe(false);
+    await expect(store.create(draft)).resolves.toMatchObject({ ok: false });
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
+
+    finish?.({
+      ok: false,
+      problem: { status: 503, code: 'upstream.unavailable', remainingAttempts: null },
+    });
+    await expect(closing).resolves.toBe(false);
+    expect(store.signingOut()).toBe(false);
+    expect(store.signOutFailed()).toBe(true);
+  });
+
   it('creates, then enters the new organization with its logo and opens its workspace with the assistant', async () => {
     const calls: string[] = [];
     const store: OrganizationCreateStore = setup({

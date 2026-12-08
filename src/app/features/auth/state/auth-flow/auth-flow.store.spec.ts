@@ -21,7 +21,11 @@ import { AuthFlowStore, type SessionResult, type StepResult } from './auth-flow.
  *
  * @type {SignedInAccount}
  */
-const camille: SignedInAccount = { name: 'Camille Martin', email: 'camille.martin@ateliernord.fr' };
+const camille: SignedInAccount = {
+  id: 'user-camille',
+  name: 'Camille Martin',
+  email: 'camille.martin@ateliernord.fr',
+};
 
 /**
  * Constant challenge
@@ -106,7 +110,9 @@ describe('AuthFlowStore', () => {
 
     store.setRememberMe(true);
     await store.signInWithPassword(camille.email, 'secret');
-    expect(TestBed.inject(RememberedAccountsService).accounts()).toEqual([camille]);
+    expect(TestBed.inject(RememberedAccountsService).accounts()).toEqual([
+      { name: camille.name, email: camille.email },
+    ]);
   });
 
   it('opens the chooser without a current organization and prefers a ?next= path', async () => {
@@ -362,6 +368,40 @@ describe('AuthFlowStore', () => {
     await expect(store.verifySignUp('123456')).resolves.toMatchObject({ kind: 'signed-in' });
     expect(verifySignUp).toHaveBeenCalledWith(camille.email, '123456', 'long-password-1');
     expect(store.signUpEmail()).toBeNull();
+  });
+
+  it('opens the first organization form after a verified sign-up, unless an invitation waits', async () => {
+    const listReceivedInvitations: Mock = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 'invitation-lumen' }])
+      .mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+    const store: AuthFlowStore = setup(
+      {
+        signUp: () => Promise.resolve(),
+        verifySignUp: () => Promise.resolve(camille),
+        signInWithPassword: () => Promise.resolve({ kind: 'signed-in', account: camille }),
+      },
+      {
+        current: vi.fn().mockRejectedValue(problem(403, 'organization.not-selected')),
+        listReceivedInvitations,
+      },
+    );
+    const verified: () => Promise<SessionResult> = async (): Promise<SessionResult> => {
+      await store.signUp({ name: camille.name, email: camille.email, password: 'long-password-1' });
+      return store.verifySignUp('123456');
+    };
+
+    await expect(verified()).resolves.toEqual({
+      kind: 'signed-in',
+      destination: '/organizations/new?first=true',
+    });
+    await expect(verified()).resolves.toMatchObject({ destination: '/organizations' });
+    await expect(verified()).resolves.toMatchObject({ destination: '/organizations' });
+    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toMatchObject({
+      destination: '/organizations',
+    });
+    expect(listReceivedInvitations).toHaveBeenCalledTimes(3);
   });
 
   it('forgets the flow once the session is closed', async () => {

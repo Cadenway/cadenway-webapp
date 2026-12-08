@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 import { RuntimeConfigStore } from '@core/config';
 
+import { CreationSignOut } from '../../ui/components/creation-sign-out/creation-sign-out.component';
 import { LegalLinks } from '../../ui/components/legal-links/legal-links.component';
 import { ThemeToggle } from '../../ui/components/theme-toggle/theme-toggle.component';
-import { withLegalLinks, withThemeToggle } from './auth-layout-slots.provider';
+import { withCreationSignOut, withLegalLinks, withThemeToggle } from './auth-layout-slots.provider';
 
 /**
  * Function legalLinks
@@ -36,6 +37,14 @@ describe('auth layout slot contributions', () => {
       id: 'auth-theme',
       order: 20,
       component: ThemeToggle,
+    });
+  });
+
+  it('contributes the creation sign-out before the theme button', () => {
+    expect(withCreationSignOut().useFactory()).toEqual({
+      id: 'auth-creation-sign-out',
+      order: 10,
+      component: CreationSignOut,
     });
   });
 
