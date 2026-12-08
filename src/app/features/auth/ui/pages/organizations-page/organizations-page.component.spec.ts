@@ -11,7 +11,7 @@ import type {
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
-import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
+import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationChoiceStore } from '../../../state/organization-choice/organization-choice.store';
 import {
   type DeletionCancellation,
@@ -328,6 +328,91 @@ describe('OrganizationsPage', () => {
     await fixture.whenStable();
 
     expect(navigate).toHaveBeenCalledWith('/logged-out?reason=signed-out', { replaceUrl: true });
+  });
+
+  describe('a sign-out started before the empty lists arrive', () => {
+    /**
+     * Function pendingSignOut
+     *
+     * @description
+     * Renders an account without organizations whose lists are still loading, clicks `Sign out`
+     * and lets the empty lists arrive while the faked sign-out is held.
+     *
+     * @returns {Promise<{ page: Awaited<ReturnType<typeof render>>; finish: (ok: boolean) => Promise<void> }>}
+     * The page and a function settling the sign-out.
+     */
+    async function pendingSignOut(): Promise<{
+      page: Awaited<ReturnType<typeof render>>;
+      finish: (ok: boolean) => Promise<void>;
+    }> {
+      const fake: FakeChooser = chooser();
+      fake.store['choices'] = signal([]);
+      fake.store['pendingInvitations'] = signal([]);
+      fake.loading.set(true);
+      let settle!: (result: StepResult) => void;
+      const signOut: Mock = vi.fn(
+        () =>
+          new Promise<StepResult>((resolve: (result: StepResult) => void) => {
+            settle = resolve;
+          }),
+      );
+      const page: Awaited<ReturnType<typeof render>> = await render(fake, signOut);
+      Array.from(page.host.querySelectorAll('button'))
+        .find((button: HTMLButtonElement) => button.textContent.includes('Sign out'))
+        ?.click();
+      fake.loading.set(false);
+      await page.fixture.whenStable();
+      expect(signOut).toHaveBeenCalledOnce();
+      expect(page.navigate).not.toHaveBeenCalled();
+      return {
+        page,
+        finish: async (ok: boolean): Promise<void> => {
+          settle(
+            ok
+              ? { ok: true, value: undefined }
+              : {
+                  ok: false,
+                  problem: { status: 503, code: 'upstream.unavailable', remainingAttempts: null },
+                },
+          );
+          await new Promise<void>((resolve: () => void) => setTimeout(resolve));
+          await page.fixture.whenStable();
+        },
+      };
+    }
+
+    it('does not open creation and lands on the signed-out screen once the session closes', async () => {
+      const { page, finish }: Awaited<ReturnType<typeof pendingSignOut>> = await pendingSignOut();
+
+      await finish(true);
+
+      expect(page.navigate).not.toHaveBeenCalledWith('/organizations/new?first=true', {
+        replaceUrl: true,
+      });
+      expect(page.navigate).toHaveBeenCalledWith('/logged-out?reason=signed-out', {
+        replaceUrl: true,
+      });
+    });
+
+    it('stays on the chooser with the failure alert when the sign-out fails', async () => {
+      const { page, finish }: Awaited<ReturnType<typeof pendingSignOut>> = await pendingSignOut();
+
+      await finish(false);
+
+      expect(page.navigate).not.toHaveBeenCalled();
+      expect(page.host.textContent).toContain('The session could not be closed. Try again.');
+    });
+
+    it('still opens the signed-out screen when the chooser closed before the session did', async () => {
+      const { page, finish }: Awaited<ReturnType<typeof pendingSignOut>> = await pendingSignOut();
+      page.fixture.destroy();
+
+      await finish(true);
+
+      expect(page.navigate).toHaveBeenCalledWith('/logged-out?reason=signed-out', {
+        replaceUrl: true,
+      });
+    });
   });
 
   describe('the transfers of ownership proposed', () => {

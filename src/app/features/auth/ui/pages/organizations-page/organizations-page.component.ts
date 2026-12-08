@@ -38,6 +38,7 @@ import type {
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
+import { SignOut } from '../../../services/sign-out/sign-out.service';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationChoiceStore } from '../../../state/organization-choice/organization-choice.store';
 import {
@@ -224,11 +225,24 @@ export class OrganizationsPage {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
   /**
+   * Property signedOut
+   *
+   * @description
+   * Leaves the device once the session is closed: forgets the person's data and opens
+   * `/logged-out`, whether or not the chooser is still shown.
+   *
+   * @type {SignOut}
+   * @readonly
+   */
+  private readonly signedOut: SignOut = inject(SignOut);
+
+  /**
    * Property checkedFirstOrganization
    *
    * @description
    * Whether the initial lists have been checked for first organization creation. Later actions
-   * keep their feedback on the chooser even if they leave the lists empty.
+   * keep their feedback on the chooser even if they leave the lists empty; a sign-out started
+   * before the lists arrived also settles it, so no redirect races the sign-out.
    *
    * @type {boolean}
    */
@@ -726,12 +740,16 @@ export class OrganizationsPage {
    * Method signOut
    *
    * @description
-   * Closes the session and opens `/logged-out`.
+   * Closes the session, then forgets the person's device data and opens `/logged-out` through
+   * `SignOut.leaveLocally()`, even when the chooser closed meanwhile. Starting a sign-out abandons
+   * the first organization redirect, so empty reads that arrive while it runs, or after it fails,
+   * keep the person on the chooser with the failure alert.
    *
    * @returns {Promise<void>} Resolves once handled.
    */
   protected async signOut(): Promise<void> {
     if (this.signingOut()) return;
+    this.checkedFirstOrganization = true;
     this.signingOut.set(true);
     this.signOutFailed.set(false);
     const result: StepResult = await this.flow.signOut();
@@ -740,9 +758,7 @@ export class OrganizationsPage {
       this.signOutFailed.set(true);
       return;
     }
-    if (!this.destroyRef.destroyed) {
-      await this.router.navigateByUrl('/logged-out?reason=signed-out', { replaceUrl: true });
-    }
+    await this.signedOut.leaveLocally();
   }
   // #endregion
 }

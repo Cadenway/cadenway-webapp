@@ -164,7 +164,8 @@ was scheduled, whose session the gateway already ended.
   never an empty list.
 - When the initial organization, invitation, transfer and scheduled deletion lists are confirmed
   empty, `/organizations` replaces the navigation with `/organizations/new?first=true`, whose form
-  hides the link back to the chooser. A highlighted invitation keeps its destination.
+  hides the link back to the chooser. A highlighted invitation keeps its destination. A `Sign out`
+  started before those lists arrive cancels this redirect, also when it fails.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store
@@ -172,7 +173,9 @@ was scheduled, whose session the gateway already ended.
   forgets the device data and opens the signed-out screen even if the person left the form while it
   was pending; a failed one shows `auth.organizations.sign-out-failed` on the form and is gone when
   the form opens again. The chooser shares the other screens' slots, so its `Sign out` sits at the
-  top of its card.
+  top of its card. It behaves the same way: success forgets the device data and opens the
+  signed-out screen even if the chooser closed meanwhile; failure keeps the person on the chooser
+  with `auth.organizations.sign-out-failed`.
 - A sign-up replaced by a newer one (`auth.sign-up-replaced`) returns to
   `/signup?reason=sign-up-replaced`.
 - Organization creation keeps a single draft across Organization, Team and Invitations. The
