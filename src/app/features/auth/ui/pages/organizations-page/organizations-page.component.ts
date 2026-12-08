@@ -240,9 +240,10 @@ export class OrganizationsPage {
    * Property checkedFirstOrganization
    *
    * @description
-   * Whether the initial lists have been checked for first organization creation. Later actions
-   * keep their feedback on the chooser even if they leave the lists empty; a sign-out started
-   * before the lists arrived also settles it, so no redirect races the sign-out.
+   * Whether the first organization redirect is decided. It is decided at most once, from the
+   * initial reads only (a `Retry` of a failed read still counts as one). Any chooser action
+   * (`settleFirstOrganization`) decides it against the redirect, even before the reads arrive, so
+   * that the action's feedback (an `Undo`, a notice, a failure alert) stays on the chooser.
    *
    * @type {boolean}
    */
@@ -522,6 +523,7 @@ export class OrganizationsPage {
    * @returns {Promise<void>} Resolves once handled.
    */
   protected async choose(organization: OrganizationChoice): Promise<void> {
+    this.settleFirstOrganization();
     const destination: string | null = await this.store.choose(organization);
     if (destination !== null && !this.destroyRef.destroyed) {
       await this.router.navigateByUrl(destination, { replaceUrl: true });
@@ -567,6 +569,7 @@ export class OrganizationsPage {
     organizationId: string,
     organization: string,
   ): Promise<void> {
+    this.settleFirstOrganization();
     this.deletionNotice.set(null);
     const outcome: DeletionCancellation = await this.deletions.cancel(deletion.id, organizationId);
     if (this.destroyRef.destroyed) return;
@@ -676,6 +679,7 @@ export class OrganizationsPage {
     transfer: ReceivedOwnershipTransfer,
     accept: boolean,
   ): Promise<void> {
+    this.settleFirstOrganization();
     this.transferNotice.set(null);
     const answer: ReceivedTransferAnswer = accept
       ? await this.transfers.accept(transfer)
@@ -749,7 +753,7 @@ export class OrganizationsPage {
    */
   protected async signOut(): Promise<void> {
     if (this.signingOut()) return;
-    this.checkedFirstOrganization = true;
+    this.settleFirstOrganization();
     this.signingOut.set(true);
     this.signOutFailed.set(false);
     const result: StepResult = await this.flow.signOut();
@@ -759,6 +763,55 @@ export class OrganizationsPage {
       return;
     }
     await this.signedOut.leaveLocally();
+  }
+
+  /**
+   * Method accept
+   *
+   * @description
+   * Accepts an invitation; as a chooser action, it cancels the first organization redirect.
+   *
+   * @param {ReceivedInvitation} invitation - The invitation.
+   * @returns {Promise<void>} Resolves once the store settled it.
+   */
+  protected async accept(invitation: ReceivedInvitation): Promise<void> {
+    this.settleFirstOrganization();
+    await this.store.accept(invitation);
+  }
+
+  /**
+   * Method refuse
+   *
+   * @description
+   * Refuses an invitation with its `Undo`; as a chooser action, it cancels the first organization
+   * redirect, so the refused invitation's `Undo` stays even when the chooser then looks empty.
+   *
+   * @param {ReceivedInvitation} invitation - The invitation.
+   */
+  protected refuse(invitation: ReceivedInvitation): void {
+    this.settleFirstOrganization();
+    this.store.refuse(invitation);
+  }
+
+  /**
+   * Method undoRefuse
+   *
+   * @description
+   * Restores the invitation refused last.
+   */
+  protected undoRefuse(): void {
+    this.settleFirstOrganization();
+    this.store.undoRefuse();
+  }
+
+  /**
+   * Method settleFirstOrganization
+   *
+   * @description
+   * Decides the first organization redirect against it: called when any chooser action starts.
+   */
+  private settleFirstOrganization(): void {
+    this.checkedFirstOrganization = true;
   }
   // #endregion
 }

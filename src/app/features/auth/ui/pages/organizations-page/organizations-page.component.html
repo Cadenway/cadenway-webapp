@@ -96,7 +96,7 @@
                 variant="ghost"
                 size="sm"
                 [disabled]="store.pendingId() !== null"
-                (click)="store.refuse(item)"
+                (click)="refuse(item)"
                 i18n="@@auth.organizations.refuse"
               >
                 Refuse
@@ -108,7 +108,7 @@
                 size="sm"
                 [disabled]="store.pendingId() !== null"
                 [loading]="store.pendingId() === item.id"
-                (click)="store.accept(item)"
+                (click)="accept(item)"
                 i18n="@@auth.organizations.accept"
               >
                 Accept
@@ -254,7 +254,7 @@
           variant="ghost"
           size="xs"
           class="text-foreground"
-          (click)="store.undoRefuse()"
+          (click)="undoRefuse()"
         >
           <ng-icon name="phosphorArrowCounterClockwiseBold" aria-hidden="true" />
           <span i18n="@@auth.undo">Undo</span>

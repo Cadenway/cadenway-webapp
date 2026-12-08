@@ -164,8 +164,11 @@ was scheduled, whose session the gateway already ended.
   never an empty list.
 - When the initial organization, invitation, transfer and scheduled deletion lists are confirmed
   empty, `/organizations` replaces the navigation with `/organizations/new?first=true`, whose form
-  hides the link back to the chooser. A highlighted invitation keeps its destination. A `Sign out`
-  started before those lists arrive cancels this redirect, also when it fails.
+  hides the link back to the chooser. A highlighted invitation keeps its destination. The redirect
+  is decided at most once, from those initial reads (a `Retry` of a failed one included); any
+  chooser action started before (`Sign out`, `Accept`, `Refuse` or its `Undo`, a transfer answer,
+  cancelling a deletion, opening an organization) cancels it for good, so its `Undo`, notice or
+  failure alert stays on the chooser.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store

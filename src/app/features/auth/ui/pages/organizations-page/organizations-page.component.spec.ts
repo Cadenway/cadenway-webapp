@@ -330,6 +330,43 @@ describe('OrganizationsPage', () => {
     expect(navigate).toHaveBeenCalledWith('/logged-out?reason=signed-out', { replaceUrl: true });
   });
 
+  it('keeps the Undo of the last invitation refused before a slower list arrives empty', async () => {
+    const fake: FakeChooser = chooser();
+    fake.store['choices'] = signal([]);
+    const pendingInvitations: WritableSignal<readonly ReceivedInvitation[]> = signal([invitation]);
+    const refused: WritableSignal<ReceivedInvitation | null> = signal(null);
+    fake.store['pendingInvitations'] = pendingInvitations;
+    fake.store['refused'] = refused;
+    fake.store['refuse'] = vi.fn((item: ReceivedInvitation): void => {
+      pendingInvitations.set([]);
+      refused.set(item);
+    });
+    const transfersLoaded: WritableSignal<boolean> = signal(false);
+    const transfers: Record<string, unknown> = receivedTransfers([]);
+    transfers['transfers'] = { hasValue: (): boolean => transfersLoaded() };
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      fake,
+      undefined,
+      transfers,
+    );
+
+    Array.from(host.querySelectorAll('button'))
+      .find((button: HTMLButtonElement) => button.textContent.trim() === 'Refuse')
+      ?.click();
+    await fixture.whenStable();
+    transfersLoaded.set(true);
+    await fixture.whenStable();
+
+    expect(fake.store['refuse']).toHaveBeenCalledWith(invitation);
+    expect(navigate).not.toHaveBeenCalled();
+    const undo: HTMLButtonElement | undefined = Array.from(host.querySelectorAll('button')).find(
+      (button: HTMLButtonElement) => button.textContent.trim() === 'Undo',
+    );
+    expect(undo).toBeDefined();
+    undo?.click();
+    expect(fake.store['undoRefuse']).toHaveBeenCalledOnce();
+  });
+
   describe('a sign-out started before the empty lists arrive', () => {
     /**
      * Function pendingSignOut
