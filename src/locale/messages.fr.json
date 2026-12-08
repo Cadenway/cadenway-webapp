@@ -291,6 +291,7 @@
     "account.reauthentication.email-code-throttled": "Un code a été demandé récemment. Réessayez dans un instant.",
     "account.reauthentication.email-code-throttled-wait": "Réessayez dans {$INTERPOLATION}.",
     "account.reauthentication.email-code-throttled-recent": "Un code a été demandé récemment.",
+    "account.reauthentication.email-maybe-sent": "Un code de vérification a peut-être été envoyé à votre adresse e-mail vérifiée.",
     "account.reauthentication.email-code-unconfirmed": "Un nouveau code a peut-être été envoyé. Utilisez le dernier code reçu.",
     "account.reauthentication.email-code-label": "Code de vérification par e-mail",
     "account.reauthentication.email-description": "Pour confirmer votre identité, demandez un code envoyé à votre adresse e-mail vérifiée.",

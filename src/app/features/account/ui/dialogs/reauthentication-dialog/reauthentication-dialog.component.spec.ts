@@ -226,6 +226,7 @@ describe('ReauthenticationDialog email verification', () => {
       remainingAttempts: null,
       resendAvailableAt: null,
       emailExpired: false,
+      deliveryUncertain: false,
     });
     answer = vi.fn(() => Promise.resolve());
     requestEmailCode = vi.fn(() => {
@@ -359,6 +360,7 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
       emailDelivery: null,
       resendAvailableAt: null,
       emailExpired: false,
+      deliveryUncertain: false,
       ...overrides,
     };
   }
@@ -764,6 +766,58 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     expect(alert()).toBe('');
     expect(throttleWait()).toBeNull();
     expect(button('Send code')?.disabled).toBe(false);
+  });
+
+  it('shows the code field and Confirm when the first request got no answer, and submits the code', async () => {
+    await mount(question('email-code'));
+    expect(button('Send code')).toBeDefined();
+    prompt.set(
+      question('email-code', { failure: 'email-code-unconfirmed', deliveryUncertain: true }),
+    );
+    await fixture.whenStable();
+
+    expect(alert()).toContain('A new code may have been sent. Use the latest code you receive.');
+    expect(button('Send code')).toBeUndefined();
+    expect(button('Resend code')?.disabled).toBe(false);
+    typeCode('reauthentication-email-code', '123456');
+    button('Confirm')?.click();
+    await fixture.whenStable();
+
+    expect(answer).toHaveBeenCalledExactlyOnceWith({ emailCode: '123456' });
+  });
+
+  it('shows the uncertain resend instead of the expiry of the previous code', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(30, 60);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    await elapse(60);
+    expect(alert()).toContain('This email code has expired. Request a new code.');
+    requestEmailCode.mockImplementationOnce(async (): Promise<void> => {
+      prompt.update((current) => (current === null ? null : { ...current, pending: true }));
+      await fixture.whenStable();
+      prompt.update((current) =>
+        current === null
+          ? null
+          : {
+              ...current,
+              pending: false,
+              failure: 'email-code-unconfirmed',
+              emailExpired: false,
+              deliveryUncertain: true,
+            },
+      );
+    });
+
+    button('Resend code')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('A new code may have been sent. Use the latest code you receive.');
+    });
+
+    expect(alert()).not.toContain('expired');
   });
 
   it('announces the refusal once while the countdown ticks outside the live region', async () => {

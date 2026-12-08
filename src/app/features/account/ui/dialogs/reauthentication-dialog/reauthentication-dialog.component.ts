@@ -355,9 +355,28 @@ export class ReauthenticationDialog {
     if (prompt === null) return false;
     return (
       prompt.emailExpired ||
-      (prompt.emailDelivery !== null && prompt.emailDelivery.expiresAt <= this.clock.now())
+      (!prompt.deliveryUncertain &&
+        prompt.emailDelivery !== null &&
+        prompt.emailDelivery.expiresAt <= this.clock.now())
     );
   });
+
+  /**
+   * Property emailCodeShown
+   *
+   * @description
+   * Whether the email code field and `Confirm` show: once a receipt arrived, or when a request
+   * got no answer and a code may have reached the inbox (Identity then decides on the code typed).
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly emailCodeShown: Signal<boolean> = computed(
+    (): boolean =>
+      this.needsEmailCode() &&
+      ((this.prompt()?.emailDelivery ?? null) !== null ||
+        this.prompt()?.deliveryUncertain === true),
+  );
 
   /**
    * Property resendDisabled
@@ -527,7 +546,7 @@ export class ReauthenticationDialog {
     event.preventDefault();
     if (this.prompt()?.pending === true) return;
     if (this.needsEmailCode()) {
-      if (this.prompt()?.emailDelivery === null) return;
+      if (!this.emailCodeShown()) return;
       await submit(this.emailCodeForm, {
         action: async () => {
           if (this.method() === 'email-code-and-authenticator-app') {
@@ -641,10 +660,10 @@ export class ReauthenticationDialog {
         return;
       case 'email-code-unconfirmed':
         this.clear(['email-code']);
-        if (prompt.emailDelivery !== null) this.focus('email-code');
+        this.focus('email-code');
         return;
       case 'email-code-throttled':
-        if (prompt.emailDelivery !== null) this.focus('email-code');
+        if (prompt.emailDelivery !== null || prompt.deliveryUncertain) this.focus('email-code');
         return;
       case 'locked':
         this.clear(PROOF_FIELDS);

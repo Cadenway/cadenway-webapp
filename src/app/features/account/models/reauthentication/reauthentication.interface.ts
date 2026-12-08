@@ -177,5 +177,20 @@ export interface ReauthenticationPrompt {
    * @readonly
    */
   readonly emailExpired: boolean;
+
+  /**
+   * Property deliveryUncertain
+   *
+   * @description
+   * Whether the last request for a code got no answer telling whether a code left, so one may
+   * have reached the inbox without a receipt. The dialog then shows the code field and lets the
+   * person submit a code that may have arrived (Identity decides), and the expiry of an earlier
+   * receipt no longer speaks for the code that may have replaced it. It stays true until a new
+   * receipt arrives or Identity changes the method.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly deliveryUncertain: boolean;
   // #endregion
 }

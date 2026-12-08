@@ -135,6 +135,7 @@ function initialPrompt(method: ReauthenticationMethod): ReauthenticationPrompt {
     emailDelivery: null,
     resendAvailableAt: null,
     emailExpired: false,
+    deliveryUncertain: false,
   };
 }
 
@@ -331,6 +332,7 @@ export class ReauthenticationService {
         emailDelivery,
         resendAvailableAt: emailDelivery.resendAvailableAt,
         emailExpired: false,
+        deliveryUncertain: false,
       });
     } catch (error: unknown) {
       const problem: ApiProblem | null = readProblem(error);
@@ -393,7 +395,8 @@ export class ReauthenticationService {
    * @param {ReauthenticationPrompt} prompt - The challenge before the request.
    * @param {Waiting} waiting - The operations awaiting confirmation.
    * @param {boolean} unconfirmed - Whether a request for a code got no answer telling whether it
-   * left; the failure is then `email-code-unconfirmed` rather than `unavailable`.
+   * left; the failure is then `email-code-unconfirmed` rather than `unavailable`, the delivery is
+   * uncertain until a receipt arrives, and the expiry of the previous code no longer applies.
    */
   private showRefusal(
     problem: ApiProblem | null,
@@ -425,7 +428,9 @@ export class ReauthenticationService {
               problem?.code === 'auth.code-throttled'
                 ? this.resendDeadline(problem.details, prompt)
                 : prompt.resendAvailableAt,
-            emailExpired: prompt.emailExpired || problem?.code === 'auth.code-expired',
+            emailExpired:
+              !unconfirmed && (prompt.emailExpired || problem?.code === 'auth.code-expired'),
+            deliveryUncertain: prompt.deliveryUncertain || unconfirmed,
           },
     );
   }

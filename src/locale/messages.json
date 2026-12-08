@@ -408,6 +408,7 @@
     "account.security.password-current-required": "Enter your current password.",
     "account.security.password-mismatch": "The two passwords do not match.",
     "account.reauthentication.title": "Confirm it's you",
+    "account.reauthentication.email-maybe-sent": " A verification code may have been sent to your verified email address. ",
     "account.reauthentication.email-sent": " A verification code was sent to {$INTERPOLATION}. ",
     "account.reauthentication.email-description": " To confirm your identity, request a code sent to your verified email address. ",
     "account.reauthentication.code-description": " For your security, enter the 6-digit code from your authenticator app to continue. ",
