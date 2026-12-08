@@ -4,6 +4,8 @@
 
 The sign-in frame of mockup `Main.dc.html`, shared by the sign-in, sign-up, verification and password screens. A 56 px header holds the Cadenway lockup (`cw-logo variant="lockup"`, linking to `/`) and the header actions. A column centres the routed screen and gives its host the full row, so the screen's own max-w is reached instead of the width of its content; a footer holds the legal and help links.
 
+`Main.dc.html` (line 24) also draws the instance's host name with a globe (`app.cadenway.example`) in the header. The layout leaves it out on purpose since #188: Cadenway is no longer self-hosted, every account signs in to the one hosted service, so the host name tells the person nothing and is not a choice they can make. Do not add it back unless self-hosting returns.
+
 The layout draws no card and fixes no width. Each screen owns its card and its width: 400 px in `Main`, 420 or 520 px elsewhere. It also owns the line below the card in `Main`, `Inscription` and `MotDePasseOublie`.
 
 ## Slots
