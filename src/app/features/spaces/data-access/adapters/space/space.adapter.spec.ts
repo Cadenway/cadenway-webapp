@@ -120,6 +120,12 @@ describe('space adapter', () => {
     expect(toLookColor(undefined)).toBe('gris');
   });
 
+  it('shows a space or list icon this version does not know with the default appearance', () => {
+    expect(toSpace({ ...product, icon: 'satellite' }).icon).toBeNull();
+    expect(toTaskList({ ...sprint14, icon: 'satellite' }).icon).toBeNull();
+    expect(toSpace({ ...product, icon: null }).icon).toBeNull();
+  });
+
   it('keeps chosen appearance icons when reloading spaces and sprints', () => {
     expect(toSpace({ ...product, icon: 'buildings' }).icon).toBe('buildings');
     expect(toTaskList({ ...sprint14, icon: 'calendar' }).icon).toBe('calendar');
