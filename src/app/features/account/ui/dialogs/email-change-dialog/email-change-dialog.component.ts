@@ -2,7 +2,6 @@ import {
   afterNextRender,
   Component,
   computed,
-  DestroyRef,
   inject,
   Injector,
   input,
@@ -47,6 +46,12 @@ import type {
   EmailRequestResult,
 } from '../../../models/profile/profile.interface';
 import { ProfileStore } from '../../../state/profile/profile.store';
+import {
+  type CountdownClock,
+  createCountdownClock,
+  formatCountdown,
+  secondsUntil,
+} from '../../../utils/resend-countdown/resend-countdown.util';
 
 /**
  * Constant EMAIL_PATTERN
@@ -132,19 +137,6 @@ type EmailStep = 'address' | 'code';
  */
 function normalized(value: string): string {
   return value.trim().toLowerCase();
-}
-
-/**
- * Function countdown
- *
- * @description
- * A wait in `m:ss`, as the mockup writes it (`0:27`).
- *
- * @param {number} seconds - Whole seconds left.
- * @returns {string} The wait.
- */
-function countdown(seconds: number): string {
-  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
 /**
@@ -311,25 +303,15 @@ export class EmailChangeDialog {
   private readonly resendAt: WritableSignal<number> = signal(0);
 
   /**
-   * Property now
+   * Property clock
    *
    * @description
    * The clock of the resend countdown, ticking every second while the second step shows.
    *
-   * @type {WritableSignal<number>}
+   * @type {CountdownClock}
    * @readonly
    */
-  private readonly now: WritableSignal<number> = signal(Date.now());
-
-  /**
-   * Property ticker
-   *
-   * @description
-   * The interval of the countdown, or null while none runs.
-   *
-   * @type {ReturnType<typeof setInterval> | null}
-   */
-  private ticker: ReturnType<typeof setInterval> | null = null;
+  private readonly clock: CountdownClock = createCountdownClock();
 
   /**
    * Property takenEmail
@@ -352,7 +334,7 @@ export class EmailChangeDialog {
    * @readonly
    */
   protected readonly resendIn: Signal<number> = computed((): number =>
-    Math.max(0, Math.ceil((this.resendAt() - this.now()) / 1000)),
+    secondsUntil(this.resendAt(), this.clock.now()),
   );
 
   /**
@@ -365,7 +347,7 @@ export class EmailChangeDialog {
    * @readonly
    */
   protected readonly resendWait: Signal<string> = computed((): string =>
-    countdown(this.resendIn()),
+    formatCountdown(this.resendIn()),
   );
 
   /**
@@ -456,22 +438,6 @@ export class EmailChangeDialog {
   });
   // #endregion
 
-  // #region Constructor
-  /**
-   * Constructor
-   *
-   * @description
-   * Stops the countdown with the dialog.
-   *
-   * @constructor
-   */
-  public constructor() {
-    inject(DestroyRef).onDestroy((): void => {
-      this.stopTicker();
-    });
-  }
-  // #endregion
-
   // #region Methods
   /**
    * Method show
@@ -486,7 +452,7 @@ export class EmailChangeDialog {
     this.takenEmail.set(null);
     this.addressForm().reset({ email: '' });
     this.codeForm().reset({ code: '' });
-    this.stopTicker();
+    this.clock.stop();
     this.open.set(true);
   }
 
@@ -502,7 +468,7 @@ export class EmailChangeDialog {
   protected openChanged(open: boolean): void {
     this.open.set(open);
     if (open) return;
-    this.stopTicker();
+    this.clock.stop();
     this.codeForm().reset({ code: '' });
   }
 
@@ -576,7 +542,7 @@ export class EmailChangeDialog {
    */
   protected back(): void {
     if (this.store.emailPending()) return;
-    this.stopTicker();
+    this.clock.stop();
     this.codeForm().reset({ code: '' });
     this.step.set('address');
     this.focusLater((): void => {
@@ -680,7 +646,7 @@ export class EmailChangeDialog {
             return [{ kind: 'server', message: this.messages.wrongCode, fieldTree: fields.code }];
           case 'taken':
             this.takenEmail.set(normalized(email));
-            this.stopTicker();
+            this.clock.stop();
             this.step.set('address');
             this.addressForm.email().markAsTouched();
             this.focusLater((): void => {
@@ -725,7 +691,7 @@ export class EmailChangeDialog {
   private showCodeStep(): void {
     this.codeForm().reset({ code: '' });
     this.step.set('code');
-    this.startTicker();
+    this.clock.start();
     this.focusLater((): void => {
       this.codeForm.code().focusBoundControl();
     });
@@ -791,31 +757,6 @@ export class EmailChangeDialog {
    */
   private focusLater(move: () => void): void {
     afterNextRender(move, { injector: this.injector });
-  }
-
-  /**
-   * Method startTicker
-   *
-   * @description
-   * Ticks the countdown every second.
-   */
-  private startTicker(): void {
-    this.stopTicker();
-    this.now.set(Date.now());
-    this.ticker = setInterval((): void => {
-      this.now.set(Date.now());
-    }, 1000);
-  }
-
-  /**
-   * Method stopTicker
-   *
-   * @description
-   * Stops the countdown.
-   */
-  private stopTicker(): void {
-    if (this.ticker !== null) clearInterval(this.ticker);
-    this.ticker = null;
   }
   // #endregion
 }
