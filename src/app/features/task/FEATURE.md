@@ -104,7 +104,8 @@ for `Create your first task`, and reads its progress again after each `created`.
   other `4xx`) and a version conflict prove nothing was written and report nothing. While the
   task's detail is open the reports wait and one `dependenciesChanged` is emitted when it closes
   or gives way; with no detail open for the task, it is emitted at once. A detail that closes
-  without such a write emits nothing. The same moves and deletions made from a view's row menu or
+  without such a write emits nothing. A report that includes a write of unknown outcome is
+  followed at once by `dependenciesUncertain` for the same task. The same moves and deletions made from a view's row menu or
   selection bar (Spaces' `ViewTaskWritesStore`) call `notifyDependenciesChanged` at once. Spaces'
   Gantt rereads its edges on it. `TaskDetailPreview` (key, name, status,
   milestone), what the opening screen shows of the task while the detail is read;

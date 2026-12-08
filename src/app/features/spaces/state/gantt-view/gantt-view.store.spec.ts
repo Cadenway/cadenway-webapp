@@ -328,6 +328,17 @@ describe('GanttViewStore', () => {
        * @readonly
        */
       readonly join: () => void;
+
+      /**
+       * Property drop
+       *
+       * @description
+       * Loses the room's membership, as a dropped connection does until its rejoin is acknowledged.
+       *
+       * @type {() => void}
+       * @readonly
+       */
+      readonly drop: () => void;
       // #endregion
     }
 
@@ -411,6 +422,9 @@ describe('GanttViewStore', () => {
         room.joined = true;
         joins.next();
       };
+      const drop: () => void = (): void => {
+        room.joined = false;
+      };
       TestBed.configureTestingModule({
         providers: [
           GanttViewStore,
@@ -460,6 +474,7 @@ describe('GanttViewStore', () => {
         status,
         reconnected,
         join,
+        drop,
       };
       if (shown && delivery !== 'joining') {
         await answerLatest(harness, edges('CAD-481'));
@@ -801,6 +816,66 @@ describe('GanttViewStore', () => {
       await harness.opener.open('CAD-482');
       await harness.opener.close();
       await elapse(5_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the queued join of the list room after a reconnection before trusting the delivery', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
+
+      harness.drop();
+      harness.status.set('reconnecting');
+      await settle();
+      harness.status.set('connected');
+      harness.reconnected.next();
+      await elapse(2_000);
+      expect(harness.read).not.toHaveBeenCalled();
+
+      await harness.opener.open('CAD-482');
+      await harness.opener.close();
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-482'));
+
+      harness.join();
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(2);
+      await answerLatest(harness, edges('CAD-482'));
+
+      await harness.opener.open('CAD-482');
+      await harness.opener.close();
+      await elapse(5_000);
+      expect(harness.read).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads a bounded number of times again after a dependency write of unknown outcome', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
+
+      harness.opener.notifyDependenciesWriteFailed('CAD-482', new Error('network'));
+      await elapse(1_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-482'));
+
+      await elapse(5_000);
+      expect(harness.read).toHaveBeenCalledTimes(2);
+      await answerLatest(harness, edges('CAD-482'));
+
+      await elapse(10_000);
+      expect(harness.read).toHaveBeenCalledTimes(3);
+      await answerLatest(harness, edges('CAD-483'));
+
+      await elapse(60_000);
+      expect(harness.read).toHaveBeenCalledTimes(3);
+      expect(harness.store.dependencyRead.value()).toEqual(edges('CAD-483'));
+    });
+
+    it('reads once only for a confirmed dependency write', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
+
+      harness.opener.notifyDependenciesChanged('CAD-482');
+      await elapse(1_000);
+      await answerLatest(harness, edges('CAD-482'));
+      await elapse(60_000);
+
       expect(harness.read).toHaveBeenCalledTimes(1);
     });
   });

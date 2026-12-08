@@ -274,6 +274,9 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
     unknown outcome, such as a lost answer, a timeout or a `5xx`), or at once for such a write
     from the chart's own row menu and selection bar (`ViewTaskWritesStore`: a move, its `Undo`, a
     deletion, its restore).
+  - A write of unknown outcome (`TaskDetailOpener.dependenciesUncertain`) may still commit after
+    that read: two follow-up reads start 5 s and 15 s after its report (a later report restarts
+    them), so a missed notice cannot leave its edge out for good.
   - Delivery assured: the store tracks whether no change by someone else can have been missed
     since its last read. It is true only while the realtime connection is `connected`, the list's
     room is joined (`RealtimeConnection.joined`, from the join acknowledgement on) and its watch
@@ -283,7 +286,8 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
     ends it. While assured, a task detail closing without a write and a tab returning after
     less than 30 s read nothing. While not assured, every task detail close and every tab return
     reads, as before; the realtime connection absent or disabled therefore reads on each. Each
-    time the delivery becomes assured (the room joined after a connection or a reconnection) one
+    time the delivery becomes assured (the room's join acknowledged after a connection or a
+    reconnection; `reconnected` alone never counts, the rejoin may still be queued) one
     read follows, which also closes the gap before the join: with a healthy connection a page
     opens with two reads, the second about a second after the first. A tab returning after 30 s
     or more always reads once.
