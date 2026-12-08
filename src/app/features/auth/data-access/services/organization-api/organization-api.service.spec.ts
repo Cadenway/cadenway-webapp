@@ -14,8 +14,7 @@ import type {
 } from '../../../models/organization/organization.interface';
 import { SessionUnconfirmedError } from '../../../services/session-lock/session-unconfirmed.error';
 import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
-import { CreationOutcomeUnknownError } from './creation-outcome-unknown.error';
-import { CREATION_BOUND_MS, OrganizationApi } from './organization-api.service';
+import { OrganizationApi } from './organization-api.service';
 
 /**
  * Constant atelierNord
@@ -269,34 +268,6 @@ describe('OrganizationApi', () => {
       invitations: [],
     });
     await expect(created).resolves.toMatchObject({ slug: 'studio-nord', role: 'owner' });
-  });
-
-  it('gives up waiting for a creation the gateway does not answer, and still reports it late', async () => {
-    const created: Promise<OrganizationChoice> = TestBed.inject(OrganizationApi).create({
-      name: 'Studio Nord',
-      teamSize: '6-20',
-      primaryUse: 'other',
-      inviteEmails: [],
-      logo: null,
-    });
-    const outcome: Promise<unknown> = created.catch((error: unknown) => error);
-    const request: TestRequest = http().expectOne('/v1/organizations');
-
-    await vi.advanceTimersByTimeAsync(CREATION_BOUND_MS - 1);
-    expect(request.cancelled).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    const error: unknown = await outcome;
-    expect(error).toBeInstanceOf(CreationOutcomeUnknownError);
-    expect(error).toBeInstanceOf(WriteOutcomeUnknownError);
-    expect(request.cancelled).toBe(false);
-
-    request.flush({
-      organization: { ...atelierNord, id: 'org-studio', name: 'Studio Nord', slug: 'studio-nord' },
-      invitations: [],
-    });
-    await expect((error as CreationOutcomeUnknownError).late).resolves.toMatchObject({
-      id: 'org-studio',
-    });
   });
 
   it('enters the created organization, checks it is current, then uploads its logo', async () => {

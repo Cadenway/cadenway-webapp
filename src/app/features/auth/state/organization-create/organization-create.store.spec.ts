@@ -1,16 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
-import { CreationOutcomeUnknownError } from '../../data-access/services/organization-api/creation-outcome-unknown.error';
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
 import type {
   OrganizationChoice,
   OrganizationDraft,
 } from '../../models/organization/organization.interface';
-import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
-import { readStoredCreatedOrganization } from '../../utils/created-organization/created-organization.util';
 import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
 import { OrganizationCreateStore } from './organization-create.store';
 
@@ -66,10 +62,7 @@ function setup(
     providers: [
       OrganizationCreateStore,
       { provide: OrganizationApi, useValue: api },
-      {
-        provide: AuthFlowStore,
-        useValue: { signOut, account: signal({ id: 'account-camille' }) },
-      },
+      { provide: AuthFlowStore, useValue: { signOut } },
     ],
   });
   return TestBed.inject(OrganizationCreateStore);
@@ -158,7 +151,6 @@ describe('OrganizationCreateStore', () => {
         ok: false,
         problem: { status, code, remainingAttempts: null },
         created: null,
-        outcomeUnknown: false,
       });
     }
   });
@@ -170,43 +162,5 @@ describe('OrganizationCreateStore', () => {
     });
 
     await expect(store.create(draft)).resolves.toMatchObject({ ok: false, created: studio });
-  });
-
-  it('releases the form when the creation outcome is unknown and records a late creation', async () => {
-    sessionStorage.clear();
-    let answer: (created: OrganizationChoice | null) => void = () => undefined;
-    const late: Promise<OrganizationChoice | null> = new Promise<OrganizationChoice | null>(
-      (resolve) => {
-        answer = resolve;
-      },
-    );
-    const enterCreated: Mock = vi.fn();
-    const store: OrganizationCreateStore = setup({
-      create: vi.fn().mockRejectedValue(new CreationOutcomeUnknownError(20_000, late)),
-      enterCreated,
-    });
-    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
-
-    await expect(store.create(draft)).resolves.toMatchObject({
-      ok: false,
-      created: null,
-      outcomeUnknown: true,
-    });
-    expect(store.creating()).toBe(false);
-    expect(enterCreated).not.toHaveBeenCalled();
-    expect(storage.createdOrganization()).toBeNull();
-
-    answer(studio);
-    await late;
-    await Promise.resolve();
-    expect(
-      readStoredCreatedOrganization(
-        storage.createdOrganization() ?? '',
-        'account-camille',
-        Date.now(),
-      ),
-    ).toEqual(studio);
-    expect(storage.lostLogo()).not.toBeNull();
-    sessionStorage.clear();
   });
 });

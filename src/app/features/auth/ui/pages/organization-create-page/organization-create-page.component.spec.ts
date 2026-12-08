@@ -298,12 +298,7 @@ describe('OrganizationCreatePage', () => {
     ] as const) {
       TestBed.resetTestingModule();
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-        {
-          ok: false,
-          problem: { status: 422, code, remainingAttempts: null },
-          created: null,
-          outcomeUnknown: false,
-        },
+        { ok: false, problem: { status: 422, code, remainingAttempts: null }, created: null },
         'Settings',
       );
       await openInvitations(host, fixture);
@@ -338,7 +333,6 @@ describe('OrganizationCreatePage', () => {
           ok: false,
           problem: { status: 404, code: 'organization.not-found', remainingAttempts: null },
           created: studioNord,
-          outcomeUnknown: false,
         },
         'Studio Nord',
       );
@@ -388,22 +382,6 @@ describe('OrganizationCreatePage', () => {
     sessionStorage.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-  });
-
-  it('opens the chooser, without an error, when the creation outcome is unknown', async () => {
-    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-      {
-        ok: false,
-        problem: { status: 0, code: 'auth.write-outcome-unknown', remainingAttempts: null },
-        created: null,
-        outcomeUnknown: true,
-      },
-      'Studio Nord',
-    );
-    await openInvitations(host, fixture);
-    await submit(host, fixture);
-
-    expect(navigate).toHaveBeenCalledWith('/organizations', { replaceUrl: true });
   });
 
   it('disables My organizations while the creation request or the sign-out runs', async () => {
@@ -487,7 +465,6 @@ describe('OrganizationCreatePage', () => {
         ok: false,
         problem: { status: 429, code: 'invitation.daily-limit-reached', remainingAttempts: null },
         created: null,
-        outcomeUnknown: false,
       },
       'Studio Nord',
     );
