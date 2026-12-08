@@ -210,24 +210,34 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   undated tasks are read too), `ListDependenciesApi` and `GanttViewStore` to Task's
   `TaskStatusChangesStore`. The page provides `ViewTaskWritesStore` over `ListTasksStore` and the
   English texts of `cw-timeline` (`GANTT_TIMELINE_LABELS`, `constants/gantt-labels`). It publishes
-  `ListTasksStore.summary` with `followRows` (its count includes the subtasks read), and `N`
-  creates in the list.
+  `ListTasksStore.summary` with `followRows`, its count limited to the top-level tasks read while
+  subtasks show under their parent, as the `List` view counts its rows (unknown when the read
+  stopped at the cap), and `N` creates in the list.
 - `GanttViewStore` (`state/gantt-view`, route-scoped) keeps the scale, the zoom on the mockup's
   ladder (`GANTT_ZOOM_LADDER`), the period (null for the scale's period around `today`), the
   folded groups of each grouping (`Cancelled` by status) and the subtasks the user folded or
   unfolded, and whether to draw dependencies. `today` is the current local day read again by
   `Today`, the scale switch and the brick's scale changes, so a view left open past midnight
   moves on; the page gives it to `cw-timeline`'s `today`. Nothing is saved, as in the mockup.
-- Rows: `ganttTimelineOf` (`utils/gantt-timeline`) groups the tasks by the view's `groupBy`.
-  Status groups show the matching status icon beside the label. Assignee grouping places a task
-  under each of its assignees. Without grouping, all tasks share one `All tasks` row group. The
-  name and timeline bar use the previous task status for their icon transition when a status
-  change moves the task to another group. The subtask hierarchy is built inside each group.
-  With subtasks folded or unfolded under their parent (`nested`, `expanded`), a subtask follows
-  its parent, then its own subtasks, indented up to two levels
-  (`GANTT_SUBTASK_DEPTH`), only when it is in the same group as its parent; otherwise (another
-  status, assignee or priority, or a parent not read) it is a top-level row of its own group,
-  which no fold of another group hides. A parent with subtasks in its group shows the `List`
+- Rows: `ganttTimelineOf` (`utils/gantt-timeline`) draws the `List` view's groups and rows
+  (`App.dc.html` lines 6323-6338 and 6511: the mockup's Gantt walks the `List` view's `groups`).
+  Status groups show the matching status icon beside the label; a status the space no longer uses
+  is left out with its top-level tasks, and while nothing narrows the view the default status
+  groups (`emptyGroupsShown`, `utils/list-rows`) show without a task once the chart draws one, so
+  the empty chart keeps its empty state. Assignee grouping places a task under each of its
+  assignees. Without grouping, all tasks share one `All tasks` row group. The name and timeline
+  bar use the previous task status for their icon transition when a status change moves the task
+  to another group. With subtasks folded or unfolded under their parent (`nested`, `expanded`),
+  only the top-level tasks (the `List` view's `roots` level) are filed by their own status,
+  priority or assignees; each is followed by its subtasks of the read, then theirs, indented up to
+  `SUBTASK_DEPTH` (`utils/list-rows`, shared with `ListRowsStore`), in its group whatever their
+  own status, priority or assignees. As in the `List` view, which reads only the top-level tasks
+  that match the filters, the search and `Milestones` (`App.dc.html` lines 6160 and 6203-6209), a
+  subtask whose parent is filtered out is not drawn, even when it matches. When the read stopped at
+  `LIST_TASKS_CAP`, a subtask whose parent the read lacks may have lost it to the cap: it is drawn as
+  a top-level task of its own groups, with its subtasks under it. Since the read applies the view's filters at every
+  level, a filtered view shows under a parent only its subtasks that match, where the `List`
+  view reads them all (`listSubtasks`). A parent with subtasks shows the `List`
   view's chevron (`Show the n subtasks of CAD-482`); its subtasks are folded by default
   (`Folded under their parent`) and unfolded with `Unfolded under their parent`, and what the user
   folds or unfolds is kept while the view lives, for the task in every group. A folded subtask, its

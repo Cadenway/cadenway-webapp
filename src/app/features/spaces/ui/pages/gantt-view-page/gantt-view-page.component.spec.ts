@@ -9,6 +9,7 @@ import {
   withRouterConfig,
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import type { StatusKey } from '@cadenway/contracts';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { provideCwStatusLabels } from '@cadenway/ui/components/status-icon';
 import { type CwDependency, CwTimeline } from '@cadenway/ui/components/timeline';
@@ -880,6 +881,131 @@ describe('GanttViewPage', () => {
         element.getAttribute('aria-label')?.replace(/\s+/gu, ' '),
       ),
     ).toContain('Milestone Sign-off, Nov 26');
+  });
+
+  it('keeps subtasks of other statuses folded under their parent, with the List view groups and count', async () => {
+    const statuses: readonly StatusKey[] = ['triage', 'backlog', 'review', 'testing', 'blocked'];
+    page.mockResolvedValue({
+      items: [
+        task('CAD-482', 'Redesign the SSO sign-in screen', {
+          subtasks: { closed: 0, total: statuses.length },
+        }),
+        ...statuses.map((status: StatusKey, index: number): TaskSummary =>
+          task(`CAD-${String(486 + index)}`, `Step ${String(index + 1)}`, {
+            parentKey: 'CAD-482',
+            status,
+          }),
+        ),
+      ],
+      nextCursor: null,
+      total: statuses.length + 1,
+    });
+    const groupRows: (harness: RouterTestingHarness) => string[] = (harness) =>
+      [...hostOf(harness).querySelectorAll('[role="row"][aria-level="1"]')].map(
+        (row: Element): string => row.textContent.replace(/\s+/gu, ' ').trim(),
+      );
+
+    const harness: RouterTestingHarness = await open();
+
+    expect(rowsOf(harness)).toEqual([['CAD-482', '0']]);
+    expect(groupRows(harness).map((text: string): string => text.replace(/\s*\d+$/u, ''))).toEqual([
+      'To do',
+      'In progress',
+      'In review',
+      'Blocked',
+      'Done',
+    ]);
+    expect(TestBed.inject(ListViewStore).rows().visibleCount).toBe(1);
+
+    button('Show the 5 subtasks of CAD-482')?.click();
+    harness.detectChanges();
+    expect(rowsOf(harness)).toEqual([
+      ['CAD-482', '0'],
+      ['CAD-486', '1'],
+      ['CAD-487', '1'],
+      ['CAD-488', '1'],
+      ['CAD-489', '1'],
+      ['CAD-490', '1'],
+    ]);
+    expect(groupRows(harness)).toHaveLength(5);
+  });
+
+  it('shows a subtask whose parent lies beyond the read cap as a top-level task', async () => {
+    let read: number = 0;
+    page.mockImplementation((): Promise<ListTaskPage> => {
+      const first: number = read * 100;
+      read++;
+      return Promise.resolve({
+        items: Array.from({ length: 100 }, (_: unknown, index: number) =>
+          task(`CAD-${String(first + index + 1)}`, `Task ${String(first + index + 1)}`, {
+            parentKey: first + index === 0 ? 'CAD-5000' : first + index === 1 ? null : 'CAD-2',
+          }),
+        ),
+        nextCursor: 'more',
+        total: 2500,
+      });
+    });
+
+    const harness: RouterTestingHarness = await open();
+
+    expect(rowsOf(harness)).toEqual([
+      ['CAD-1', '0'],
+      ['CAD-2', '0'],
+    ]);
+    expect(TestBed.inject(ListViewStore).rows().visibleCount).toBeNull();
+  });
+
+  it('shows no subtask matched by the search under a parent that does not match, as the List view', async () => {
+    page.mockImplementation((_listId: string, query: { search?: string }): Promise<ListTaskPage> =>
+      Promise.resolve(
+        query.search
+          ? {
+              items: [task('CAD-486', 'Plan the SSO rollout', { parentKey: 'CAD-482' })],
+              nextCursor: null,
+              total: 1,
+            }
+          : { items: sprintTasks, nextCursor: null, total: sprintTasks.length },
+      ),
+    );
+    const harness: RouterTestingHarness = await open();
+    const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
+
+    view.setSearch('rollout');
+    await settle(harness);
+    await expect.poll(() => view.rows().visibleCount).toBe(0);
+    expect(rowsOf(harness)).toEqual([]);
+    expect(hostOf(harness).querySelector('[data-testid="gantt-empty"]')?.textContent).toContain(
+      'No task matches the search or the filters.',
+    );
+  });
+
+  it('shows the top-level milestones only with Milestones, as the List view', async () => {
+    page.mockImplementation(
+      (_listId: string, query: { milestone?: boolean }): Promise<ListTaskPage> =>
+        Promise.resolve(
+          query.milestone
+            ? {
+                items: [
+                  task('CAD-490', 'Sprint 14 review', { milestone: true, due: '2026-12-04' }),
+                  task('CAD-487', 'Sign-off', {
+                    parentKey: 'CAD-482',
+                    milestone: true,
+                    due: '2026-11-26',
+                  }),
+                ],
+                nextCursor: null,
+                total: 2,
+              }
+            : { items: sprintTasks, nextCursor: null, total: sprintTasks.length },
+        ),
+    );
+    const harness: RouterTestingHarness = await open();
+    const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
+
+    view.toggleMilestones();
+    await settle(harness);
+    await expect.poll(() => view.rows().visibleCount).toBe(1);
+    expect(rowsOf(harness)).toEqual([['CAD-490', '0']]);
   });
 
   it('folds and unfolds the subtasks of a parent from its keyboard menu', async () => {

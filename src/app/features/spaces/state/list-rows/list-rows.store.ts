@@ -80,6 +80,7 @@ import {
   nextGroup,
   rowsKey,
   startGroups,
+  SUBTASK_DEPTH,
 } from '../../utils/list-rows/list-rows.util';
 import {
   type AppliedTaskWrite,
@@ -95,16 +96,6 @@ import {
  * @type {number}
  */
 export const LIST_PAGE_SIZE: number = 50;
-
-/**
- * Constant SUBTASK_DEPTH
- *
- * @description
- * Deepest subtask level shown under a task (`KID_MAX_DEPTH` of `App.dc.html`).
- *
- * @type {number}
- */
-const SUBTASK_DEPTH: number = 2;
 
 /**
  * Constant ENTER_MS

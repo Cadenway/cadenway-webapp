@@ -1,4 +1,4 @@
-import type { StatusKey } from '@cadenway/contracts';
+import { STATUS_KEYS, type StatusKey } from '@cadenway/contracts';
 import type {
   CwMilestone,
   CwTimelineGroup,
@@ -12,13 +12,14 @@ import type { TaskSummary } from '@features/task';
 import type {
   GanttGroupOption,
   GanttGrouping,
+  GanttGroupRules,
   GanttParent,
   GanttTimeline,
   GanttZoomStep,
 } from '../../models/gantt-timeline/gantt-timeline.interface';
 import type { ListTaskItem } from '../../models/list-tasks/list-tasks.interface';
 import { toLocalDate } from '../calendar-date/calendar-date.util';
-import { NO_ASSIGNEE_GROUP } from '../list-rows/list-rows.util';
+import { NO_ASSIGNEE_GROUP, SUBTASK_DEPTH } from '../list-rows/list-rows.util';
 
 /**
  * Constant GANTT_ZOOM_LADDER
@@ -256,23 +257,12 @@ function groupValuesOf(item: ListTaskItem, grouping: GanttGrouping): readonly st
 }
 
 /**
- * Constant GANTT_SUBTASK_DEPTH
+ * Interface GroupRows
  *
  * @description
- * The deepest indent of a subtask under its parent, as in the `List` view; a deeper subtask
- * keeps this indent.
- *
- * @type {number}
+ * The tasks one group draws in order, with the depth of each and the parents drawn.
  */
-export const GANTT_SUBTASK_DEPTH: number = 2;
-
-/**
- * Interface NestedOrder
- *
- * @description
- * The tasks to draw in order, with the depth of each and the parents shown.
- */
-interface NestedOrder {
+interface GroupRows {
   // #region Properties
   /**
    * Property ordered
@@ -280,10 +270,10 @@ interface NestedOrder {
    * @description
    * The tasks to draw, each shown subtask right after its parent.
    *
-   * @type {readonly ListTaskItem[]}
+   * @type {ListTaskItem[]}
    * @readonly
    */
-  readonly ordered: readonly ListTaskItem[];
+  readonly ordered: ListTaskItem[];
 
   /**
    * Property depths
@@ -291,10 +281,10 @@ interface NestedOrder {
    * @description
    * The depth of each task drawn, by task key.
    *
-   * @type {ReadonlyMap<string, number>}
+   * @type {Map<string, number>}
    * @readonly
    */
-  readonly depths: ReadonlyMap<string, number>;
+  readonly depths: Map<string, number>;
 
   /**
    * Property parents
@@ -302,86 +292,163 @@ interface NestedOrder {
    * @description
    * Each drawn task with subtasks in the read, by task key: whether they show and how many.
    *
-   * @type {ReadonlyMap<string, GanttParent>}
+   * @type {Map<string, GanttParent>}
    * @readonly
    */
-  readonly parents: ReadonlyMap<string, GanttParent>;
+  readonly parents: Map<string, GanttParent>;
   // #endregion
 }
 
 /**
- * Function nestedOrderOf
+ * Interface GroupedRows
  *
  * @description
- * The tasks of the read with each subtask right after its parent, then its own subtasks, each
- * list in the read's order, and the depth of each task (0 for a task whose parent is not read).
- * The subtasks of a folded parent are left out, with theirs. Without nesting (`subtasksOpen`
- * null), the read's order with every depth at 0 and no parent.
+ * The rows of each group and the groups in the order the tasks met them.
+ */
+interface GroupedRows {
+  // #region Properties
+  /**
+   * Property rows
+   *
+   * @description
+   * The rows of each group, by group value.
+   *
+   * @type {ReadonlyMap<string, GroupRows>}
+   * @readonly
+   */
+  readonly rows: ReadonlyMap<string, GroupRows>;
+
+  /**
+   * Property met
+   *
+   * @description
+   * The group values, in the order the tasks met them.
+   *
+   * @type {readonly string[]}
+   * @readonly
+   */
+  readonly met: readonly string[];
+  // #endregion
+}
+
+/**
+ * Function groupedRowsOf
+ *
+ * @description
+ * Files the tasks of the read into their groups, as the `List` view does. Without nesting
+ * (`subtasksOpen` null, subtasks apart), each task in its own groups, in the read's order, at
+ * depth 0. When nesting, only the top-level tasks (no `parentKey`, the `List` view's `roots`
+ * level) are filed by their own groups; each is followed by its subtasks of the read, then
+ * theirs, up to `SUBTASK_DEPTH`, in its group whatever their own status, priority or assignees,
+ * unless the parent is folded. A subtask whose top-level task is not drawn is not drawn either:
+ * the `List` view reads only the top-level tasks that match the view's filters, search and
+ * `Milestones`, so a matching subtask under a parent that does not match is not shown there either
+ * (`App.dc.html` lines 6160 and 6203-6209). When the read stopped at the cap (`partial`), a subtask
+ * whose parent the read does not hold may have lost it to the cap: it is filed as a top-level task
+ * by its own groups, with its own subtasks under it, so no task the read holds goes missing. A
+ * group of `hidden` is left out with its top-level tasks.
  *
  * @param {readonly ListTaskItem[]} items - The tasks as shown, in the read's order.
+ * @param {GanttGrouping} grouping - What the groups follow.
  * @param {((taskKey: string) => boolean) | null} subtasksOpen - Whether a parent's subtasks show,
  * or null when subtasks show apart.
- * @returns {NestedOrder} The order, the depths and the parents.
+ * @param {ReadonlySet<string>} hidden - The groups left out.
+ * @param {boolean} partial - Whether the read stopped at the cap.
+ * @returns {GroupedRows} The rows of each group.
  */
-function nestedOrderOf(
+function groupedRowsOf(
   items: readonly ListTaskItem[],
+  grouping: GanttGrouping,
   subtasksOpen: ((taskKey: string) => boolean) | null,
-): NestedOrder {
-  const depths: Map<string, number> = new Map<string, number>();
-  const parents: Map<string, GanttParent> = new Map<string, GanttParent>();
+  hidden: ReadonlySet<string>,
+  partial: boolean,
+): GroupedRows {
+  const rows: Map<string, GroupRows> = new Map<string, GroupRows>();
+  const met: string[] = [];
+  const rowsOf: (group: string) => GroupRows = (group: string): GroupRows => {
+    const known: GroupRows | undefined = rows.get(group);
+    if (known) return known;
+    const created: GroupRows = { ordered: [], depths: new Map(), parents: new Map() };
+    rows.set(group, created);
+    met.push(group);
+    return created;
+  };
+  const shownGroups: (item: ListTaskItem) => string[] = (item: ListTaskItem): string[] =>
+    [...new Set<string>(groupValuesOf(item, grouping))].filter(
+      (group: string): boolean => !hidden.has(group),
+    );
   if (subtasksOpen === null) {
-    for (const item of items) depths.set(item.task.key, 0);
-    return { ordered: items, depths, parents };
+    for (const item of items) {
+      for (const group of shownGroups(item)) {
+        const row: GroupRows = rowsOf(group);
+        row.ordered.push(item);
+        row.depths.set(item.task.key, 0);
+      }
+    }
+    return { rows, met };
   }
-  const keys: Set<string> = new Set<string>(items.map((item: ListTaskItem) => item.task.key));
   const children: Map<string, ListTaskItem[]> = new Map<string, ListTaskItem[]>();
-  const roots: ListTaskItem[] = [];
   for (const item of items) {
     const parent: string | null = item.task.parentKey;
-    if (parent !== null && parent !== item.task.key && keys.has(parent)) {
+    if (parent !== null && parent !== item.task.key) {
       children.set(parent, [...(children.get(parent) ?? []), item]);
-    } else {
-      roots.push(item);
     }
   }
-  const ordered: ListTaskItem[] = [];
-  const seen: Set<string> = new Set<string>();
-  const visit: (item: ListTaskItem, depth: number, shown: boolean) => void = (
+  const walk: (row: GroupRows, item: ListTaskItem, depth: number) => void = (
+    row: GroupRows,
     item: ListTaskItem,
     depth: number,
-    shown: boolean,
   ): void => {
     const key: string = item.task.key;
-    if (seen.has(key)) return;
-    seen.add(key);
-    const kids: readonly ListTaskItem[] = children.get(key) ?? [];
-    const open: boolean = kids.length > 0 && subtasksOpen(key);
-    if (shown) {
-      depths.set(key, Math.min(depth, GANTT_SUBTASK_DEPTH));
-      ordered.push(item);
-      if (kids.length > 0) parents.set(key, { open, count: kids.length });
-    }
-    for (const child of kids) visit(child, depth + 1, shown && open);
+    if (row.depths.has(key)) return;
+    row.ordered.push(item);
+    row.depths.set(key, depth);
+    const kids: readonly ListTaskItem[] = depth < SUBTASK_DEPTH ? (children.get(key) ?? []) : [];
+    if (kids.length === 0) return;
+    const open: boolean = subtasksOpen(key);
+    row.parents.set(key, { open, count: kids.length });
+    if (open) for (const kid of kids) walk(row, kid, depth + 1);
   };
-  for (const root of roots) visit(root, 0, true);
-  for (const item of items) visit(item, 0, true);
-  return { ordered, depths, parents };
+  const keys: ReadonlySet<string> = new Set<string>(
+    items.map((item: ListTaskItem): string => item.task.key),
+  );
+  for (const item of items) {
+    const parent: string | null = item.task.parentKey;
+    if (parent !== null && !(partial && !keys.has(parent))) continue;
+    for (const group of shownGroups(item)) walk(rowsOf(group), item, 0);
+  }
+  return { rows, met };
+}
+
+/**
+ * Function statusOfGroup
+ *
+ * @description
+ * The status a status group stands for, so the timeline draws its icon beside the label, even
+ * without a task.
+ *
+ * @param {string} value - The group value.
+ * @returns {StatusKey | undefined} The status, undefined for a value that is not one.
+ */
+function statusOfGroup(value: string): StatusKey | undefined {
+  return STATUS_KEYS.find((status: StatusKey): boolean => status === value);
 }
 
 /**
  * Function ganttTimelineOf
  *
  * @description
- * What the Gantt draws for the tasks of the view: one item per task and group (an item's id is
- * the task key, followed by `|` and the member when grouping by assignee, since a task assigned
- * to two members shows twice). Within each group, in the read's order, or with each subtask right
- * after its parent when nesting and the subtasks of a folded parent left out: a subtask nests
- * under its parent only when both are in the group, else it is a top-level row of its own group,
- * which no fold of another group hides. Each item carries its depth under its parents (the
- * brick's indent and `aria-level`) and its milestone mark (the duration column's `Milestone`).
- * The result includes the drawn parents and depths, the populated groups in option order
- * followed by any other groups encountered, and the marker lines for dated milestones.
- * Status groups carry their status key so the timeline can draw its icon beside the label.
+ * What the Gantt draws for the tasks of the view, with the `List` view's groups and subtask rules
+ * (`groupedRowsOf`): one item per task and group (an item's id is the task key, followed by `|`
+ * and the member when grouping by assignee, since a task assigned to two members shows twice).
+ * When nesting, a top-level task shows in its own groups with its subtasks right after it,
+ * indented, whatever their own group, and the subtasks of a folded parent are left out; without
+ * nesting, every task shows in its own groups in the read's order. Each item carries its depth
+ * under its top-level task (the brick's indent and `aria-level`) and its milestone mark (the
+ * duration column's `Milestone`). The result includes the drawn parents and depths, the populated
+ * groups and the groups of `rules.shownEmpty` (once a task is drawn) in option order, followed by
+ * any other groups encountered, and the marker lines for dated milestones. Status groups carry
+ * their status key so the timeline can draw its icon beside the label.
  *
  * @param {readonly ListTaskItem[]} items - The tasks as shown.
  * @param {GanttGrouping} grouping - What the groups follow.
@@ -389,6 +456,8 @@ function nestedOrderOf(
  * @param {(value: string) => string} fallbackLabel - The name of a group the options lack.
  * @param {((taskKey: string) => boolean) | null} [subtasksOpen] - Whether a parent's subtasks
  * show under it, indented; null (the default) when subtasks show apart, as tasks.
+ * @param {GanttGroupRules} [rules] - The groups left out, those shown without a task and whether
+ * the read stopped at the cap.
  * @returns {GanttTimeline} The timeline.
  */
 export function ganttTimelineOf(
@@ -397,20 +466,16 @@ export function ganttTimelineOf(
   options: readonly GanttGroupOption[],
   fallbackLabel: (value: string) => string,
   subtasksOpen: ((taskKey: string) => boolean) | null = null,
+  rules: GanttGroupRules = {},
 ): GanttTimeline {
-  const members: Map<string, ListTaskItem[]> = new Map<string, ListTaskItem[]>();
-  const met: string[] = [];
-  for (const item of items) {
-    for (const group of new Set<string>(groupValuesOf(item, grouping))) {
-      const list: ListTaskItem[] | undefined = members.get(group);
-      if (list) {
-        list.push(item);
-      } else {
-        members.set(group, [item]);
-        met.push(group);
-      }
-    }
-  }
+  const hidden: ReadonlySet<string> = new Set<string>(rules.hidden ?? []);
+  const grouped: GroupedRows = groupedRowsOf(
+    items,
+    grouping,
+    subtasksOpen,
+    hidden,
+    rules.partial ?? false,
+  );
   const parents: Map<string, GanttParent> = new Map<string, GanttParent>();
   const depths: Map<string, number> = new Map<string, number>();
   const timelineItems: CwTimelineItem[] = [];
@@ -418,9 +483,9 @@ export function ganttTimelineOf(
   const used: Set<string> = new Set<string>();
   const milestones: CwMilestone[] = [];
   const dated: Set<string> = new Set<string>();
-  for (const group of met) {
-    const order: NestedOrder = nestedOrderOf(members.get(group) ?? [], subtasksOpen);
-    for (const item of order.ordered) {
+  for (const group of grouped.met) {
+    const order: GroupRows | undefined = grouped.rows.get(group);
+    for (const item of order?.ordered ?? []) {
       const task: TaskSummary = item.task;
       const id: string = grouping === 'assignee' ? `${task.key}|${group}` : task.key;
       if (tasks.has(id)) continue;
@@ -430,9 +495,9 @@ export function ganttTimelineOf(
         if (task.milestone) milestones.push({ id: task.key, label: task.name, date: dates.end });
       }
       tasks.set(id, item);
-      const depth: number = order.depths.get(task.key) ?? 0;
+      const depth: number = order?.depths.get(task.key) ?? 0;
       depths.set(id, depth);
-      const parent: GanttParent | undefined = order.parents.get(task.key);
+      const parent: GanttParent | undefined = order?.parents.get(task.key);
       if (parent) parents.set(id, parent);
       used.add(group);
       timelineItems.push({
@@ -448,23 +513,29 @@ export function ganttTimelineOf(
       });
     }
   }
+  const shownEmpty: ReadonlySet<string> = new Set<string>(
+    timelineItems.length > 0 ? (rules.shownEmpty ?? []) : [],
+  );
   const known: Set<string> = new Set<string>(options.map((option) => option.value));
   const groups: CwTimelineGroup[] = [
     ...options
-      .filter((option: GanttGroupOption): boolean => used.has(option.value))
+      .filter(
+        (option: GanttGroupOption): boolean =>
+          !hidden.has(option.value) && (used.has(option.value) || shownEmpty.has(option.value)),
+      )
       .map((option: GanttGroupOption): CwTimelineGroup => ({
         id: option.value,
         label: option.label,
       })),
-    ...met
-      .filter((value: string): boolean => !known.has(value))
+    ...grouped.met
+      .filter((value: string): boolean => !known.has(value) && used.has(value))
       .map((value: string): CwTimelineGroup => ({ id: value, label: fallbackLabel(value) })),
   ];
   return {
     items: timelineItems,
     groups:
       grouping === 'status'
-        ? groups.map((group) => ({ ...group, status: members.get(group.id)?.[0]?.status }))
+        ? groups.map((group) => ({ ...group, status: statusOfGroup(group.id) }))
         : groups,
     milestones,
     tasks,

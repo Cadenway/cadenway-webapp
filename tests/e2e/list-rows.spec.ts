@@ -495,6 +495,87 @@ test('the Gantt draws the list dependencies, reads none while hidden and reads t
   await expect.poll(() => stroke(taskLink)).toBe(warningStroke);
 });
 
+test('the Gantt folds subtasks of other statuses under their parent, with the List groups and count', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  await page.clock.setFixedTime(new Date('2026-11-26T12:00:00Z'));
+  const steps = ['backlog', 'review', 'testing', 'blocked', 'done'].map(
+    (stepStatus: string, index: number) => ({
+      ...toTask({
+        key: `CAD-${(486 + index).toString()}`,
+        name: `Rollout step ${(index + 1).toString()}`,
+        status: stepStatus,
+        version: 1,
+      }),
+      parentKey: 'CAD-482',
+    }),
+  );
+  const parent = {
+    ...toTask({
+      key: 'CAD-482',
+      name: 'Redesign the SSO sign-in screen',
+      status: 'todo',
+      version: 3,
+    }),
+    dueDate: '2026-11-30',
+    startDate: '2026-11-23',
+    subtaskCounts: { total: steps.length, closed: 1 },
+  };
+  await page.route(
+    (url: URL): boolean => url.pathname === `/v1/lists/${sprint14.id}/tasks`,
+    (route: Route) => {
+      const { level } = route.request().postDataJSON() as { level?: string };
+      const items = level === 'all' ? [parent, ...steps] : [parent];
+      return route.fulfill({ json: { items, nextCursor: null, total: items.length } });
+    },
+  );
+  const parentCounts = { ...counts, total: 1, open: 1 };
+  await page.route(
+    (url: URL): boolean => url.pathname === `/v1/lists/${sprint14.id}/counts`,
+    (route: Route) => route.fulfill({ json: { list: sprint14, counts: parentCounts } }),
+  );
+  await page.route(`**/v1/spaces/${product.id}/overview`, (route: Route) =>
+    route.fulfill({
+      json: {
+        spaceId: product.id,
+        listCount: 1,
+        taskCount: 1,
+        items: [{ list: sprint14, counts: parentCounts }],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.route(`**/v1/lists/${sprint14.id}/dependencies*`, (route: Route) =>
+    route.fulfill({ json: { items: [], nextCursor: null } }),
+  );
+
+  await page.goto(`atelier-nord/l/${sprint14.id}/gantt`);
+  const chart = page.getByRole('treegrid', { name: /Gantt timeline/ });
+  const groups = chart.getByRole('row', { level: 1 });
+  const expectGroups = async (): Promise<void> => {
+    await expect(groups).toHaveCount(5);
+    for (const [index, name] of ['To do', 'In progress', 'In review', 'Blocked', 'Done'].entries())
+      await expect(groups.nth(index)).toContainText(name);
+  };
+  const nameCell = (task: { name: string; key: string }): Locator =>
+    chart.getByRole('button', { name: `${task.name} ${task.key}`, exact: false });
+  await expect(nameCell(parent)).toBeVisible();
+  await expectGroups();
+  await expect(chart.getByRole('button', { name: /^Rollout step/u })).toHaveCount(0);
+  await expect(page.getByText(/No filter\s+·\s+1 task/u)).toBeVisible();
+
+  await chart.getByRole('button', { name: 'Show the 5 subtasks of CAD-482' }).click();
+  for (const step of steps) await expect(nameCell(step)).toBeVisible();
+  await expectGroups();
+
+  await page
+    .getByRole('region', { name: 'Active filters' })
+    .getByRole('button', { name: 'Filter', exact: true })
+    .click();
+  await expect(page.getByText('1 of 1 task', { exact: true })).toBeVisible();
+});
+
 test('the list view shows the rows of Sprint 14 under their status', async ({ page }) => {
   const gateway = await stubGateway(page);
   await page.goto(`atelier-nord/l/${sprint14.id}/list`);

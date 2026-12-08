@@ -84,6 +84,7 @@ import type {
   GanttParent,
   GanttTimeline,
 } from '../../../models/gantt-timeline/gantt-timeline.interface';
+import type { ListRowsSummary } from '../../../models/list-rows/list-rows.interface';
 import type { ListTaskItem, ListTasksRead } from '../../../models/list-tasks/list-tasks.interface';
 import type { SubtaskMode } from '../../../models/list-view-config/list-view-config.interface';
 import type { TaskFieldChanges } from '../../../models/view-task-write/view-task-write.interface';
@@ -109,7 +110,7 @@ import {
   GANTT_SCHEDULE_DAYS,
   ganttTimelineOf,
 } from '../../../utils/gantt-timeline/gantt-timeline.util';
-import { NO_ASSIGNEE_GROUP } from '../../../utils/list-rows/list-rows.util';
+import { emptyGroupsShown, NO_ASSIGNEE_GROUP } from '../../../utils/list-rows/list-rows.util';
 import { injectStatusOrigin } from '../../../utils/status-origin/status-origin.util';
 
 /**
@@ -184,8 +185,10 @@ function isScale(value: unknown): value is CwTimelineScale {
  * The `Gantt` view at `/:org/l/:listId/gantt` (`App.dc.html` lines 830-956, 6417-6600,
  * 9223-9280), below the list frame: every task of the list with the view's query at every
  * level (`ListTasksStore`, without a due window) on `cw-timeline`, grouped by the view's
- * `groupBy` (one `All tasks` group without it; `Cancelled` folded by status), each subtask right
- * after its parent and indented unless the view shows subtasks apart, each with its status, name,
+ * `groupBy` with the `List` view's groups (one `All tasks` group without it; `Cancelled` folded by
+ * status; the default status groups shown empty while nothing narrows the view), each top-level
+ * task followed by its subtasks, indented, in its group unless the view shows subtasks apart (the
+ * header's and `Filter`'s count then being the top-level tasks'), each with its status, name,
  * key and duration (`Milestone` for a milestone, `—` without a date), its bar filled with its
  * progress (`taskProgress`) and followed by its assignees' avatars (decorative: the name cell
  * also reads `Assigned to …`), and the dated milestones as full-height lines. The toolbar shows the period, the hint, the
@@ -423,22 +426,61 @@ export class GanttViewPage {
    * Property chart
    *
    * @description
-   * The items, groups and milestone lines of the tasks shown: each subtask right after its
-   * parent, indented, unless the view shows subtasks apart; the subtasks of a folded parent left
-   * out.
+   * The items, groups and milestone lines of the tasks shown, with the `List` view's groups: the
+   * top-level tasks in their groups, each followed by its subtasks, indented, unless the view
+   * shows subtasks apart; the subtasks of a folded parent left out; the statuses the space no
+   * longer uses left out and the default status groups shown without a task while nothing
+   * narrows the view. A subtask whose parent is not read shows only when the read stopped at the
+   * cap (its parent may lie beyond it), as a top-level task: a filter matching a subtask but not
+   * its parent shows nothing, as in the `List` view.
    *
    * @type {Signal<GanttTimeline>}
    * @readonly
    */
-  protected readonly chart: Signal<GanttTimeline> = computed((): GanttTimeline =>
-    ganttTimelineOf(
+  protected readonly chart: Signal<GanttTimeline> = computed((): GanttTimeline => {
+    const grouping: GanttGrouping = this.grouping();
+    return ganttTimelineOf(
       this.tasks.items(),
-      this.grouping(),
+      grouping,
       this.groupOptions(),
       (value: string): string => value,
       this.subtasksOpen(),
-    ),
-  );
+      {
+        hidden:
+          grouping === 'status'
+            ? this.writes
+                .statusOptions()
+                .filter((option: StatusOption): boolean => option.hidden)
+                .map((option: StatusOption): string => option.key)
+            : [],
+        shownEmpty: emptyGroupsShown(grouping, this.filtered()),
+        partial: this.tasks.truncated(),
+      },
+    );
+  });
+
+  /**
+   * Property rowsSummary
+   *
+   * @description
+   * What the view publishes to `Filter` and `Subtasks`: the read's summary, its count limited to
+   * the top-level tasks when subtasks show under their parent, as the `List` view counts its
+   * rows (unknown when the read stopped at the cap).
+   *
+   * @type {Signal<ListRowsSummary>}
+   * @readonly
+   */
+  private readonly rowsSummary: Signal<ListRowsSummary> = computed((): ListRowsSummary => {
+    const summary: ListRowsSummary = this.tasks.summary();
+    if (summary.visibleCount === null || !this.nesting()) return summary;
+    return {
+      ...summary,
+      visibleCount: this.tasks.truncated()
+        ? null
+        : this.tasks.items().filter((item: ListTaskItem): boolean => item.task.parentKey === null)
+            .length,
+    };
+  });
 
   /**
    * Property timelineItems
@@ -846,7 +888,7 @@ export class GanttViewPage {
         due: null,
       })),
     );
-    this.view.followRows(this.tasks.summary);
+    this.view.followRows(this.rowsSummary);
     this.taskCreate.useDefaults(() => ({ listId: this.listId() }), this.destroyRef);
     const element: HTMLElement = this.host.nativeElement;
     const delegate: (event: Event) => void = (event: Event): void => {
