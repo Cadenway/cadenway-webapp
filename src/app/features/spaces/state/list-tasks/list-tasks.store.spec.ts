@@ -623,6 +623,99 @@ describe('ListTasksStore', () => {
     });
   });
 
+  describe('a write on a followed subtask', () => {
+    const parent: TaskSummary = task('CAD-482', { subtasks: { closed: 0, total: 1 } });
+    const child: TaskSummary = task('CAD-486', { parentKey: 'CAD-482', priority: 'haute' });
+
+    /**
+     * Function prioritizeChild
+     *
+     * @description
+     * Follows CAD-482, reads its subtask, then sets the subtask's priority to `urgente`, the
+     * gateway confirming it at a version or without one; later subtask reads answer `read`.
+     *
+     * @param {number | null} version - The version the gateway returns.
+     * @param {() => Promise<readonly TaskSummary[]>} read - The later subtask reads.
+     * @returns {Promise<InstanceType<typeof ListTasksStore>>} The store, once settled.
+     */
+    async function prioritizeChild(
+      version: number | null,
+      read: () => Promise<readonly TaskSummary[]>,
+    ): Promise<InstanceType<typeof ListTasksStore>> {
+      page.mockResolvedValue(pageOf([parent]));
+      subtasks.mockResolvedValueOnce([child]).mockImplementation(read);
+      bulk.mockResolvedValueOnce({
+        affected: 1,
+        done: [{ taskKey: 'CAD-486', version, newTaskKey: null, trashEntryId: null }],
+        failed: [],
+        unknown: [],
+        notSent: [],
+      });
+      const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+      await settle();
+      TestBed.runInInjectionContext(() => {
+        store.followSubtasks(['CAD-482']);
+      });
+      await settle();
+      await store.act([child], { type: 'priority', priority: 'urgente' });
+      await settle();
+      return store;
+    }
+
+    /**
+     * Function childPriority
+     *
+     * @description
+     * The priority CAD-486 shows under CAD-482.
+     *
+     * @param {InstanceType<typeof ListTasksStore>} store - The store.
+     * @returns {string | undefined} The priority.
+     */
+    function childPriority(store: InstanceType<typeof ListTasksStore>): string | undefined {
+      return store
+        .subtasks()
+        ['CAD-482']?.items.find((item: ListTaskItem): boolean => item.task.key === 'CAD-486')?.task
+        .priority;
+    }
+
+    it('confirmed without a version gives way to the subtask refresh that read it again', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await prioritizeChild(null, () =>
+        Promise.resolve([{ ...child, priority: 'basse', version: 5 }]),
+      );
+
+      expect(page).toHaveBeenCalledTimes(2);
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(store.subtasks()['CAD-482']?.status).toBe('loaded');
+      expect(childPriority(store)).toBe('basse');
+    });
+
+    it('confirmed without a version gives way to the Retry that read it again after a failed read', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await prioritizeChild(null, () =>
+        Promise.reject(new Error('unavailable')),
+      );
+      notices.next({ id: 'n1', type: 'task.updated.v1', at: '', data: {} });
+      await vi.advanceTimersByTimeAsync(1000);
+      await settle();
+      expect(store.subtasks()['CAD-482']?.status).toBe('failed');
+      expect(childPriority(store)).toBe('urgente');
+
+      subtasks.mockResolvedValueOnce([{ ...child, priority: 'basse', version: 5 }]);
+      store.retrySubtasks('CAD-482');
+      await settle();
+      expect(childPriority(store)).toBe('basse');
+    });
+
+    it('confirmed at a version gives way to the subtask read that reaches it', async () => {
+      const store: InstanceType<typeof ListTasksStore> = await prioritizeChild(4, () =>
+        Promise.resolve([{ ...child, priority: 'basse', version: 4 }]),
+      );
+
+      expect(page).toHaveBeenCalledTimes(2);
+      expect(subtasks).toHaveBeenCalledTimes(2);
+      expect(childPriority(store)).toBe('basse');
+    });
+  });
+
   it('reads a parent once more after a burst of refreshes during its slow read, never aborting it', async () => {
     const parent: TaskSummary = task('CAD-482', { subtasks: { closed: 0, total: 1 } });
     page.mockResolvedValue(pageOf([parent]));

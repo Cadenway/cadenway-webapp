@@ -1578,6 +1578,9 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
       onInit(store): void {
         const destroyRef: DestroyRef = inject(DestroyRef);
         const timers: Set<ReturnType<typeof setTimeout>> = new Set<ReturnType<typeof setTimeout>>();
+        store._onChildrenRead((): void => {
+          store._settleWrites();
+        });
         store._connectWrites({
           taskOf: store._taskOf,
           reads: (): number => store._readsBegun(),

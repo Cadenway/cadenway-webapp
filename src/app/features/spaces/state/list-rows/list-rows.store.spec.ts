@@ -1431,6 +1431,30 @@ describe('ListRowsStore', () => {
     expect(store.rows().map((row: ListRow) => row.task.key)).toEqual(['CAD-482']);
   });
 
+  it('shows the value a subtask refresh reads over a write on the subtask confirmed without a version', async () => {
+    const child: TaskSummary = task('CAD-486', 'todo', { parentKey: 'CAD-482', priority: 'haute' });
+    page.mockResolvedValue(pageOf([{ ...cad482, subtasks: { closed: 0, total: 1 } }]));
+    subtasks
+      .mockResolvedValueOnce([child])
+      .mockResolvedValue([{ ...child, priority: 'basse', version: 5 }]);
+    bulk.mockResolvedValueOnce({
+      affected: 1,
+      done: [{ taskKey: 'CAD-486', version: null, newTaskKey: null, trashEntryId: null }],
+      failed: [],
+      unknown: [],
+      notSent: [],
+    });
+    const store: InstanceType<typeof ListRowsStore> = setup(flat);
+    await settle();
+    store.toggleSubtasks('CAD-482');
+    await settle();
+    await store.act([child], { type: 'priority', priority: 'urgente' });
+    await settle();
+
+    expect(subtasks).toHaveBeenCalledTimes(2);
+    expect(rowOf(store, 'CAD-486')?.task.priority).toBe('basse');
+  });
+
   it('discards a late child response after closing and reopening a parent', async () => {
     let resolveFirst: (tasks: readonly TaskSummary[]) => void = () => undefined;
     page.mockResolvedValue(pageOf([{ ...cad482, subtasks: { closed: 0, total: 1 } }]));

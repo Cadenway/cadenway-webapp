@@ -108,7 +108,8 @@ constants belong to the lead):
     them with `_clearChildren`; each read is aborted when unfollowed or cleared and fails after
     `SUBTASK_READ_TIMEOUT_MS`; a refresh during a read reads the parent once more after it; its
     reads share the host's read clock, `_beginRead`, so `_childRead` tells the writes which read
-    loaded a subtask).
+    loaded a subtask; after each read that loaded, the host settles its writes through
+    `_onChildrenRead`).
   - `cw-task-card` (`ui/components/task-card`): the board card (`card`) and the calendar side
     panel's line (`item`).
 - A dialog package owns `ui/dialogs/<dialog>/*` (`share-dialog`, `sprint-report-dialog`,
@@ -1302,7 +1303,8 @@ text file to the browser's download through a temporary object URL (false when t
   patch applies until a read reaches the version the gateway returned, one without a returned
   version, such as a deletion, until the next read begun after it; for a subtask shown from its
   parent's subtask read, only such a read of its parent's subtasks counts, never a read of the
-  view's tasks, which does not contain it): the icon, the word or the
+  view's tasks, which does not contain it, and the writes settle as soon as it loads, a `Retry`
+  included): the icon, the word or the
   people at once, the group 460 ms after the task's last action, a moved or deleted row leaves at
   once; `Mark done` and a move empty the selection at once. A refused or unsent task loses only
   that action's patch; a refused chunk stays selected and a second toast counts it; a task without

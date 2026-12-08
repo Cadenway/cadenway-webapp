@@ -536,10 +536,13 @@ export interface ViewTaskWritesMethods extends Pick<
    * Drops the confirmed patches a read replaced: those it read the returned version of, and
    * those without a returned version once a read begun after their confirmation answered. A
    * pending patch stays: a read of the view never settles a write without a certain outcome.
+   * Called without a rank once a subtask read loaded (`source.childRead`), it settles the patches
+   * that read replaced, the view's own read still ranked as the last one that answered.
    *
-   * @param {number} generation - Rank of the read that answered, as `source.reads()` counted it.
+   * @param {number} [generation] - Rank of the view's read that answered, as `source.reads()`
+   * counted it; the last one given when omitted.
    */
-  _settleWrites(generation: number): void;
+  _settleWrites(generation?: number): void;
 
   /**
    * Method _appliedWrite
@@ -1109,6 +1112,8 @@ export function withViewTaskWrites(): SignalStoreFeature<
       // Incremented on every scope change of the reused route store, so a write captured before
       // a change never starts after it, even once the user is back on its list.
       let generation: number = 0;
+      // Rank of the view's last read that answered, for a settlement a subtask read triggers.
+      let lastRead: number = 0;
       // A write queued behind others must not start once its view is gone, its organization
       // changed (the organization pin is read when each request leaves) or the reused route store
       // moved to another list, even if it came back since.
@@ -1782,13 +1787,16 @@ export function withViewTaskWrites(): SignalStoreFeature<
         },
         _resetWrites(): void {
           generation++;
+          lastRead = 0;
           confirmedVersions.clear();
           readBacks.clear();
           notes.clear();
           patchState(store, { _patches: {} });
           wakeAll();
         },
-        _settleWrites(generationRead: number): void {
+        _settleWrites(generationGiven?: number): void {
+          if (generationGiven !== undefined) lastRead = generationGiven;
+          const generationRead: number = lastRead;
           editPatches(
             Object.keys(store._patches()),
             (patches: readonly TaskWritePatch[], key: string) => {

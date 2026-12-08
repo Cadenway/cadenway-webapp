@@ -169,6 +169,18 @@ interface SubtaskReadsMethods {
   _clearChildren(): void;
 
   /**
+   * Method _onChildrenRead
+   *
+   * @description
+   * Registers what the host does each time a subtask read has loaded, once its subtasks and rank
+   * are published: the hosts settle their writes (`_settleWrites`), so a write on a subtask gives
+   * way to the read that replaced it at once, not at the next read of their own tasks.
+   *
+   * @param {() => void} loaded - Called after each subtask read that loaded.
+   */
+  _onChildrenRead(loaded: () => void): void;
+
+  /**
    * Method _beginRead
    *
    * @description
@@ -284,20 +296,22 @@ export function withSubtaskReads(): SignalStoreFeature<
       const ranks: Map<string, number> = new Map<string, number>();
       let version: number = 0;
       let clock: number = 0;
+      let loaded: () => void = (): void => undefined;
 
       const settle: (
         taskKey: string,
         read: number,
         rows: (previous?: ChildRows) => ChildRows,
-      ) => void = (
+      ) => boolean = (
         taskKey: string,
         read: number,
         rows: (previous?: ChildRows) => ChildRows,
-      ): void => {
-        if (versions.get(taskKey) !== read) return;
+      ): boolean => {
+        if (versions.get(taskKey) !== read) return false;
         patchState(store, (state: SubtaskReadsState): SubtaskReadsState => ({
           _children: { ...state._children, [taskKey]: rows(state._children[taskKey]) },
         }));
+        return true;
       };
 
       const failed: (previous?: ChildRows) => ChildRows = (previous?: ChildRows): ChildRows => ({
@@ -341,7 +355,7 @@ export function withSubtaskReads(): SignalStoreFeature<
             (tasks: readonly TaskSummary[]): void => {
               if (!release()) return;
               if (versions.get(taskKey) === read) ranks.set(taskKey, rank);
-              settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks }));
+              if (settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks }))) loaded();
               next(taskKey);
             },
             (): void => {
@@ -415,6 +429,9 @@ export function withSubtaskReads(): SignalStoreFeature<
         _clearChildren(): void {
           abortAll();
           patchState(store, { _children: {} });
+        },
+        _onChildrenRead(callback: () => void): void {
+          loaded = callback;
         },
         _beginRead(): number {
           return ++clock;

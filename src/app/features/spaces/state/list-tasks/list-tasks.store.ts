@@ -853,6 +853,9 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
     withHooks({
       onInit(store): void {
         const destroyRef: DestroyRef = inject(DestroyRef);
+        store._onChildrenRead((): void => {
+          store._settleWrites();
+        });
         store._connectWrites({
           taskOf: (key: string): TaskSummary | undefined => store.taskOf(key),
           reads: (): number => store._readsBegun(),
