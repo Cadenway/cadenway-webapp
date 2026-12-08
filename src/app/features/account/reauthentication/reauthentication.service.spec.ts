@@ -157,6 +157,7 @@ describe('ReauthenticationService', () => {
       emailDelivery: null,
       resendAvailableAt: null,
       emailExpired: false,
+      deliveryUncertain: false,
     });
     await service.answer({ password: 'wrong again' });
     expect(service.prompt()?.failure).toBe('locked');
@@ -179,6 +180,7 @@ describe('ReauthenticationService', () => {
       emailDelivery: null,
       resendAvailableAt: null,
       emailExpired: false,
+      deliveryUncertain: false,
     });
   });
 
@@ -271,6 +273,7 @@ describe('ReauthenticationService', () => {
       emailDelivery: null,
       resendAvailableAt: null,
       emailExpired: false,
+      deliveryUncertain: false,
     });
   });
 
@@ -289,6 +292,7 @@ describe('ReauthenticationService', () => {
       emailDelivery: null,
       resendAvailableAt: null,
       emailExpired: false,
+      deliveryUncertain: false,
     });
     await service.answer({ code: '111111' });
     expect(service.prompt()?.failure).toBe('locked');
@@ -407,6 +411,82 @@ describe('ReauthenticationService', () => {
     expect(service.prompt()?.failure).toBe('email-code-throttled');
     expect(service.prompt()?.emailDelivery).toBeNull();
     expect(reauthenticate).not.toHaveBeenCalled();
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+
+  it.each([
+    ['no answer', new HttpErrorResponse({ status: 0 })],
+    ['a timeout', refusal(408, 'request.timeout')],
+    ['a server failure', refusal(503, 'service.unavailable')],
+    ['an error that is no HTTP answer', new Error('lost')],
+  ])(
+    'tells that a code may have been sent when the request ends with %s',
+    async (_label: string, error: unknown) => {
+      const result: Promise<string> = (await opened(['email-code'])).result;
+      await service.requestEmailCode();
+      requestEmailCode.mockRejectedValueOnce(error);
+
+      await service.requestEmailCode();
+
+      expect(service.prompt()?.failure).toBe('email-code-unconfirmed');
+      expect(service.prompt()?.pending).toBe(false);
+      expect(service.prompt()?.emailDelivery).toEqual(delivery);
+      service.cancel();
+      await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+    },
+  );
+
+  it('lets a possibly delivered code be submitted when the first request got no answer', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    requestEmailCode.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBe('email-code-unconfirmed');
+    expect(service.prompt()?.emailDelivery).toBeNull();
+    expect(service.prompt()?.deliveryUncertain).toBe(true);
+
+    requestEmailCode.mockRejectedValueOnce(refusal(429, 'auth.code-throttled'));
+    await service.requestEmailCode();
+    expect(service.prompt()?.failure).toBe('email-code-throttled');
+    expect(service.prompt()?.deliveryUncertain).toBe(true);
+
+    await service.answer({ emailCode: '182638' });
+
+    await expect(result).resolves.toBe('ok');
+    expect(reauthenticate).toHaveBeenCalledExactlyOnceWith({ emailCode: '182638' });
+  });
+
+  it('forgets the expiry of the previous code when a resend got no answer, until a receipt arrives', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    await service.requestEmailCode();
+    reauthenticate.mockRejectedValueOnce(refusal(422, 'auth.code-expired'));
+    await service.answer({ emailCode: '182638' });
+    expect(service.prompt()?.emailExpired).toBe(true);
+    requestEmailCode.mockRejectedValueOnce(refusal(503, 'service.unavailable'));
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBe('email-code-unconfirmed');
+    expect(service.prompt()?.emailExpired).toBe(false);
+    expect(service.prompt()?.deliveryUncertain).toBe(true);
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBeNull();
+    expect(service.prompt()?.deliveryUncertain).toBe(false);
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+
+  it('keeps the plain failure when Identity answered a refusal that sent no code', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    requestEmailCode.mockRejectedValueOnce(refusal(403, 'organization.access-denied'));
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBe('unavailable');
     service.cancel();
     await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
   });

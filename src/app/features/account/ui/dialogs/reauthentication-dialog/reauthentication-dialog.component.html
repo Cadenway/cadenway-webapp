@@ -8,7 +8,11 @@
   <cw-dialog-header>
     <h2 cwDialogTitle i18n="@@account.reauthentication.title">Confirm it's you</h2>
     @if (needsEmailCode()) {
-      @if (prompt()?.emailDelivery; as delivery) {
+      @if (prompt()?.deliveryUncertain) {
+        <p cwDialogDescription i18n="@@account.reauthentication.email-maybe-sent">
+          A verification code may have been sent to your verified email address.
+        </p>
+      } @else if (prompt()?.emailDelivery; as delivery) {
         <p cwDialogDescription i18n="@@account.reauthentication.email-sent">
           A verification code was sent to {{ delivery.email }}.
         </p>
@@ -29,7 +33,7 @@
   </cw-dialog-header>
 
   <form id="reauthentication-form" class="flex flex-col gap-2" novalidate (submit)="send($event)">
-    @if (needsEmailCode() && prompt()?.emailDelivery) {
+    @if (emailCodeShown()) {
       <label
         for="reauthentication-email-code"
         class="text-sm leading-none font-medium"
@@ -37,7 +41,6 @@
         >Email verification code</label
       >
       <cw-input-otp
-        #emailCodeField
         fullWidth
         [id]="'reauthentication-email-code'"
         ariaLabel="Email verification code"
@@ -80,8 +83,7 @@
       </button>
     }
     @if (
-      method() === 'code' ||
-      (method() === 'email-code-and-authenticator-app' && prompt()?.emailDelivery)
+      method() === 'code' || (method() === 'email-code-and-authenticator-app' && emailCodeShown())
     ) {
       @if (method() === 'email-code-and-authenticator-app') {
         <p
@@ -98,7 +100,6 @@
         >Authentication code</label
       >
       <cw-input-otp
-        #codeField
         fullWidth
         [id]="'reauthentication-code'"
         ariaLabel="Authentication code"
@@ -192,10 +193,15 @@
                 This email code has expired. Request a new code.
               </span>
             }
+            @case ('email-code-unconfirmed') {
+              <span i18n="@@account.reauthentication.email-code-unconfirmed">
+                A new code may have been sent. Use the latest code you receive.
+              </span>
+            }
             @case ('email-code-throttled') {
               @if (resendIn() > 0) {
-                <span i18n="@@account.reauthentication.email-code-throttled-wait">
-                  A code was requested recently. Try again in {{ resendWait() }}.
+                <span i18n="@@account.reauthentication.email-code-throttled-recent">
+                  A code was requested recently.
                 </span>
               } @else {
                 <span i18n="@@account.reauthentication.email-code-throttled">
@@ -217,6 +223,15 @@
         }
       </p>
     }
+    @if (shownFailure() === 'email-code-throttled' && resendIn() > 0 && !fieldError) {
+      <p
+        class="text-xs text-muted-foreground tabular-nums"
+        data-testid="reauthentication-throttle-wait"
+        i18n="@@account.reauthentication.email-code-throttled-wait"
+      >
+        Try again in {{ resendWait() }}.
+      </p>
+    }
   </form>
 
   <cw-dialog-footer>
@@ -230,7 +245,7 @@
     >
       Cancel
     </button>
-    @if (needsEmailCode() && !prompt()?.emailDelivery) {
+    @if (needsEmailCode() && !emailCodeShown()) {
       <button
         cwButton
         type="button"

@@ -34,9 +34,9 @@ import { activatedFromCell } from '../../../utils/sheet-view/sheet-view.util';
  * The calendar opens on an explicit request only: the cell's activation (a click, Enter or F2 on
  * the cell, which hands the focus from the cell to the trigger), or a click, Enter, Space or F2 on
  * the trigger itself. Reaching the cell by Tab from another editor only focuses the trigger.
- * Inside the panel the focus follows the document order, Shift + Tab included: the panel renders
- * inside the cell, so its Tab keys stop there instead of reaching the table, which would move the
- * edit to another cell. Escape closes the panel and the table returns the focus to the cell.
+ * The calendar takes the focus on its active day (initialFocus), and Tab and Shift + Tab then follow
+ * the document order: the table's editor ignores keys that come from an overlay rendered inside the
+ * cell. Escape closes the panel and the table returns the focus to the cell.
  */
 @Component({
   selector: 'cw-sheet-due-editor',
@@ -64,8 +64,9 @@ import { activatedFromCell } from '../../../utils/sheet-view/sheet-view.util';
       [ariaLabel]="label()"
       (openChange)="openChanged($event)"
     >
-      <div class="p-2" role="presentation" (keydown)="keepTab($event)">
+      <div class="p-2">
         <cw-calendar
+          initialFocus
           [selected]="selected()"
           [locale]="locale"
           [weekStartsOn]="firstDay()"
@@ -286,20 +287,6 @@ export class SheetDueEditor {
    */
   protected openChanged(open: boolean): void {
     if (!open && !this.finished && !this.destroyRef.destroyed) this.cancelled.emit();
-  }
-
-  /**
-   * Method keepTab
-   *
-   * @description
-   * Keeps Tab and Shift + Tab inside the calendar panel: `cw-popover` renders it next to its
-   * trigger, within the table cell, where the table's editor would otherwise take them to move the
-   * edit to the next or previous cell. The browser then moves the focus in document order.
-   *
-   * @param {KeyboardEvent} event - A key pressed in the panel.
-   */
-  protected keepTab(event: KeyboardEvent): void {
-    if (event.key === 'Tab') event.stopPropagation();
   }
 
   /**

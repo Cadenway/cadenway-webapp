@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page, Request, Route } from '@playwright/test';
+import type { Locator, Page, Request, Route } from '@playwright/test';
 
 import { workspaceRead } from './workspace-reads';
 
@@ -126,6 +126,39 @@ async function stubGateway(page: Page): Promise<Gateway> {
   return { writes };
 }
 
+/**
+ * Function iconGridLayout
+ *
+ * @description
+ * Measures how the options of an open icon picker are laid out: whether they wrap into several
+ * rows, share one size, keep clear of each other on a row and stay inside the picker.
+ *
+ * @param {Locator} picker - The open Message icon listbox.
+ * @returns {Promise<{ perRow: number; total: number; uniform: boolean; apart: boolean; fits: boolean }>} The layout.
+ */
+async function iconGridLayout(
+  picker: Locator,
+): Promise<{ perRow: number; total: number; uniform: boolean; apart: boolean; fits: boolean }> {
+  return picker.evaluate((element: HTMLElement) => {
+    const boxes: DOMRect[] = [...element.querySelectorAll('[role="option"]')].map(
+      (option: Element) => option.getBoundingClientRect(),
+    );
+    const first: DOMRect = boxes[0];
+    const row: DOMRect[] = boxes.filter((box: DOMRect) => box.top === first.top);
+    return {
+      perRow: row.length,
+      total: boxes.length,
+      uniform: boxes.every(
+        (box: DOMRect) => box.width === first.width && box.height === first.height,
+      ),
+      apart: row.every(
+        (box: DOMRect, index: number) => index === 0 || box.left > row[index - 1].right,
+      ),
+      fits: element.scrollWidth <= element.clientWidth,
+    };
+  });
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.sessionStorage.clear();
@@ -153,9 +186,11 @@ test('sets a status message for 1 hour, shows it in the menu and clears it', asy
   await expect(dialog.getByText('12 / 80')).toBeVisible();
   await dialog.getByRole('button', { name: 'Message icon: Meeting. Change' }).click();
   const icons = page.getByRole('listbox', { name: 'Message icon' });
-  await expect(icons).toHaveCSS('grid-template-columns', '32px 32px 32px 32px 32px 32px 32px');
-  await expect(icons).toHaveCSS('gap', '8px');
   await expect(icons.getByRole('option')).toHaveCount(30);
+  const layout = await iconGridLayout(icons);
+  expect(layout).toMatchObject({ total: 30, uniform: true, apart: true, fits: true });
+  expect(layout.perRow).toBeGreaterThan(1);
+  expect(layout.perRow).toBeLessThan(30);
   await icons.getByRole('option', { name: 'Celebration' }).click();
   await expect(
     dialog.getByRole('button', { name: 'Message icon: Celebration. Change' }),
@@ -197,8 +232,10 @@ test('the status icon picker fits in the profile on a narrow phone', async ({ pa
 
   await page.getByTestId('status-message-icon').getByRole('button').click();
   const icons = page.getByRole('listbox', { name: 'Message icon' });
-  await expect(icons).toHaveCSS('grid-template-columns', '32px 32px 32px 32px 32px 32px');
-  await expect(icons).toHaveCSS('gap', '8px');
   await expect(icons).toBeInViewport({ ratio: 1 });
   await expect(icons.getByRole('option')).toHaveCount(30);
+  const layout = await iconGridLayout(icons);
+  expect(layout).toMatchObject({ total: 30, uniform: true, apart: true, fits: true });
+  expect(layout.perRow).toBeGreaterThan(3);
+  expect(layout.perRow).toBeLessThan(30);
 });

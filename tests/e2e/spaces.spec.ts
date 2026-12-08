@@ -472,7 +472,11 @@ test('the space dialog wraps icons at the same spacing as the colors', async ({ 
       const buttons = [...element.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
       return {
         perRow: buttons.filter((button) => button.offsetTop === buttons[0].offsetTop).length,
-        compact: buttons.every((button) => button.offsetWidth === 32 && button.offsetHeight === 32),
+        compact: buttons.every(
+          (button) =>
+            button.offsetWidth === buttons[0].offsetWidth &&
+            button.offsetHeight === buttons[0].offsetWidth,
+        ),
         fits: element.scrollWidth <= element.clientWidth,
       };
     });

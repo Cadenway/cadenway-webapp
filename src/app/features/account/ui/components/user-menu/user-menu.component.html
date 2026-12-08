@@ -127,12 +127,9 @@
     (valueChange)="choosePresence($event)"
   >
     @for (option of presenceOptions; track option.status) {
-      <button cwMenuItemRadio [value]="option.status" [title]="option.hint">
+      <button cwMenuItemRadio [value]="option.status" [description]="option.hint">
         <cw-presence-dot class="size-2.5" [status]="option.status" />
-        <span class="flex min-w-0 flex-col">
-          <span>{{ option.label }}</span>
-          <span class="text-xs text-muted-foreground">{{ option.hint }}</span>
-        </span>
+        {{ option.label }}
       </button>
     }
   </cw-menu-radio-group>

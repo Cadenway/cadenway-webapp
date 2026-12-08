@@ -1,6 +1,7 @@
-import { Component, signal, type WritableSignal } from '@angular/core';
+import { Component, getDebugNode, signal, type WritableSignal } from '@angular/core';
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { CwRadioGroupItem } from '@cadenway/ui/components/radio-group';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { SpaceDetails, SpaceDraft } from '../../../models/space/space.interface';
@@ -189,6 +190,20 @@ describe('SpaceDialog', () => {
       color: 'violet',
       private: false,
     });
+  });
+
+  it('shows the confidentiality choices as cards without a radio indicator, as the mockup does', () => {
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+
+    const cards: Element[] = Array.from(
+      document.querySelectorAll('[aria-label="Confidentiality"] cw-radio-group-item'),
+    );
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      const item: CwRadioGroupItem = getDebugNode(card)?.componentInstance as CwRadioGroupItem;
+      expect(item.indicator()).toBe(false);
+    }
   });
 
   it('tints the icon of the chosen confidentiality card in the primary color', () => {
