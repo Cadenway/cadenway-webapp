@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { CwToastService, type CwToastOptions } from '@cadenway/ui/components/toast';
@@ -20,6 +21,7 @@ import type {
   TaskDependencyTask,
 } from '../../models/task-property/task-property.interface';
 import { personOf } from '../../utils/person/person.util';
+import { TaskDetailOpener } from '../../services/task-detail-opener/task-detail-opener.service';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
 import {
   CANDIDATE_DEBOUNCE_MS,
@@ -489,6 +491,45 @@ describe('TaskPropertiesStore', () => {
     expect(store.dependencies()).toEqual([dependency]);
   });
 
+  it('tells the opener about each confirmed dependency write and about no refused one', async () => {
+    await settle();
+    const written: string[] = [];
+    TestBed.inject(TaskDetailOpener).dependenciesChanged.subscribe((key: string) =>
+      written.push(key),
+    );
+
+    await store.removeDependency(dependency);
+    expect(written).toEqual(['CAD-482']);
+
+    await store.addDependency(dependency.task, 'blocked-by');
+    expect(written).toEqual(['CAD-482', 'CAD-482']);
+
+    api['removeDependency'].mockRejectedValueOnce(new HttpErrorResponse({ status: 422 }));
+    await store.removeDependency(dependency);
+    expect(written).toEqual(['CAD-482', 'CAD-482']);
+  });
+
+  it('tells the opener about a dependency write whose answer was lost, not about a refusal', async () => {
+    await settle();
+    const written: string[] = [];
+    TestBed.inject(TaskDetailOpener).dependenciesChanged.subscribe((key: string) =>
+      written.push(key),
+    );
+
+    api['addDependency'].mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+    expect(await store.addDependency(dependency.task, 'blocked-by')).toBe(false);
+    expect(written).toEqual(['CAD-482']);
+
+    api['removeDependency'].mockRejectedValueOnce(new HttpErrorResponse({ status: 504 }));
+    expect(await store.removeDependency(dependency)).toBe(false);
+    expect(written).toEqual(['CAD-482', 'CAD-482']);
+
+    api['addDependency'].mockRejectedValueOnce(new HttpErrorResponse({ status: 422 }));
+    expect(await store.addDependency(dependency.task, 'blocked-by')).toBe(false);
+    api['removeDependency'].mockRejectedValueOnce(new HttpErrorResponse({ status: 404 }));
+    expect(await store.removeDependency(dependency)).toBe(false);
+    expect(written).toEqual(['CAD-482', 'CAD-482']);
+  });
   it('puts a dependency back when its removal is refused', async () => {
     await settle();
     api['removeDependency'].mockRejectedValueOnce(new Error('refused'));

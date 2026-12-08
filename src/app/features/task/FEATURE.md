@@ -95,7 +95,18 @@ for `Create your first task`, and reads its progress again after each `created`.
   removes it, `taskKey`, `isOpen`, `preview`, `closed` (the key of each task whose detail
   closed or gave way to another) and `changed` with `notifyChanged(taskKey)` (a task the detail's
   archive or deletion `Undo` restored), so the view under it reads its rows again: Spaces' list
-  rows consume both; `TaskDetailPreview` (key, name, status,
+  rows consume both. `dependenciesChanged` with `notifyDependenciesChanged(taskKey)` names a task
+  whose detail session wrote something that can change the dependency edges a view draws: a
+  dependency added or removed, a move to another list (into or out of a list), an archive or a
+  deletion. The detail reports each such write once it is confirmed, or when it failed with an
+  unknown outcome (`notifyDependenciesWriteFailed`, the `isUnknownWriteOutcome` rule: no answer,
+  an unreadable `2xx`, a `408`, a `5xx`, a request still being processed); a definite refusal (any
+  other `4xx`) and a version conflict prove nothing was written and report nothing. While the
+  task's detail is open the reports wait and one `dependenciesChanged` is emitted when it closes
+  or gives way; with no detail open for the task, it is emitted at once. A detail that closes
+  without such a write emits nothing. The same moves and deletions made from a view's row menu or
+  selection bar (Spaces' `ViewTaskWritesStore`) call `notifyDependenciesChanged` at once. Spaces'
+  Gantt rereads its edges on it. `TaskDetailPreview` (key, name, status,
   milestone), what the opening screen shows of the task while the detail is read;
   `TaskDetailOpenOptions` (`tab`, a `TaskDetailTab`: `details`, `subtasks`, `comments` or
   `activity`) opens the column on that tab, kept out of the address, which the tabs take once

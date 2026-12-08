@@ -2,12 +2,14 @@ import {
   computed,
   DOCUMENT,
   inject,
+  Injector,
   resource,
   type ResourceRef,
   type ResourceStatus,
   type Signal,
   type Type,
 } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
 import type { CwTimelineRange, CwTimelineScale } from '@cadenway/ui/components/timeline';
 import {
   patchState,
@@ -27,14 +29,16 @@ import {
   EMPTY,
   filter,
   fromEvent,
+  ignoreElements,
   merge,
   type Observable,
   pipe,
+  Subject,
   switchMap,
   tap,
 } from 'rxjs';
 
-import { type RealtimeChange, RealtimeConnection } from '@core/realtime';
+import { type RealtimeChange, RealtimeConnection, type RealtimeRoom } from '@core/realtime';
 import { TaskDetailOpener } from '@features/task';
 import {
   WORKSPACE_CONTEXT,
@@ -136,7 +140,8 @@ interface GanttViewState {
    * Property _listId
    *
    * @description
-   * The route's list once the page starts the dependency read.
+   * The route's list once the page starts the dependency read; the read runs only while
+   * `showDependencies` is true.
    *
    * @type {string | null}
    * @readonly
@@ -189,14 +194,72 @@ interface DependencyScope {
 }
 
 /**
+ * Interface DependencyDelivery
+ *
+ * @description
+ * What the store knows about the realtime delivery of the list's changes since its last read:
+ * whether notices are being received now and whether a read that began after that point has
+ * completed. Only then can a task detail closing without a write, or a short return of the tab,
+ * skip the read, since no change by someone else can have been missed.
+ */
+interface DependencyDelivery {
+  // #region Properties
+  /**
+   * Property live
+   *
+   * @description
+   * Whether the realtime connection is up and the list's room is joined, without interruption.
+   *
+   * @type {boolean}
+   */
+  live: boolean;
+
+  /**
+   * Property epoch
+   *
+   * @description
+   * Counts the moments the delivery became live and the scopes started, so a read tells whether
+   * it began in the current stretch.
+   *
+   * @type {number}
+   */
+  epoch: number;
+
+  /**
+   * Property covered
+   *
+   * @description
+   * Whether a read that began after the delivery became live has completed.
+   *
+   * @type {boolean}
+   */
+  covered: boolean;
+  // #endregion
+}
+
+/**
  * Constant DEPENDENCY_REFRESH_WINDOW_MS
  *
  * @description
- * Coalesces the notices for both endpoints and the closing of the task detail into one reload.
+ * Coalesces a burst of notices, dependency writes of the task detail and tab returns into one
+ * reload: the first trigger opens the window and the read starts when it ends.
  *
  * @type {number}
  */
 const DEPENDENCY_REFRESH_WINDOW_MS: number = 1000;
+
+/**
+ * Constant DEPENDENCY_AWAY_REFRESH_MS
+ *
+ * @description
+ * How long the tab stays hidden before its return reads the edges again: the browser may have
+ * throttled the realtime connection meanwhile, so a longer absence cannot be trusted to have
+ * delivered every notice. A shorter one (switching windows) reads nothing while the realtime
+ * connection is up; without it every return reads.
+ *
+ * @type {number}
+ */
+const DEPENDENCY_AWAY_REFRESH_MS: number = 30_000;
 
 /**
  * Function affectsDependencies
@@ -217,6 +280,117 @@ function affectsDependencies(notice: RealtimeChange, listId: string): boolean {
     'changed' in data &&
     Array.isArray(data.changed) &&
     data.changed.includes('dependencies')
+  );
+}
+
+/**
+ * Function isAssured
+ *
+ * @description
+ * Whether no change to the list's edges can have been missed since the last completed read: the
+ * delivery has been live since a read began and that read completed.
+ *
+ * @param {DependencyDelivery} delivery - The delivery state.
+ * @returns {boolean} Whether the edges read are known to be current.
+ */
+function isAssured(delivery: DependencyDelivery): boolean {
+  return delivery.live && delivery.covered;
+}
+
+/**
+ * Function followDelivery
+ *
+ * @description
+ * Watches the list's room and keeps `delivery` up to date. The delivery is live only while the
+ * connection is `connected`, the room is joined and its watch has not failed, from the join
+ * acknowledgement on (notices published earlier are never delivered); any other state, a
+ * reconnection included, ends it. Each time it becomes live the returned stream asks for a read,
+ * which `covered` then waits for. Emits that request and each notice that can touch the edges.
+ *
+ * @param {RealtimeConnection | null} realtime - The connection, absent in a build without one.
+ * @param {string} listId - The list watched.
+ * @param {DependencyDelivery} delivery - The delivery state to maintain.
+ * @param {Injector} injector - Where the connection's status signal is observed.
+ * @returns {Observable<unknown>} The reads the delivery asks for and the relevant notices.
+ */
+function followDelivery(
+  realtime: RealtimeConnection | null,
+  listId: string,
+  delivery: DependencyDelivery,
+  injector: Injector,
+): Observable<unknown> {
+  if (realtime === null) return EMPTY;
+  const room: RealtimeRoom = { kind: 'list', listId };
+  const requests: Subject<void> = new Subject<void>();
+  let joined: boolean = false;
+  let failed: boolean = false;
+  const update: () => void = (): void => {
+    const live: boolean = joined && !failed && realtime.status() === 'connected';
+    if (live === delivery.live) return;
+    delivery.live = live;
+    delivery.covered = false;
+    if (live) {
+      delivery.epoch++;
+      requests.next();
+    }
+  };
+  const notices: Observable<RealtimeChange> = realtime.watch(room).pipe(
+    filter((notice: RealtimeChange): boolean => affectsDependencies(notice, listId)),
+    catchError((): Observable<never> => {
+      failed = true;
+      update();
+      return EMPTY;
+    }),
+  );
+  const state: Observable<never> = merge(
+    realtime.joined(room).pipe(
+      tap((): void => {
+        joined = true;
+        update();
+      }),
+    ),
+    toObservable(realtime.status, { injector }).pipe(
+      tap((status: string): void => {
+        if (status !== 'connected') joined = false;
+        update();
+      }),
+    ),
+    realtime.reconnected.pipe(
+      tap((): void => {
+        delivery.live = false;
+        joined = true;
+        update();
+      }),
+    ),
+  ).pipe(ignoreElements());
+  return merge(requests, notices, state);
+}
+
+/**
+ * Function longReturns
+ *
+ * @description
+ * Emits when the tab becomes visible again after being hidden for `DEPENDENCY_AWAY_REFRESH_MS` or
+ * more, when no hiding was seen, or when the delivery of the list's changes is not assured at that
+ * moment (a socket that dropped while the tab was hidden may have missed notices, and none is
+ * replayed).
+ *
+ * @param {Document} document - The page's document.
+ * @param {() => boolean} assured - Whether no change can have been missed since the last read.
+ * @returns {Observable<Event>} The qualifying `visibilitychange` events.
+ */
+function longReturns(document: Document, assured: () => boolean): Observable<Event> {
+  let hiddenAt: number | null = null;
+  return fromEvent(document, 'visibilitychange').pipe(
+    filter((): boolean => {
+      if (document.visibilityState !== 'visible') {
+        hiddenAt ??= Date.now();
+        return false;
+      }
+      const away: number = hiddenAt === null ? Infinity : Date.now() - hiddenAt;
+      hiddenAt = null;
+      return away >= DEPENDENCY_AWAY_REFRESH_MS || !assured();
+    }),
   );
 }
 
@@ -391,7 +565,7 @@ export interface GanttViewStoreInstance {
    * Method setShowDependencies
    *
    * @description
-   * Shows or hides the lines without rereading the list.
+   * Shows or hides the lines. Hiding stops the read and drops its edges; showing starts one read.
    *
    * @param {boolean} showDependencies - Whether to draw the arrows.
    */
@@ -401,7 +575,8 @@ export interface GanttViewStoreInstance {
    * Method refreshDependencies
    *
    * @description
-   * Retries the current secondary read or queues a refresh behind an in-flight one.
+   * Retries the current secondary read, supersedes a reload in flight or queues a refresh behind
+   * the first one; nothing while the dependencies are hidden.
    */
   refreshDependencies(): void;
 
@@ -543,7 +718,7 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
       const scope: Signal<DependencyScope | undefined> = computed(
         (): DependencyScope | undefined => {
           const listId: string | null = store._listId();
-          return listId === null
+          return listId === null || !store.showDependencies()
             ? undefined
             : { listId, organizationId: workspace.organization().id };
         },
@@ -552,17 +727,31 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
             a?.listId === b?.listId && a?.organizationId === b?.organizationId,
         },
       );
+      const delivery: DependencyDelivery = { live: false, epoch: 0, covered: false };
       return {
         _dependencyScope: scope,
+        _delivery: delivery,
         dependencyRead: resource({
           params: () => scope(),
-          loader: ({
+          loader: async ({
             params,
             abortSignal,
           }: {
             params: DependencyScope;
             abortSignal: AbortSignal;
-          }): Promise<GanttDependencies> => api.read(params.listId, abortSignal),
+          }): Promise<GanttDependencies> => {
+            const epoch: number = delivery.live ? delivery.epoch : -1;
+            try {
+              const read: GanttDependencies = await api.read(params.listId, abortSignal);
+              if (!abortSignal.aborted && epoch === delivery.epoch && delivery.live) {
+                delivery.covered = true;
+              }
+              return read;
+            } catch (error: unknown) {
+              if (!abortSignal.aborted) delivery.covered = false;
+              throw error;
+            }
+          },
         }),
       };
     }),
@@ -576,6 +765,7 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
       const opener: TaskDetailOpener = inject(TaskDetailOpener);
       const realtime: RealtimeConnection | null = inject(RealtimeConnection, { optional: true });
       const document: Document = inject(DOCUMENT);
+      const injector: Injector = inject(Injector);
       let queuedScope: DependencyScope | undefined;
       const refreshDependencies: () => void = (): void => {
         if (!store.dependencyRead.reload() && store.dependencyRead.isLoading()) {
@@ -613,22 +803,17 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
         _watchDependencies: rxMethod<DependencyScope | undefined>(
           pipe(
             switchMap((scope: DependencyScope | undefined): Observable<unknown> => {
+              const delivery: DependencyDelivery = store._delivery;
+              delivery.live = false;
+              delivery.covered = false;
+              delivery.epoch++;
               if (!scope) return EMPTY;
-              const notices: Observable<RealtimeChange> = realtime
-                ? realtime.watch({ kind: 'list', listId: scope.listId }).pipe(
-                    filter((notice: RealtimeChange): boolean =>
-                      affectsDependencies(notice, scope.listId),
-                    ),
-                    catchError(() => EMPTY),
-                  )
-                : EMPTY;
               return merge(
-                notices,
-                opener.closed,
+                followDelivery(realtime, scope.listId, delivery, injector),
+                opener.dependenciesChanged,
                 opener.changed,
-                fromEvent(document, 'visibilitychange').pipe(
-                  filter((): boolean => document.visibilityState === 'visible'),
-                ),
+                opener.closed.pipe(filter((): boolean => !isAssured(delivery))),
+                longReturns(document, (): boolean => isAssured(delivery)),
               ).pipe(auditTime(DEPENDENCY_REFRESH_WINDOW_MS));
             }),
             tap(refreshDependencies),
@@ -696,7 +881,10 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
  * shown (null for the scale's period around `today`, the local day read again by `Today` and each
  * scale change, so a view left open past midnight moves on), the folded groups of each grouping
  * (`Cancelled` by status until the user unfolds it), the subtasks the user folded or unfolded,
- * the current list's dependencies and whether their arrows are shown.
+ * the current list's dependencies and whether their arrows are shown. The dependencies are read
+ * only while shown and again, once per burst, on a relevant notice, a realtime reconnection, a
+ * write of the task detail that can change the edges or an `Undo` of it, and the return of a tab
+ * hidden for a while or while realtime is down; the detail's closing alone reads nothing.
  * Nothing is saved: leaving the view forgets it, as in the mockup. The tasks come from
  * `ListTasksStore`.
  *

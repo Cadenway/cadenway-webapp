@@ -1531,12 +1531,14 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             confirm(await store._api.update(key, version, patch));
           });
           clearPending(fields, id);
+          if (fields.includes('listId')) store._opener.notifyDependenciesChanged(key);
           if (current(key) && (fields.includes('parentKey') || fields.includes('listId'))) {
             void readDetail(key, false);
           }
           return true;
         } catch (error: unknown) {
           clearPending(fields, id);
+          if (fields.includes('listId')) store._opener.notifyDependenciesWriteFailed(key, error);
           if (error instanceof TaskVersionConflict) {
             if (draftKept) {
               store._toasts.warning(
@@ -1801,6 +1803,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
           patchState(store, { action: 'archive' });
           try {
             await write(key, (version: number): Promise<void> => store._api.archive(key, version));
+            store._opener.notifyDependenciesChanged(key);
             store._toasts.show($localize`:@@task.detail.archived:${key}:key: archived`, {
               icon: 'phosphorArchiveBold',
               description: $localize`:@@task.detail.archived-text:Find it in the Archives, at the bottom of the sidebar.`,
@@ -1809,7 +1812,8 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
                   (): void => {
                     store._opener.notifyChanged(key);
                   },
-                  (): void => {
+                  (error: unknown): void => {
+                    store._opener.notifyDependenciesWriteFailed(key, error);
                     failed($localize`:@@task.detail.unarchive-failed:Could not restore the task`);
                   },
                 );
@@ -1817,6 +1821,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             });
             return true;
           } catch (error: unknown) {
+            store._opener.notifyDependenciesWriteFailed(key, error);
             if (error instanceof TaskVersionConflict) {
               if (current(key)) conflicted(key);
             } else {
@@ -1838,6 +1843,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
               key,
               (version: number): Promise<TaskTrashEntry> => store._api.trash(key, version),
             );
+            store._opener.notifyDependenciesChanged(key);
             const kept: string = $localize`:@@task.detail.trashed-kept:Kept 30 days in the trash.`;
             const description: string =
               entry.subtaskCount === 0
@@ -1853,7 +1859,8 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
                   (): void => {
                     store._opener.notifyChanged(key);
                   },
-                  (): void => {
+                  (error: unknown): void => {
+                    store._opener.notifyDependenciesWriteFailed(key, error);
                     failed($localize`:@@task.detail.restore-failed:Could not restore the task`);
                   },
                 );
@@ -1861,6 +1868,7 @@ function createTaskDetailStore(): Type<TaskDetailStoreInstance> {
             });
             return true;
           } catch (error: unknown) {
+            store._opener.notifyDependenciesWriteFailed(key, error);
             if (error instanceof TaskVersionConflict) {
               if (current(key)) conflicted(key);
             } else {

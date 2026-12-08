@@ -110,6 +110,7 @@ describe('ViewTaskWritesStore', () => {
   let restore: Mock<ViewTaskWriter['restore']>;
   let remind: Mock<ViewTaskWriter['remind']>;
   let openTask: Mock<(key: string) => void>;
+  let notifyEdges: Mock<(key: string) => void>;
   let reload: Mock<() => void>;
   let refreshCounts: Mock<() => void>;
   let toasts: Record<string, Mock>;
@@ -155,6 +156,7 @@ describe('ViewTaskWritesStore', () => {
     restore = vi.fn<ViewTaskWriter['restore']>(() => Promise.resolve(true));
     remind = vi.fn<ViewTaskWriter['remind']>((keys: readonly string[]) => Promise.resolve(keys));
     openTask = vi.fn();
+    notifyEdges = vi.fn();
     reload = vi.fn();
     refreshCounts = vi.fn();
     toasts = {
@@ -211,7 +213,10 @@ describe('ViewTaskWritesStore', () => {
           },
         },
         { provide: CwToastService, useValue: toasts },
-        { provide: TaskDetailOpener, useValue: { open: openTask } },
+        {
+          provide: TaskDetailOpener,
+          useValue: { open: openTask, notifyDependenciesChanged: notifyEdges },
+        },
         {
           provide: WORKSPACE_CONTEXT,
           useValue: {
@@ -478,6 +483,53 @@ describe('ViewTaskWritesStore', () => {
     );
   });
 
+  it('tells the opener a move, its undo, a deletion and its restore can change the edges', async () => {
+    store.moveTo([task('CAD-482')], 'backlog');
+    await flush();
+    expect(notifyEdges).toHaveBeenCalledExactlyOnceWith('CAD-482');
+
+    undoOf()();
+    await flush();
+    expect(notifyEdges).toHaveBeenCalledTimes(2);
+
+    notifyEdges.mockClear();
+    act.mockResolvedValueOnce({
+      ...outcomeOf([task('CAD-483')]),
+      done: [{ taskKey: 'CAD-483', version: 4, newTaskKey: null, trashEntryId: 'trash-1' }],
+    });
+    store.askDelete([task('CAD-483')], true);
+    await store.trash();
+    expect(notifyEdges).toHaveBeenCalledExactlyOnceWith('CAD-483');
+
+    undoOf()();
+    await flush();
+    expect(notifyEdges).toHaveBeenCalledTimes(2);
+    expect(notifyEdges).toHaveBeenLastCalledWith('CAD-483');
+  });
+
+  it('tells the opener about a move of unknown outcome but not about a refused one or a priority', async () => {
+    act.mockResolvedValueOnce(
+      outcomeOf([], {
+        unknown: [{ taskKey: 'CAD-482', version: 4 }],
+      }),
+    );
+    store.moveTo([task('CAD-482')], 'backlog');
+    await flush();
+    expect(notifyEdges).toHaveBeenCalledExactlyOnceWith('CAD-482');
+
+    notifyEdges.mockClear();
+    act.mockResolvedValueOnce(
+      outcomeOf([], {
+        failed: [{ taskKey: 'CAD-483', version: 4 }],
+      }),
+    );
+    store.moveTo([task('CAD-483')], 'backlog');
+    await flush();
+    store.setPriority([task('CAD-484')], 'urgente');
+    await flush();
+
+    expect(notifyEdges).not.toHaveBeenCalled();
+  });
   it('moves nothing when every task already sits in the list', async () => {
     store.moveTo([task('CAD-482')], 'sprint-14');
     await flush();
