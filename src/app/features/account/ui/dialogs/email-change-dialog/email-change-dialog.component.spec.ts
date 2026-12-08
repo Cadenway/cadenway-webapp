@@ -151,6 +151,31 @@ describe('EmailChangeDialog', () => {
     expect(dialog).not.toBeNull();
   });
 
+  it('marks the current step in a named, non-interactive step list and keeps the focus off it', async () => {
+    const steps: () => HTMLElement | null = (): HTMLElement | null =>
+      document.querySelector<HTMLElement>('[role="dialog"] ol[aria-label="Steps"]');
+    const items: () => HTMLElement[] = (): HTMLElement[] => [
+      ...(steps()?.querySelectorAll<HTMLElement>('li') ?? []),
+    ];
+    const current: () => string | undefined = (): string | undefined =>
+      items()
+        .find((item: HTMLElement): boolean => item.getAttribute('aria-current') === 'step')
+        ?.textContent.trim();
+
+    expect(items()).toHaveLength(2);
+    expect(current()).toContain('New address');
+    expect(items()[1]?.textContent).toContain('to come');
+    expect(steps()?.querySelector('button, a, [tabindex]')).toBeNull();
+
+    typeAddress(fixture, 'camille@ateliernord.fr');
+    submit(fixture);
+    await expect.poll(() => byTestId(fixture, 'email-change-sent-to')?.textContent).toBeTruthy();
+
+    expect(items()).toHaveLength(2);
+    expect(current()).toContain('Verification code');
+    expect(items()[0]?.textContent).toContain('done');
+    expect(steps()?.contains(document.activeElement)).toBe(false);
+  });
   it('refuses a malformed address and the current one before sending anything', async () => {
     typeAddress(fixture, 'camille@');
     submit(fixture);

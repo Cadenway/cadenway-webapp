@@ -4,6 +4,7 @@ paths:
   - 'src/app/**/forms/**'
   - 'src/app/**/*.validator.ts'
   - 'src/app/features/auth/ui/pages/organization-create-page/**'
+  - 'src/app/features/account/ui/dialogs/email-change-dialog/**'
 ---
 
 # Forms

@@ -38,6 +38,7 @@ import {
   CwInputOtpSeparator,
   CwInputOtpSlot,
 } from '@cadenway/ui/components/input-otp';
+import { CwStep, CwStepper, provideCwStepperLabels } from '@cadenway/ui/components/stepper';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { NgIcon } from '@ng-icons/core';
 
@@ -183,8 +184,23 @@ function normalized(value: string): string {
     CwInputOtpGroup,
     CwInputOtpSeparator,
     CwInputOtpSlot,
+    CwStep,
+    CwStepper,
     FormField,
     NgIcon,
+  ],
+  providers: [
+    provideCwStepperLabels(() => ({
+      step: $localize`:@@account.profile.email-dialog-stepper.step:step`,
+      done: $localize`:@@account.profile.email-dialog-stepper.done:done`,
+      current: $localize`:@@account.profile.email-dialog-stepper.current:current`,
+      todo: $localize`:@@account.profile.email-dialog-stepper.todo:to come`,
+      error: $localize`:@@account.profile.email-dialog-stepper.error:failed`,
+      optional: $localize`:@@account.profile.email-dialog-stepper.optional:(optional)`,
+      position: $localize`:@@account.profile.email-dialog-stepper.position:Step`,
+      of: $localize`:@@account.profile.email-dialog-stepper.of:of`,
+      ariaLabel: $localize`:@@account.profile.email-dialog-steps:Steps`,
+    })),
   ],
   templateUrl: './email-change-dialog.component.html',
 })

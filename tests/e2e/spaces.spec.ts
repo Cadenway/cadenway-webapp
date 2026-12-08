@@ -496,6 +496,20 @@ test('the space dialog wraps icons at the same spacing as the colors', async ({ 
   }
 });
 
+test('the space dialog tints the icon of the chosen confidentiality card', async ({ page }) => {
+  await stubGateway(page);
+  await page.goto(`atelier-nord/spaces/${product.id}`);
+  await page.getByRole('button', { name: 'Create a space' }).click();
+  const dialog = page.getByRole('dialog');
+  const organization = dialog.locator('cw-radio-group-item[value="organization"] ng-icon');
+  const privateIcon = dialog.locator('cw-radio-group-item[value="private"] ng-icon');
+  await expect(organization).toHaveClass(/text-primary/u);
+  await expect(privateIcon).toHaveClass(/text-muted-foreground/u);
+
+  await dialog.locator('cw-radio-group-item[value="private"]').click();
+  await expect(privateIcon).toHaveClass(/text-primary/u);
+  await expect(organization).toHaveClass(/text-muted-foreground/u);
+});
 test('on a phone the view tabs stay on one row that scrolls sideways, arrow keys unchanged', async ({
   page,
 }) => {

@@ -655,6 +655,25 @@ describe('ListPage', () => {
     expect(find('view-chip')?.textContent).toContain('Urgent, High');
   });
 
+  it('spaces the active filters by the mockup and adds no top padding to the list and the board', async () => {
+    TestBed.overrideProvider(RELEASED_VIEWS, {
+      useValue: { layouts: VIEW_LAYOUTS, dialogs: [] },
+    });
+    const harness: RouterTestingHarness = await open('/atelier-nord/l/l-bugs');
+    await expect.poll(() => find('list-rows')).not.toBeNull();
+    expect(find('view-chips')?.classList.contains('pb-3')).toBe(true);
+    expect(find('list-rows')?.classList.contains('pt-2')).toBe(false);
+
+    await harness.navigateByUrl('/atelier-nord/l/l-bugs/board');
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return find('board-view');
+      })
+      .not.toBeNull();
+    expect(find('view-chips')?.classList.contains('pb-3')).toBe(true);
+    expect(find('board-view')?.classList.contains('pt-2')).toBe(false);
+  });
   it('loads each released view at its segment, with the tools its layout shows', async () => {
     TestBed.overrideProvider(RELEASED_VIEWS, {
       useValue: { layouts: VIEW_LAYOUTS, dialogs: [] },
