@@ -431,6 +431,65 @@ describe('OrganizationCreateStore', () => {
       expect(storage().pendingCreations()).toEqual([]);
     });
 
+    it('records the created organization for its account before the entry goes, while the session moves and the logo uploads', async () => {
+      const api: Fakes = fakes();
+      let entered: (value: unknown) => void = (): void => undefined;
+      api.enterCreated.mockReturnValue(
+        new Promise<unknown>((resolve: (value: unknown) => void) => {
+          entered = resolve;
+        }),
+      );
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.sending()).toBe(true);
+      expect(storage().pendingCreations()).toEqual([]);
+      expect(JSON.parse(storage().createdOrganization() ?? 'null')).toMatchObject({
+        accountId: 'user-camille',
+        organization: { id: 'org-atelier-nord' },
+      });
+      expect(JSON.parse(storage().lostLogo() ?? 'null')).toMatchObject({
+        accountId: 'user-camille',
+        organizationId: 'org-atelier-nord',
+      });
+      entered({ kind: 'entered', logoFailed: false });
+      await expect(result).resolves.toMatchObject({ kind: 'opened', logoFailed: false });
+    });
+
+    it('keeps the pending entry until the session moved when the created organization cannot be recorded', async () => {
+      const api: Fakes = fakes();
+      let entered: (value: unknown) => void = (): void => undefined;
+      api.enterCreated.mockReturnValue(
+        new Promise<unknown>((resolve: (value: unknown) => void) => {
+          entered = resolve;
+        }),
+      );
+      const store: OrganizationCreateStore = setup(api);
+      const write: (key: string, value: string) => void =
+        Storage.prototype.setItem.bind(sessionStorage);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+        (key: string, value: string): void => {
+          if (key === 'cadenway-created-organization') {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          }
+          write(key, value);
+        },
+      );
+
+      try {
+        const result: Promise<CreationResult> = store.create(draft);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(storage().pendingCreations()).toHaveLength(1);
+        entered({ kind: 'entered', logoFailed: false });
+        await expect(result).resolves.toMatchObject({ kind: 'opened' });
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
     it('keeps the chosen logo across a resend on the same page and uploads it on success', async () => {
       const api: Fakes = fakes();
       api.sendCreation
@@ -768,15 +827,26 @@ describe('OrganizationCreateStore', () => {
       expect(storage().pendingCreations()).toEqual([]);
     });
 
-    it('shows a 400 answering the first sending of a key, nothing else having been sent', async () => {
-      const api: Fakes = fakes();
-      api.sendCreation.mockResolvedValue(refusal(400, 'request.invalid', null));
-      const store: OrganizationCreateStore = setup(api);
+    it('ends a first sending answered 400, 403 or 5xx without the header with an unknown outcome, never as a refusal', async () => {
+      for (const [status, code] of [
+        [500, null],
+        [502, null],
+        [504, null],
+        [400, 'request.invalid'],
+        [403, 'auth.csrf-failed'],
+      ] as const) {
+        sessionStorage.clear();
+        const api: Fakes = fakes();
+        api.sendCreation.mockResolvedValue(refusal(status, code, null));
+        const store: OrganizationCreateStore = setup(api);
 
-      await expect(store.create(draft)).resolves.toMatchObject({
-        kind: 'refused',
-        problem: { status: 400 },
-      });
+        await expect(store.create(draft), String(status)).resolves.toEqual({
+          kind: 'uncertain',
+          reason: 'unknown',
+        });
+        expect(api.sendCreation).toHaveBeenCalledOnce();
+        expect(storage().pendingCreations()).toEqual([]);
+      }
     });
   });
 
@@ -847,6 +917,37 @@ describe('OrganizationCreateStore', () => {
           .pendingCreations()
           .map((entry: PendingCreation) => entry.sendings),
       ).toEqual([1]);
+    });
+
+    it('binds the new key after 404 user.not-synchronized to the same account, and holds it for another one', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(404, 'user.not-synchronized', 'refused'))
+        .mockResolvedValue(created('recorded'));
+      api.creationContext
+        .mockResolvedValueOnce(context())
+        .mockResolvedValueOnce(context(true, 'user-hugo'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(result).resolves.toEqual({ kind: 'held' });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      const kept: PendingCreation[] = storage().pendingCreations();
+      expect(kept).toEqual([
+        expect.objectContaining({
+          accountId: 'user-camille',
+          body,
+          sendings: 0,
+          renewed: true,
+        }),
+      ]);
+      expect(kept[0]?.key).not.toBe(sentKeys(api)[0]);
+
+      api.creationContext.mockResolvedValue(context());
+      await expect(setup(api).resume()).resolves.toMatchObject({ kind: 'opened' });
+      expect(sentKeys(api)[1]).toBe(kept[0]?.key);
     });
 
     it('writes no entry and sends nothing when the header sign-out starts during the first session read', async () => {

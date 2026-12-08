@@ -178,7 +178,7 @@ describe('resolveCreationAnswer', () => {
         ...first,
         protectedByReplay: false,
       }),
-    ).toMatchObject({ kind: 'refused', problem: { status: 401 } });
+    ).toEqual({ kind: 'unknown' });
   });
 
   it('pauses until Retry-After after a 429 or a 503 without the header', () => {
@@ -218,15 +218,16 @@ describe('resolveCreationAnswer', () => {
     ).toEqual({ kind: 'unknown' });
   });
 
-  it('stops on a 400, a 403 or another status without the header: shown on a first sending, unknown after', () => {
+  it('stops with an unknown outcome on a 400, a 403 or a 5xx without the header, first sending or not', () => {
     for (const [status, code] of [
       [400, 'request.invalid'],
       [403, 'auth.csrf-failed'],
       [500, null],
+      [502, null],
+      [504, null],
     ] as const) {
-      expect(resolveCreationAnswer(refusal(status, code, null), first)).toMatchObject({
-        kind: 'refused',
-        problem: { status },
+      expect(resolveCreationAnswer(refusal(status, code, null), first)).toEqual({
+        kind: 'unknown',
       });
       expect(resolveCreationAnswer(refusal(status, code, null), resend)).toEqual({
         kind: 'unknown',

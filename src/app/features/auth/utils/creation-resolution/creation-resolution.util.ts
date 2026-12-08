@@ -194,11 +194,11 @@ function resolveKeyedRefusal(
  * @description
  * Applies the client rules of `POST /v1/organizations` to one answer. Only an answer carrying
  * `Idempotency-Key-Status` resolves the creation; one without it never does, except a `201`,
- * whose organization exists. An answer without the header to the first sending of a key, with no
- * earlier sending, comes from the gateway before the creation ran, so a definite refusal there
- * (`400`, `403`, a `429` while protection is not proven, any other status but `503`) is handled as
- * a first answer: no other sending of the key exists that could have created anything. Without
- * proven replay protection nothing is sent again automatically: what would pause becomes
+ * whose organization exists, and the same table applies to the first sending of a key and to a
+ * resend: no answer pauses briefly, a `401` waits for the same account to sign in again, a `429`
+ * or a `503` waits for `Retry-After` (or the fallback pause), and every other status (`400`,
+ * `403`, a `5xx`) ends automatic sending with an unknown outcome, never a definite refusal.
+ * Without proven replay protection nothing is sent again automatically: what would pause becomes
  * `unknown`.
  *
  * @param {CreationAnswer} answer - The answer.
@@ -226,5 +226,5 @@ export function resolveCreationAnswer(
   if (sending.protectedByReplay && status === 429) {
     return pause(answer.retryAfterSeconds, sending.fallbackPauseMs);
   }
-  return sending.first ? { kind: 'refused', problem: answer.problem } : { kind: 'unknown' };
+  return { kind: 'unknown' };
 }

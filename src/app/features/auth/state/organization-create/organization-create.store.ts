@@ -12,6 +12,10 @@ import { isReservedSlug, workspacePath } from '@core/routing';
 
 import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import {
+  storedCreatedOrganization,
+  storedLostLogo,
+} from '../../utils/created-organization/created-organization.util';
+import {
   CREATION_RETRY_DEADLINE_MS,
   type CreationResolution,
   NO_ANSWER_DELAY_MS,
@@ -648,7 +652,18 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           organization: OrganizationChoice,
           logo: File | null,
         ): Promise<CreationResult> => {
-          storage.forgetPendingCreation(entry.key);
+          // The organization exists: it is recorded for its account, with the logo still to upload,
+          // before the pending entry goes, so that a reload from here on lands on the chooser that
+          // offers it rather than on a form that could create it again. When the record cannot be
+          // kept, the entry stays until the session moved, and a reload resends its key, which
+          // replays the creation.
+          const now: number = Date.now();
+          const record: string = storedCreatedOrganization(organization, entry.accountId, now);
+          storage.keepCreatedOrganization(record);
+          storage.keepLostLogo(
+            entry.withLogo ? storedLostLogo(organization, entry.accountId, now) : null,
+          );
+          if (storage.createdOrganization() === record) storage.forgetPendingCreation(entry.key);
           runtime.logos.delete(entry.key);
           patchState(store, { sending: true });
           try {
@@ -677,6 +692,8 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               accountId: entry.accountId,
               logoLost: entry.withLogo,
             };
+          } finally {
+            storage.forgetPendingCreation(entry.key);
           }
         };
 
@@ -701,6 +718,8 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           let entry: PendingCreation;
           if (current !== null) {
             if (current.accountId !== context.accountId) {
+              // A renewed key not sent yet is kept for its own account, which resumes it.
+              if (current.sendings === 0) storage.keepPendingCreation(current);
               return { kind: 'hold', note: { kind: 'held' } };
             }
             entry = current;
@@ -841,10 +860,15 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                 if (resolution.problem.code !== 'user.not-synchronized' || entry.renewed) {
                   return end(entry, { kind: 'refused', problem: resolution.problem });
                 }
+                // A new key, bound to the same account and body: the admission holds it when another
+                // account signed in meanwhile.
                 storage.forgetPendingCreation(entry.key);
                 runtime.logos.delete(entry.key);
-                fresh = { body: entry.body, logo: note.logo, renewed: true };
-                entry = null;
+                entry = newEntry(
+                  { body: entry.body, logo: note.logo, renewed: true },
+                  entry.accountId,
+                );
+                if (note.logo !== null) runtime.logos.set(entry.key, note.logo);
                 await sleep(NOT_SYNCHRONIZED_DELAY_MS, signal);
                 break;
               case 'pause':

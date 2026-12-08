@@ -649,6 +649,54 @@ describe('OrganizationCreatePage', () => {
     expect(opened(navigate)[0]).toBe('/atelier-nord');
   });
 
+  it('opens the chooser, which offers it, after a reload once the organization was created but not opened', async () => {
+    sessionStorage.setItem(
+      'cadenway-created-organization',
+      JSON.stringify({
+        accountId: 'user-camille',
+        createdAt: Date.now(),
+        organization: {
+          id: 'org-atelier-nord',
+          name: 'Atelier Nord',
+          slug: 'atelier-nord',
+          role: 'owner',
+          memberCount: 1,
+          plan: 'free',
+        },
+      }),
+    );
+    const resume: Mock = vi.fn();
+    const { navigate, create }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      '',
+      false,
+      {
+        pendingBody: () => ({ name: 'Atelier Nord', teamSize: '6-20', primaryUse: 'other' }),
+        resume,
+      },
+    );
+
+    expect(navigate).toHaveBeenCalledWith('/organizations', { replaceUrl: true });
+    expect(resume).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    sessionStorage.clear();
+  });
+
+  it('forgets the record of the created organization once it opened', async () => {
+    sessionStorage.setItem('cadenway-created-organization', '{}');
+    sessionStorage.setItem('cadenway-created-logo-lost', '{}');
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'opened', destination: '/studio-nord?onboarding=start', logoFailed: false },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(navigate).toHaveBeenCalled();
+    expect(sessionStorage.getItem('cadenway-created-organization')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-created-logo-lost')).toBeNull();
+  });
+
   it('shows a refusal of a resumed creation on the name', async () => {
     const { host }: Awaited<ReturnType<typeof render>> = await render(
       { kind: 'stopped' },

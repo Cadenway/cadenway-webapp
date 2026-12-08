@@ -54,6 +54,7 @@ import {
 } from '../../../state/organization-create/organization-create.store';
 import {
   createdOrganizationState,
+  readStoredCreatedOrganization,
   creationOutcomeState,
   storedCreatedOrganization,
   storedLostLogo,
@@ -718,8 +719,11 @@ export class OrganizationCreatePage {
    * Constructor
    *
    * @description
-   * Revokes the logo preview with the page, and shows again, on the last step, a creation the tab
-   * keeps pending for the signed-in account, then resumes it with its own key and body.
+   * Revokes the logo preview with the page. When the tab records an organization the signed-in
+   * account created but has not opened yet (a reload after the creation, before the session moved
+   * to it), opens the chooser, which offers it, rather than a form that could create it again.
+   * Otherwise shows again, on the last step, a creation the tab keeps pending for the signed-in
+   * account, then resumes it with its own key and body.
    *
    * @constructor
    */
@@ -727,9 +731,17 @@ export class OrganizationCreatePage {
     this.destroyRef.onDestroy(() => {
       this.revokeLogo();
     });
-    const pending: OrganizationCreationBody | null = this.store.pendingBody(
-      this.flow.account()?.id ?? null,
-    );
+    const accountId: string | null = this.flow.account()?.id ?? null;
+    if (accountId !== null && this.createdNotOpened(accountId)) {
+      afterNextRender(
+        (): void => {
+          void this.open('/organizations');
+        },
+        { injector: this.injector },
+      );
+      return;
+    }
+    const pending: OrganizationCreationBody | null = this.store.pendingBody(accountId);
     if (pending !== null) {
       this.model.set({
         name: pending.name,
@@ -749,6 +761,23 @@ export class OrganizationCreatePage {
   // #endregion
 
   // #region Methods
+  /**
+   * Method createdNotOpened
+   *
+   * @description
+   * Whether the tab records an organization the account created and has not opened yet.
+   *
+   * @param {string} accountId - The signed-in account.
+   * @returns {boolean} Whether such a record is kept for it.
+   */
+  private createdNotOpened(accountId: string): boolean {
+    const stored: string | null = this.authStorage.createdOrganization();
+    return (
+      stored !== null &&
+      typeof readStoredCreatedOrganization(stored, accountId, Date.now()) !== 'string'
+    );
+  }
+
   /**
    * Method pickLogo
    *
@@ -1021,6 +1050,7 @@ export class OrganizationCreatePage {
               )
             : destination,
         );
+        this.authStorage.forgetCreatedOrganization();
         return undefined;
       }
       case 'created-not-opened': {
