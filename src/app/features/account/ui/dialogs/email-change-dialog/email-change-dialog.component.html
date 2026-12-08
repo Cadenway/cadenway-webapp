@@ -11,35 +11,10 @@
     </p>
   </cw-dialog-header>
 
-  <ol
-    class="grid grid-cols-2 gap-2"
-    aria-label="Steps"
-    i18n-aria-label="@@account.profile.email-dialog-steps"
-  >
-    <li class="flex flex-col gap-1.5" [attr.aria-current]="step() === 'address' ? 'step' : null">
-      <span class="h-1 rounded-full bg-foreground"></span>
-      <span
-        class="text-xs font-medium whitespace-nowrap text-foreground"
-        i18n="@@account.profile.email-dialog-step-address"
-        >New address</span
-      >
-    </li>
-    <li class="flex flex-col gap-1.5" [attr.aria-current]="step() === 'code' ? 'step' : null">
-      <span
-        class="h-1 rounded-full"
-        [class.bg-foreground]="step() === 'code'"
-        [class.bg-track]="step() !== 'code'"
-      ></span>
-      <span
-        class="text-xs whitespace-nowrap"
-        [class.font-medium]="step() === 'code'"
-        [class.text-foreground]="step() === 'code'"
-        [class.text-muted-foreground]="step() !== 'code'"
-        i18n="@@account.profile.email-dialog-step-code"
-        >Verification code</span
-      >
-    </li>
-  </ol>
+  <cw-stepper class="mb-4" variant="segments" [selected]="step() === 'address' ? 0 : 1">
+    <cw-step label="New address" i18n-label="@@account.profile.email-dialog-step-address" />
+    <cw-step label="Verification code" i18n-label="@@account.profile.email-dialog-step-code" />
+  </cw-stepper>
 
   <form id="email-change-form" class="flex flex-col gap-2" novalidate (submit)="next($event)">
     @if (step() === 'address') {

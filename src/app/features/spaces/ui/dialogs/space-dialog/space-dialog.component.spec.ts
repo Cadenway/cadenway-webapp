@@ -190,4 +190,30 @@ describe('SpaceDialog', () => {
       private: false,
     });
   });
+
+  it('tints the icon of the chosen confidentiality card in the primary color', () => {
+    fixture.componentInstance.open.set(true);
+    fixture.detectChanges();
+
+    const card: (value: string) => HTMLElement = (value: string): HTMLElement => {
+      const found: HTMLElement | null = document.querySelector<HTMLElement>(
+        `[aria-label="Confidentiality"] cw-radio-group-item[value="${value}"]`,
+      );
+      if (!found) throw new Error(`No ${value} card`);
+      return found;
+    };
+    const tint: (value: string) => string[] = (value: string): string[] =>
+      [...(card(value).querySelector('ng-icon')?.classList ?? [])].filter((name: string): boolean =>
+        name.startsWith('text-'),
+      );
+
+    expect(tint('organization')).toEqual(['text-primary']);
+    expect(tint('private')).toEqual(['text-muted-foreground']);
+
+    card('private').querySelector<HTMLElement>('[role="radio"]')?.click();
+    fixture.detectChanges();
+
+    expect(tint('private')).toEqual(['text-primary']);
+    expect(tint('organization')).toEqual(['text-muted-foreground']);
+  });
 });

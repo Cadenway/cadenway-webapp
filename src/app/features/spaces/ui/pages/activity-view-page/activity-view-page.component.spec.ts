@@ -300,6 +300,35 @@ describe('ActivityViewPage', () => {
     },
   );
 
+  it('nudges the status and priority icons up and wraps each label in its own span', async () => {
+    const harness: RouterTestingHarness = await RouterTestingHarness.create(URL);
+    await expect.poll(() => view(harness)).toContain('Fix the redirect after sign-in');
+
+    const icons: HTMLElement[] = Array.from(
+      harness.routeNativeElement?.querySelectorAll<HTMLElement>(
+        'cw-status-icon, cw-priority-icon',
+      ) ?? [],
+    ).filter((icon: HTMLElement): boolean => icon.classList.contains('-translate-y-[0.5px]'));
+    const priority: HTMLElement | undefined = icons.find(
+      (icon: HTMLElement): boolean => icon.localName === 'cw-priority-icon',
+    );
+    const statuses: HTMLElement[] = icons.filter(
+      (icon: HTMLElement): boolean => icon.localName === 'cw-status-icon',
+    );
+
+    expect(priority?.nextElementSibling?.localName).toBe('span');
+    expect(priority?.nextElementSibling?.textContent.trim()).toBe('Urgent');
+    expect(statuses).toHaveLength(2);
+    expect(
+      statuses.map((icon: HTMLElement): string => icon.nextElementSibling?.localName ?? ''),
+    ).toEqual(['span', 'span']);
+    expect(
+      statuses.map(
+        (icon: HTMLElement): string => icon.nextElementSibling?.textContent.trim() ?? '',
+      ),
+    ).toEqual(expect.arrayContaining(['In progress']));
+  });
+
   it("opens a task's detail from its chip", async () => {
     const harness: RouterTestingHarness = await RouterTestingHarness.create(URL);
     await expect.poll(() => view(harness)).toContain('Fix the redirect after sign-in');

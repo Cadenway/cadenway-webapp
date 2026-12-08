@@ -18,6 +18,7 @@ screen that formats dates, starts weeks, sets a list's density or animates. Sign
 
 Workspace mounts `ACCOUNT_ROUTES` below `/:org/account`, inside the settings shell. A componentless
 parent provides the English texts of `cw-password-strength` and `cw-input-otp` to the sections.
+The reauthentication, e-mail change and authenticator setup dialogs use full-width OTP slots.
 
 | Path                                  | Page (`ui/pages/…`)                                     | Title                  | Guards                               |
 | ------------------------------------- | ------------------------------------------------------- | ---------------------- | ------------------------------------ |
@@ -162,7 +163,7 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   of `ProfileMediaService` (`getAvatar`, `startAvatarUpload`, `setAvatar`, `deleteAvatar`) and
   `OrganizationsService.listMyOrganizations`, through `data-access/`; Workspace's
   `ports/workspace-refresh`; Auth's `SignOut`; `@cadenway/ui` `alert`, `alert-dialog`, `card`,
-  `combobox`, `dialog`, `input-group`, `input-otp`, `radio-group`, `skeleton` and `spinner`.
+  `combobox`, `dialog`, `input-group`, `input-otp`, `radio-group`, `skeleton`, `spinner` and `stepper`.
 
 ## Invariants
 
@@ -519,7 +520,8 @@ preference`. A session held by another account stops the write silently, the sav
   10 s does an error toast say the gateway refused it; any other change, or one after that window
   (another tab, the presence snapshot), ends the watch silently. While realtime is off the cards
   are disabled with a hint.
-- `Change the address` opens `EmailChangeDialog` (lines 593-635), two steps with their bars. The
+- `Change the address` opens `EmailChangeDialog` (lines 593-635), two steps drawn by `cw-stepper` in
+  its `segments` variant (a named list marking the current step, not clickable). The
   address is checked as the mockup does (format, not the current address), then the code request
   runs through `ReauthenticationService` (a closed reauthentication keeps the step). The gateway's
   refusals show on the field: the current address, an address another account uses (kept until
