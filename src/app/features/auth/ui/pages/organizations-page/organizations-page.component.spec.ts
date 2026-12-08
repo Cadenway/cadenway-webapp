@@ -6,6 +6,7 @@ import { provideCadenwayIcons } from '@cadenway/icons';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { OrganizationApi } from '../../../data-access/services/organization-api/organization-api.service';
+import { LateCreation } from '../../../services/late-creation/late-creation.service';
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
 import type {
   OrganizationChoice,
@@ -162,6 +163,7 @@ function chooser(): FakeChooser {
       undoRefuse: vi.fn(),
       recovery: signal(null),
       lostLogo: signal(null),
+      creationPending: signal(null),
       restoreCreated: vi.fn(),
       acknowledgeLostLogo: vi.fn(),
     },
@@ -691,6 +693,97 @@ describe('OrganizationsPage', () => {
       const again: ReturnType<typeof renderWithStore> = renderWithStore();
       await again.answer([studioNord]);
       expect(again.host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
+    });
+
+    /**
+     * Function createEntry
+     *
+     * @description
+     * The `Create an organization` entry: a link, or a disabled button while a creation may still
+     * be under way.
+     *
+     * @param {HTMLElement} host - The page.
+     * @returns {HTMLElement | undefined} The entry.
+     */
+    function createEntry(host: HTMLElement): HTMLElement | undefined {
+      return Array.from(host.querySelectorAll<HTMLElement>('a, button')).find(
+        (element: HTMLElement) => element.textContent.trim() === 'Create an organization',
+      );
+    }
+
+    /**
+     * Function pendingCreation
+     *
+     * @description
+     * Follows a creation of Studio Nord by `user-camille` that got no answer in time, as the
+     * creation page leaves it, and returns the settlement of its late answer.
+     *
+     * @returns {(created: OrganizationChoice | null) => void} Settles the late answer.
+     */
+    function pendingCreation(): (created: OrganizationChoice | null) => void {
+      let settle: (created: OrganizationChoice | null) => void = () => undefined;
+      TestBed.inject(LateCreation).follow(
+        { accountId: 'user-camille', name: 'Studio Nord' },
+        new Promise<OrganizationChoice | null>(
+          (resolve: (created: OrganizationChoice | null) => void) => {
+            settle = resolve;
+          },
+        ),
+      );
+      return settle;
+    }
+
+    it('says a creation without an answer may still be under way, then lists it with its lost logo once it settles, without a reload', async () => {
+      const page: ReturnType<typeof renderWithStore> = renderWithStore();
+      await page.answer([]);
+      const settle: (created: OrganizationChoice | null) => void = pendingCreation();
+      await page.fixture.whenStable();
+
+      expect(page.host.querySelector('[data-testid="creation-pending"]')?.textContent).toContain(
+        'Studio Nord may still be being created. It will appear here as soon as it is confirmed.',
+      );
+      expect(page.host.querySelector('[data-testid="no-organization"]')).toBeNull();
+      const blocked: HTMLElement | undefined = createEntry(page.host);
+      expect(blocked?.tagName).toBe('BUTTON');
+      expect((blocked as HTMLButtonElement | undefined)?.disabled).toBe(true);
+
+      // The creation store records the late success for the account before the relay settles.
+      keep('user-camille', 0);
+      settle(studioNord);
+      await vi.waitFor(() => {
+        expect(page.host.textContent).toContain('Loading your organizations');
+      });
+      await page.answer([studioNord]);
+
+      expect(page.host.querySelector('[data-testid="creation-pending"]')).toBeNull();
+      expect(
+        Array.from(page.host.querySelectorAll('button'), (button: HTMLButtonElement) =>
+          button.textContent.trim(),
+        ).some((label: string) => label.includes('Studio Nord')),
+      ).toBe(true);
+      expect(recoveryButton(page.host)).toBeNull();
+      expect(page.host.querySelector('[data-testid="created-logo-lost"]')?.textContent).toContain(
+        'The logo of Studio Nord was not saved',
+      );
+      expect(createEntry(page.host)?.getAttribute('href')).toBe('/organizations/new');
+      expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
+    });
+
+    it('ends the pending creation when it fails late, and offers Create again', async () => {
+      const page: ReturnType<typeof renderWithStore> = renderWithStore();
+      await page.answer([]);
+      const settle: (created: OrganizationChoice | null) => void = pendingCreation();
+      await page.fixture.whenStable();
+      expect(page.host.querySelector('[data-testid="creation-pending"]')).not.toBeNull();
+
+      settle(null);
+      await new Promise<void>((done: () => void) => setTimeout(done));
+      await page.fixture.whenStable();
+
+      expect(page.host.querySelector('[data-testid="creation-pending"]')).toBeNull();
+      expect(page.host.querySelector('[data-testid="no-organization"]')).not.toBeNull();
+      expect(createEntry(page.host)?.getAttribute('href')).toBe('/organizations/new');
+      expect(page.host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
     });
 
     it('shows the listed record with its scheduled deletion once read, and forgets the recovery', async () => {

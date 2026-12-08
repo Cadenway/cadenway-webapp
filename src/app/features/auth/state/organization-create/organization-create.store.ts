@@ -12,6 +12,7 @@ import type {
   OrganizationDraft,
 } from '../../models/organization/organization.interface';
 import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
+import { LateCreation } from '../../services/late-creation/late-creation.service';
 import {
   storedCreatedOrganization,
   storedLostLogo,
@@ -26,7 +27,9 @@ import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
  * (`/<slug>?onboarding=start`, or `/organizations` for a reserved slug), or the refusal.
  * `created` is the organization when the creation itself succeeded but moving the session to it
  * failed. `outcomeUnknown` says the creation got no answer within `CREATION_BOUND_MS`: it may
- * still be applied, and a late answer is recorded for the chooser (`AuthStorageService`).
+ * still be applied, and a late answer is recorded for the chooser (`AuthStorageService`) and
+ * relayed to it (`LateCreation`). It also refuses a creation while an earlier one of the same
+ * account is still pending, so the person sees the chooser instead of creating a duplicate.
  *
  * @type {{ readonly ok: true; readonly destination: string; readonly logoFailed: boolean } | { readonly ok: false; readonly problem: AuthProblem; readonly created: OrganizationChoice | null; readonly outcomeUnknown: boolean }}
  */
@@ -106,7 +109,9 @@ interface OrganizationCreateStoreInstance {
    * exclusive session lock (`OrganizationApi.enterCreated`). A failed logo upload does not undo
    * the creation: the result says so, for the next screen to tell the person. A creation without
    * an answer within `CREATION_BOUND_MS` settles as `outcomeUnknown`, so the person can leave the
-   * form; if its answer still arrives, the organization is kept as the chooser's recovery record.
+   * form; if its answer still arrives, the organization is kept as the chooser's recovery record,
+   * and the chooser open meanwhile hears of it (`LateCreation`). Until that answer, another
+   * creation for the same account settles as `outcomeUnknown` without being sent.
    *
    * @param {OrganizationDraft} draft - The submitted form.
    * @returns {Promise<CreationResult>} The workspace path or the refusal.
@@ -142,19 +147,24 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         api: OrganizationApi = inject(OrganizationApi),
         flow: AuthFlowStore = inject(AuthFlowStore),
         storage: AuthStorageService = inject(AuthStorageService),
+        lateCreation: LateCreation = inject(LateCreation),
       ) => {
-        const recordLate: (late: Promise<OrganizationChoice | null>, logo: File | null) => void = (
+        const recordLate: (
           late: Promise<OrganizationChoice | null>,
-          logo: File | null,
-        ): void => {
+          draft: OrganizationDraft,
+        ) => void = (late: Promise<OrganizationChoice | null>, draft: OrganizationDraft): void => {
           const accountId: string | undefined = flow.account()?.id;
           if (accountId === undefined) return;
-          void late.then((created: OrganizationChoice | null): void => {
-            if (created === null || flow.account()?.id !== accountId) return;
-            const now: number = Date.now();
-            storage.keepCreatedOrganization(storedCreatedOrganization(created, accountId, now));
-            storage.keepLostLogo(logo ? storedLostLogo(created, accountId, now) : null);
-          });
+          lateCreation.follow(
+            { accountId, name: draft.name },
+            late.then((created: OrganizationChoice | null): OrganizationChoice | null => {
+              if (created === null || flow.account()?.id !== accountId) return null;
+              const now: number = Date.now();
+              storage.keepCreatedOrganization(storedCreatedOrganization(created, accountId, now));
+              storage.keepLostLogo(draft.logo ? storedLostLogo(created, accountId, now) : null);
+              return created;
+            }),
+          );
         };
         return {
           async create(draft: OrganizationDraft): Promise<CreationResult> {
@@ -164,6 +174,17 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                 problem: authProblem(null),
                 created: null,
                 outcomeUnknown: false,
+              };
+            }
+            const accountId: string | undefined = flow.account()?.id;
+            if (accountId !== undefined && lateCreation.pending()?.accountId === accountId) {
+              // An earlier creation may still be applied: send the person to the chooser, which
+              // says so, rather than create a second organization.
+              return {
+                ok: false,
+                problem: authProblem(null),
+                created: null,
+                outcomeUnknown: true,
               };
             }
             patchState(store, { creating: true, signOutFailed: false });
@@ -179,7 +200,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             } catch (error: unknown) {
               patchState(store, { creating: false });
               const outcomeUnknown: boolean = error instanceof CreationOutcomeUnknownError;
-              if (error instanceof CreationOutcomeUnknownError) recordLate(error.late, draft.logo);
+              if (error instanceof CreationOutcomeUnknownError) recordLate(error.late, draft);
               return { ok: false, problem: authProblem(error), created, outcomeUnknown };
             }
             patchState(store, { creating: false });

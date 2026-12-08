@@ -22,6 +22,11 @@ import { workspacePath } from '@core/routing';
 import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
 import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
+import {
+  type CreationSettlement,
+  LateCreation,
+  type PendingCreation,
+} from '../../services/late-creation/late-creation.service';
 import type { AuthProblem } from '../../models/auth-problem/auth-problem.interface';
 import type {
   OrganizationChoice,
@@ -44,6 +49,62 @@ import {
  * @type {number}
  */
 const UNDO_DELAY_MS: number = 6_000;
+
+/**
+ * Interface StoredRecords
+ *
+ * @description
+ * The recovery records the tab keeps for the signed-in account (`AuthStorageService`).
+ */
+interface StoredRecords {
+  // #region Properties
+  /**
+   * Property created
+   *
+   * @description
+   * The organization created while the session could not move to it, or null.
+   *
+   * @type {OrganizationChoice | null}
+   * @readonly
+   */
+  readonly created: OrganizationChoice | null;
+
+  /**
+   * Property lostLogo
+   *
+   * @description
+   * The created organization whose chosen logo could not be uploaded, or null.
+   *
+   * @type {LostLogo | null}
+   * @readonly
+   */
+  readonly lostLogo: LostLogo | null;
+  // #endregion
+}
+
+/**
+ * Function listsCreation
+ *
+ * @description
+ * Whether a read of the organizations shows a pending creation: an organization the person owns
+ * under the submitted name. The creation's answer is lost, so the name is the only link; an owned
+ * organization that already had that name also ends the pending state.
+ *
+ * @param {readonly OrganizationChoice[] | null} listed - The organizations read, or null.
+ * @param {PendingCreation} creation - The pending creation.
+ * @returns {boolean} Whether the read shows it.
+ */
+function listsCreation(
+  listed: readonly OrganizationChoice[] | null,
+  creation: PendingCreation,
+): boolean {
+  const name: string = creation.name.trim();
+  return (
+    listed?.some(
+      (item: OrganizationChoice): boolean => item.role === 'owner' && item.name.trim() === name,
+    ) === true
+  );
+}
 
 /**
  * Type ChoiceAction
@@ -141,6 +202,17 @@ interface OrganizationChoiceState {
    * @readonly
    */
   readonly _lostLogo: LostLogo | null;
+
+  /**
+   * Property _accountId
+   *
+   * @description
+   * The signed-in account the chooser restored its records for (`restoreCreated`), or null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly _accountId: string | null;
   // #endregion
 }
 
@@ -209,6 +281,20 @@ interface OrganizationChoiceStoreInstance {
    * @readonly
    */
   readonly lostLogo: Signal<LostLogo | null>;
+
+  /**
+   * Property creationPending
+   *
+   * @description
+   * A creation of the signed-in account that got no answer in time and may still be applied
+   * (`LateCreation`), while no organizations read shows it, or null. Its late answer ends it: a
+   * success restores the recovery records again and reloads the organizations, a failure only
+   * ends it.
+   *
+   * @type {Signal<PendingCreation | null>}
+   * @readonly
+   */
+  readonly creationPending: Signal<PendingCreation | null>;
 
   /**
    * Property pendingInvitations
@@ -338,7 +424,9 @@ interface OrganizationChoiceStoreInstance {
    * (`AuthStorageService`), which survive a reload or a later visit. A record of another account is
    * ignored; an expired or unreadable one is forgotten. The recovery stays until a successful
    * organizations read lists it; choosing it retries the switch's `404` like a joined one. It
-   * never stands for the listed record.
+   * never stands for the listed record. When a creation of that account settles late while the
+   * chooser is open (`LateCreation`), its records are restored again and the organizations read
+   * again; its lost logo is then said at once and forgotten from the tab.
    *
    * @param {string | null} accountId - The signed-in account, or null when unknown.
    * @param {CreatedOrganizationRecovery | null} handedOver - What the navigation handed over.
@@ -391,6 +479,7 @@ const initialState: OrganizationChoiceState = {
   _answered: [],
   _created: null,
   _lostLogo: null,
+  _accountId: null,
 };
 
 /**
@@ -408,9 +497,12 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
     withState(initialState),
     withProps(() => {
       const api: OrganizationApi = inject(OrganizationApi);
+      const late: LateCreation = inject(LateCreation);
       return {
         _api: api,
         _storage: inject(AuthStorageService),
+        _late: late,
+        _settledBefore: late.settled(),
         organizations: resource({ loader: () => api.listMine() }),
         invitations: resource({ loader: () => api.listReceivedInvitations() }),
       };
@@ -446,6 +538,17 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           : created;
       },
       lostLogo: (): LostLogo | null => store._lostLogo(),
+      creationPending: (): PendingCreation | null => {
+        const pending: PendingCreation | null = store._late.pending();
+        const accountId: string | null = store._accountId();
+        if (pending === null || accountId === null || pending.accountId !== accountId) return null;
+        return listsCreation(
+          store.organizations.hasValue() ? store.organizations.value() : null,
+          pending,
+        )
+          ? null
+          : pending;
+      },
       invitationsProblem: (): AuthProblem | null => {
         const error: Error | undefined = store.invitations.error();
         return error === undefined ? null : authProblem(error.cause ?? error);
@@ -473,6 +576,39 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
         clearTimeout(refusal.timer);
         void sendRefusal(refusal.id);
       };
+
+      const read: <T>(
+        accountId: string | null,
+        stored: string | null,
+        parse: (stored: string, accountId: string, now: number) => StoredForAccount<T>,
+        forget: () => void,
+      ) => T | null = <T>(
+        accountId: string | null,
+        stored: string | null,
+        parse: (stored: string, accountId: string, now: number) => StoredForAccount<T>,
+        forget: () => void,
+      ): T | null => {
+        if (stored === null || accountId === null) return null;
+        const kept: StoredForAccount<T> = parse(stored, accountId, Date.now());
+        if (kept === 'stale') forget();
+        return kept === 'stale' || kept === 'foreign' ? null : kept;
+      };
+
+      const readRecords: (accountId: string | null) => StoredRecords = (
+        accountId: string | null,
+      ): StoredRecords => ({
+        created: read(
+          accountId,
+          store._storage.createdOrganization(),
+          readStoredCreatedOrganization,
+          () => {
+            store._storage.keepCreatedOrganization(null);
+          },
+        ),
+        lostLogo: read(accountId, store._storage.lostLogo(), readStoredLostLogo, () => {
+          store._storage.keepLostLogo(null);
+        }),
+      });
 
       return {
         reload(): void {
@@ -524,35 +660,9 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           accountId: string | null,
           handedOver: CreatedOrganizationRecovery | null,
         ): void {
-          const read: <T>(
-            stored: string | null,
-            parse: (stored: string, accountId: string, now: number) => StoredForAccount<T>,
-            forget: () => void,
-          ) => T | null = <T>(
-            stored: string | null,
-            parse: (stored: string, accountId: string, now: number) => StoredForAccount<T>,
-            forget: () => void,
-          ): T | null => {
-            if (stored === null || accountId === null) return null;
-            const kept: StoredForAccount<T> = parse(stored, accountId, Date.now());
-            if (kept === 'stale') forget();
-            return kept === 'stale' || kept === 'foreign' ? null : kept;
-          };
-          const created: OrganizationChoice | null = read(
-            store._storage.createdOrganization(),
-            readStoredCreatedOrganization,
-            () => {
-              store._storage.keepCreatedOrganization(null);
-            },
-          );
-          const lostLogo: LostLogo | null = read(
-            store._storage.lostLogo(),
-            readStoredLostLogo,
-            () => {
-              store._storage.keepLostLogo(null);
-            },
-          );
+          const { created, lostLogo }: StoredRecords = readRecords(accountId);
           patchState(store, {
+            _accountId: accountId,
             _created: handedOver?.organization ?? created,
             _lostLogo:
               handedOver?.logoLost === true
@@ -560,6 +670,25 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
                 : lostLogo,
           });
         },
+        _followSettlement: signalMethod<CreationSettlement | null>(
+          (settlement: CreationSettlement | null): void => {
+            if (
+              settlement === null ||
+              settlement === store._settledBefore ||
+              settlement.created === null ||
+              settlement.accountId !== store._accountId()
+            ) {
+              return;
+            }
+            const { created, lostLogo }: StoredRecords = readRecords(settlement.accountId);
+            patchState(store, (state: OrganizationChoiceState) => ({
+              _created: created ?? state._created,
+              _lostLogo: lostLogo ?? state._lostLogo,
+            }));
+            if (lostLogo !== null) store._storage.keepLostLogo(null);
+            store.organizations.reload();
+          },
+        ),
         acknowledgeLostLogo(): void {
           store._storage.keepLostLogo(null);
         },
@@ -572,6 +701,14 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
             ) {
               patchState(store, { _created: null });
               store._storage.keepCreatedOrganization(null);
+            }
+            const pending: PendingCreation | null = store._late.pending();
+            if (
+              pending !== null &&
+              pending.accountId === store._accountId() &&
+              listsCreation(listed, pending)
+            ) {
+              store._late.reconcile(pending);
             }
           },
         ),
@@ -609,6 +746,7 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
             store.organizations.hasValue() ? store.organizations.value() : null,
           ),
         );
+        store._followSettlement(store._late.settled);
       },
       onDestroy(store): void {
         store._flush();
