@@ -22,6 +22,8 @@ import { uuidV7 } from '../../utils/uuid-v7/uuid-v7.util';
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
 import type { AuthProblem } from '../../models/auth-problem/auth-problem.interface';
 import type {
+  CheckedCreation,
+  CreationAdmission,
   CreationAnswer,
   CreationContext,
   CreationProof,
@@ -161,6 +163,91 @@ function sleep(milliseconds: number, signal: AbortSignal): Promise<void> {
     signal.addEventListener('abort', abort, { once: true });
   });
 }
+
+/**
+ * Function exhausted
+ *
+ * @description
+ * Whether an entry may no longer be sent automatically, its outcome left unknown: it was sent
+ * before without proven replay protection, the automatic retry deadline (1 hour from the first
+ * submission) has passed, or its next sending would fall past it.
+ *
+ * @param {PendingCreation} entry - The entry.
+ * @param {number} now - The current instant, in milliseconds since the epoch.
+ * @returns {boolean} Whether it ends with an unknown outcome.
+ */
+function exhausted(entry: PendingCreation, now: number): boolean {
+  const deadline: number = entry.submittedAt + CREATION_RETRY_DEADLINE_MS;
+  return (
+    (entry.sendings > 0 && !entry.protectedByReplay) ||
+    now >= deadline ||
+    entry.notBefore >= deadline
+  );
+}
+
+/**
+ * Interface FreshCreation
+ *
+ * @description
+ * A submission not yet given a key: its entry is written only under the session lock, right
+ * before its first sending.
+ */
+interface FreshCreation {
+  // #region Properties
+  /**
+   * Property body
+   *
+   * @description
+   * The body to send.
+   *
+   * @type {OrganizationCreationBody}
+   * @readonly
+   */
+  readonly body: OrganizationCreationBody;
+
+  /**
+   * Property logo
+   *
+   * @description
+   * The chosen logo, or null.
+   *
+   * @type {File | null}
+   * @readonly
+   */
+  readonly logo: File | null;
+
+  /**
+   * Property renewed
+   *
+   * @description
+   * Whether it replaces a key refused with `404 user.not-synchronized`.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly renewed: boolean;
+  // #endregion
+}
+
+/**
+ * Type Admission
+ *
+ * @description
+ * What the store decided under the session lock, handed back with the outcome: `sending` the
+ * entry (with the logo of this submission, null for an entry resumed from the tab's storage),
+ * `stopped` because the page closed or a sign-out started, `nothing` pending for the account,
+ * `held` for another account, `ended` with a result, or `waiting` for an entry resumed before its
+ * next sending is due.
+ *
+ * @type {{ readonly kind: 'sending'; readonly entry: PendingCreation; readonly logo: File | null } | { readonly kind: 'stopped' } | { readonly kind: 'nothing' } | { readonly kind: 'held' } | { readonly kind: 'ended'; readonly result: CreationResult } | { readonly kind: 'waiting'; readonly entry: PendingCreation }}
+ */
+type Admission =
+  | { readonly kind: 'sending'; readonly entry: PendingCreation; readonly logo: File | null }
+  | { readonly kind: 'stopped' }
+  | { readonly kind: 'nothing' }
+  | { readonly kind: 'held' }
+  | { readonly kind: 'ended'; readonly result: CreationResult }
+  | { readonly kind: 'waiting'; readonly entry: PendingCreation };
 
 /**
  * Interface CreationRuntime
@@ -369,10 +456,11 @@ interface OrganizationCreateStoreInstance {
    * Method create
    *
    * @description
-   * Submits a creation: reads the session (`GET /v1/me`) for its account and the proof of replay
-   * protection, keeps a pending entry with a new UUIDv7 key and the body, then sends it and
-   * applies the contract's rules until the outcome is known or can no longer be learnt. A pending
-   * entry of the same account is resumed instead of a second creation. Once created, the session
+   * Submits a creation: under the exclusive session lock, reads the session (`GET /v1/me`) for
+   * its account and the proof of replay protection, writes a pending entry with a new UUIDv7 key
+   * and the body, and sends it; then applies the contract's rules, each resend under the lock
+   * after a fresh read, until the outcome is known or can no longer be learnt. A pending entry of
+   * the same account is resumed instead of a second creation. Once created, the session
    * moves to the organization and the logo is uploaded under one exclusive session lock
    * (`OrganizationApi.enterCreated`); a failed upload does not undo the creation.
    *
@@ -432,7 +520,8 @@ const initialState: OrganizationCreateState = {
  * rules of `POST /v1/organizations` ("Pending creation" and what follows in `organizations.yaml`):
  * one pending entry per account in the tab's `sessionStorage`, resent with the same key and body
  * only while replay protection is proven, the automatic retry deadline has not passed and the
- * entry's account is signed in.
+ * entry's account is signed in, all checked under the exclusive session lock right before each
+ * sending (`OrganizationApi.sendCreationChecked`).
  *
  * @returns {Type<OrganizationCreateStoreInstance>} The store provider.
  */
@@ -490,47 +579,28 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
 
         const ownEntry: (accountId: string) => PendingCreation | undefined = (
           accountId: string,
-        ): PendingCreation | undefined => {
-          const now: number = Date.now();
-          for (const entry of storage.pendingCreations()) {
-            if (
-              now - entry.submittedAt >= CREATION_RETRY_DEADLINE_MS &&
-              entry.accountId !== accountId
-            ) {
-              storage.forgetPendingCreation(entry.key);
-            }
-          }
-          return storage
+        ): PendingCreation | undefined =>
+          storage
             .pendingCreations()
             .find((entry: PendingCreation) => entry.accountId === accountId);
-        };
 
-        const newEntry: (
-          body: OrganizationCreationBody,
+        const newEntry: (fresh: FreshCreation, accountId: string) => PendingCreation = (
+          fresh: FreshCreation,
           accountId: string,
-          withLogo: boolean,
-          renewed: boolean,
-        ) => PendingCreation = (
-          body: OrganizationCreationBody,
-          accountId: string,
-          withLogo: boolean,
-          renewed: boolean,
         ): PendingCreation => {
           const now: number = Date.now();
-          const entry: PendingCreation = {
+          return {
             key: uuidV7(now),
-            body,
+            body: fresh.body,
             submittedAt: now,
             accountId,
             sendings: 0,
             protectedByReplay: isReplayProtected(storage.creationProof(), accountId),
             notBefore: 0,
             fallbackPauseMs: null,
-            withLogo,
-            renewed,
+            withLogo: fresh.logo !== null,
+            renewed: fresh.renewed,
           };
-          storage.keepPendingCreation(entry);
-          return entry;
         };
 
         const end: (entry: PendingCreation, result: CreationResult) => CreationResult = (
@@ -572,64 +642,138 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           }
         };
 
-        // Sends an entry and follows the contract's rules until the creation ends. `checked` says
-        // that the session was read for the entry's account right before; otherwise it is read
-        // again before each sending. Once the store is destroyed or the session signed out, it
-        // stops without touching the tab's storage again.
+        // Runs under the exclusive session lock, right after the fresh session read, and decides
+        // synchronously: nothing else changes the session or the tab's storage meanwhile. It
+        // writes nothing once the page closed or a sign-out started. A fresh submission gets its
+        // entry only here, right before its first sending.
+        const admit: (
+          context: CreationContext,
+          current: PendingCreation | null,
+          fresh: FreshCreation | null,
+        ) => CreationAdmission<Admission> = (
+          context: CreationContext,
+          current: PendingCreation | null,
+          fresh: FreshCreation | null,
+        ): CreationAdmission<Admission> => {
+          if (halted() || runtime.signOut !== null) {
+            return { kind: 'hold', note: { kind: 'stopped' } };
+          }
+          noteSupport(context);
+          const now: number = Date.now();
+          let entry: PendingCreation;
+          let logo: File | null = null;
+          if (current !== null) {
+            if (current.accountId !== context.accountId) {
+              return { kind: 'hold', note: { kind: 'held' } };
+            }
+            entry = current;
+          } else {
+            const pending: PendingCreation | undefined = ownEntry(context.accountId);
+            if (pending !== undefined) {
+              entry = pending;
+            } else if (fresh !== null) {
+              entry = newEntry(fresh, context.accountId);
+              logo = fresh.logo;
+            } else {
+              return { kind: 'hold', note: { kind: 'nothing' } };
+            }
+          }
+          if (exhausted(entry, now)) {
+            return {
+              kind: 'hold',
+              note: { kind: 'ended', result: end(entry, { kind: 'uncertain', reason: 'unknown' }) },
+            };
+          }
+          if (entry.notBefore > now) return { kind: 'hold', note: { kind: 'waiting', entry } };
+          const sent: PendingCreation = { ...entry, sendings: entry.sendings + 1 };
+          storage.keepPendingCreation(sent);
+          patchState(store, { sending: true });
+          return {
+            kind: 'send',
+            key: sent.key,
+            body: sent.body,
+            note: { kind: 'sending', entry: sent, logo },
+          };
+        };
+
+        // Sends an entry, or a fresh submission, and follows the contract's rules until the
+        // creation ends. Every sending reads the session again under the lock (`admit`), after
+        // every wait. Once the store is destroyed or the session signed out, it stops without
+        // touching the tab's storage again. Resolves null when nothing is pending for the
+        // signed-in account, or the session cannot be read, and there is no fresh submission.
         const drive: (
-          initial: PendingCreation,
-          logo: File | null,
-          checked: boolean,
-        ) => Promise<CreationResult> = async (
-          initial: PendingCreation,
-          logo: File | null,
-          checked: boolean,
-        ): Promise<CreationResult> => {
-          let entry: PendingCreation = initial;
-          let accountChecked: boolean = checked;
+          initial: PendingCreation | null,
+          submitted: FreshCreation | null,
+        ) => Promise<CreationResult | null> = async (
+          initial: PendingCreation | null,
+          submitted: FreshCreation | null,
+        ): Promise<CreationResult | null> => {
+          let entry: PendingCreation | null = initial;
+          let fresh: FreshCreation | null = submitted;
           for (;;) {
-            const deadline: number = entry.submittedAt + CREATION_RETRY_DEADLINE_MS;
-            if (entry.sendings > 0 && !entry.protectedByReplay) {
-              return end(entry, { kind: 'uncertain', reason: 'unknown' });
-            }
-            if (Date.now() >= deadline || entry.notBefore >= deadline) {
-              return end(entry, { kind: 'uncertain', reason: 'unknown' });
-            }
-            const wait: number = entry.notBefore - Date.now();
-            if (wait > 0) await sleep(wait, signal);
             if (runtime.signOut !== null) await runtime.signOut;
             if (halted()) return { kind: 'stopped' };
-
-            if (!accountChecked) {
-              let context: CreationContext;
-              try {
-                context = await api.creationContext();
-              } catch (error: unknown) {
-                if (halted()) return { kind: 'stopped' };
-                const signedOut: boolean = authProblem(error).status === 401;
-                patchState(store, { pause: signedOut ? 'sign-in' : 'retrying' });
-                entry = {
-                  ...entry,
-                  notBefore: Date.now() + (signedOut ? SIGN_IN_CHECK_MS : NO_ANSWER_DELAY_MS),
-                };
-                storage.keepPendingCreation(entry);
+            if (entry !== null) {
+              if (exhausted(entry, Date.now())) {
+                return end(entry, { kind: 'uncertain', reason: 'unknown' });
+              }
+              const wait: number = entry.notBefore - Date.now();
+              if (wait > 0) {
+                await sleep(wait, signal);
                 continue;
               }
-              if (halted()) return { kind: 'stopped' };
-              noteSupport(context);
-              if (context.accountId !== entry.accountId) {
-                patchState(store, { held: true });
-                return { kind: 'held' };
-              }
             }
-            accountChecked = false;
 
-            entry = { ...entry, sendings: entry.sendings + 1 };
-            storage.keepPendingCreation(entry);
-            patchState(store, { sending: true });
-            const answer: CreationAnswer = await api.sendCreation(entry.key, entry.body);
+            const current: PendingCreation | null = entry;
+            const plan: FreshCreation | null = fresh;
+            const outcome: CheckedCreation<Admission> = await api.sendCreationChecked(
+              (context: CreationContext): CreationAdmission<Admission> =>
+                admit(context, current, plan),
+              signal,
+            );
             patchState(store, { sending: false });
             if (halted()) return { kind: 'stopped' };
+
+            if (outcome.kind === 'unread') {
+              if (entry === null) {
+                return fresh === null
+                  ? null
+                  : { kind: 'refused', problem: authProblem(outcome.error) };
+              }
+              const signedOut: boolean = authProblem(outcome.error).status === 401;
+              patchState(store, { pause: signedOut ? 'sign-in' : 'retrying' });
+              entry = {
+                ...entry,
+                notBefore: Date.now() + (signedOut ? SIGN_IN_CHECK_MS : NO_ANSWER_DELAY_MS),
+              };
+              storage.keepPendingCreation(entry);
+              continue;
+            }
+
+            const note: Admission = outcome.note;
+            if (outcome.kind === 'held' || note.kind !== 'sending') {
+              switch (note.kind) {
+                case 'nothing':
+                  return null;
+                case 'held':
+                  patchState(store, { held: true });
+                  return { kind: 'held' };
+                case 'ended':
+                  return note.result;
+                case 'waiting':
+                case 'sending':
+                  patchState(store, { pause: 'retrying' });
+                  entry = note.entry;
+                  fresh = null;
+                  continue;
+                case 'stopped':
+                  continue;
+              }
+            }
+
+            entry = note.entry;
+            fresh = null;
+            const answer: CreationAnswer = outcome.answer;
             noteAnswer(answer, entry.accountId);
             if (answer.kind !== 'no-answer' && answer.keyStatus !== null) {
               entry = { ...entry, protectedByReplay: true };
@@ -642,7 +786,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             switch (resolution.kind) {
               case 'created':
                 patchState(store, { pause: null });
-                return opened(entry, resolution.organization, logo);
+                return opened(entry, resolution.organization, note.logo);
               case 'key-reused':
                 return end(entry, { kind: 'uncertain', reason: 'key-reused' });
               case 'unknown':
@@ -652,10 +796,9 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                   return end(entry, { kind: 'refused', problem: resolution.problem });
                 }
                 storage.forgetPendingCreation(entry.key);
+                fresh = { body: entry.body, logo: note.logo, renewed: true };
+                entry = null;
                 await sleep(NOT_SYNCHRONIZED_DELAY_MS, signal);
-                if (halted()) return { kind: 'stopped' };
-                entry = newEntry(entry.body, entry.accountId, entry.withLogo, true);
-                accountChecked = true;
                 break;
               case 'pause':
                 patchState(store, { pause: 'retrying' });
@@ -701,40 +844,15 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             if (store.creating() || store.signingOut()) {
               return { kind: 'refused', problem: authProblem(null) };
             }
-            const result: CreationResult | null = await run(async () => {
-              let context: CreationContext;
-              try {
-                context = await api.creationContext();
-              } catch (error: unknown) {
-                return { kind: 'refused', problem: authProblem(error) };
-              }
-              noteSupport(context);
-              const pending: PendingCreation | undefined = ownEntry(context.accountId);
-              if (pending !== undefined) return drive(pending, null, true);
-              const entry: PendingCreation = newEntry(
-                creationBody(draft),
-                context.accountId,
-                draft.logo !== null,
-                false,
-              );
-              return drive(entry, draft.logo, true);
-            });
+            const result: CreationResult | null = await run(() =>
+              drive(null, { body: creationBody(draft), logo: draft.logo, renewed: false }),
+            );
             return result ?? { kind: 'stopped' };
           },
           async resume(): Promise<CreationResult | null> {
             if (store.creating() || store.signingOut()) return null;
             if (storage.pendingCreations().length === 0) return null;
-            return run(async () => {
-              let context: CreationContext;
-              try {
-                context = await api.creationContext();
-              } catch {
-                return null;
-              }
-              noteSupport(context);
-              const pending: PendingCreation | undefined = ownEntry(context.accountId);
-              return pending === undefined ? null : drive(pending, null, true);
-            });
+            return run(() => drive(null, null));
           },
           async signOut(): Promise<boolean> {
             if (store.sending() || store.signingOut()) return false;

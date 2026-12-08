@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import type { PendingCreation } from '../../models/organization-creation/organization-creation.interface';
 import {
   isReplayProtected,
+  keptPendingCreations,
+  OTHER_PENDING_CREATIONS_MAX,
+  PENDING_CREATION_KEEP_MS,
   pendingCreationsText,
   readCreationProof,
   readPendingCreations,
@@ -67,6 +70,35 @@ describe('pending creation storage', () => {
         ]),
       ),
     ).toEqual([entry]);
+  });
+
+  it('keeps the entries of other accounts, bounded in number and age', () => {
+    const now: number = entry.submittedAt;
+    const others: PendingCreation[] = Array.from(
+      { length: OTHER_PENDING_CREATIONS_MAX + 1 },
+      (_: unknown, index: number): PendingCreation => ({
+        ...entry,
+        key: `019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c${String(index).padStart(2, '0')}`,
+        accountId: `user-${String(index)}`,
+        submittedAt: now - (index + 1) * 60 * 60 * 1000,
+      }),
+    );
+    const stale: PendingCreation = {
+      ...entry,
+      accountId: 'user-stale',
+      submittedAt: now - PENDING_CREATION_KEEP_MS,
+    };
+    const replaced: PendingCreation = { ...entry, sendings: 0 };
+
+    const kept: PendingCreation[] = keptPendingCreations([replaced, stale, ...others], entry, now);
+
+    expect(kept).toHaveLength(OTHER_PENDING_CREATIONS_MAX + 1);
+    expect(kept.at(-1)).toEqual(entry);
+    expect(kept.map((stored: PendingCreation) => stored.accountId)).not.toContain('user-stale');
+    expect(kept.map((stored: PendingCreation) => stored.accountId)).not.toContain(
+      `user-${String(OTHER_PENDING_CREATIONS_MAX)}`,
+    );
+    expect(kept.slice(0, -1)).toEqual(others.slice(0, OTHER_PENDING_CREATIONS_MAX));
   });
 
   it('proves replay protection for the account of the proof only', () => {

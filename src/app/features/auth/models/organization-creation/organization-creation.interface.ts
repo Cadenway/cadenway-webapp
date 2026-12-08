@@ -120,6 +120,42 @@ export type CreationAnswer =
   | { readonly kind: 'no-answer' };
 
 /**
+ * Type CreationAdmission
+ *
+ * @description
+ * What the caller decides, under the exclusive session lock and right after the fresh
+ * `GET /v1/me`, about the sending it asked for: `send` the key and body now, or `hold` it. `note`
+ * is handed back unchanged with the outcome.
+ *
+ * @template T
+ * @type {{ readonly kind: 'send'; readonly key: string; readonly body: OrganizationCreationBody; readonly note: T } | { readonly kind: 'hold'; readonly note: T }}
+ */
+export type CreationAdmission<T> =
+  | {
+      readonly kind: 'send';
+      readonly key: string;
+      readonly body: OrganizationCreationBody;
+      readonly note: T;
+    }
+  | { readonly kind: 'hold'; readonly note: T };
+
+/**
+ * Type CheckedCreation
+ *
+ * @description
+ * The outcome of one checked sending: `unread` when the session could not be read (nothing was
+ * sent; `error` is the read's failure), `held` when the caller held it back, `sent` with the
+ * answer otherwise.
+ *
+ * @template T
+ * @type {{ readonly kind: 'unread'; readonly error: unknown } | { readonly kind: 'held'; readonly note: T } | { readonly kind: 'sent'; readonly note: T; readonly answer: CreationAnswer }}
+ */
+export type CheckedCreation<T> =
+  | { readonly kind: 'unread'; readonly error: unknown }
+  | { readonly kind: 'held'; readonly note: T }
+  | { readonly kind: 'sent'; readonly note: T; readonly answer: CreationAnswer };
+
+/**
  * Interface PendingCreation
  *
  * @description

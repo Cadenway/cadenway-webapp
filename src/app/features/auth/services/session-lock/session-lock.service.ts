@@ -30,7 +30,8 @@ export const SESSION_READ_BOUND_MS: number = 8_000;
  * answers normally settles in well under a second, and an account write runs after an account
  * check bounded to 8 s (`SessionAccount`): 20 s leaves such a check and a slow write room, while
  * a gateway connection that stays open without answering blocks sign-in, sign-out and the other
- * tabs' writes for 20 s at most.
+ * tabs' writes for 20 s at most. A keyed organization creation passes its own longer bound
+ * (`OrganizationApi.sendCreationChecked`, 29 s: its session read, then its creation).
  *
  * @type {number}
  */

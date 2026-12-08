@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
 import type {
+  CheckedCreation,
+  CreationAdmission,
   CreationAnswer,
   CreationContext,
   CreationProof,
@@ -163,7 +165,7 @@ interface Fakes {
    * Property creationContext
    *
    * @description
-   * `OrganizationApi.creationContext`.
+   * The `GET /v1/me` read `OrganizationApi.sendCreationChecked` runs under the session lock.
    *
    * @type {Mock}
    * @readonly
@@ -174,7 +176,8 @@ interface Fakes {
    * Property sendCreation
    *
    * @description
-   * `OrganizationApi.sendCreation`.
+   * The creation `OrganizationApi.sendCreationChecked` sends under the session lock once admitted,
+   * called with its key and body.
    *
    * @type {Mock}
    * @readonly
@@ -226,7 +229,9 @@ function fakes(): Fakes {
  * Function setup
  *
  * @description
- * Provides the store with faked operations and the real tab storage.
+ * Provides the store with faked operations and the real tab storage. The checked sending reads
+ * the session, asks the store to admit it, then sends, as `OrganizationApi.sendCreationChecked`
+ * does under the exclusive session lock.
  *
  * @param {Fakes} api - The fakes.
  * @returns {OrganizationCreateStore} The store.
@@ -239,8 +244,23 @@ function setup(api: Fakes): OrganizationCreateStore {
       {
         provide: OrganizationApi,
         useValue: {
-          creationContext: api.creationContext,
-          sendCreation: api.sendCreation,
+          sendCreationChecked: async (
+            admit: (read: CreationContext) => CreationAdmission<unknown>,
+          ): Promise<CheckedCreation<unknown>> => {
+            let read: CreationContext;
+            try {
+              read = (await api.creationContext()) as CreationContext;
+            } catch (error: unknown) {
+              return { kind: 'unread', error };
+            }
+            const admission: CreationAdmission<unknown> = admit(read);
+            if (admission.kind === 'hold') return { kind: 'held', note: admission.note };
+            const answer: CreationAnswer = (await api.sendCreation(
+              admission.key,
+              admission.body,
+            )) as CreationAnswer;
+            return { kind: 'sent', note: admission.note, answer };
+          },
           enterCreated: api.enterCreated,
         },
       },
@@ -738,6 +758,51 @@ describe('OrganizationCreateStore', () => {
       expect(new Set(sentKeys(api)).size).toBe(1);
     });
 
+    it('reads the session again after a Retry-After wait, and sends nothing once another account signed in', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(refusal(503, 'upstream.unavailable', null, 10));
+      api.creationContext
+        .mockResolvedValueOnce(context())
+        .mockResolvedValue(context(true, 'user-hugo'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(api.creationContext).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(result).resolves.toEqual({ kind: 'held' });
+      expect(api.creationContext).toHaveBeenCalledTimes(2);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(
+        storage()
+          .pendingCreations()
+          .map((entry: PendingCreation) => entry.sendings),
+      ).toEqual([1]);
+    });
+
+    it('writes no entry and sends nothing when the header sign-out starts during the first session read', async () => {
+      const api: Fakes = fakes();
+      let read: (value: CreationContext) => void = (): void => undefined;
+      api.creationContext.mockReturnValueOnce(
+        new Promise<CreationContext>((resolve: (value: CreationContext) => void) => {
+          read = resolve;
+        }),
+      );
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      const closing: Promise<boolean> = store.signOut();
+      read(context());
+
+      await expect(closing).resolves.toBe(true);
+      await expect(result).resolves.toEqual({ kind: 'stopped' });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(storage().pendingCreations()).toEqual([]);
+      expect(storage().creationProof()).toBeNull();
+    });
+
     it('lets another account resume nothing and create its own organization meanwhile', async () => {
       const api: Fakes = fakes();
       api.creationContext.mockResolvedValue(context(true, 'user-hugo'));
@@ -866,6 +931,60 @@ describe('OrganizationCreateStore', () => {
       expect(api.sendCreation).toHaveBeenCalledOnce();
     });
 
+    it('sends nothing when its timer fires late, past the deadline', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(
+        pendingEntry({ submittedAt: NOW - 60 * 60 * 1000 + 5_000, notBefore: NOW + 4_000 }),
+      );
+
+      const result: Promise<CreationResult | null> = store.resume();
+      await vi.advanceTimersByTimeAsync(0);
+      vi.setSystemTime(NOW + 10_000);
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('checks the deadline again after the session read, right before sending', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockImplementation(
+        () =>
+          new Promise<CreationContext>((resolve: (value: CreationContext) => void) => {
+            setTimeout(() => {
+              resolve(context());
+            }, 6_000);
+          }),
+      );
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ submittedAt: NOW - 60 * 60 * 1000 + 5_000 }));
+
+      const result: Promise<CreationResult | null> = store.resume();
+      await vi.advanceTimersByTimeAsync(6_000);
+
+      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+    });
+
+    it('keeps the expired entry of another account until that account opens the page', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockResolvedValue(context(true, 'user-hugo'));
+      const store: OrganizationCreateStore = setup(api);
+      const expired: PendingCreation = pendingEntry({ submittedAt: NOW - 2 * 60 * 60 * 1000 });
+      storage().keepPendingCreation(expired);
+
+      await expect(store.resume()).resolves.toBeNull();
+      await expect(store.create(draft)).resolves.toMatchObject({ kind: 'opened' });
+      expect(storage().pendingCreations()).toEqual([expired]);
+
+      api.creationContext.mockResolvedValue(context());
+      await expect(setup(api).resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
     it('stops with an unknown outcome when a resent entry has no proven protection', async () => {
       const api: Fakes = fakes();
       const store: OrganizationCreateStore = setup(api);
@@ -880,6 +999,27 @@ describe('OrganizationCreateStore', () => {
 
       await expect(setup(api).resume()).resolves.toBeNull();
       expect(api.creationContext).not.toHaveBeenCalled();
+    });
+
+    it('writes no entry when the page closes during the first session read', async () => {
+      const api: Fakes = fakes();
+      let read: (value: CreationContext) => void = (): void => undefined;
+      api.creationContext.mockReturnValueOnce(
+        new Promise<CreationContext>((resolve: (value: CreationContext) => void) => {
+          read = resolve;
+        }),
+      );
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.resetTestingModule();
+      read(context());
+
+      await expect(result).resolves.toEqual({ kind: 'stopped' });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem('cadenway-organization-creations')).toBeNull();
+      expect(sessionStorage.getItem('cadenway-organization-creation-proof')).toBeNull();
     });
 
     it('leaves the entry for the next page when the page closes during a pause', async () => {

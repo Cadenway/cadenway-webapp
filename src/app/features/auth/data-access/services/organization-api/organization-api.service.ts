@@ -20,6 +20,7 @@ import {
   type ReceivedOwnershipTransferPage,
 } from '@cadenway/api-client';
 import {
+  defer,
   firstValueFrom,
   from,
   Observable,
@@ -32,6 +33,8 @@ import {
 import { readProblem } from '@core/api';
 
 import type {
+  CheckedCreation,
+  CreationAdmission,
   CreationAnswer,
   CreationContext,
   OrganizationCreationBody,
@@ -47,6 +50,7 @@ import {
   SESSION_READ_BOUND_MS,
   SESSION_WRITE_BOUND_MS,
   underLock,
+  withSessionLock,
 } from '../../../services/session-lock/session-lock.service';
 import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 import {
@@ -109,6 +113,19 @@ const RETRY_DELAY_MS: number = 1_000;
  * @type {number}
  */
 const CREATION_ANSWER_BOUND_MS: number = 20_000;
+
+/**
+ * Constant CREATION_LOCK_BOUND_MS
+ *
+ * @description
+ * How long a checked creation may hold the exclusive session lock, in milliseconds: the session
+ * read (`SESSION_READ_BOUND_MS`), then the creation (`CREATION_ANSWER_BOUND_MS`), with one second
+ * to spare so that the creation's own bound, not the lock's, ends a request left unanswered.
+ * Sign-in, sign-out and the other tabs' session writes wait at most this long.
+ *
+ * @type {number}
+ */
+const CREATION_LOCK_BOUND_MS: number = SESSION_READ_BOUND_MS + CREATION_ANSWER_BOUND_MS + 1_000;
 
 /**
  * Function delay
@@ -597,22 +614,86 @@ export class OrganizationApi {
   }
 
   /**
-   * Method creationContext
+   * Method sendCreationChecked
    *
    * @description
-   * Reads `GET /v1/me` before a keyed creation is sent: the account the key is scoped to, and
-   * whether `Idempotency-Key-Support` lists `organization-creation`, the proof of replay
-   * protection before the first creation of a session. The read is bounded to
-   * `SESSION_READ_BOUND_MS`.
+   * Sends one keyed creation of an organization owned by the caller, under the exclusive session
+   * lock (`withSessionLock`, bounded to `CREATION_LOCK_BOUND_MS`), so that no sign-in, sign-out
+   * or organization switch of any tab runs between the session read and the creation. Under the
+   * lock it reads `GET /v1/me` (the account the key is scoped to, and whether
+   * `Idempotency-Key-Support` lists `organization-creation`), within `SESSION_READ_BOUND_MS`,
+   * then hands that context to `admit`, which decides synchronously whether to send and with
+   * which key and body; it may write the tab's storage, since nothing else changes the session
+   * meanwhile. An admitted creation is sent with its `Idempotency-Key` and the body exactly as
+   * given, and the answer is read with its `Idempotency-Key-Status` and `Retry-After`, which the
+   * gateway exposes to the web origins. It never retries: the caller applies the contract's rules
+   * (`OrganizationCreateStore`). An answer not received within `CREATION_ANSWER_BOUND_MS`, a
+   * network failure or a `201` without a body reads as `no-answer`. The lock is released once the
+   * creation settles.
    *
+   * @template T
+   * @param {(context: CreationContext) => CreationAdmission<T>} admit - Decides, under the lock,
+   * whether to send.
+   * @param {AbortSignal} [signal] - Abandons the sending: aborted while it waits for the lock, the
+   * request is withdrawn; aborted later, the read and `admit` still run (which can hold it back),
+   * and a creation already sent is not undone.
+   * @returns {Promise<CheckedCreation<T>>} The outcome; never rejects. A session that cannot be
+   * read, browser coordination that is unavailable or an abandoned sending reads as `unread`.
+   */
+  public async sendCreationChecked<T>(
+    admit: (context: CreationContext) => CreationAdmission<T>,
+    signal?: AbortSignal,
+  ): Promise<CheckedCreation<T>> {
+    const sending: { admitted: { readonly note: T } | null } = { admitted: null };
+    const checked: Observable<CheckedCreation<T>> = withSessionLock(
+      (lockSignal: AbortSignal) =>
+        defer(async (): Promise<CheckedCreation<T>> => {
+          let context: CreationContext;
+          try {
+            context = await this.readCreationContext(lockSignal);
+          } catch (error: unknown) {
+            lockSignal.throwIfAborted();
+            return { kind: 'unread', error };
+          }
+          const admission: CreationAdmission<T> = admit(context);
+          if (admission.kind === 'hold') return { kind: 'held', note: admission.note };
+          sending.admitted = { note: admission.note };
+          const answer: CreationAnswer = await this.postCreation(
+            admission.key,
+            admission.body,
+            lockSignal,
+          );
+          return { kind: 'sent', note: admission.note, answer };
+        }),
+      'exclusive',
+      CREATION_LOCK_BOUND_MS,
+    );
+    try {
+      return await firstValueFrom(untilAborted(checked, signal));
+    } catch (error: unknown) {
+      const sent: { readonly note: T } | null = sending.admitted;
+      return sent === null
+        ? { kind: 'unread', error }
+        : { kind: 'sent', note: sent.note, answer: { kind: 'no-answer' } };
+    }
+  }
+
+  /**
+   * Method readCreationContext
+   *
+   * @description
+   * Reads `GET /v1/me` under the session lock, within `SESSION_READ_BOUND_MS`.
+   *
+   * @param {AbortSignal} signal - The lock's signal.
    * @returns {Promise<CreationContext>} The account and the support signal; rejects with the read's
    * failure (`401` without a session).
    */
-  public async creationContext(): Promise<CreationContext> {
-    const response: HttpResponse<CurrentUser> = await firstValueFrom(
+  private async readCreationContext(signal: AbortSignal): Promise<CreationContext> {
+    const response: HttpResponse<CurrentUser> = await underLock(
       this.auth
         .getCurrentUser({ cache: 'no-store', observe: 'response' })
         .pipe(timeout({ first: SESSION_READ_BOUND_MS })),
+      signal,
     );
     if (response.body === null) throw new TypeError('The current user answer has no body.');
     return {
@@ -622,32 +703,34 @@ export class OrganizationApi {
   }
 
   /**
-   * Method sendCreation
+   * Method postCreation
    *
    * @description
-   * Sends one creation of an organization owned by the caller with its `Idempotency-Key`, the
-   * body exactly as given, and reports the answer with its `Idempotency-Key-Status` and
-   * `Retry-After`, which the gateway exposes to the web origins. It never retries: the caller
-   * applies the contract's rules (`OrganizationCreateStore`). An answer not received within
-   * `CREATION_ANSWER_BOUND_MS`, a network failure or a `201` without a body reads as
-   * `no-answer`.
+   * Sends the creation with its key under the session lock and reads its answer.
    *
    * @param {string} key - The UUIDv7 key of the submission.
    * @param {OrganizationCreationBody} body - The body as first sent.
-   * @returns {Promise<CreationAnswer>} The answer; never rejects for an HTTP failure.
+   * @param {AbortSignal} signal - The lock's signal.
+   * @returns {Promise<CreationAnswer>} The answer; rejects only once the lock is released.
    */
-  public async sendCreation(key: string, body: OrganizationCreationBody): Promise<CreationAnswer> {
+  private async postCreation(
+    key: string,
+    body: OrganizationCreationBody,
+    signal: AbortSignal,
+  ): Promise<CreationAnswer> {
     let response: HttpResponse<OrganizationCreated>;
     try {
-      response = await firstValueFrom(
+      response = await underLock(
         this.organizations
           .createOrganization(creationRequest(body), {
             observe: 'response',
             headers: { 'Idempotency-Key': key },
           })
           .pipe(timeout({ first: CREATION_ANSWER_BOUND_MS })),
+        signal,
       );
     } catch (error: unknown) {
+      signal.throwIfAborted();
       if (error instanceof HttpErrorResponse) return creationRefusal(error);
       if (error instanceof TimeoutError) return { kind: 'no-answer' };
       throw error;

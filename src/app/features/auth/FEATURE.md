@@ -64,9 +64,10 @@ was scheduled, whose session the gateway already ended.
   `OrganizationDeletionService` (`listOwnedOrganizationDeletions`, `cancelOrganizationDeletion`),
   `ProfileMediaService`, `SignInProvidersService.listEnabledSignInProviders`)
   through `data-access/`; `@simplewebauthn/browser` for the security key. From api-client 1.26.0
-  (contracts 0.68.0), `OrganizationApi.creationContext` reads `getCurrentUser` with its response
-  headers (`Idempotency-Key-Support`) and `OrganizationApi.sendCreation` calls `createOrganization`
-  with an `Idempotency-Key` and reads `Idempotency-Key-Status` and `Retry-After`.
+  (contracts 0.68.0), `OrganizationApi.sendCreationChecked` reads `getCurrentUser` with its
+  response headers (`Idempotency-Key-Support`), then calls `createOrganization` with an
+  `Idempotency-Key` and reads `Idempotency-Key-Status` and `Retry-After`, both under the
+  exclusive session lock.
 - `@layouts/auth-layout` and `@layouts/auth-layout/providers` (`auth.routes` only), `@core/theme`,
   `@core/config` (`siteUrl`), `@core/api` (`readProblem`), `@core/locale`
   (`LocaleService.remember()` before the login and SSO pages hand the browser to a
@@ -206,14 +207,25 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   creation that only waits to be sent again can be left: its entry stays in the tab, and the page
   resumes it when it opens again.
 - Keyed creation (contracts 0.68.0, `organizations.yaml` `POST /v1/organizations`, "Retries" to
-  "Deployment barrier"): every submission reads `GET /v1/me` first (`OrganizationApi.creationContext`,
-  bounded to 8 s), then sends a new UUIDv7 (`uuidV7`, generated at the submission) as
-  `Idempotency-Key`. `OrganizationCreateStore` keeps one pending entry per account in the tab's
-  `sessionStorage` (`cadenway-organization-creations`, `AuthStorageService`): the key, the body
+  "Deployment barrier"): every sending, the first and each resend, runs under the exclusive
+  session lock (`OrganizationApi.sendCreationChecked`, `withSessionLock`, at most 29 s): it reads
+  `GET /v1/me` (bounded to 8 s), then the store decides synchronously, under the lock, and sends
+  (bounded to 20 s); the lock is released once the creation settles, so no sign-in, sign-out or
+  organization switch of any tab runs between the read and the creation. The store sends only
+  while the page is open, no sign-out of the page has started, the read names the entry's account
+  and the 1-hour deadline has not passed, all checked after the read; it writes neither the proof
+  nor an entry otherwise. A submission gets a new UUIDv7 (`uuidV7`) as `Idempotency-Key`, and its
+  entry is written only then, right before its first sending. `OrganizationCreateStore` keeps one
+  pending entry per account in the tab's `sessionStorage` (`cadenway-organization-creations`,
+  `AuthStorageService`): the key, the body
   exactly as sent, the first submission instant, the submitting account id, the number of
   sendings, whether replay protection was proven, the instant before which it is not sent again,
   the next fallback pause, whether a logo was chosen (never the file) and whether the key replaced
-  one refused with `user.not-synchronized`. The proof of replay protection
+  one refused with `user.not-synchronized`. The visit of another account never deletes an entry,
+  even past its deadline: its own account gets the unknown outcome when it opens the page. The
+  record stays bounded (`keptPendingCreations`): entries older than 24 hours, past any replay
+  record of the server, are dropped, and at most five entries of other accounts are kept, the
+  oldest going first. The proof of replay protection
   (`cadenway-organization-creation-proof`: account id, `supported`, `keyStatusSeen`) holds when
   the latest `GET /v1/me` of the account listed `organization-creation` in
   `Idempotency-Key-Support`, or an answer to a keyed creation carried `Idempotency-Key-Status`;
@@ -232,7 +244,7 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   sending show `auth.organization-create.clock-wrong` and `auth.organization-create.creation-limit`.
   Temporary conditions keep the entry and resend the same key and stored body, never a body
   rebuilt from the form, only while the proof holds, the deadline has not passed and `GET /v1/me`,
-  read again before each resend, names the entry's account: no answer (20 s,
+  read again under the lock after every wait, names the entry's account: no answer (20 s,
   `CREATION_ANSWER_BOUND_MS`) waits 2 s; `409 idempotency.request-in-progress` waits `Retry-After`
   or 5 s; `429`/`503` without the header and the keyed limit on a resend wait `Retry-After`, or
   30 s doubling up to 5 minutes; a `401` waits for the same account to sign in again (the session
@@ -243,7 +255,7 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   its own account resumes it. A reload, or coming back to the page, shows the pending body again on
   the last step and resumes it within the deadline. An explicit sign-out (`SignOut`) forgets every
   entry and the proof; a creation paused during the header's sign-out sends nothing until it
-  settles. Rollout: this ships only after the gateway that honours the key
+  settles, and the sign-out waits for a sending under way to release the session lock. Rollout: this ships only after the gateway that honours the key
   (Cadenway/cadenway-api-gateway#89) and organization-service (Cadenway/cadenway-organization-service#67)
   are deployed, and after the contract's integration check of the deployment barrier.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before

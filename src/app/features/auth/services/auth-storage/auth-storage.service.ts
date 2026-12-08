@@ -6,6 +6,7 @@ import type {
   PendingCreation,
 } from '../../models/organization-creation/organization-creation.interface';
 import {
+  keptPendingCreations,
   pendingCreationsText,
   readCreationProof,
   readPendingCreations,
@@ -269,19 +270,16 @@ export class AuthStorageService {
    * Method keepPendingCreation
    *
    * @description
-   * Keeps an entry in place of the one of its account.
+   * Keeps an entry in place of the one of its account. The record stays bounded
+   * (`keptPendingCreations`): entries older than 24 hours are dropped, and at most five entries of
+   * other accounts are kept, the most recent.
    *
    * @param {PendingCreation} entry - The entry.
    */
   public keepPendingCreation(entry: PendingCreation): void {
     this.set(
       PENDING_CREATIONS_KEY,
-      pendingCreationsText([
-        ...this.pendingCreations().filter(
-          (stored: PendingCreation) => stored.accountId !== entry.accountId,
-        ),
-        entry,
-      ]),
+      pendingCreationsText(keptPendingCreations(this.pendingCreations(), entry, Date.now())),
     );
   }
 
