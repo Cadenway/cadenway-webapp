@@ -388,7 +388,7 @@ test('the undated task list scrolls without moving the calendar beside it', asyn
   await expect(undatedCards.last()).toBeInViewport();
 });
 
-test('the Gantt draws the list dependencies and hides or restores them without a new read', async ({
+test('the Gantt draws the list dependencies, reads none while hidden and reads them again when shown', async ({
   page,
 }) => {
   const { calls } = await stubGateway(page);
@@ -472,15 +472,17 @@ test('the Gantt draws the list dependencies and hides or restores them without a
   await expect(successorBar).not.toHaveAttribute('data-conflict');
   await expect(milestoneLink).toHaveClass(/stroke-destructive/);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  expect(dependencyCursors).toEqual([null, 'page-2']);
 
   await toggle.click();
   await expect(taskLink).toHaveCount(0);
   await expect(milestoneLink).toHaveCount(0);
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(dependencyCursors).toEqual([null, 'page-2']);
   await toggle.click();
   await expect(taskLink).toHaveCount(1);
   await expect(milestoneLink).toHaveCount(1);
-  expect(dependencyCursors).toEqual([null, 'page-2']);
+  expect(dependencyCursors).toEqual([null, 'page-2', null, 'page-2']);
   expect(calls.some((call) => /^GET \/v1\/tasks\/[^/]+\/dependencies$/u.test(call))).toBe(false);
 
   blockerDone = false;
