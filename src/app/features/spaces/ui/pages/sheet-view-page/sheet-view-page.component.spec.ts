@@ -460,6 +460,8 @@ describe('SheetViewPage', () => {
       fixture.nativeElement as HTMLElement
     ).querySelector<HTMLElement>('td[data-cw-col="labels"]');
     if (!cell) throw new Error('Expected the labels cell.');
+    // A pointer press focuses the cell before its click, as a browser does.
+    cell.focus();
     cell.click();
     await settle(fixture);
 

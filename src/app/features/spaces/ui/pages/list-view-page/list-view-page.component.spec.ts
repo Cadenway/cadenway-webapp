@@ -780,9 +780,10 @@ describe('ListViewPage', () => {
   });
 
   it.each(['name', 'cell'])(
-    'opens only the row menu for a touch hold on its %s',
+    'opens only the row menu for a touch hold on its %s, and the release tap keeps it open',
     async (part: string) => {
       const fixture: ComponentFixture<ListViewPage> = await render();
+      const navigate: MockInstance = vi.spyOn(TestBed.inject(Router), 'navigate');
       const name: HTMLButtonElement = required(
         [
           ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
@@ -795,13 +796,29 @@ describe('ListViewPage', () => {
         clientY: { value: 20 },
       });
       const target: Element = part === 'name' ? name : required(name.closest('[role="gridcell"]'));
-      target.dispatchEvent(press);
-      await new Promise<void>((resolve) => setTimeout(resolve, 520));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        target.dispatchEvent(press);
+        await vi.advanceTimersByTimeAsync(499);
+        expect(document.body.textContent).not.toContain('CAD-483 · Organization quotas page');
+        await vi.advanceTimersByTimeAsync(1);
+        await vi.runOnlyPendingTimersAsync();
+      } finally {
+        vi.useRealTimers();
+      }
       fixture.detectChanges();
       await settle(fixture);
       fixture.detectChanges();
       expect(document.body.textContent).toContain('CAD-483 · Organization quotas page');
       expect(menuLabels()).not.toContain('Edit the sprint');
+
+      const release: Event = new Event('touchend', { bubbles: true, cancelable: true });
+      target.dispatchEvent(release);
+      fixture.detectChanges();
+      await settle(fixture);
+      expect(release.defaultPrevented).toBe(true);
+      expect(document.body.textContent).toContain('CAD-483 · Organization quotas page');
+      expect(navigate).not.toHaveBeenCalled();
     },
   );
 
