@@ -2,6 +2,10 @@ import { inject, Service } from '@angular/core';
 import { AuthService } from '@cadenway/api-client';
 import { firstValueFrom } from 'rxjs';
 
+import {
+  throttledUntilOf,
+  toEmailDelivery,
+} from '../../adapters/reauthentication/reauthentication.adapter';
 import type {
   ReauthenticationAnswer,
   ReauthenticationEmailDelivery,
@@ -38,8 +42,22 @@ export class ReauthenticationApi {
    *
    * @returns {Promise<ReauthenticationEmailDelivery>} The delivery receipt.
    */
-  public requestEmailCode(): Promise<ReauthenticationEmailDelivery> {
-    return firstValueFrom(this.auth.requestReauthenticationEmailCode());
+  public async requestEmailCode(): Promise<ReauthenticationEmailDelivery> {
+    return toEmailDelivery(await firstValueFrom(this.auth.requestReauthenticationEmailCode()));
+  }
+
+  /**
+   * Method throttledUntil
+   *
+   * @description
+   * Reads when another code can be requested from the details of a throttled request.
+   *
+   * @param {Readonly<Record<string, unknown>> | null} details - The `details` of the
+   * `429 auth.code-throttled` problem.
+   * @returns {number | null} Milliseconds since the epoch, or null when the gateway gives none.
+   */
+  public throttledUntil(details: Readonly<Record<string, unknown>> | null): number | null {
+    return throttledUntilOf(details);
   }
 
   /**

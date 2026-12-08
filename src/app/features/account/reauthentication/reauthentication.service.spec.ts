@@ -59,8 +59,8 @@ function rejecting(error: unknown): () => Promise<never> {
 describe('ReauthenticationService', () => {
   const delivery: ReauthenticationEmailDelivery = {
     email: 'camille.martin@ateliernord.fr',
-    expiresAt: '2026-11-09T13:22:00Z',
-    resendAvailableAt: '2026-11-09T13:13:00Z',
+    expiresAt: Date.parse('2026-11-09T13:22:00Z'),
+    resendAvailableAt: Date.parse('2026-11-09T13:13:00Z'),
   };
   let reauthenticate: Mock<(answer: ReauthenticationAnswer) => Promise<void>>;
   let requestEmailCode: Mock<() => Promise<ReauthenticationEmailDelivery>>;
@@ -74,7 +74,17 @@ describe('ReauthenticationService', () => {
     TestBed.configureTestingModule({
       providers: [
         ReauthenticationService,
-        { provide: ReauthenticationApi, useValue: { reauthenticate, requestEmailCode } },
+        {
+          provide: ReauthenticationApi,
+          useValue: {
+            reauthenticate,
+            requestEmailCode,
+            throttledUntil: (details: Record<string, unknown> | null): number | null =>
+              typeof details?.['resendAvailableAt'] === 'string'
+                ? Date.parse(details['resendAvailableAt'])
+                : null,
+          },
+        },
         { provide: Router, useValue: { url: '/atelier-nord/account/api-tokens', navigate } },
       ],
     });
@@ -145,6 +155,8 @@ describe('ReauthenticationService', () => {
       failure: 'password-incorrect',
       remainingAttempts: 3,
       emailDelivery: null,
+      resendAvailableAt: null,
+      emailExpired: false,
     });
     await service.answer({ password: 'wrong again' });
     expect(service.prompt()?.failure).toBe('locked');
@@ -165,6 +177,8 @@ describe('ReauthenticationService', () => {
       failure: null,
       remainingAttempts: null,
       emailDelivery: null,
+      resendAvailableAt: null,
+      emailExpired: false,
     });
   });
 
@@ -255,6 +269,8 @@ describe('ReauthenticationService', () => {
       failure: null,
       remainingAttempts: null,
       emailDelivery: null,
+      resendAvailableAt: null,
+      emailExpired: false,
     });
   });
 
@@ -271,6 +287,8 @@ describe('ReauthenticationService', () => {
       failure: 'code-incorrect',
       remainingAttempts: 1,
       emailDelivery: null,
+      resendAvailableAt: null,
+      emailExpired: false,
     });
     await service.answer({ code: '111111' });
     expect(service.prompt()?.failure).toBe('locked');
@@ -335,6 +353,7 @@ describe('ReauthenticationService', () => {
 
     expect(requestEmailCode).toHaveBeenCalledOnce();
     expect(service.prompt()?.emailDelivery).toEqual(delivery);
+    expect(service.prompt()?.resendAvailableAt).toBe(delivery.resendAvailableAt);
     expect(reauthenticate).not.toHaveBeenCalled();
 
     await service.answer({ emailCode: '182638' });
@@ -360,8 +379,8 @@ describe('ReauthenticationService', () => {
     reauthenticate.mockRejectedValueOnce(refusal(422, 'auth.code-expired'));
     const replacement: ReauthenticationEmailDelivery = {
       ...delivery,
-      expiresAt: '2026-11-09T13:32:00Z',
-      resendAvailableAt: '2026-11-09T13:23:00Z',
+      expiresAt: Date.parse('2026-11-09T13:32:00Z'),
+      resendAvailableAt: Date.parse('2026-11-09T13:23:00Z'),
     };
     requestEmailCode.mockResolvedValueOnce(delivery).mockResolvedValueOnce(replacement);
     await service.requestEmailCode();
@@ -388,6 +407,92 @@ describe('ReauthenticationService', () => {
     expect(service.prompt()?.failure).toBe('email-code-throttled');
     expect(service.prompt()?.emailDelivery).toBeNull();
     expect(reauthenticate).not.toHaveBeenCalled();
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+
+  it('takes the wait of a throttled email code request from the problem', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    requestEmailCode.mockRejectedValueOnce(
+      refusal(429, 'auth.code-throttled', { resendAvailableAt: '2026-11-09T13:07:30Z' }),
+    );
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBe('email-code-throttled');
+    expect(service.prompt()?.resendAvailableAt).toBe(Date.parse('2026-11-09T13:07:30Z'));
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+
+  it('shows a throttling of unknown wait when the receipt wait elapsed and none is given', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    await service.requestEmailCode();
+    expect(service.prompt()?.resendAvailableAt).toBe(delivery.resendAvailableAt);
+    expect(delivery.resendAvailableAt).toBeLessThan(Date.now());
+    requestEmailCode.mockRejectedValueOnce(refusal(429, 'auth.code-throttled'));
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBe('email-code-throttled');
+    expect(service.prompt()?.resendAvailableAt).toBeNull();
+    expect(service.prompt()?.emailDelivery).toEqual(delivery);
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+
+  it('keeps a known wait that still lies ahead when a throttled request gives none', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-09T13:00:00Z'));
+    try {
+      const result: Promise<string> = (await opened(['email-code'])).result;
+      await service.requestEmailCode();
+      requestEmailCode.mockRejectedValueOnce(refusal(429, 'auth.code-throttled'));
+
+      await service.requestEmailCode();
+
+      expect(service.prompt()?.failure).toBe('email-code-throttled');
+      expect(service.prompt()?.resendAvailableAt).toBe(delivery.resendAvailableAt);
+      service.cancel();
+      await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('remembers that the code expired through a throttled resend, until a new receipt', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    await service.requestEmailCode();
+    expect(service.prompt()?.emailExpired).toBe(false);
+    reauthenticate.mockRejectedValueOnce(refusal(422, 'auth.code-expired'));
+
+    await service.answer({ emailCode: '182638' });
+    expect(service.prompt()?.emailExpired).toBe(true);
+    requestEmailCode.mockRejectedValueOnce(
+      refusal(429, 'auth.code-throttled', { resendAvailableAt: '2026-11-09T13:07:30Z' }),
+    );
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBe('email-code-throttled');
+    expect(service.prompt()?.emailExpired).toBe(true);
+
+    await service.requestEmailCode();
+
+    expect(service.prompt()?.failure).toBeNull();
+    expect(service.prompt()?.emailExpired).toBe(false);
+    service.cancel();
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+  it('forgets the wait when Identity changes the method', async () => {
+    const result: Promise<string> = (await opened(['email-code'])).result;
+    await service.requestEmailCode();
+    reauthenticate.mockRejectedValueOnce(required(['password']));
+
+    await service.answer({ emailCode: '182638' });
+
+    expect(service.prompt()?.method).toBe('password');
+    expect(service.prompt()?.resendAvailableAt).toBeNull();
+    expect(service.prompt()?.emailExpired).toBe(false);
     service.cancel();
     await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
   });

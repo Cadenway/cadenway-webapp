@@ -221,8 +221,11 @@ parent provides the English texts of `cw-password-strength` and `cw-input-otp` t
   the field takes focus), cannot be closed while its answer is checked, and keeps the reason of a
   refused answer: `Incorrect password.` (with the attempts left when known),
   `Incorrect or already used code.` (with the attempts left when known), the 15-minute lockout or
-  an unavailable gateway, and takes focus back to the field; Confirm shows its spinner (`loading`)
-  while the answer is checked and keeps focus. A `401` on `reauthenticate` cancels the waiting
+  an unavailable gateway, and takes focus back to the field that was refused; Confirm shows its
+  spinner (`loading`) while the answer is checked and keeps focus. Only the refused field is
+  emptied: with the email code and the authenticator code together, a wrong authenticator code
+  keeps the email code (Identity keeps it valid) and a wrong email code keeps the authenticator
+  code. `Resend code` is disabled, with `Resend code in m:ss` (the clock of `utils/resend-countdown`, shared with the email-change dialog), until the latest `resendAvailableAt` the gateway gave: the receipt's, or the `details.resendAvailableAt` of a throttled request (`429 auth.code-throttled`), which also holds `Send code`. An expired code does not lift that wait. The dialog shows one message, by precedence: the lockout, then the throttling (with its wait while it runs; generic when the gateway gave none, and then kept until the next accepted request or a method change; not shown once a known wait is over), then `This email code has expired. Request a new code.` (the code's `expiresAt` passed, or Identity refused it as expired, which is remembered until a new receipt arrives or the method changes), then the validation message of a touched field (`Enter the 6 digits of the code.`), then the refusal of the last answer (wrong password or code, unavailable gateway), then nothing. A `401` on `reauthenticate` cancels the waiting
   operations and opens `/login?next=<current address>`. A `403` with
   other methods (a password sent for an account with two-step verification) or
   `409 auth.two-step-not-enabled` switches what it asks for. Operations refused while it is open
