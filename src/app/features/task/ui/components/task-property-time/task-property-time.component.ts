@@ -652,15 +652,32 @@ export class TaskPropertyTime {
    *
    * @description
    * Whether the panel is open: the popover's `open` state. A new `openRequested` opens it when
-   * editing is permitted; the trigger and a dismissal change it afterwards.
+   * editing is permitted; the trigger and a dismissal change it afterwards. Losing the permission
+   * closes it, however it was opened, and getting it back opens it only on a new request.
    *
    * @type {WritableSignal<boolean>}
    * @readonly
    */
-  protected readonly open: WritableSignal<boolean> = linkedSignal<boolean, boolean>({
-    source: (): boolean => this.openRequested() && !this.disabled(),
-    computation: (requested: boolean, previous?: { value: boolean }): boolean =>
-      requested || (previous?.value ?? false),
+  protected readonly open: WritableSignal<boolean> = linkedSignal<
+    { readonly requested: boolean; readonly disabled: boolean },
+    boolean
+  >({
+    source: (): { readonly requested: boolean; readonly disabled: boolean } => ({
+      requested: this.openRequested(),
+      disabled: this.disabled(),
+    }),
+    computation: (
+      source: { readonly requested: boolean; readonly disabled: boolean },
+      previous?: {
+        source: { readonly requested: boolean; readonly disabled: boolean };
+        value: boolean;
+      },
+    ): boolean => {
+      if (source.disabled) return false;
+      if (previous === undefined) return source.requested;
+      if (source.requested && !previous.source.requested) return true;
+      return !previous.source.disabled && previous.value;
+    },
   });
 
   /**

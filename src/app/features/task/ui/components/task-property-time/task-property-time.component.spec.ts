@@ -234,6 +234,26 @@ describe('TaskPropertyTime', () => {
     expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
   });
 
+  it('closes the panel when editing is revoked, whether it was requested or opened by hand', async () => {
+    fixture.componentRef.setInput('openRequested', true);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+
+    fixture.componentRef.setInput('disabled', false);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+
+    fixture.componentRef.setInput('openRequested', false);
+    await openPanel();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+  });
+
   it('adds a shortcut at once', async () => {
     await openPanel();
     buttonNamed('+ 15 min')?.click();
