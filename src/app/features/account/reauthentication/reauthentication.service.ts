@@ -168,6 +168,22 @@ function failureFrom(problem: ApiProblem | null): ReauthenticationFailure {
 }
 
 /**
+ * Function isUnknownOutcome
+ *
+ * @description
+ * Whether a request ended without telling whether the gateway acted on it: no HTTP answer, a
+ * timeout (`408`) or a server failure (`5xx`). A code may then have been sent.
+ *
+ * @param {ApiProblem | null} problem - The gateway problem, null without an HTTP answer.
+ * @returns {boolean} True when the outcome is unknown.
+ */
+function isUnknownOutcome(problem: ApiProblem | null): boolean {
+  return (
+    problem === null || problem.status === 0 || problem.status === 408 || problem.status >= 500
+  );
+}
+
+/**
  * Function remainingAttemptsFrom
  *
  * @description
@@ -317,7 +333,8 @@ export class ReauthenticationService {
         emailExpired: false,
       });
     } catch (error: unknown) {
-      this.showRefusal(readProblem(error), prompt, waiting);
+      const problem: ApiProblem | null = readProblem(error);
+      this.showRefusal(problem, prompt, waiting, isUnknownOutcome(problem));
     }
   }
 
@@ -375,11 +392,14 @@ export class ReauthenticationService {
    * @param {ApiProblem | null} problem - The gateway refusal, if one was received.
    * @param {ReauthenticationPrompt} prompt - The challenge before the request.
    * @param {Waiting} waiting - The operations awaiting confirmation.
+   * @param {boolean} unconfirmed - Whether a request for a code got no answer telling whether it
+   * left; the failure is then `email-code-unconfirmed` rather than `unavailable`.
    */
   private showRefusal(
     problem: ApiProblem | null,
     prompt: ReauthenticationPrompt,
     waiting: Waiting,
+    unconfirmed: boolean = false,
   ): void {
     if (problem?.status === 401) {
       this.question.set(null);
@@ -399,7 +419,7 @@ export class ReauthenticationService {
         : {
             ...prompt,
             pending: false,
-            failure: failureFrom(problem),
+            failure: unconfirmed ? 'email-code-unconfirmed' : failureFrom(problem),
             remainingAttempts: remainingAttemptsFrom(problem),
             resendAvailableAt:
               problem?.code === 'auth.code-throttled'

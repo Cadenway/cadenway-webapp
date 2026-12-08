@@ -16,14 +16,13 @@
   </cw-dialog-header>
   <div class="flex flex-col gap-4">
     <cw-radio-group
-      indicatorPosition="end"
       ariaLabel="Cancel reason"
       i18n-ariaLabel="@@task.cancel-dialog.reasons"
       [value]="reason()"
       (valueChange)="pick($event)"
     >
       @for (key of reasons; track key) {
-        <cw-radio-group-item variant="card" [value]="key">
+        <cw-radio-group-item variant="card" [value]="key" [indicator]="false">
           <span class="flex min-w-0 items-start gap-2.5">
             <ng-icon
               [name]="icons[key]"

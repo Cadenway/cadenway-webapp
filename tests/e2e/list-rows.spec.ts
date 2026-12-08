@@ -466,11 +466,15 @@ test('the Gantt draws the list dependencies and hides or restores them without a
   const taskLink = chart.locator('[data-dependency="CAD-482>CAD-483"]');
   const milestoneLink = chart.locator('[data-dependency="CAD-483>CAD-490"]');
   const successorBar = chart.locator('[data-bar-id="CAD-483"]');
+  const stroke = (link: Locator): Promise<string> =>
+    link.evaluate((element: Element) => getComputedStyle(element).stroke);
   await expect(chart).toBeVisible();
-  await expect(taskLink).toHaveClass(/stroke-muted-foreground/);
   await expect(successorBar).toBeVisible();
   await expect(successorBar).not.toHaveAttribute('data-conflict');
-  await expect(milestoneLink).toHaveClass(/stroke-destructive/);
+  await expect(milestoneLink).toBeVisible();
+  const warningStroke = await stroke(milestoneLink);
+  const plainStroke = await stroke(taskLink);
+  expect(plainStroke).not.toBe(warningStroke);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
   await toggle.click();
@@ -485,8 +489,8 @@ test('the Gantt draws the list dependencies and hides or restores them without a
 
   blockerDone = false;
   await page.reload();
-  await expect(taskLink).toHaveClass(/stroke-destructive/);
   await expect(successorBar).toHaveAttribute('data-conflict', '');
+  await expect.poll(() => stroke(taskLink)).toBe(warningStroke);
 });
 
 test('the list view shows the rows of Sprint 14 under their status', async ({ page }) => {

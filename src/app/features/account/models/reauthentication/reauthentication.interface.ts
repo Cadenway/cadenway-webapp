@@ -28,15 +28,18 @@ export type ReauthenticationAnswer =
  * Type ReauthenticationFailure
  *
  * @description
- * Why the gateway refused the proof or the request to send another email code.
+ * Why the gateway refused the proof or the request to send another email code. An
+ * `email-code-unconfirmed` request got no answer telling whether a code left, so a new one may
+ * have replaced the code the person holds.
  *
- * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-throttled' | 'locked' | 'unavailable'}
+ * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-unconfirmed' | 'email-code-throttled' | 'locked' | 'unavailable'}
  */
 export type ReauthenticationFailure =
   | 'password-incorrect'
   | 'code-incorrect'
   | 'email-code-incorrect'
   | 'email-code-expired'
+  | 'email-code-unconfirmed'
   | 'email-code-throttled'
   | 'locked'
   | 'unavailable';

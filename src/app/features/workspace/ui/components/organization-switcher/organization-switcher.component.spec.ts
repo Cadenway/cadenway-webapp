@@ -227,20 +227,18 @@ describe('OrganizationSwitcher', () => {
     );
     expect(switcher?.textContent).toContain('AN');
     expect(switcher?.querySelector('img')).toBeNull();
-    expect(switcher?.getAttribute('data-variant')).toBe('primary');
 
     logoUrl.set('blob:organization-logo');
     await fixture.whenStable();
     const image: HTMLImageElement | null = switcher?.querySelector('img') ?? null;
     expect(image?.getAttribute('src')).toBe('blob:organization-logo');
     expect(image?.getAttribute('alt')).toBe('');
-    expect(switcher?.getAttribute('data-variant')).toBe('default');
+    expect(switcher?.textContent).not.toContain('AN');
 
     logoUrl.set(null);
     await fixture.whenStable();
     expect(switcher?.querySelector('img')).toBeNull();
     expect(switcher?.textContent).toContain('AN');
-    expect(switcher?.getAttribute('data-variant')).toBe('primary');
   });
 
   it('opens the workspace of another organization', async () => {

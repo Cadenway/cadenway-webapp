@@ -127,13 +127,12 @@
         <cw-radio-group
           class="grid grid-cols-1 gap-2 sm:grid-cols-2"
           orientation="horizontal"
-          indicatorPosition="end"
           ariaLabel="Confidentiality"
           i18n-ariaLabel="@@spaces.space-dialog.visibility"
           [value]="visibility()"
           (valueChange)="pickVisibility($event)"
         >
-          <cw-radio-group-item value="organization" variant="card">
+          <cw-radio-group-item value="organization" variant="card" [indicator]="false">
             <span class="flex min-w-0 items-start gap-2.5">
               <ng-icon
                 name="phosphorUsersThreeBold"
@@ -153,7 +152,7 @@
               </span>
             </span>
           </cw-radio-group-item>
-          <cw-radio-group-item value="private" variant="card">
+          <cw-radio-group-item value="private" variant="card" [indicator]="false">
             <span class="flex min-w-0 items-start gap-2.5">
               <ng-icon
                 name="phosphorLockKeyBold"

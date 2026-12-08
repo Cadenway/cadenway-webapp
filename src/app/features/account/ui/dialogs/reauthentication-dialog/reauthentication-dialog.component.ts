@@ -8,7 +8,6 @@ import {
   signal,
   type Signal,
   untracked,
-  viewChild,
   type WritableSignal,
 } from '@angular/core';
 import {
@@ -145,7 +144,9 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * message is shown, by precedence: lockout, throttling (its wait, or unknown when the gateway gave
  * none), expired email code (its `expiresAt` passed, or Identity refused it as expired, which
  * stays so until a new receipt), the validation message of a touched field, then the refusal of
- * the last answer. Closing it (`Cancel`, Escape, the close button) cancels the waiting operation. It is a
+ * the last answer (a resend that got no answer says a new code may have been sent and empties the
+ * email code typed). A throttling is announced once in the live region; its countdown is shown
+ * beside it. Closing it (`Cancel`, Escape, the close button) cancels the waiting operation. It is a
  * settings shell `overlays` contribution.
  */
 @Component({
@@ -458,30 +459,6 @@ export class ReauthenticationDialog {
   );
 
   /**
-   * Property emailCodeField
-   *
-   * @description
-   * The email code field, once the dialog shows it. Signal Forms cannot focus it: the brick is a
-   * value accessor, so the form field would focus its host element.
-   *
-   * @type {Signal<CwInputOtp | undefined>}
-   * @readonly
-   */
-  private readonly emailCodeField: Signal<CwInputOtp | undefined> =
-    viewChild<CwInputOtp>('emailCodeField');
-
-  /**
-   * Property codeField
-   *
-   * @description
-   * The authenticator code field, once the dialog shows it; focused as the email code field is.
-   *
-   * @type {Signal<CwInputOtp | undefined>}
-   * @readonly
-   */
-  private readonly codeField: Signal<CwInputOtp | undefined> = viewChild<CwInputOtp>('codeField');
-
-  /**
    * Property injector
    *
    * @description
@@ -632,7 +609,8 @@ export class ReauthenticationDialog {
    * Applies the outcome of a request or an answer to the fields: only the field Identity refused
    * is emptied and focused. With the combined challenge the email code stays after a wrong
    * authenticator code, which Identity keeps valid on purpose; a new receipt empties the email
-   * code only; a throttled request or an unavailable gateway empties nothing.
+   * code only, and so does a request that got no answer (a code may have been sent, so the typed
+   * one may be stale); a throttled request or an unavailable gateway empties nothing.
    *
    * @param {ReauthenticationPrompt} prompt - The prompt once the request ended.
    * @param {ReauthenticationPrompt | null} before - The prompt before the request.
@@ -660,6 +638,10 @@ export class ReauthenticationDialog {
       case 'email-code-expired':
         this.clear(['email-code']);
         this.focus('email-code');
+        return;
+      case 'email-code-unconfirmed':
+        this.clear(['email-code']);
+        if (prompt.emailDelivery !== null) this.focus('email-code');
         return;
       case 'email-code-throttled':
         if (prompt.emailDelivery !== null) this.focus('email-code');
@@ -717,10 +699,10 @@ export class ReauthenticationDialog {
             this.passwordForm.password().focusBoundControl();
             return;
           case 'code':
-            this.codeField()?.focus();
+            this.codeForm.code().focusBoundControl();
             return;
           case 'email-code':
-            this.emailCodeField()?.focus();
+            this.emailCodeForm.code().focusBoundControl();
             return;
         }
       },
