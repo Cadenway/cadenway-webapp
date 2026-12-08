@@ -169,6 +169,12 @@ was scheduled, whose session the gateway already ended.
   chooser action started before (`Sign out`, `Accept`, `Refuse` or its `Undo`, a transfer answer,
   cancelling a deletion, opening an organization) cancels it for good, so its `Undo`, notice or
   failure alert stays on the chooser.
+- When a creation succeeds but the session cannot move to the new organization, the creation page
+  opens `/organizations` with that organization in the router navigation state (never in the
+  address). The chooser then cancels the first organization redirect, shows it first with `New`
+  (`OrganizationChoiceStore.recordCreated`) even before its list reads it, and says so with
+  `auth.organizations.created-not-opened`; opening it retries the switch like a joined
+  organization, and a refused switch shows its alert and can be tried again.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store

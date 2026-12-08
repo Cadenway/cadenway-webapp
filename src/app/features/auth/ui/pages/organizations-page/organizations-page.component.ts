@@ -51,6 +51,7 @@ import {
   ReceivedTransfersStore,
   type ReceivedTransfersStoreInstance,
 } from '../../../state/received-transfers/received-transfers.store';
+import { createdOrganizationOf } from '../../../utils/created-organization/created-organization.util';
 
 /**
  * Interface TransferNotice
@@ -235,6 +236,34 @@ export class OrganizationsPage {
    * @readonly
    */
   private readonly signedOut: SignOut = inject(SignOut);
+
+  /**
+   * Property created
+   *
+   * @description
+   * The organization the person has just created while the session could not move to it, handed
+   * over by the creation page in the navigation state, or null. While it is set, the chooser offers
+   * it first (opening it retries the switch) and never sends the person back to creation.
+   *
+   * @type {OrganizationChoice | null}
+   * @readonly
+   */
+  protected readonly created: OrganizationChoice | null = createdOrganizationOf(
+    this.router.currentNavigation()?.extras.state,
+  );
+
+  /**
+   * Property createdNotice
+   *
+   * @description
+   * Says that the created organization could not be opened yet, or null without one.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  protected readonly createdNotice: string | null = this.created
+    ? $localize`:@@auth.organizations.created-not-opened:${this.created.name}:name: was created but could not be opened yet. Open it below to continue.`
+    : null;
 
   /**
    * Property checkedFirstOrganization
@@ -460,11 +489,16 @@ export class OrganizationsPage {
    * Constructor
    *
    * @description
-   * Returns to `/login` when the session is gone, or opens creation when the chooser is empty.
+   * Returns to `/login` when the session is gone, or opens creation when the chooser is empty,
+   * unless the person arrives with an organization just created, which the chooser then offers.
    *
    * @constructor
    */
   public constructor() {
+    if (this.created !== null) {
+      this.settleFirstOrganization();
+      this.store.recordCreated(this.created);
+    }
     effect(() => {
       if (
         this.store.loadProblem()?.status === 401 ||

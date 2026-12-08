@@ -264,6 +264,18 @@ interface OrganizationChoiceStoreInstance {
   accept(invitation: ReceivedInvitation): Promise<void>;
 
   /**
+   * Method recordCreated
+   *
+   * @description
+   * Shows an organization the person has just created, whose session switch failed, first with
+   * `New`, even before the list reads it while the membership propagates; choosing it retries the
+   * switch's `404` like a joined one.
+   *
+   * @param {OrganizationChoice} organization - The created organization.
+   */
+  recordCreated(organization: OrganizationChoice): void;
+
+  /**
    * Method refuse
    *
    * @description
@@ -414,6 +426,14 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
               failure: { action: 'accept', problem: authProblem(error) },
             });
           }
+        },
+        recordCreated(organization: OrganizationChoice): void {
+          patchState(store, (state: OrganizationChoiceState) => ({
+            joined: [
+              organization,
+              ...state.joined.filter((item: OrganizationChoice) => item.id !== organization.id),
+            ],
+          }));
         },
         refuse(invitation: ReceivedInvitation): void {
           flush();

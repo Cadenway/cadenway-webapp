@@ -30,6 +30,11 @@
       }
     </div>
 
+    @if (createdNotice; as notice) {
+      <cw-alert role="status" data-testid="created-not-opened">
+        <cw-alert-description>{{ notice }}</cw-alert-description>
+      </cw-alert>
+    }
     @if (signOutFailed()) {
       <cw-alert variant="destructive" role="alert">
         <cw-alert-description i18n="@@auth.organizations.sign-out-failed"

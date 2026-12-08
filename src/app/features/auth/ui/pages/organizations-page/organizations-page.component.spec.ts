@@ -1,6 +1,6 @@
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { type Navigation, provideRouter, Router } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
@@ -131,6 +131,7 @@ function chooser(): FakeChooser {
       accept: vi.fn(),
       refuse: vi.fn(),
       undoRefuse: vi.fn(),
+      recordCreated: vi.fn(),
     },
   };
 }
@@ -192,6 +193,7 @@ function ownedDeletions(
  * @param {Mock} signOut - The faked sign-out.
  * @param {Record<string, unknown>} [transfers] - The faked store of the transfers proposed.
  * @param {Record<string, unknown>} [deletions] - The faked store of the pending deletions.
+ * @param {Record<string, unknown>} [navigationState] - State of the navigation that opens the page.
  * @returns {Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationsPage>; navigate: Mock }>}
  * The page and its fakes.
  */
@@ -200,6 +202,7 @@ async function render(
   signOut: Mock = vi.fn(() => Promise.resolve({ ok: true, value: undefined })),
   transfers: Record<string, unknown> = receivedTransfers([]),
   deletions: Record<string, unknown> = ownedDeletions(),
+  navigationState?: Record<string, unknown>,
 ): Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationsPage>; navigate: Mock }> {
   TestBed.configureTestingModule({
     imports: [OrganizationsPage],
@@ -224,6 +227,11 @@ async function render(
       ],
     },
   });
+  if (navigationState !== undefined) {
+    vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
+      extras: { state: navigationState },
+    } as unknown as Navigation);
+  }
   const navigate: Mock = vi
     .spyOn(TestBed.inject(Router), 'navigateByUrl')
     .mockResolvedValue(true) as Mock;
@@ -328,6 +336,57 @@ describe('OrganizationsPage', () => {
     await fixture.whenStable();
 
     expect(navigate).toHaveBeenCalledWith('/logged-out?reason=signed-out', { replaceUrl: true });
+  });
+
+  it('offers an organization just created whose switch failed instead of sending back to creation', async () => {
+    const studioNord: OrganizationChoice = {
+      id: 'org-studio-nord',
+      name: 'Studio Nord',
+      slug: 'studio-nord',
+      role: 'owner',
+      memberCount: 1,
+      plan: 'free',
+      deletion: null,
+    };
+    const fake: FakeChooser = chooser();
+    const choices: WritableSignal<readonly OrganizationChoice[]> = signal([]);
+    fake.store['choices'] = choices;
+    fake.store['pendingInvitations'] = signal([]);
+    fake.store['recordCreated'] = vi.fn((organization: OrganizationChoice): void => {
+      choices.update((listed: readonly OrganizationChoice[]) => [organization, ...listed]);
+    });
+    fake.store['choose'] = vi
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce('/studio-nord');
+    fake.loading.set(true);
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      fake,
+      undefined,
+      undefined,
+      undefined,
+      { createdOrganization: studioNord },
+    );
+    fake.loading.set(false);
+    await fixture.whenStable();
+
+    expect(fake.store['recordCreated']).toHaveBeenCalledWith(studioNord);
+    expect(navigate).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="created-not-opened"]')?.textContent).toContain(
+      'Studio Nord was created but could not be opened yet. Open it below to continue.',
+    );
+    const open: () => HTMLButtonElement | undefined = (): HTMLButtonElement | undefined =>
+      Array.from(host.querySelectorAll('button')).find((button: HTMLButtonElement) =>
+        button.textContent.includes('Studio Nord'),
+      );
+    open()?.click();
+    await fixture.whenStable();
+    expect(navigate).not.toHaveBeenCalled();
+
+    open()?.click();
+    await fixture.whenStable();
+    expect(fake.store['choose']).toHaveBeenNthCalledWith(2, studioNord);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/studio-nord', { replaceUrl: true });
   });
 
   it('keeps the Undo of the last invitation refused before a slower list arrives empty', async () => {

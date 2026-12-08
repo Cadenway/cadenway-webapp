@@ -4,6 +4,8 @@ import { provideRouter, Router } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import type { OrganizationChoice } from '../../../models/organization/organization.interface';
+
 import { OrganizationCreateStore } from '../../../state/organization-create/organization-create.store';
 import { OrganizationCreatePage } from './organization-create-page.component';
 
@@ -297,19 +299,31 @@ describe('OrganizationCreatePage', () => {
     }
   });
 
-  it('opens the chooser when the organization exists but the session could not move', async () => {
+  it('opens the chooser with the created organization when the session could not move to it', async () => {
+    const studioNord: OrganizationChoice = {
+      id: 'org-studio',
+      name: 'Studio Nord',
+      slug: 'studio-nord',
+      role: 'owner',
+      memberCount: 1,
+      plan: 'free',
+      deletion: null,
+    };
     const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
       {
         ok: false,
         problem: { status: 404, code: 'organization.not-found', remainingAttempts: null },
-        created: { id: 'org-studio' },
+        created: studioNord,
       },
       'Studio Nord',
     );
     await openInvitations(host, fixture);
     await submit(host, fixture);
 
-    expect(navigate).toHaveBeenCalledWith('/organizations', { replaceUrl: true });
+    expect(navigate).toHaveBeenCalledWith('/organizations', {
+      replaceUrl: true,
+      state: { createdOrganization: studioNord },
+    });
   });
 
   it('adds and removes invitations and completes a domain from the current list', async () => {

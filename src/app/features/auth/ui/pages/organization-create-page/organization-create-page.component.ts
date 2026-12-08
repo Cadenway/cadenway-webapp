@@ -49,6 +49,7 @@ import {
   type CreationResult,
   OrganizationCreateStore,
 } from '../../../state/organization-create/organization-create.store';
+import { createdOrganizationState } from '../../../utils/created-organization/created-organization.util';
 import { serverError } from '../../../utils/form-focus/form-focus.util';
 import { slugFromName } from '../../../utils/slug/slug.util';
 
@@ -180,7 +181,9 @@ interface CreateModel {
  * organization, its logo is uploaded, and `/<slug>?onboarding=start` opens the onboarding
  * assistant; when the logo could not be uploaded the address also carries
  * `notice=logo-upload-failed`, added to the query the destination already has, which the home
- * screen explains.
+ * screen explains. When the organization was created but the session could not move to it,
+ * `/organizations` opens with the created organization in the navigation state, so the chooser
+ * offers it instead of sending the person back here.
  */
 @Component({
   selector: 'cw-organization-create-page',
@@ -893,7 +896,7 @@ export class OrganizationCreatePage {
           return undefined;
         }
         if (result.created !== null) {
-          await this.open('/organizations');
+          await this.open('/organizations', createdOrganizationState(result.created));
           return undefined;
         }
         switch (result.problem.code) {
@@ -1032,10 +1035,15 @@ export class OrganizationCreatePage {
    * Opens a path unless the page closed meanwhile.
    *
    * @param {string | UrlTree} path - The application path.
+   * @param {Record<string, unknown>} [state] - Navigation state handed to the opened page.
    * @returns {Promise<void>} Resolves once navigated.
    */
-  private async open(path: string | UrlTree): Promise<void> {
-    if (!this.destroyRef.destroyed) await this.router.navigateByUrl(path, { replaceUrl: true });
+  private async open(path: string | UrlTree, state?: Record<string, unknown>): Promise<void> {
+    if (this.destroyRef.destroyed) return;
+    await this.router.navigateByUrl(
+      path,
+      state ? { replaceUrl: true, state } : { replaceUrl: true },
+    );
   }
 
   /**

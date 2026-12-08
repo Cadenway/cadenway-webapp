@@ -190,6 +190,21 @@ describe('OrganizationChoiceStore', () => {
     expect(choose).toHaveBeenCalledWith('org-lumen', true);
   });
 
+  it('shows a created organization the list does not read yet, once, and switches with retries', async () => {
+    const choose: Mock = vi.fn(() => Promise.resolve());
+    const store: OrganizationChoiceStore = await setup({ choose });
+
+    store.recordCreated(lumen);
+    store.recordCreated(lumen);
+
+    expect(store.choices().map((item: OrganizationChoice) => item.id)).toEqual([
+      'org-lumen',
+      'org-atelier-nord',
+    ]);
+    await expect(store.choose(lumen)).resolves.toBe('/lumen');
+    expect(choose).toHaveBeenCalledWith('org-lumen', true);
+  });
+
   it('refuses an invitation after 6 seconds unless undone', async () => {
     const refuseInvitation: Mock = vi.fn(() => Promise.resolve());
     const store: OrganizationChoiceStore = await setup({ refuseInvitation });
