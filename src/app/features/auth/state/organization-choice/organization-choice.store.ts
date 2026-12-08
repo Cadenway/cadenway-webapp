@@ -87,8 +87,10 @@ interface StoredRecords {
  *
  * @description
  * Whether a read of the organizations shows a pending creation: an organization the person owns
- * under the submitted name. The creation's answer is lost, so the name is the only link; an owned
- * organization that already had that name also ends the pending state.
+ * under the submitted name that they did not own when the creation was submitted
+ * (`ownedBefore`). The name alone is never enough, since an organization that already had it
+ * would end the pending state while the request may still commit a second one; without the
+ * snapshot, no read shows it and only the creation's own answer ends the pending state.
  *
  * @param {readonly OrganizationChoice[] | null} listed - The organizations read, or null.
  * @param {PendingCreation} creation - The pending creation.
@@ -98,10 +100,13 @@ function listsCreation(
   listed: readonly OrganizationChoice[] | null,
   creation: PendingCreation,
 ): boolean {
+  const ownedBefore: readonly string[] | null = creation.ownedBefore;
+  if (ownedBefore === null) return false;
   const name: string = creation.name.trim();
   return (
     listed?.some(
-      (item: OrganizationChoice): boolean => item.role === 'owner' && item.name.trim() === name,
+      (item: OrganizationChoice): boolean =>
+        item.role === 'owner' && item.name.trim() === name && !ownedBefore.includes(item.id),
     ) === true
   );
 }

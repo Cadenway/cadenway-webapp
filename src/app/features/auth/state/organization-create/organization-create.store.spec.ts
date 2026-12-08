@@ -219,12 +219,29 @@ describe('OrganizationCreateStore', () => {
         answer = resolve;
       },
     );
-    const create: Mock = vi.fn().mockRejectedValue(new CreationOutcomeUnknownError(20_000, late));
-    const store: OrganizationCreateStore = setup({ create });
+    const calls: string[] = [];
+    const listMine: Mock = vi.fn(() => {
+      calls.push('listMine');
+      return Promise.resolve([
+        { ...studio, id: 'org-atelier-nord', name: 'Atelier Nord' },
+        { ...studio, id: 'org-lumen', name: 'Lumen', role: 'member' },
+      ]);
+    });
+    const create: Mock = vi.fn(async () => {
+      calls.push('create');
+      await new Promise<void>((done: () => void) => setTimeout(done));
+      throw new CreationOutcomeUnknownError(20_000, late);
+    });
+    const store: OrganizationCreateStore = setup({ create, listMine });
     const relay: LateCreation = TestBed.inject(LateCreation);
 
     await store.create(draft);
-    expect(relay.pending()).toEqual({ accountId: 'account-camille', name: 'Studio Nord' });
+    expect(calls).toEqual(['listMine', 'create']);
+    expect(relay.pending()).toEqual({
+      accountId: 'account-camille',
+      name: 'Studio Nord',
+      ownedBefore: ['org-atelier-nord'],
+    });
     await expect(store.create(draft)).resolves.toMatchObject({ ok: false, outcomeUnknown: true });
     expect(create).toHaveBeenCalledOnce();
 
@@ -235,6 +252,23 @@ describe('OrganizationCreateStore', () => {
     expect(relay.pending()).toBeNull();
     expect(TestBed.inject(AuthStorageService).createdOrganization()).not.toBeNull();
     sessionStorage.clear();
+  });
+
+  it('keeps no snapshot of the owned organizations when they cannot be read', async () => {
+    const store: OrganizationCreateStore = setup({
+      listMine: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 503 })),
+      create: vi.fn(async () => {
+        await new Promise<void>((done: () => void) => setTimeout(done));
+        throw new CreationOutcomeUnknownError(20_000, new Promise(() => undefined));
+      }),
+    });
+
+    await store.create(draft);
+    expect(TestBed.inject(LateCreation).pending()).toEqual({
+      accountId: 'account-camille',
+      name: 'Studio Nord',
+      ownedBefore: null,
+    });
   });
 
   it('ends the pending creation on a late failure and lets the person create again', async () => {
