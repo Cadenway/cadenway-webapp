@@ -197,6 +197,7 @@ describe('ListTasksStore', () => {
   let update: Mock<ListTasksApi['update']>;
   let setLabel: Mock<ListTasksApi['setLabel']>;
   let readBack: Mock<ListTasksApi['readBack']>;
+  let subtasks: Mock<ListTasksApi['subtasks']>;
   let bulk: Mock<TaskActionsApi['bulk']>;
   let notices: Subject<RealtimeChange>;
   let detailClosings: Subject<string>;
@@ -219,7 +220,7 @@ describe('ListTasksStore', () => {
         ListTasksStore,
         {
           provide: ListTasksApi,
-          useValue: { page, update, setLabel, readBack, groups: vi.fn(), subtasks: vi.fn() },
+          useValue: { page, update, setLabel, readBack, groups: vi.fn(), subtasks },
         },
         {
           provide: TaskApi,
@@ -297,6 +298,7 @@ describe('ListTasksStore', () => {
       Promise.resolve<TaskFieldWriteResult>({ kind: 'done', version: 4 }),
     );
     readBack = vi.fn<ListTasksApi['readBack']>(() => Promise.resolve(null));
+    subtasks = vi.fn<ListTasksApi['subtasks']>(() => Promise.resolve([]));
     bulk = vi.fn<TaskActionsApi['bulk']>(() => Promise.resolve(done(4)));
   });
 
@@ -452,6 +454,88 @@ describe('ListTasksStore', () => {
     await vi.advanceTimersByTimeAsync(1000);
     await settle();
     expect(page).toHaveBeenCalledTimes(12);
+  });
+
+  it('reads the followed subtasks four at a time, once each, then once per refresh window', async () => {
+    const parents: readonly TaskSummary[] = Array.from(
+      { length: 10 },
+      (_: unknown, index: number) =>
+        task(`CAD-${String(500 + index)}`, { subtasks: { closed: 0, total: 1 } }),
+    );
+    page.mockResolvedValue(pageOf([...parents, task('CAD-600')]));
+    let inFlight: number = 0;
+    let most: number = 0;
+    subtasks.mockImplementation((taskKey: string): Promise<readonly TaskSummary[]> => {
+      inFlight++;
+      most = Math.max(most, inFlight);
+      return new Promise<readonly TaskSummary[]>((resolve) => {
+        setTimeout(() => {
+          inFlight--;
+          resolve([task(`${taskKey}-1`, { parentKey: taskKey, name: `Step of ${taskKey}` })]);
+        }, 10);
+      });
+    });
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    const followed: WritableSignal<readonly string[]> = signal<readonly string[]>([]);
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(followed);
+    });
+    await settle();
+    expect(subtasks).not.toHaveBeenCalled();
+
+    followed.set(parents.map((parent: TaskSummary): string => parent.key));
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(4);
+    await vi.advanceTimersByTimeAsync(100);
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(10);
+    expect(most).toBe(4);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual(
+      parents.map((parent: TaskSummary): string => parent.key),
+    );
+    expect(store.subtasks()['CAD-500']?.status).toBe('loaded');
+    expect(
+      store
+        .subtasks()
+        ['CAD-500']?.items.map((item: ListTaskItem) => [item.task.key, item.task.parentKey]),
+    ).toEqual([['CAD-500-1', 'CAD-500']]);
+    expect(store.taskOf('CAD-500-1')?.name).toBe('Step of CAD-500');
+
+    for (let notice: number = 0; notice < 5; notice++) {
+      notices.next({ id: `n${String(notice)}`, type: 'task.updated.v1', at: '', data: {} });
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    await vi.advanceTimersByTimeAsync(100);
+    await settle();
+    expect(page).toHaveBeenCalledTimes(2);
+    expect(subtasks).toHaveBeenCalledTimes(20);
+    expect(most).toBe(4);
+
+    followed.set(['CAD-500']);
+    await settle();
+    expect(Object.keys(store.subtasks())).toEqual(['CAD-500']);
+    expect(store.taskOf('CAD-501-1')).toBeUndefined();
+  });
+
+  it('keeps the subtasks last read after a failed read and reads them again on Retry', async () => {
+    page.mockResolvedValue(pageOf([task('CAD-482', { subtasks: { closed: 0, total: 1 } })]));
+    subtasks.mockRejectedValueOnce(new Error('unavailable'));
+    const store: InstanceType<typeof ListTasksStore> = setup(sprint);
+    await settle();
+    TestBed.runInInjectionContext(() => {
+      store.followSubtasks(['CAD-482']);
+    });
+    await settle();
+    expect(store.subtasks()['CAD-482']).toEqual({ status: 'failed', items: [] });
+
+    subtasks.mockResolvedValueOnce([task('CAD-486', { parentKey: 'CAD-482' })]);
+    store.retrySubtasks('CAD-482');
+    await settle();
+    expect(subtasks).toHaveBeenCalledTimes(2);
+    expect(store.subtasks()['CAD-482']?.items.map((item: ListTaskItem) => item.task.key)).toEqual([
+      'CAD-486',
+    ]);
   });
 
   it('keeps a pending change over a realtime read, then until a read reaches its version', async () => {

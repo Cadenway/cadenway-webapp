@@ -82,6 +82,7 @@ import {
   startGroups,
   SUBTASK_DEPTH,
 } from '../../utils/list-rows/list-rows.util';
+import { type ChildRows, withSubtaskReads } from '../subtask-reads/subtask-reads.feature';
 import {
   type AppliedTaskWrite,
   withViewTaskWrites,
@@ -119,16 +120,6 @@ const ENTER_MS: number = 520;
  * @type {number}
  */
 const NOTICE_REFRESH_MS: number = 1000;
-
-/**
- * Constant CHILD_READS
- *
- * @description
- * Subtask reads in flight at most when `Unfolded under their parent` opens every task.
- *
- * @type {number}
- */
-const CHILD_READS: number = 4;
 
 /**
  * Interface RowsParams
@@ -219,38 +210,6 @@ export interface RowsSnapshot {
    *
    * @description
    * The tasks read, in the groups' order then the view's order.
-   *
-   * @type {readonly TaskSummary[]}
-   * @readonly
-   */
-  readonly tasks: readonly TaskSummary[];
-  // #endregion
-}
-
-/**
- * Interface ChildRows
- *
- * @description
- * The subtasks of one task, as read.
- */
-interface ChildRows {
-  // #region Properties
-  /**
-   * Property status
-   *
-   * @description
-   * Whether the read is running, succeeded or failed.
-   *
-   * @type {'loading' | 'loaded' | 'failed'}
-   * @readonly
-   */
-  readonly status: 'loading' | 'loaded' | 'failed';
-
-  /**
-   * Property tasks
-   *
-   * @description
-   * The subtasks last read; kept while they are read again.
    *
    * @type {readonly TaskSummary[]}
    * @readonly
@@ -389,17 +348,6 @@ interface ListRowsState {
   readonly _open: Readonly<Partial<Record<string, boolean>>>;
 
   /**
-   * Property _children
-   *
-   * @description
-   * Subtasks read, by parent key.
-   *
-   * @type {Readonly<Partial<Record<string, ChildRows>>>}
-   * @readonly
-   */
-  readonly _children: Readonly<Partial<Record<string, ChildRows>>>;
-
-  /**
    * Property _entering
    *
    * @description
@@ -443,7 +391,6 @@ const initialState: ListRowsState = {
   _collapsed: {},
   _subtasks: 'nested',
   _open: {},
-  _children: {},
   _entering: [],
   _hidden: [],
 };
@@ -1013,6 +960,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
   return signalStore(
     withEntities<TaskSummary>(),
     withState(initialState),
+    withSubtaskReads(),
     withProps((store) => {
       const api: ListTasksApi = inject(ListTasksApi);
       const workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
@@ -1248,11 +1196,6 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
       let moreRequested: boolean = false;
       let groupSelectionController: AbortController | null = null;
       let reloadQueued: boolean = false;
-      const childQueue: string[] = [];
-      const childVersions: Map<string, number> = new Map<string, number>();
-      const childInFlight: Set<string> = new Set<string>();
-      let childVersion: number = 0;
-      let childReads: number = 0;
 
       const abortMore: () => void = (): void => {
         moreController?.abort();
@@ -1292,63 +1235,6 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
             },
           }),
         );
-      };
-
-      const pumpChildren: () => void = (): void => {
-        while (childReads < CHILD_READS) {
-          const index: number = childQueue.findIndex((key: string) => !childInFlight.has(key));
-          if (index < 0) return;
-          const taskKey: string = childQueue.splice(index, 1)[0];
-          const version: number | undefined = childVersions.get(taskKey);
-          if (version === undefined) continue;
-          const scope: string | null = store._scope();
-          childInFlight.add(taskKey);
-          childReads++;
-          store._api
-            .subtasks(taskKey)
-            .then(
-              (tasks: readonly TaskSummary[]): void => {
-                if (scope !== store._scope() || childVersions.get(taskKey) !== version) return;
-                patchState(store, (state: ListRowsState): Partial<ListRowsState> => ({
-                  _children: { ...state._children, [taskKey]: { status: 'loaded', tasks } },
-                }));
-              },
-              (): void => {
-                if (scope !== store._scope() || childVersions.get(taskKey) !== version) return;
-                patchState(store, (state: ListRowsState): Partial<ListRowsState> => ({
-                  _children: {
-                    ...state._children,
-                    [taskKey]: { status: 'failed', tasks: state._children[taskKey]?.tasks ?? [] },
-                  },
-                }));
-              },
-            )
-            .finally((): void => {
-              childInFlight.delete(taskKey);
-              childReads--;
-              pumpChildren();
-            });
-        }
-      };
-
-      const readChildren: (taskKey: string, refresh?: boolean) => void = (
-        taskKey: string,
-        refresh: boolean = false,
-      ): void => {
-        if (
-          childQueue.includes(taskKey) ||
-          (!refresh && childInFlight.has(taskKey) && childVersions.has(taskKey))
-        )
-          return;
-        childVersions.set(taskKey, ++childVersion);
-        patchState(store, (state: ListRowsState): Partial<ListRowsState> => ({
-          _children: {
-            ...state._children,
-            [taskKey]: { status: 'loading', tasks: state._children[taskKey]?.tasks ?? [] },
-          },
-        }));
-        childQueue.push(taskKey);
-        pumpChildren();
       };
 
       const loadMore: () => void = (): void => {
@@ -1442,23 +1328,17 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
       };
       const loadedTask: (key: string) => TaskSummary | undefined = (
         key: string,
-      ): TaskSummary | undefined =>
-        store.entityMap()[key] ??
-        Object.values(store._children())
-          .flatMap((rows: ChildRows | undefined): readonly TaskSummary[] => rows?.tasks ?? [])
-          .find((task: TaskSummary): boolean => task.key === key);
+      ): TaskSummary | undefined => store.entityMap()[key] ?? store._childTask(key);
       const discardSnapshot: (scope: string | null) => void = (scope: string | null): void => {
         store._resetWrites();
         abortMore();
         abortGroupSelection();
-        childQueue.length = 0;
-        childVersions.clear();
+        store._clearChildren();
         patchState(store, removeAllEntities(), {
           _scope: scope,
           _key: null,
           _groups: [],
           _groupKeys: {},
-          _children: {},
           _open: {},
           _entering: [],
           loadingMore: false,
@@ -1505,11 +1385,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
               moreFailed: false,
             });
             store._settleWrites(snapshot.generation);
-            if (sameKey) {
-              for (const taskKey of store._visibleChildren()) {
-                if (store._children()[taskKey]) readChildren(taskKey, true);
-              }
-            }
+            if (sameKey) store._refreshChildren(store._visibleChildren());
           },
         ),
         _flushReload: signalMethod<ResourceStatus>((status: ResourceStatus): void => {
@@ -1522,27 +1398,6 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         }),
         _fillEmpty: signalMethod<boolean>((needed: boolean): void => {
           if (needed) loadMore();
-        }),
-        _syncChildren: signalMethod<readonly string[]>((keys: readonly string[]): void => {
-          const visible: Set<string> = new Set<string>(keys);
-          const stale: string[] = Object.keys(store._children()).filter(
-            (key: string) => !visible.has(key),
-          );
-          if (stale.length > 0) {
-            for (const key of stale) {
-              childVersions.delete(key);
-              const index: number = childQueue.indexOf(key);
-              if (index >= 0) childQueue.splice(index, 1);
-            }
-            patchState(store, (state: ListRowsState): Partial<ListRowsState> => ({
-              _children: Object.fromEntries(
-                Object.entries(state._children).filter(([key]: [string, ChildRows | undefined]) =>
-                  visible.has(key),
-                ),
-              ),
-            }));
-          }
-          for (const key of keys) if (!store._children()[key]) readChildren(key);
         }),
         _watch: rxMethod<string | null>(
           pipe(
@@ -1688,7 +1543,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
           }));
         },
         retrySubtasks(taskKey: string): void {
-          readChildren(taskKey);
+          store._readChildren(taskKey);
         },
         reload,
         shownStatus(task: TaskSummary): StatusKey {

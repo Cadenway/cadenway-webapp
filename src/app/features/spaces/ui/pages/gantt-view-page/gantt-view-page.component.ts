@@ -81,11 +81,15 @@ import {
 import type {
   GanttGroupOption,
   GanttGrouping,
+  GanttNesting,
   GanttParent,
   GanttTimeline,
 } from '../../../models/gantt-timeline/gantt-timeline.interface';
-import type { ListRowsSummary } from '../../../models/list-rows/list-rows.interface';
-import type { ListTaskItem, ListTasksRead } from '../../../models/list-tasks/list-tasks.interface';
+import type {
+  ListTaskItem,
+  ListTasksRead,
+  ListTaskSubtasks,
+} from '../../../models/list-tasks/list-tasks.interface';
 import type { SubtaskMode } from '../../../models/list-view-config/list-view-config.interface';
 import type { TaskFieldChanges } from '../../../models/view-task-write/view-task-write.interface';
 import {
@@ -183,12 +187,13 @@ function isScale(value: unknown): value is CwTimelineScale {
  *
  * @description
  * The `Gantt` view at `/:org/l/:listId/gantt` (`App.dc.html` lines 830-956, 6417-6600,
- * 9223-9280), below the list frame: every task of the list with the view's query at every
- * level (`ListTasksStore`, without a due window) on `cw-timeline`, grouped by the view's
- * `groupBy` with the `List` view's groups (one `All tasks` group without it; `Cancelled` folded by
- * status; the default status groups shown empty while nothing narrows the view), each top-level
- * task followed by its subtasks, indented, in its group unless the view shows subtasks apart (the
- * header's and `Filter`'s count then being the top-level tasks'), each with its status, name,
+ * 9223-9280), below the list frame: the tasks of the list the `List` view reads
+ * (`ListTasksStore`, the view's query without a due window: the top-level tasks, or every level
+ * when the view shows subtasks apart) on `cw-timeline`, grouped by the view's `groupBy` with the
+ * `List` view's groups (one `All tasks` group without it; `Cancelled` folded by status; the
+ * default status groups shown empty while nothing narrows the view), each unfolded parent
+ * followed by its subtasks, unfiltered and indented, in its group (`followSubtasks`, a failed
+ * read with `Retry`; the header's and `Filter`'s count being the read's), each with its status, name,
  * key and duration (`Milestone` for a milestone, `—` without a date), its bar filled with its
  * progress (`taskProgress`) and followed by its assignees' avatars (decorative: the name cell
  * also reads `Assigned to …`), and the dated milestones as full-height lines. The toolbar shows the period, the hint, the
@@ -426,13 +431,11 @@ export class GanttViewPage {
    * Property chart
    *
    * @description
-   * The items, groups and milestone lines of the tasks shown, with the `List` view's groups: the
-   * top-level tasks in their groups, each followed by its subtasks, indented, unless the view
-   * shows subtasks apart; the subtasks of a folded parent left out; the statuses the space no
-   * longer uses left out and the default status groups shown without a task while nothing
-   * narrows the view. A subtask whose parent is not read shows only when the read stopped at the
-   * cap (its parent may lie beyond it), as a top-level task: a filter matching a subtask but not
-   * its parent shows nothing, as in the `List` view.
+   * The items, groups and milestone lines of the tasks shown, as the `List` view shows its rows:
+   * the top-level tasks the view's query matches in their groups, each unfolded parent followed by
+   * its subtasks, unfiltered and indented, unless the view shows subtasks apart; the statuses the
+   * space no longer uses left out and the default status groups shown without a task while nothing
+   * narrows the view.
    *
    * @type {Signal<GanttTimeline>}
    * @readonly
@@ -444,7 +447,7 @@ export class GanttViewPage {
       grouping,
       this.groupOptions(),
       (value: string): string => value,
-      this.subtasksOpen(),
+      this.nestingRules(),
       {
         hidden:
           grouping === 'status'
@@ -454,33 +457,37 @@ export class GanttViewPage {
                 .map((option: StatusOption): string => option.key)
             : [],
         shownEmpty: emptyGroupsShown(grouping, this.filtered()),
-        partial: this.tasks.truncated(),
       },
     );
   });
 
   /**
-   * Property rowsSummary
+   * Property openParents
    *
    * @description
-   * What the view publishes to `Filter` and `Subtasks`: the read's summary, its count limited to
-   * the top-level tasks when subtasks show under their parent, as the `List` view counts its
-   * rows (unknown when the read stopped at the cap).
+   * The parents whose subtasks show, outside a folded group, whose subtasks the view follows
+   * (`ListTasksStore.followSubtasks`): a folded parent or group reads nothing.
    *
-   * @type {Signal<ListRowsSummary>}
+   * @type {Signal<readonly string[]>}
    * @readonly
    */
-  private readonly rowsSummary: Signal<ListRowsSummary> = computed((): ListRowsSummary => {
-    const summary: ListRowsSummary = this.tasks.summary();
-    if (summary.visibleCount === null || !this.nesting()) return summary;
-    return {
-      ...summary,
-      visibleCount: this.tasks.truncated()
-        ? null
-        : this.tasks.items().filter((item: ListTaskItem): boolean => item.task.parentKey === null)
-            .length,
-    };
-  });
+  private readonly openParents: Signal<readonly string[]> = computed(
+    (): readonly string[] => {
+      const chart: GanttTimeline = this.chart();
+      const collapsed: ReadonlySet<string> = new Set(this.collapsed());
+      const keys: Set<string> = new Set<string>();
+      for (const item of chart.items) {
+        if (collapsed.has(item.group ?? '') || !chart.parents.get(item.id)?.open) continue;
+        const taskKey: string | undefined = chart.tasks.get(item.id)?.task.key;
+        if (taskKey) keys.add(taskKey);
+      }
+      return [...keys];
+    },
+    {
+      equal: (a: readonly string[], b: readonly string[]): boolean =>
+        a.length === b.length && a.every((key: string, index: number): boolean => key === b[index]),
+    },
+  );
 
   /**
    * Property timelineItems
@@ -516,23 +523,25 @@ export class GanttViewPage {
   );
 
   /**
-   * Property subtasksOpen
+   * Property nestingRules
    *
    * @description
-   * Whether a parent's subtasks show under it: as the user folded or unfolded them, else folded
-   * (`Folded under their parent`, the default) or unfolded (`Unfolded under their parent`);
-   * null when the view shows subtasks apart, as tasks.
+   * How subtasks show under their parent: unfolded as the user folded or unfolded them, else
+   * folded (`Folded under their parent`, the default) or unfolded (`Unfolded under their
+   * parent`), with the subtasks read for each; null when the view shows subtasks apart, as tasks.
    *
-   * @type {Signal<((taskKey: string) => boolean) | null>}
+   * @type {Signal<GanttNesting | null>}
    * @readonly
    */
-  private readonly subtasksOpen: Signal<((taskKey: string) => boolean) | null> = computed(
-    (): ((taskKey: string) => boolean) | null => {
-      const mode: SubtaskMode = this.view.config().subtasks;
-      if (mode === 'separate') return null;
-      return (taskKey: string): boolean => this.gantt.subtasksOpen(taskKey, mode === 'expanded');
-    },
-  );
+  private readonly nestingRules: Signal<GanttNesting | null> = computed((): GanttNesting | null => {
+    const mode: SubtaskMode = this.view.config().subtasks;
+    if (mode === 'separate') return null;
+    const subtasks: Readonly<Partial<Record<string, ListTaskSubtasks>>> = this.tasks.subtasks();
+    return {
+      open: (taskKey: string): boolean => this.gantt.subtasksOpen(taskKey, mode === 'expanded'),
+      subtasks: (taskKey: string): ListTaskSubtasks | undefined => subtasks[taskKey],
+    };
+  });
 
   /**
    * Property collapsed
@@ -872,7 +881,9 @@ export class GanttViewPage {
    * Constructor
    *
    * @description
-   * Reads the tasks and dependencies of the list, publishes the count to the view tools, makes
+   * Reads the tasks and dependencies of the list with the `List` view's query (the top-level
+   * tasks, unless subtasks show apart) and the subtasks of the unfolded parents, publishes the
+   * count to the view tools, makes
    * `N` create in this list while the view lives and hands a task row's menu to its name.
    * A failed first read is retried when the error boundary runs the route again.
    *
@@ -884,11 +895,12 @@ export class GanttViewPage {
     this.tasks.load(
       computed((): ListTasksRead => ({
         listId: this.listId(),
-        query: { ...this.view.taskQuery(), level: 'all' },
+        query: this.view.taskQuery(),
         due: null,
       })),
     );
-    this.view.followRows(this.rowsSummary);
+    this.tasks.followSubtasks(this.openParents);
+    this.view.followRows(this.tasks.summary);
     this.taskCreate.useDefaults(() => ({ listId: this.listId() }), this.destroyRef);
     const element: HTMLElement = this.host.nativeElement;
     const delegate: (event: Event) => void = (event: Event): void => {
@@ -976,7 +988,20 @@ export class GanttViewPage {
    * @returns {boolean} Whether they do.
    */
   protected nesting(): boolean {
-    return this.subtasksOpen() !== null;
+    return this.nestingRules() !== null;
+  }
+
+  /**
+   * Method retrySubtasks
+   *
+   * @description
+   * `Retry` of a parent whose subtasks could not be read: reads them again.
+   *
+   * @param {string} id - The item id.
+   */
+  protected retrySubtasks(id: string): void {
+    const shown: ListTaskItem | undefined = this.itemOf(id);
+    if (shown) this.tasks.retrySubtasks(shown.task.key);
   }
 
   /**

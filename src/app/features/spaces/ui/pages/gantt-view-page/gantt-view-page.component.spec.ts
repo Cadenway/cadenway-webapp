@@ -28,6 +28,8 @@ import { statusLabels } from '../../../constants/view-labels/view-labels.constan
 import { ListDependenciesApi } from '../../../data-access/services/list-dependencies-api/list-dependencies-api.service';
 import { ListTasksApi } from '../../../data-access/services/list-tasks-api/list-tasks-api.service';
 import type { ListTaskPage } from '../../../models/list-rows/list-rows.interface';
+import type { ListTaskQuery } from '../../../models/list-view-config/list-view-config.interface';
+import type { SpaceStatusOption } from '../../../models/space/space.interface';
 import { GANTT_VIEW_PROVIDERS } from '../../../state/gantt-view/gantt-view.providers';
 import { GanttViewStore } from '../../../state/gantt-view/gantt-view.store';
 import { ListTasksStore } from '../../../state/list-tasks/list-tasks.store';
@@ -158,8 +160,45 @@ function ready(value: unknown): object {
 describe('GanttViewPage', () => {
   let readDependencies: Mock<ListDependenciesApi['read']>;
   let page: Mock<ListTasksApi['page']>;
+  let subtasks: Mock<ListTasksApi['subtasks']>;
   let update: Mock<ListTasksApi['update']>;
   let toasts: Record<string, Mock>;
+  let spaceStatuses: readonly SpaceStatusOption[];
+
+  /**
+   * Function serve
+   *
+   * @description
+   * Answers the reads as the gateway does: a read of the top-level tasks (`level: 'roots'`) or of
+   * every level, kept by the query, and the subtasks of a parent (`listSubtasks`) unfiltered. Each
+   * task counts the subtasks the list holds for it.
+   *
+   * @param {readonly TaskSummary[]} tasks - Every task of the list.
+   * @param {(task: TaskSummary, query: ListTaskQuery) => boolean} [matches] - Whether the query
+   * keeps a task.
+   */
+  function serve(
+    tasks: readonly TaskSummary[],
+    matches: (task: TaskSummary, query: ListTaskQuery) => boolean = () => true,
+  ): void {
+    const counted: readonly TaskSummary[] = tasks.map((shown: TaskSummary): TaskSummary => ({
+      ...shown,
+      subtasks: {
+        closed: 0,
+        total: tasks.filter((other: TaskSummary): boolean => other.parentKey === shown.key).length,
+      },
+    }));
+    page.mockImplementation((_listId: string, query: ListTaskQuery): Promise<ListTaskPage> => {
+      const items: readonly TaskSummary[] = counted.filter(
+        (shown: TaskSummary): boolean =>
+          (query.level === 'all' || shown.parentKey === null) && matches(shown, query),
+      );
+      return Promise.resolve({ items, nextCursor: null, total: items.length });
+    });
+    subtasks.mockImplementation((taskKey: string): Promise<readonly TaskSummary[]> =>
+      Promise.resolve(counted.filter((shown: TaskSummary): boolean => shown.parentKey === taskKey)),
+    );
+  }
 
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 10, 26, 10, 30), toFake: ['Date'] });
@@ -169,6 +208,8 @@ describe('GanttViewPage', () => {
     page = vi.fn<ListTasksApi['page']>((): Promise<ListTaskPage> =>
       Promise.resolve({ items: sprintTasks, nextCursor: null, total: sprintTasks.length }),
     );
+    subtasks = vi.fn<ListTasksApi['subtasks']>(() => Promise.resolve([]));
+    spaceStatuses = [];
     update = vi.fn<ListTasksApi['update']>(() => Promise.resolve({ kind: 'done', version: 4 }));
     toasts = {
       show: vi.fn(() => 'toast-1'),
@@ -190,7 +231,7 @@ describe('GanttViewPage', () => {
               providers: [
                 ...GANTT_VIEW_PROVIDERS,
                 { provide: ListDependenciesApi, useValue: { read: readDependencies } },
-                { provide: ListTasksApi, useValue: { page, update } },
+                { provide: ListTasksApi, useValue: { page, subtasks, update } },
               ],
               component: GanttViewPage,
             },
@@ -205,7 +246,7 @@ describe('GanttViewPage', () => {
           useValue: {
             listId: () => 'sprint-14',
             list: ready({ id: 'sprint-14', name: 'Sprint 14', spaceId: 'product', canEdit: true }),
-            space: ready({ id: 'product', statuses: [] }),
+            space: { ...ready(null), value: () => ({ id: 'product', statuses: spaceStatuses }) },
             organizationMembers: ready([{ userId: 'u-ines', name: 'Inès Robert' }]),
             refreshCounts: vi.fn(),
           },
@@ -405,7 +446,7 @@ describe('GanttViewPage', () => {
     expect(button('Schedule')).toBeDefined();
     expect(page).toHaveBeenCalledWith(
       'sprint-14',
-      expect.objectContaining({ level: 'all' }),
+      expect.objectContaining({ level: 'roots' }),
       null,
       null,
       100,
@@ -796,6 +837,7 @@ describe('GanttViewPage', () => {
   });
 
   it('says only the first tasks are shown when the read stops at the cap', async () => {
+    spaceStatuses = [{ key: 'triage', name: null, hidden: true }];
     let read: number = 0;
     page.mockImplementation((): Promise<ListTaskPage> => {
       const first: number = read * 100;
@@ -803,7 +845,7 @@ describe('GanttViewPage', () => {
       return Promise.resolve({
         items: Array.from({ length: 100 }, (_: unknown, index: number) =>
           task(`CAD-${String(first + index + 1)}`, `Task ${String(first + index + 1)}`, {
-            parentKey: first + index === 0 ? null : 'CAD-1',
+            status: first + index === 0 ? 'todo' : 'triage',
           }),
         ),
         nextCursor: 'more',
@@ -819,6 +861,7 @@ describe('GanttViewPage', () => {
       })
       .toBe('Only the first 2,000 tasks are shown.');
     expect(rowsOf(harness)).toEqual([['CAD-1', '0']]);
+    expect(TestBed.inject(ListViewStore).rows().visibleCount).toBe(2500);
     expect(button('Fit')?.getAttribute('title')).toBe('Fit to the 0 dated tasks shown');
 
     button('Fit')?.click();
@@ -827,33 +870,29 @@ describe('GanttViewPage', () => {
     });
   });
 
-  it('reads every level and folds subtasks under their parent until its chevron unfolds them', async () => {
-    page.mockResolvedValue({
-      items: [
-        sprintTasks[0],
-        sprintTasks[1],
-        task('CAD-486', 'Plan the SSO rollout', {
-          parentKey: 'CAD-482',
-          status: 'progress',
-          start: '2026-11-24',
-          due: '2026-11-25',
-        }),
-        task('CAD-487', 'Sign-off', {
-          parentKey: 'CAD-482',
-          status: 'progress',
-          milestone: true,
-          due: '2026-11-26',
-        }),
-      ],
-      nextCursor: null,
-      total: 4,
-    });
+  it('reads the top-level tasks, then the subtasks of a parent once its chevron unfolds it', async () => {
+    serve([
+      sprintTasks[0],
+      sprintTasks[1],
+      task('CAD-486', 'Plan the SSO rollout', {
+        parentKey: 'CAD-482',
+        status: 'progress',
+        start: '2026-11-24',
+        due: '2026-11-25',
+      }),
+      task('CAD-487', 'Sign-off', {
+        parentKey: 'CAD-482',
+        status: 'progress',
+        milestone: true,
+        due: '2026-11-26',
+      }),
+    ]);
 
     const harness: RouterTestingHarness = await open();
 
     expect(page).toHaveBeenCalledWith(
       'sprint-14',
-      expect.objectContaining({ level: 'all' }),
+      expect.objectContaining({ level: 'roots' }),
       null,
       null,
       100,
@@ -864,11 +903,13 @@ describe('GanttViewPage', () => {
       ['CAD-483', '0'],
       ['CAD-482', '0'],
     ]);
+    expect(subtasks).not.toHaveBeenCalled();
     const chevron: HTMLButtonElement | undefined = button('Show the 2 subtasks of CAD-482');
     expect(chevron?.getAttribute('aria-expanded')).toBe('false');
 
     chevron?.click();
-    harness.detectChanges();
+    await settle(harness);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual(['CAD-482']);
     expect(rowsOf(harness)).toEqual([
       ['CAD-483', '0'],
       ['CAD-482', '0'],
@@ -885,21 +926,15 @@ describe('GanttViewPage', () => {
 
   it('keeps subtasks of other statuses folded under their parent, with the List view groups and count', async () => {
     const statuses: readonly StatusKey[] = ['triage', 'backlog', 'review', 'testing', 'blocked'];
-    page.mockResolvedValue({
-      items: [
-        task('CAD-482', 'Redesign the SSO sign-in screen', {
-          subtasks: { closed: 0, total: statuses.length },
+    serve([
+      task('CAD-482', 'Redesign the SSO sign-in screen'),
+      ...statuses.map((status: StatusKey, index: number): TaskSummary =>
+        task(`CAD-${String(486 + index)}`, `Step ${String(index + 1)}`, {
+          parentKey: 'CAD-482',
+          status,
         }),
-        ...statuses.map((status: StatusKey, index: number): TaskSummary =>
-          task(`CAD-${String(486 + index)}`, `Step ${String(index + 1)}`, {
-            parentKey: 'CAD-482',
-            status,
-          }),
-        ),
-      ],
-      nextCursor: null,
-      total: statuses.length + 1,
-    });
+      ),
+    ]);
     const groupRows: (harness: RouterTestingHarness) => string[] = (harness) =>
       [...hostOf(harness).querySelectorAll('[role="row"][aria-level="1"]')].map(
         (row: Element): string => row.textContent.replace(/\s+/gu, ' ').trim(),
@@ -918,7 +953,7 @@ describe('GanttViewPage', () => {
     expect(TestBed.inject(ListViewStore).rows().visibleCount).toBe(1);
 
     button('Show the 5 subtasks of CAD-482')?.click();
-    harness.detectChanges();
+    await settle(harness);
     expect(rowsOf(harness)).toEqual([
       ['CAD-482', '0'],
       ['CAD-486', '1'],
@@ -930,42 +965,87 @@ describe('GanttViewPage', () => {
     expect(groupRows(harness)).toHaveLength(5);
   });
 
-  it('shows a subtask whose parent lies beyond the read cap as a top-level task', async () => {
+  it('keeps every subtask of a parent the search matches, as the List view reads them', async () => {
+    serve(
+      [
+        task('CAD-482', 'Redesign the SSO sign-in screen', { due: '2026-11-27' }),
+        task('CAD-486', 'Draft the plan', { parentKey: 'CAD-482', due: '2026-11-25' }),
+        task('CAD-487', 'Sign-off', { parentKey: 'CAD-482', milestone: true, due: '2026-11-26' }),
+        task('CAD-483', 'Organization quotas page'),
+      ],
+      (shown: TaskSummary, query: ListTaskQuery): boolean =>
+        !query.search || shown.name.includes(query.search),
+    );
+    const harness: RouterTestingHarness = await open();
+    const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
+
+    view.setSearch('SSO');
+    await settle(harness);
+    await expect.poll(() => view.rows().visibleCount).toBe(1);
+    button('Show the 2 subtasks of CAD-482')?.click();
+    await settle(harness);
+
+    expect(rowsOf(harness)).toEqual([
+      ['CAD-482', '0'],
+      ['CAD-486', '1'],
+      ['CAD-487', '1'],
+    ]);
+    expect(subtasks.mock.calls.map((call) => call[0])).toEqual(['CAD-482']);
+  });
+
+  it('never draws a subtask of a parent the capped and filtered read left out', async () => {
+    const matching: (shown: TaskSummary) => boolean = (shown: TaskSummary): boolean =>
+      shown.name.startsWith('Rollout');
     let read: number = 0;
-    page.mockImplementation((): Promise<ListTaskPage> => {
+    page.mockImplementation((_listId: string, query: ListTaskQuery): Promise<ListTaskPage> => {
       const first: number = read * 100;
       read++;
+      const items: TaskSummary[] = Array.from({ length: 100 }, (_: unknown, index: number) =>
+        task(`CAD-${String(first + index + 1)}`, `Rollout ${String(first + index + 1)}`, {
+          status: first + index === 0 ? 'todo' : 'triage',
+          subtasks: { closed: 0, total: first + index === 0 ? 1 : 0 },
+        }),
+      );
+      // A matching subtask of a parent the search leaves out, which only a read of every level
+      // returns.
+      const orphan: TaskSummary = task('CAD-9001', 'Rollout checklist', { parentKey: 'CAD-5000' });
       return Promise.resolve({
-        items: Array.from({ length: 100 }, (_: unknown, index: number) =>
-          task(`CAD-${String(first + index + 1)}`, `Task ${String(first + index + 1)}`, {
-            parentKey: first + index === 0 ? 'CAD-5000' : first + index === 1 ? null : 'CAD-2',
-          }),
-        ),
+        items: query.level === 'all' ? [orphan, ...items] : items.filter(matching),
         nextCursor: 'more',
         total: 2500,
       });
     });
-
+    spaceStatuses = [{ key: 'triage', name: null, hidden: true }];
+    subtasks.mockImplementation((taskKey: string) =>
+      Promise.resolve(
+        taskKey === 'CAD-1' ? [task('CAD-8000', 'Audit export', { parentKey: 'CAD-1' })] : [],
+      ),
+    );
+    TestBed.inject(ListViewStore).setSearch('Rollout');
     const harness: RouterTestingHarness = await open();
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return hostOf(harness).querySelector('[role="status"]')?.textContent.trim();
+      })
+      .toBe('Only the first 2,000 tasks are shown.');
 
+    expect(new Set(page.mock.calls.map((call) => call[1].level))).toEqual(new Set(['roots']));
+    expect(rowsOf(harness)).toEqual([['CAD-1', '0']]);
+    expect(subtasks).not.toHaveBeenCalled();
+
+    button('Show the 1 subtasks of CAD-1')?.click();
+    await settle(harness);
     expect(rowsOf(harness)).toEqual([
       ['CAD-1', '0'],
-      ['CAD-2', '0'],
+      ['CAD-8000', '1'],
     ]);
-    expect(TestBed.inject(ListViewStore).rows().visibleCount).toBeNull();
   });
-
   it('shows no subtask matched by the search under a parent that does not match, as the List view', async () => {
-    page.mockImplementation((_listId: string, query: { search?: string }): Promise<ListTaskPage> =>
-      Promise.resolve(
-        query.search
-          ? {
-              items: [task('CAD-486', 'Plan the SSO rollout', { parentKey: 'CAD-482' })],
-              nextCursor: null,
-              total: 1,
-            }
-          : { items: sprintTasks, nextCursor: null, total: sprintTasks.length },
-      ),
+    serve(
+      [...sprintTasks, task('CAD-486', 'Plan the SSO rollout', { parentKey: 'CAD-482' })],
+      (shown: TaskSummary, query: ListTaskQuery): boolean =>
+        !query.search || shown.name.includes(query.search),
     );
     const harness: RouterTestingHarness = await open();
     const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
@@ -980,24 +1060,12 @@ describe('GanttViewPage', () => {
   });
 
   it('shows the top-level milestones only with Milestones, as the List view', async () => {
-    page.mockImplementation(
-      (_listId: string, query: { milestone?: boolean }): Promise<ListTaskPage> =>
-        Promise.resolve(
-          query.milestone
-            ? {
-                items: [
-                  task('CAD-490', 'Sprint 14 review', { milestone: true, due: '2026-12-04' }),
-                  task('CAD-487', 'Sign-off', {
-                    parentKey: 'CAD-482',
-                    milestone: true,
-                    due: '2026-11-26',
-                  }),
-                ],
-                nextCursor: null,
-                total: 2,
-              }
-            : { items: sprintTasks, nextCursor: null, total: sprintTasks.length },
-        ),
+    serve(
+      [
+        ...sprintTasks,
+        task('CAD-487', 'Sign-off', { parentKey: 'CAD-482', milestone: true, due: '2026-11-26' }),
+      ],
+      (shown: TaskSummary, query: ListTaskQuery): boolean => !query.milestone || shown.milestone,
     );
     const harness: RouterTestingHarness = await open();
     const view: InstanceType<typeof ListViewStore> = TestBed.inject(ListViewStore);
@@ -1008,19 +1076,41 @@ describe('GanttViewPage', () => {
     expect(rowsOf(harness)).toEqual([['CAD-490', '0']]);
   });
 
+  it('says when the subtasks of a parent could not be read, and reads them again on Retry', async () => {
+    serve([
+      sprintTasks[0],
+      task('CAD-486', 'Plan the SSO rollout', { parentKey: 'CAD-482', due: '2026-11-25' }),
+    ]);
+    subtasks.mockRejectedValueOnce(new Error('unavailable'));
+    const harness: RouterTestingHarness = await open();
+
+    button('Show the 1 subtasks of CAD-482')?.click();
+    await settle(harness);
+    const alert: Element | undefined = [...hostOf(harness).querySelectorAll('[role="alert"]')].find(
+      (element: Element): boolean => element.textContent.includes('Subtasks not loaded.'),
+    );
+    expect(alert).toBeDefined();
+    expect(rowsOf(harness)).toEqual([['CAD-482', '0']]);
+
+    button('Retry')?.click();
+    await settle(harness);
+    expect(subtasks).toHaveBeenCalledTimes(2);
+    expect(rowsOf(harness)).toEqual([
+      ['CAD-482', '0'],
+      ['CAD-486', '1'],
+    ]);
+    expect(hostOf(harness).textContent).not.toContain('Subtasks not loaded.');
+  });
+
   it('folds and unfolds the subtasks of a parent from its keyboard menu', async () => {
-    page.mockResolvedValue({
-      items: [
-        sprintTasks[0],
-        task('CAD-486', 'Plan the SSO rollout', {
-          parentKey: 'CAD-482',
-          status: 'progress',
-          due: '2026-11-25',
-        }),
-      ],
-      nextCursor: null,
-      total: 2,
-    });
+    serve([
+      sprintTasks[0],
+      task('CAD-486', 'Plan the SSO rollout', {
+        parentKey: 'CAD-482',
+        status: 'progress',
+        due: '2026-11-25',
+      }),
+    ]);
     const harness: RouterTestingHarness = await open();
     const menuItem: (name: string) => HTMLElement | undefined = (name: string) =>
       [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
@@ -1043,7 +1133,6 @@ describe('GanttViewPage', () => {
     await settle(harness);
     expect(rowsOf(harness)).toEqual([['CAD-482', '0']]);
   });
-
   it('schedules an undated task over three days from its keyboard menu', async () => {
     const harness: RouterTestingHarness = await open();
     const row: Element | null | undefined = hostOf(harness)
@@ -1082,23 +1171,24 @@ describe('GanttViewPage', () => {
 
   it('shows every subtask under its parent when the view unfolds them', async () => {
     TestBed.inject(ListViewStore).setSubtasks('expanded');
-    page.mockResolvedValue({
-      items: [
-        task('CAD-482', 'Redesign the SSO sign-in screen', { due: '2026-11-27' }),
-        task('CAD-486', 'Plan the SSO rollout', { parentKey: 'CAD-482', due: '2026-11-25' }),
-        task('CAD-488', 'Draft the plan', { parentKey: 'CAD-486', due: '2026-11-24' }),
-      ],
-      nextCursor: null,
-      total: 3,
-    });
+    serve([
+      task('CAD-482', 'Redesign the SSO sign-in screen', { due: '2026-11-27' }),
+      task('CAD-486', 'Plan the SSO rollout', { parentKey: 'CAD-482', due: '2026-11-25' }),
+      task('CAD-488', 'Draft the plan', { parentKey: 'CAD-486', due: '2026-11-24' }),
+    ]);
 
     const harness: RouterTestingHarness = await open();
 
-    expect(rowsOf(harness)).toEqual([
-      ['CAD-482', '0'],
-      ['CAD-486', '1'],
-      ['CAD-488', '2'],
-    ]);
+    await expect
+      .poll(() => {
+        harness.detectChanges();
+        return rowsOf(harness);
+      })
+      .toEqual([
+        ['CAD-482', '0'],
+        ['CAD-486', '1'],
+        ['CAD-488', '2'],
+      ]);
     button('Hide the 1 subtasks of CAD-482')?.click();
     harness.detectChanges();
     expect(rowsOf(harness)).toEqual([['CAD-482', '0']]);

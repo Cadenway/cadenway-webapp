@@ -102,6 +102,10 @@ constants belong to the lead):
     cancellation reason and the deletion confirmation, and `updateFields` for single-field writes.
   - `ListTasksStore` (`state/list-tasks`): the flat reader of the calendar, Gantt and sheet, which
     each provides through its `<VIEW>_VIEW_PROVIDERS`.
+  - `withSubtaskReads` (`state/subtask-reads`): the subtask reads of `ListRowsStore` and
+    `ListTasksStore` (`listSubtasks`, `SUBTASK_READS` parents at a time, versioned answers; the host
+    follows its parents with `_syncChildren`, refreshes them with `_refreshChildren` and forgets
+    them with `_clearChildren`).
   - `cw-task-card` (`ui/components/task-card`): the board card (`card`) and the calendar side
     panel's line (`item`).
 - A dialog package owns `ui/dialogs/<dialog>/*` (`share-dialog`, `sprint-report-dialog`,
@@ -203,16 +207,22 @@ animates a status change whose event timestamp is less than 1.5 s behind the bro
 ## Gantt view
 
 The `Gantt` view (`ui/pages/gantt-view-page`, `App.dc.html` lines 830-956, 6417-6600 and
-9223-9280) draws every task of the list with the view's `taskQuery` on `cw-timeline`, subtasks
-included: it reads every level (`level: 'all'`) whatever the subtask display.
+9223-9280) draws on `cw-timeline` the tasks the `List` view shows: the top-level tasks the view's
+`taskQuery` matches (`level: 'roots'`, or every level with subtasks apart), then, under each
+unfolded parent, its subtasks unfiltered (`listSubtasks`), as the `List` view reads them.
 
 - Providers: `GANTT_VIEW_PROVIDERS` adds `ListTasksApi`, `ListTasksStore` (no due window, so the
   undated tasks are read too), `ListDependenciesApi` and `GanttViewStore` to Task's
   `TaskStatusChangesStore`. The page provides `ViewTaskWritesStore` over `ListTasksStore` and the
   English texts of `cw-timeline` (`GANTT_TIMELINE_LABELS`, `constants/gantt-labels`). It publishes
-  `ListTasksStore.summary` with `followRows`, its count limited to the top-level tasks read while
-  subtasks show under their parent, as the `List` view counts its rows (unknown when the read
-  stopped at the cap), and `N` creates in the list.
+  `ListTasksStore.summary` with `followRows` (the gateway's count of the tasks the query matches,
+  the top-level ones while subtasks show under their parent, as the `List` view counts its rows),
+  and `N` creates in the list. It follows the unfolded parents outside a folded group
+  (`ListTasksStore.followSubtasks`): their subtasks are read once each, four parents at a time,
+  read again only with the tasks' own audited refresh (one read per refresh window, never per
+  realtime notice), and dropped when the parent folds; a folded parent reads nothing. A failed
+  subtask read keeps the subtasks last read and offers `Retry` in the parent's name cell
+  (`Subtasks not loaded.`); folding and unfolding the parent reads them again too.
 - `GanttViewStore` (`state/gantt-view`, route-scoped) keeps the scale, the zoom on the mockup's
   ladder (`GANTT_ZOOM_LADDER`), the period (null for the scale's period around `today`), the
   folded groups of each grouping (`Cancelled` by status) and the subtasks the user folded or
@@ -228,16 +238,14 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   assignees. Without grouping, all tasks share one `All tasks` row group. The name and timeline
   bar use the previous task status for their icon transition when a status change moves the task
   to another group. With subtasks folded or unfolded under their parent (`nested`, `expanded`),
-  only the top-level tasks (the `List` view's `roots` level) are filed by their own status,
-  priority or assignees; each is followed by its subtasks of the read, then theirs, indented up to
-  `SUBTASK_DEPTH` (`utils/list-rows`, shared with `ListRowsStore`), in its group whatever their
-  own status, priority or assignees. As in the `List` view, which reads only the top-level tasks
-  that match the filters, the search and `Milestones` (`App.dc.html` lines 6160 and 6203-6209), a
-  subtask whose parent is filtered out is not drawn, even when it matches. When the read stopped at
-  `LIST_TASKS_CAP`, a subtask whose parent the read lacks may have lost it to the cap: it is drawn as
-  a top-level task of its own groups, with its subtasks under it. Since the read applies the view's filters at every
-  level, a filtered view shows under a parent only its subtasks that match, where the `List`
-  view reads them all (`listSubtasks`). A parent with subtasks shows the `List`
+  the read holds only the top-level tasks that match the filters, the search and `Milestones`
+  (`App.dc.html` lines 6160 and 6203-6209), each filed by its own status, priority or assignees;
+  an unfolded parent is followed by the subtasks read for it, unfiltered, then theirs, indented up
+  to `SUBTASK_DEPTH` (`utils/list-rows`, shared with `ListRowsStore`), in its group whatever their
+  own status, priority or assignees. So a filtered parent keeps all its subtasks, a subtask whose
+  parent is filtered out is not drawn even when it matches, and a read stopped at `LIST_TASKS_CAP`
+  only leaves top-level tasks out, never draws a subtask without its parent. A parent with subtasks
+  (`subtasks.total`) shows the `List`
   view's chevron (`Show the n subtasks of CAD-482`); its subtasks are folded by default
   (`Folded under their parent`) and unfolded with `Unfolded under their parent`, and what the user
   folds or unfolds is kept while the view lives, for the task in every group. A folded subtask, its
@@ -1182,7 +1190,11 @@ text file to the browser's download through a temporary object URL (false when t
     (1 s; for a read of more than three pages 1 s more per three pages, and 5 s for a truncated
     one or from fifteen pages), a completed status write, `TaskDetailOpener.closed` and `changed`
     read again; a task created in the list reads at once. Its `summary` feeds
-    `ListViewStore.followRows`, with an unknown count while a due window applies.
+    `ListViewStore.followRows`, with an unknown count while a due window applies. A view that
+    shows subtasks under their parent (the Gantt) follows its unfolded parents with
+    `followSubtasks` (`withSubtaskReads`): `subtasks` holds them unfiltered, with the view's writes
+    applied, read again with each refresh of the same query, dropped with the list or
+    organization; `taskOf` finds them for the writes.
   - `ViewTaskWritesStore`, page-scoped on each task view's page (`ListViewPage` today), over its
     reader store (`VIEW_TASK_WRITER`): what follows for the row menu and the selection bar.
   - `TaskStatusChangesStore` (Task), route-scoped on `list` and on the board, calendar, gantt,

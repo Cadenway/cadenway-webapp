@@ -252,6 +252,21 @@
             <span class="sr-only">{{ assigneesText(assignees) }}</span>
           }
         </button>
+        @if (parent?.failed) {
+          <span class="flex shrink-0 items-center" role="alert">
+            <span class="sr-only" i18n="@@spaces.rows.subtasks-failed">Subtasks not loaded.</span>
+            <button
+              cwButton
+              type="button"
+              variant="outline"
+              size="xs"
+              tabindex="-1"
+              (click)="retrySubtasks(item.id)"
+            >
+              {{ retryLabel }}
+            </button>
+          </span>
+        }
       </ng-template>
       <ng-template cwTimelineBarLabel let-item>
         @let people = assigneesOf(item.id);

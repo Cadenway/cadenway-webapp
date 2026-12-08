@@ -6,7 +6,7 @@ import type {
   CwTimelineScale,
 } from '@cadenway/ui/components/timeline';
 
-import type { ListTaskItem } from '../list-tasks/list-tasks.interface';
+import type { ListTaskItem, ListTaskSubtasks } from '../list-tasks/list-tasks.interface';
 
 /**
  * Interface GanttDependencies
@@ -113,18 +113,39 @@ export interface GanttGroupRules {
    * @readonly
    */
   readonly shownEmpty?: readonly string[];
+  // #endregion
+}
 
+/**
+ * Interface GanttNesting
+ *
+ * @description
+ * How the Gantt shows subtasks under their parent, as the `List` view does: which parents are
+ * unfolded and the subtasks read for each (`ListTasksStore.subtasks`).
+ */
+export interface GanttNesting {
+  // #region Methods
   /**
-   * Property partial
+   * Method open
    *
    * @description
-   * Whether the read stopped at `LIST_TASKS_CAP`: a subtask whose parent the read does not hold
-   * is then drawn as a top-level task, since its parent may lie beyond the cap.
+   * Whether a parent's subtasks show under it.
    *
-   * @type {boolean | undefined}
-   * @readonly
+   * @param {string} taskKey - The parent.
+   * @returns {boolean} Whether they do.
    */
-  readonly partial?: boolean;
+  open(taskKey: string): boolean;
+
+  /**
+   * Method subtasks
+   *
+   * @description
+   * The subtasks read for a parent, unfiltered, undefined while none was asked for.
+   *
+   * @param {string} taskKey - The parent.
+   * @returns {ListTaskSubtasks | undefined} The subtasks.
+   */
+  subtasks(taskKey: string): ListTaskSubtasks | undefined;
   // #endregion
 }
 
@@ -132,7 +153,7 @@ export interface GanttGroupRules {
  * Interface GanttParent
  *
  * @description
- * A task drawn with subtasks in the read, under it.
+ * A task drawn with subtasks (`subtasks.total`), within `SUBTASK_DEPTH`.
  */
 export interface GanttParent {
   // #region Properties
@@ -151,12 +172,23 @@ export interface GanttParent {
    * Property count
    *
    * @description
-   * How many subtasks of it the read holds.
+   * How many subtasks it has, as the task counts them (`subtasks.total`), the `List` view's count.
    *
    * @type {number}
    * @readonly
    */
   readonly count: number;
+
+  /**
+   * Property failed
+   *
+   * @description
+   * Whether its subtasks show and their read failed (those last read, if any, stay drawn).
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly failed: boolean;
   // #endregion
 }
 
@@ -229,8 +261,8 @@ export interface GanttTimeline {
    * Property parents
    *
    * @description
-   * The items whose task has subtasks in the read, by item id, when subtasks show under their
-   * parent: their chevron.
+   * The items whose task has subtasks (within `SUBTASK_DEPTH`), by item id, when subtasks show
+   * under their parent: their chevron.
    *
    * @type {ReadonlyMap<string, GanttParent>}
    * @readonly
