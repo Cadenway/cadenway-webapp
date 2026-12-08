@@ -490,6 +490,67 @@ describe('OrganizationCreateStore', () => {
       expect(storage().pendingCreations()).toEqual([]);
     });
 
+    it('keeps the pending entry when the created organization cannot be recorded and the session did not move, so the next visit replays its key', async () => {
+      for (const outcome of ['created-not-opened', 'other-account'] as const) {
+        sessionStorage.clear();
+        const api: Fakes = fakes();
+        if (outcome === 'created-not-opened') {
+          api.enterCreated.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+        } else {
+          api.enterCreated.mockResolvedValueOnce({ kind: 'other-account' });
+        }
+        const store: OrganizationCreateStore = setup(api);
+        const write: (key: string, value: string) => void =
+          Storage.prototype.setItem.bind(sessionStorage);
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+          (key: string, value: string): void => {
+            if (key === 'cadenway-created-organization') {
+              throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+            }
+            write(key, value);
+          },
+        );
+
+        let result: CreationResult;
+        try {
+          result = await store.create(draft);
+        } finally {
+          vi.restoreAllMocks();
+        }
+        expect(result.kind, outcome).toBe(outcome);
+        const kept: PendingCreation[] = storage().pendingCreations();
+        expect(
+          kept.map((entry: PendingCreation) => entry.key),
+          outcome,
+        ).toEqual([sentKeys(api)[0]]);
+        expect(storage().createdOrganization()).toBeNull();
+
+        api.sendCreation.mockResolvedValue(created('replayed'));
+        await expect(setup(api).resume(), outcome).resolves.toMatchObject({ kind: 'opened' });
+        expect(sentKeys(api), outcome).toEqual([kept[0]?.key, kept[0]?.key]);
+        expect(storage().pendingCreations()).toEqual([]);
+      }
+    });
+
+    it('forgets the logo still to upload once it uploaded, and keeps it when the upload failed', async () => {
+      const api: Fakes = fakes();
+
+      await expect(setup(api).create(draft)).resolves.toMatchObject({
+        kind: 'opened',
+        logoFailed: false,
+      });
+      expect(storage().lostLogo()).toBeNull();
+      expect(storage().createdOrganization()).not.toBeNull();
+
+      sessionStorage.clear();
+      api.enterCreated.mockResolvedValue({ kind: 'entered', logoFailed: true });
+      await expect(setup(api).create(draft)).resolves.toMatchObject({
+        kind: 'opened',
+        logoFailed: true,
+      });
+      expect(storage().lostLogo()).not.toBeNull();
+    });
+
     it('keeps the chosen logo across a resend on the same page and uploads it on success', async () => {
       const api: Fakes = fakes();
       api.sendCreation
@@ -917,6 +978,30 @@ describe('OrganizationCreateStore', () => {
           .pendingCreations()
           .map((entry: PendingCreation) => entry.sendings),
       ).toEqual([1]);
+    });
+
+    it('carries the chosen logo of a resumed entry over to its new key after 404 user.not-synchronized', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(404, 'user.not-synchronized', 'refused'))
+        .mockResolvedValue(created('recorded'));
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ withLogo: true }));
+
+      const result: Promise<CreationResult | null> = store.resume();
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(result).resolves.toEqual({
+        kind: 'opened',
+        destination: '/atelier-nord?onboarding=start',
+        logoFailed: true,
+      });
+      expect(api.sendCreation).toHaveBeenCalledTimes(2);
+      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', null);
+      expect(JSON.parse(storage().lostLogo() ?? 'null')).toMatchObject({
+        accountId: 'user-camille',
+        organizationId: 'org-atelier-nord',
+      });
     });
 
     it('binds the new key after 404 user.not-synchronized to the same account, and holds it for another one', async () => {

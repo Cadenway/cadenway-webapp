@@ -655,15 +655,18 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           // The organization exists: it is recorded for its account, with the logo still to upload,
           // before the pending entry goes, so that a reload from here on lands on the chooser that
           // offers it rather than on a form that could create it again. When the record cannot be
-          // kept, the entry stays until the session moved, and a reload resends its key, which
-          // replays the creation.
+          // kept, the entry stays, resendable at once, until the session has moved to the
+          // organization: a reload, or the next visit of its account, resends its key, which replays
+          // the creation.
           const now: number = Date.now();
           const record: string = storedCreatedOrganization(organization, entry.accountId, now);
           storage.keepCreatedOrganization(record);
           storage.keepLostLogo(
             entry.withLogo ? storedLostLogo(organization, entry.accountId, now) : null,
           );
-          if (storage.createdOrganization() === record) storage.forgetPendingCreation(entry.key);
+          const recorded: boolean = storage.createdOrganization() === record;
+          if (recorded) storage.forgetPendingCreation(entry.key);
+          else storage.keepPendingCreation({ ...entry, notBefore: 0 });
           runtime.logos.delete(entry.key);
           patchState(store, { sending: true });
           try {
@@ -680,6 +683,8 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                 logoLost: entry.withLogo,
               };
             }
+            storage.forgetPendingCreation(entry.key);
+            if (logo !== null && !entered.logoFailed) storage.keepLostLogo(null);
             return {
               kind: 'opened',
               destination: creationDestination(organization.slug),
@@ -692,8 +697,6 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               accountId: entry.accountId,
               logoLost: entry.withLogo,
             };
-          } finally {
-            storage.forgetPendingCreation(entry.key);
           }
         };
 
@@ -864,10 +867,13 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                 // account signed in meanwhile.
                 storage.forgetPendingCreation(entry.key);
                 runtime.logos.delete(entry.key);
-                entry = newEntry(
-                  { body: entry.body, logo: note.logo, renewed: true },
-                  entry.accountId,
-                );
+                entry = {
+                  ...newEntry(
+                    { body: entry.body, logo: note.logo, renewed: true },
+                    entry.accountId,
+                  ),
+                  withLogo: entry.withLogo,
+                };
                 if (note.logo !== null) runtime.logos.set(entry.key, note.logo);
                 await sleep(NOT_SYNCHRONIZED_DELAY_MS, signal);
                 break;

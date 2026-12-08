@@ -237,9 +237,11 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   is kept for the chooser of the creating account (`cadenway-created-organization`, bound to it).
   On a `201` the store first writes that account-bound record (and `cadenway-created-logo-lost`
   while a chosen logo is still to upload) and reads it back, and only then deletes the pending
-  entry; when the record cannot be kept, the entry stays until the session moved, so a reload
-  resends its key, which replays the creation. The page clears both records once the workspace
-  opened. A reload of `/organizations/new` while the tab records an organization the signed-in
+  entry; when the record cannot be kept, the entry stays, resendable at once, until the session
+  has actually moved to the organization (a failed switch, or another account signed in, keeps it),
+  so a reload or the next visit of its account resends its key, which replays the creation. The
+  logo-pending record goes once the logo uploaded, and the page clears both records once the
+  workspace opened. A reload of `/organizations/new` while the tab records an organization the signed-in
   account created but has not opened opens `/organizations`, which offers it (and says when its
   logo was not uploaded), never a form that could create it again.
   The proof of replay protection
@@ -251,8 +253,8 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   only later submissions.
 - Resolution (`resolveCreationAnswer`): `201` (any status header) deletes the entry and opens the
   workspace; `refused` or `replayed` final refusals delete it and show as a first answer
-  (`user.not-synchronized` submits once more after 1 s with a new key, bound to the same account
-  and body, which the admission holds, kept unsent, when another account signed in meanwhile);
+  (`user.not-synchronized` submits once more after 1 s with a new key, bound to the same account,
+  body and chosen logo flag, which the admission holds, kept unsent, when another account signed in meanwhile);
   `422 idempotency.key-reused`
   and every terminal condition whose outcome stays unknown (the 1-hour client deadline, a resend
   without proven protection, `422 idempotency.key-expired` on a resend, a `400`, `403`, `5xx` or
