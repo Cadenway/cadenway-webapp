@@ -12,6 +12,7 @@ import {
 } from '@ngrx/signals';
 
 import type { TaskSummary } from '@features/task';
+import { isAccessRefusal, NotFoundRouteError } from '@shared/route-errors';
 
 import { ListTasksApi } from '../../data-access/services/list-tasks-api/list-tasks-api.service';
 
@@ -181,6 +182,19 @@ interface SubtaskReadsMethods {
   _onChildrenRead(loaded: () => void): void;
 
   /**
+   * Method _onChildrenRefused
+   *
+   * @description
+   * Registers what the host does when a subtask read is refused (`isAccessRefusal`, or not found:
+   * the parent or its list deleted or no longer visible). The parent's subtasks are dropped at
+   * once, without `Retry`, and its refreshes stop until it is followed again; the host checks its
+   * own access with a read of its tasks.
+   *
+   * @param {(error: Error) => void} refused - Called with the refusal.
+   */
+  _onChildrenRefused(refused: (error: Error) => void): void;
+
+  /**
    * Method _beginRead
    *
    * @description
@@ -269,8 +283,9 @@ interface ChildRead {
  * host's scope changes (`_clearChildren`) or when the store is destroyed, so a stalled request
  * never holds a slot. A read still unanswered after `SUBTASK_READ_TIMEOUT_MS` is aborted and
  * fails. A refresh never aborts a running read: it reads the parent once more after it ends. A
- * failed read keeps the subtasks last read and says so (`status: 'failed'`); reading it again is
- * the host's `Retry`. Every read is ranked on one clock with the host's own reads (`_beginRead`),
+ * read that fails temporarily keeps the subtasks last read and says so (`status: 'failed'`);
+ * reading it again is the host's `Retry`. A refused read (`isAccessRefusal`, or not found) drops
+ * them at once, without `Retry`, and tells the host (`_onChildrenRefused`). Every read is ranked on one clock with the host's own reads (`_beginRead`),
  * so the host's writes can tell which read began after them (`_childRead`).
  *
  * @returns {SignalStoreFeature} The feature.
@@ -297,6 +312,9 @@ export function withSubtaskReads(): SignalStoreFeature<
       let version: number = 0;
       let clock: number = 0;
       let loaded: () => void = (): void => undefined;
+      let refusedBy: (error: Error) => void = (): void => undefined;
+      // Parents whose last read was refused: dropped, and not refreshed again until followed anew.
+      const refused: Set<string> = new Set<string>();
 
       const settle: (
         taskKey: string,
@@ -358,8 +376,22 @@ export function withSubtaskReads(): SignalStoreFeature<
               if (settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks }))) loaded();
               next(taskKey);
             },
-            (): void => {
+            (error: unknown): void => {
               if (!release()) return;
+              if (
+                error instanceof Error &&
+                (isAccessRefusal(error) || error instanceof NotFoundRouteError)
+              ) {
+                // Never keep showing, nor offer to act on, subtasks the caller may no longer see.
+                dirty.delete(taskKey);
+                ranks.delete(taskKey);
+                if (settle(taskKey, read, (): ChildRows => ({ status: 'loaded', tasks: [] }))) {
+                  refused.add(taskKey);
+                  refusedBy(error);
+                }
+                pump();
+                return;
+              }
               settle(taskKey, read, failed);
               next(taskKey);
             },
@@ -371,6 +403,7 @@ export function withSubtaskReads(): SignalStoreFeature<
         versions.delete(taskKey);
         dirty.delete(taskKey);
         ranks.delete(taskKey);
+        refused.delete(taskKey);
         const index: number = queue.indexOf(taskKey);
         if (index >= 0) queue.splice(index, 1);
         active.get(taskKey)?.finish();
@@ -386,6 +419,7 @@ export function withSubtaskReads(): SignalStoreFeature<
           return;
         }
         versions.set(taskKey, ++version);
+        refused.delete(taskKey);
         patchState(store, (state: SubtaskReadsState): SubtaskReadsState => ({
           _children: {
             ...state._children,
@@ -415,6 +449,7 @@ export function withSubtaskReads(): SignalStoreFeature<
         versions.clear();
         dirty.clear();
         ranks.clear();
+        refused.clear();
         for (const read of [...active.values()]) read.finish();
       };
       inject(DestroyRef).onDestroy(abortAll);
@@ -423,7 +458,7 @@ export function withSubtaskReads(): SignalStoreFeature<
         _readChildren: readChildren,
         _refreshChildren(taskKeys: readonly string[]): void {
           for (const taskKey of taskKeys) {
-            if (store._children()[taskKey]) readChildren(taskKey, true);
+            if (store._children()[taskKey] && !refused.has(taskKey)) readChildren(taskKey, true);
           }
         },
         _clearChildren(): void {
@@ -432,6 +467,9 @@ export function withSubtaskReads(): SignalStoreFeature<
         },
         _onChildrenRead(callback: () => void): void {
           loaded = callback;
+        },
+        _onChildrenRefused(callback: (error: Error) => void): void {
+          refusedBy = callback;
         },
         _beginRead(): number {
           return ++clock;

@@ -7,7 +7,7 @@ import {
   UnavailableRouteError,
 } from '@shared/route-errors';
 
-import { toRouteError } from './route-error.adapter';
+import { toRouteError, toSubtasksError } from './route-error.adapter';
 
 /**
  * Function problem
@@ -58,5 +58,19 @@ describe('toRouteError', () => {
     expect(unavailable).toBeInstanceOf(UnavailableRouteError);
     expect((unavailable as UnavailableRouteError).status).toBe(503);
     expect(toRouteError(script, 'space', 's')).toBe(script);
+  });
+});
+
+describe('toSubtasksError', () => {
+  it('reads a 404 as not found, a 403 as an access refusal and keeps a non-HTTP failure', () => {
+    const refused: Error = toSubtasksError(problem(403, 'access.denied'));
+    const script: Error = new TypeError('boom');
+
+    expect(toSubtasksError(problem(404, 'task.not-found'))).toBeInstanceOf(NotFoundRouteError);
+    expect(toSubtasksError(problem(404, 'list.not-found'))).toBeInstanceOf(NotFoundRouteError);
+    expect(refused).toBeInstanceOf(UnavailableRouteError);
+    expect((refused as UnavailableRouteError).status).toBe(403);
+    expect((toSubtasksError(problem(503, 'x')) as UnavailableRouteError).status).toBe(503);
+    expect(toSubtasksError(script)).toBe(script);
   });
 });

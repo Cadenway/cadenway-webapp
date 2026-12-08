@@ -761,6 +761,13 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
           _pages: 0,
         });
       };
+      // A refused subtask read may mean the caller lost the list: an access refusal discards the
+      // tasks, as a refused read of them does, and both it and a parent or list not found read
+      // them again, which settles the route's state.
+      store._onChildrenRefused((error: Error): void => {
+        if (isAccessRefusal(error)) discardSnapshot(store._scope());
+        reload();
+      });
       return {
         _follow: signalMethod<TasksParams | undefined>((params: TasksParams | undefined): void => {
           const scope: string | null = scopeOf(params);

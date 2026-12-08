@@ -1361,6 +1361,11 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         reload();
         return true;
       };
+      // A refused subtask read may mean the caller lost the list: an access refusal rechecks it
+      // as a refused continuation does; a parent or list not found reads the rows again.
+      store._onChildrenRefused((error: Error): void => {
+        if (!recheckAccessOnPageError(error)) reload();
+      });
 
       return {
         _follow: signalMethod<RowsParams | undefined>((params: RowsParams | undefined): void => {

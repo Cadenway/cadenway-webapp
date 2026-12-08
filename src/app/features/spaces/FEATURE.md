@@ -109,7 +109,8 @@ constants belong to the lead):
     `SUBTASK_READ_TIMEOUT_MS`; a refresh during a read reads the parent once more after it; its
     reads share the host's read clock, `_beginRead`, so `_childRead` tells the writes which read
     loaded a subtask; after each read that loaded, the host settles its writes through
-    `_onChildrenRead`).
+    `_onChildrenRead`; a refused read, `403` or not found (`toSubtasksError`), drops the parent's
+    subtasks without `Retry` and the host rechecks its access through `_onChildrenRefused`).
   - `cw-task-card` (`ui/components/task-card`): the board card (`card`) and the calendar side
     panel's line (`item`).
 - A dialog package owns `ui/dialogs/<dialog>/*` (`share-dialog`, `sprint-report-dialog`,
@@ -228,7 +229,10 @@ unfolded parent, its subtasks unfiltered (`listSubtasks`), as the `List` view re
   never aborts a running subtask read: any number of refreshes during it read the parent once more
   after it ends. Each read is aborted, freeing its slot at once, when the parent folds or when the
   list or organization changes (the parents then followed are read again, the same keys
-  included), and fails after 10 s (`SUBTASK_READ_TIMEOUT_MS`). A failed subtask read keeps the
+  included), and fails after 10 s (`SUBTASK_READ_TIMEOUT_MS`). A refused subtask read (`403`, or
+  the parent or its list not found) drops that parent's subtasks at once, without `Retry`, and
+  reads the tasks again (discarding them first on a `403`, as a refused read of them does). A
+  subtask read that fails otherwise keeps the
   subtasks last read and offers `Retry` in the parent's name cell (`Subtasks not loaded.`) and
   `Retry the subtasks` in its row menu, which the keyboard opens (Menu key or Shift F10); folding
   and unfolding the parent reads them again too.
