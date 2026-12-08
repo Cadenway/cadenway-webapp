@@ -125,4 +125,16 @@ describe('TaskDetailOpener', () => {
 
     expect(changed).toEqual(['CAD-482']);
   });
+
+  it('reports a task whose dependencies the detail wrote apart from the other changes', () => {
+    const written: string[] = [];
+    const changed: string[] = [];
+    opener.dependenciesChanged.subscribe((key: string) => written.push(key));
+    opener.changed.subscribe((key: string) => changed.push(key));
+
+    opener.notifyDependenciesChanged('CAD-482');
+
+    expect(written).toEqual(['CAD-482']);
+    expect(changed).toEqual([]);
+  });
 });

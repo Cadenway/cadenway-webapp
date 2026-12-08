@@ -20,6 +20,7 @@ import type {
   TaskDependencyTask,
 } from '../../models/task-property/task-property.interface';
 import { personOf } from '../../utils/person/person.util';
+import { TaskDetailOpener } from '../../services/task-detail-opener/task-detail-opener.service';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
 import {
   CANDIDATE_DEBOUNCE_MS,
@@ -489,6 +490,23 @@ describe('TaskPropertiesStore', () => {
     expect(store.dependencies()).toEqual([dependency]);
   });
 
+  it('tells the opener about each confirmed dependency write and about no refused one', async () => {
+    await settle();
+    const written: string[] = [];
+    TestBed.inject(TaskDetailOpener).dependenciesChanged.subscribe((key: string) =>
+      written.push(key),
+    );
+
+    await store.removeDependency(dependency);
+    expect(written).toEqual(['CAD-482']);
+
+    await store.addDependency(dependency.task, 'blocked-by');
+    expect(written).toEqual(['CAD-482', 'CAD-482']);
+
+    api['removeDependency'].mockRejectedValueOnce(new Error('refused'));
+    await store.removeDependency(dependency);
+    expect(written).toEqual(['CAD-482', 'CAD-482']);
+  });
   it('puts a dependency back when its removal is refused', async () => {
     await settle();
     api['removeDependency'].mockRejectedValueOnce(new Error('refused'));

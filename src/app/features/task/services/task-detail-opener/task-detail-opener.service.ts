@@ -41,8 +41,9 @@ const TASK_KEY_PATTERN: RegExp = /^[A-Z]{2,5}-[1-9][0-9]{0,8}$/u;
  * gives a preview, shown in the header while the detail is read, and may ask for a tab
  * (`{ tab: 'subtasks' }`) or for the time tracking panel. The detail takes each request once.
  * The preview and these requests stay out of the address and are replaced on the next opening.
- * `closed` names each task whose detail closed or gave way to another, and `changed` each task an
- * `Undo` of the detail restored, for the view under it.
+ * `closed` names each task whose detail closed or gave way to another, `changed` each task an
+ * `Undo` of the detail restored, and `dependenciesChanged` each task whose dependencies the detail
+ * wrote, for the view under it.
  */
 @Service()
 export class TaskDetailOpener {
@@ -151,6 +152,30 @@ export class TaskDetailOpener {
    * @readonly
    */
   public readonly changed: Observable<string> = this.changes.asObservable();
+
+  /**
+   * Property dependencyChanges
+   *
+   * @description
+   * Keys of the tasks whose dependencies the detail added or removed.
+   *
+   * @type {Subject<string>}
+   * @readonly
+   */
+  private readonly dependencyChanges: Subject<string> = new Subject<string>();
+
+  /**
+   * Property dependenciesChanged
+   *
+   * @description
+   * Emits the key of a task whose dependency the detail added or removed (or whose `Undo` did),
+   * once the gateway confirmed it, so a view that draws the edges reads them again without
+   * rereading them each time a detail closes.
+   *
+   * @type {Observable<string>}
+   * @readonly
+   */
+  public readonly dependenciesChanged: Observable<string> = this.dependencyChanges.asObservable();
 
   /**
    * Property taskKey
@@ -271,6 +296,19 @@ export class TaskDetailOpener {
    */
   public notifyChanged(taskKey: string): void {
     this.changes.next(taskKey);
+  }
+
+  /**
+   * Method notifyDependenciesChanged
+   *
+   * @description
+   * Reports a confirmed dependency write of a task to the `dependenciesChanged` listeners; called
+   * by the detail.
+   *
+   * @param {string} taskKey - Key of the task whose dependencies were written.
+   */
+  public notifyDependenciesChanged(taskKey: string): void {
+    this.dependencyChanges.next(taskKey);
   }
 
   /**

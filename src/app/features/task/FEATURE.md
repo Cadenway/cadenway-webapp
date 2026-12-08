@@ -95,7 +95,10 @@ for `Create your first task`, and reads its progress again after each `created`.
   removes it, `taskKey`, `isOpen`, `preview`, `closed` (the key of each task whose detail
   closed or gave way to another) and `changed` with `notifyChanged(taskKey)` (a task the detail's
   archive or deletion `Undo` restored), so the view under it reads its rows again: Spaces' list
-  rows consume both; `TaskDetailPreview` (key, name, status,
+  rows consume both. `dependenciesChanged` with `notifyDependenciesChanged(taskKey)` names a task
+  whose dependency the detail's properties panel added or removed (once the gateway confirmed it,
+  an `Undo` included, never a refused write); Spaces' Gantt rereads its edges on it and not on a
+  plain close. `TaskDetailPreview` (key, name, status,
   milestone), what the opening screen shows of the task while the detail is read;
   `TaskDetailOpenOptions` (`tab`, a `TaskDetailTab`: `details`, `subtasks`, `comments` or
   `activity`) opens the column on that tab, kept out of the address, which the tabs take once

@@ -32,6 +32,7 @@ import type {
   TaskStatusTimes,
 } from '../../models/task-property/task-property.interface';
 import { TaskVersionConflict } from '../../models/task-write-error/task-write-error.model';
+import { TaskDetailOpener } from '../../services/task-detail-opener/task-detail-opener.service';
 import { TaskDetailStore } from '../task-detail/task-detail.store';
 
 /**
@@ -726,6 +727,7 @@ function createTaskPropertiesStore(): Type<TaskPropertiesStoreInstance> {
     withState(initialState),
     withProps(() => ({
       _detail: inject(TaskDetailStore),
+      _opener: inject(TaskDetailOpener),
       _api: inject(TaskPropertyApi),
       _detailApi: inject(TaskDetailApi),
       _createApi: inject(TaskCreateApi),
@@ -915,6 +917,7 @@ function createTaskPropertiesStore(): Type<TaskPropertiesStoreInstance> {
             },
             0,
           );
+          store._opener.notifyDependenciesChanged(key);
           if (!current(key)) return null;
           patchState(store, {
             dependencies: [
@@ -957,6 +960,7 @@ function createTaskPropertiesStore(): Type<TaskPropertiesStoreInstance> {
             },
             0,
           );
+          store._opener.notifyDependenciesChanged(key);
           return true;
         } catch (error: unknown) {
           if (!current(key)) return false;

@@ -136,7 +136,8 @@ interface GanttViewState {
    * Property _listId
    *
    * @description
-   * The route's list once the page starts the dependency read.
+   * The route's list once the page starts the dependency read; the read runs only while
+   * `showDependencies` is true.
    *
    * @type {string | null}
    * @readonly
@@ -192,11 +193,24 @@ interface DependencyScope {
  * Constant DEPENDENCY_REFRESH_WINDOW_MS
  *
  * @description
- * Coalesces the notices for both endpoints and the closing of the task detail into one reload.
+ * Coalesces a burst of notices, dependency writes of the task detail and tab returns into one
+ * reload: the first trigger opens the window and the read starts when it ends.
  *
  * @type {number}
  */
 const DEPENDENCY_REFRESH_WINDOW_MS: number = 1000;
+
+/**
+ * Constant DEPENDENCY_AWAY_REFRESH_MS
+ *
+ * @description
+ * How long the tab stays hidden before its return reads the edges again: the browser may have
+ * throttled the realtime connection meanwhile, so a longer absence cannot be trusted to have
+ * delivered every notice. A shorter one (switching windows) reads nothing.
+ *
+ * @type {number}
+ */
+const DEPENDENCY_AWAY_REFRESH_MS: number = 30_000;
 
 /**
  * Function affectsDependencies
@@ -217,6 +231,31 @@ function affectsDependencies(notice: RealtimeChange, listId: string): boolean {
     'changed' in data &&
     Array.isArray(data.changed) &&
     data.changed.includes('dependencies')
+  );
+}
+
+/**
+ * Function longReturns
+ *
+ * @description
+ * Emits when the tab becomes visible again after being hidden for `DEPENDENCY_AWAY_REFRESH_MS` or
+ * more, or when no hiding was seen.
+ *
+ * @param {Document} document - The page's document.
+ * @returns {Observable<Event>} The qualifying `visibilitychange` events.
+ */
+function longReturns(document: Document): Observable<Event> {
+  let hiddenAt: number | null = null;
+  return fromEvent(document, 'visibilitychange').pipe(
+    filter((): boolean => {
+      if (document.visibilityState !== 'visible') {
+        hiddenAt ??= Date.now();
+        return false;
+      }
+      const away: number = hiddenAt === null ? Infinity : Date.now() - hiddenAt;
+      hiddenAt = null;
+      return away >= DEPENDENCY_AWAY_REFRESH_MS;
+    }),
   );
 }
 
@@ -391,7 +430,7 @@ export interface GanttViewStoreInstance {
    * Method setShowDependencies
    *
    * @description
-   * Shows or hides the lines without rereading the list.
+   * Shows or hides the lines. Hiding stops the read and drops its edges; showing starts one read.
    *
    * @param {boolean} showDependencies - Whether to draw the arrows.
    */
@@ -401,7 +440,8 @@ export interface GanttViewStoreInstance {
    * Method refreshDependencies
    *
    * @description
-   * Retries the current secondary read or queues a refresh behind an in-flight one.
+   * Retries the current secondary read, supersedes a reload in flight or queues a refresh behind
+   * the first one; nothing while the dependencies are hidden.
    */
   refreshDependencies(): void;
 
@@ -543,7 +583,7 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
       const scope: Signal<DependencyScope | undefined> = computed(
         (): DependencyScope | undefined => {
           const listId: string | null = store._listId();
-          return listId === null
+          return listId === null || !store.showDependencies()
             ? undefined
             : { listId, organizationId: workspace.organization().id };
         },
@@ -624,11 +664,9 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
                 : EMPTY;
               return merge(
                 notices,
-                opener.closed,
+                opener.dependenciesChanged,
                 opener.changed,
-                fromEvent(document, 'visibilitychange').pipe(
-                  filter((): boolean => document.visibilityState === 'visible'),
-                ),
+                longReturns(document),
               ).pipe(auditTime(DEPENDENCY_REFRESH_WINDOW_MS));
             }),
             tap(refreshDependencies),
@@ -696,7 +734,10 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
  * shown (null for the scale's period around `today`, the local day read again by `Today` and each
  * scale change, so a view left open past midnight moves on), the folded groups of each grouping
  * (`Cancelled` by status until the user unfolds it), the subtasks the user folded or unfolded,
- * the current list's dependencies and whether their arrows are shown.
+ * the current list's dependencies and whether their arrows are shown. The dependencies are read
+ * only while shown and again, once per burst, on a relevant notice, a dependency write or an
+ * `Undo` of the task detail, and the return of a tab hidden for a while; the detail's closing
+ * alone reads nothing.
  * Nothing is saved: leaving the view forgets it, as in the mockup. The tasks come from
  * `ListTasksStore`.
  *

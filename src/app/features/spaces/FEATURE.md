@@ -259,10 +259,26 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
   The brick draws only links between scheduled tasks with bars in the visible range, including
   milestones, and marks overlapping schedules while the blocking task is open. The chart applies
   Task's `isClosedStatus` rule to the displayed status, including pending changes. A done or
-  cancelled blocker keeps its link and skips the warning. A reload follows relevant task
-  and list notices, the task detail closing or confirming a change, and the tab becoming visible
-  again. If the read fails, the chart stays usable and its dependency warning offers a separate
-  `Retry`. A read stopped after 50 pages says that only part of the list's dependencies are shown.
+  cancelled blocker keeps its link and skips the warning. If the read fails, the chart stays
+  usable and its dependency warning offers a separate `Retry`. A read stopped after 50 pages says
+  that only part of the list's dependencies are shown. Read rules (`GanttViewStore`):
+  - No read runs while `Hide dependencies` is on (the toggle and the chart menu); hiding aborts
+    the read in flight and drops its edges, and showing them reads once, so a toggle never
+    leaves edges older than the moment they were shown.
+  - While shown, a read starts on a list notice that can touch the edges (`list.tasks-changed.v1`
+    of the list, `task.updated.v1` with `dependencies` among the changed fields), on
+    `TaskDetailOpener.dependenciesChanged` (the detail confirmed the add or removal of a
+    dependency: `TaskPropertiesStore`) and on `TaskDetailOpener.changed` (an `Undo` restored a
+    task). A task detail closing without one of those reads nothing: the chart shows the edges
+    only between rows it has, so a status, field, move, archive or deletion changes no edge.
+  - The tab returning to the foreground reads once when it was hidden for 30 s or more (the
+    realtime connection may have been throttled meanwhile); a shorter absence reads nothing.
+  - The triggers share one 1 s window (`auditTime`): a burst of notices, writes and a tab return
+    gives one read, started when the window ends.
+  - One read runs at a time. A trigger during a read queues a single new read for when it
+    settles (a request issued after the change cannot be older than it); a read left behind by
+    another list or organization, or by hiding the dependencies, is aborted and its late answer
+    is dropped, so an older answer never replaces a newer one.
 - Empty: a read without a task keeps the grid down to the chart's bottom and centres the
   `ganttEmpty` template over it (`cw-timeline`'s `emptyTemplate`, a mockup-style `cw-empty`):
   `No task matches the search or the filters.` and `Clear filters` (search, filters and
