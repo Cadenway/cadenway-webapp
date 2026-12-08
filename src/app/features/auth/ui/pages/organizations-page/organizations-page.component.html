@@ -32,12 +32,12 @@
 
     @if (createdNotice(); as notice) {
       <cw-alert role="status" data-testid="created-not-opened">
-        <cw-alert-description>
-          {{ notice }}
-          @if (createdLogoNotice(); as logoNotice) {
-            {{ logoNotice }}
-          }
-        </cw-alert-description>
+        <cw-alert-description>{{ notice }}</cw-alert-description>
+      </cw-alert>
+    }
+    @if (createdLogoNotice(); as logoNotice) {
+      <cw-alert role="status" data-testid="created-logo-lost">
+        <cw-alert-description>{{ logoNotice }}</cw-alert-description>
       </cw-alert>
     }
     @if (signOutFailed()) {
@@ -106,7 +106,7 @@
                 variant="ghost"
                 size="sm"
                 [disabled]="store.pendingId() !== null"
-                (click)="refuse(item)"
+                (click)="store.refuse(item)"
                 i18n="@@auth.organizations.refuse"
               >
                 Refuse
@@ -118,7 +118,7 @@
                 size="sm"
                 [disabled]="store.pendingId() !== null"
                 [loading]="store.pendingId() === item.id"
-                (click)="accept(item)"
+                (click)="store.accept(item)"
                 i18n="@@auth.organizations.accept"
               >
                 Accept
@@ -264,7 +264,7 @@
           variant="ghost"
           size="xs"
           class="text-foreground"
-          (click)="undoRefuse()"
+          (click)="store.undoRefuse()"
         >
           <ng-icon name="phosphorArrowCounterClockwiseBold" aria-hidden="true" />
           <span i18n="@@auth.undo">Undo</span>
@@ -285,7 +285,7 @@
           <li>
             <ng-container
               [ngTemplateOutlet]="organizationRow"
-              [ngTemplateOutletContext]="{ $implicit: recovered.organization }"
+              [ngTemplateOutletContext]="{ $implicit: recovered }"
             />
           </li>
         </ul>
@@ -374,6 +374,22 @@
           >
             {{ notice.text }}
           </p>
+        }
+        @if (noOrganization()) {
+          <cw-empty class="rounded-lg border border-border" data-testid="no-organization">
+            <cw-empty-header>
+              <cw-empty-media>
+                <ng-icon name="phosphorBuildingsBold" aria-hidden="true" />
+              </cw-empty-media>
+              <cw-empty-title i18n="@@auth.organizations.empty-title"
+                >No organization yet</cw-empty-title
+              >
+              <cw-empty-description i18n="@@auth.organizations.empty-text"
+                >Create your organization to get started, or accept an invitation to join
+                one.</cw-empty-description
+              >
+            </cw-empty-header>
+          </cw-empty>
         }
         <ul class="flex flex-col gap-1">
           @for (organization of store.choices(); track organization.id) {

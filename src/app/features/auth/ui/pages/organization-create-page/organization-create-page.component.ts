@@ -55,6 +55,7 @@ import {
   type CreatedOrganizationRecovery,
   createdOrganizationState,
   storedCreatedOrganization,
+  storedLostLogo,
 } from '../../../utils/created-organization/created-organization.util';
 import { serverError } from '../../../utils/form-focus/form-focus.util';
 import { slugFromName } from '../../../utils/slug/slug.util';
@@ -189,8 +190,10 @@ interface CreateModel {
  * `notice=logo-upload-failed`, added to the query the destination already has, which the home
  * screen explains. When the organization was created but the session could not move to it,
  * `/organizations` opens with the created organization in the navigation state, so the chooser
- * offers it instead of sending the person back here; the tab also keeps it for the signed-in
- * account (`AuthStorageService`), so a reload or a later visit of the chooser still offers it.
+ * offers it instead of sending the person back here; the tab also keeps it, and its lost logo,
+ * for the signed-in account (`AuthStorageService`), so a reload or a later visit of the chooser
+ * still offers it. While the creation request runs, `My organizations` is disabled and the
+ * route's `canDeactivate` guard refuses to leave the page.
  */
 @Component({
   selector: 'cw-organization-create-page',
@@ -931,8 +934,12 @@ export class OrganizationCreatePage {
           };
           const accountId: string | undefined = this.flow.account()?.id;
           if (accountId !== undefined) {
+            const now: number = Date.now();
             this.authStorage.keepCreatedOrganization(
-              storedCreatedOrganization(recovery, accountId, Date.now()),
+              storedCreatedOrganization(recovery.organization, accountId, now),
+            );
+            this.authStorage.keepLostLogo(
+              recovery.logoLost ? storedLostLogo(recovery.organization, accountId, now) : null,
             );
           }
           await this.open(

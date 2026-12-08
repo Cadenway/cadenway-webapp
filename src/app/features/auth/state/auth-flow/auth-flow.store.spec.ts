@@ -370,6 +370,40 @@ describe('AuthFlowStore', () => {
     expect(store.signUpEmail()).toBeNull();
   });
 
+  it('opens the first organization form after a verified sign-up, unless an invitation waits', async () => {
+    const listReceivedInvitations: Mock = vi
+      .fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: 'invitation-lumen' }])
+      .mockRejectedValueOnce(problem(503, 'upstream.unavailable'));
+    const store: AuthFlowStore = setup(
+      {
+        signUp: () => Promise.resolve(),
+        verifySignUp: () => Promise.resolve(camille),
+        signInWithPassword: () => Promise.resolve({ kind: 'signed-in', account: camille }),
+      },
+      {
+        current: vi.fn().mockRejectedValue(problem(403, 'organization.not-selected')),
+        listReceivedInvitations,
+      },
+    );
+    const verified: () => Promise<SessionResult> = async (): Promise<SessionResult> => {
+      await store.signUp({ name: camille.name, email: camille.email, password: 'long-password-1' });
+      return store.verifySignUp('123456');
+    };
+
+    await expect(verified()).resolves.toEqual({
+      kind: 'signed-in',
+      destination: '/organizations/new?first=true',
+    });
+    await expect(verified()).resolves.toMatchObject({ destination: '/organizations' });
+    await expect(verified()).resolves.toMatchObject({ destination: '/organizations' });
+    await expect(store.signInWithPassword(camille.email, 'secret')).resolves.toMatchObject({
+      destination: '/organizations',
+    });
+    expect(listReceivedInvitations).toHaveBeenCalledTimes(3);
+  });
+
   it('forgets the flow once the session is closed', async () => {
     const store: AuthFlowStore = setup({
       signOut: () => Promise.resolve(),

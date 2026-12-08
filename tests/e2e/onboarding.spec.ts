@@ -599,7 +599,10 @@ test('a new organization opens the assistant, which provisions the space and sho
   const gateway = await stubGateway(page, { creating: true, holdFirstDraft: true });
 
   await page.goto('organizations');
-  await expect(page).toHaveURL(/\/organizations\/new\?first=true$/);
+  await expect(page.getByText('No organization yet')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Create an organization' })).toBeVisible();
+  await expect(page).toHaveURL(/\/organizations$/);
+  await page.goto('organizations/new?first=true');
   await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'My organizations' })).toHaveCount(0);
   const header = page.getByRole('banner');

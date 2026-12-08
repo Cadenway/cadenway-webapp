@@ -7,6 +7,7 @@ import { provideAuthLayoutSlots } from '@layouts/auth-layout/providers';
 
 import { provideCadenwayUiLabels } from '@core/ui-labels';
 
+import { leaveWhenCreationSettled } from './http/guards/creation-pending/creation-pending.guard';
 import { openInvitation } from './http/guards/invitation/invitation.guard';
 import { requireSession } from './http/guards/session/session.guard';
 import {
@@ -90,6 +91,7 @@ export const AUTH_ROUTES: Routes = [
             path: '',
             title: $localize`:@@auth.organization-create.title:Organizations`,
             canActivate: [requireSession],
+            canDeactivate: [leaveWhenCreationSettled],
             loadComponent: async (): Promise<Type<unknown>> =>
               (
                 await import('./ui/pages/organization-create-page/organization-create-page.component')

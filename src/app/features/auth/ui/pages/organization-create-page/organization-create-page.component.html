@@ -8,6 +8,8 @@
           size="sm"
           class="-ml-2 self-start text-muted-foreground hover:text-foreground"
           routerLink="/organizations"
+          [disabled]="store.creating()"
+          data-testid="creation-back"
         >
           <ng-icon name="phosphorArrowLeftBold" aria-hidden="true" />
           <span i18n="@@auth.organization-create.back">My organizations</span>

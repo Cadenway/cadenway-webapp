@@ -119,24 +119,57 @@ export function createdOrganizationOf(state: unknown): CreatedOrganizationRecove
  * Constant CREATED_ORGANIZATION_LIFETIME_MS
  *
  * @description
- * How long a stored recovery is offered after the creation: 24 hours. An older record is ignored
- * and forgotten; by then the organizations read has long listed the organization, or never will.
+ * How long a stored record of a creation (its recovery, its lost logo) is used: 24 hours. An older
+ * record is ignored and forgotten; by then the organizations read has long listed the
+ * organization, or never will.
  *
  * @type {number}
  */
 export const CREATED_ORGANIZATION_LIFETIME_MS: number = 24 * 60 * 60 * 1000;
 
 /**
- * Type StoredCreatedOrganization
+ * Type StoredForAccount
  *
  * @description
- * What a stored recovery record says for the signed-in account: its recovery, `foreign` when it
- * belongs to another account (ignored, left for its owner), or `stale` when it is unreadable or
+ * What a stored record of a creation says for the signed-in account: its content, `foreign` when
+ * it belongs to another account (ignored, left for its owner), or `stale` when it is unreadable or
  * expired (to forget).
  *
- * @type {CreatedOrganizationRecovery | 'foreign' | 'stale'}
+ * @type {T | 'foreign' | 'stale'}
  */
-export type StoredCreatedOrganization = CreatedOrganizationRecovery | 'foreign' | 'stale';
+export type StoredForAccount<T> = T | 'foreign' | 'stale';
+
+/**
+ * Interface LostLogo
+ *
+ * @description
+ * An organization created with a chosen logo that could not be uploaded, as the chooser names it.
+ */
+export interface LostLogo {
+  // #region Properties
+  /**
+   * Property organizationId
+   *
+   * @description
+   * The created organization.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly organizationId: string;
+
+  /**
+   * Property name
+   *
+   * @description
+   * Its name.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly name: string;
+  // #endregion
+}
 
 /**
  * Function storedCreatedOrganization
@@ -144,24 +177,23 @@ export type StoredCreatedOrganization = CreatedOrganizationRecovery | 'foreign' 
  * @description
  * The record kept in the tab's `sessionStorage` for a creation whose session switch failed, so
  * that a reload or a later visit of the chooser still offers the organization: the account it
- * belongs to, when it was created, whether its logo was lost and the organization's own fields
- * the chooser row needs to show and open it. Never the logo file, never personal data.
+ * belongs to, when it was created and the organization's own fields the chooser row needs to show
+ * and open it. Never personal data.
  *
- * @param {CreatedOrganizationRecovery} recovery - The created organization and its logo flag.
+ * @param {OrganizationChoice} organization - The created organization.
  * @param {string} accountId - The signed-in account that created it.
  * @param {number} createdAt - Creation time, in milliseconds since the epoch.
  * @returns {string} The record to store.
  */
 export function storedCreatedOrganization(
-  recovery: CreatedOrganizationRecovery,
+  organization: OrganizationChoice,
   accountId: string,
   createdAt: number,
 ): string {
-  const { id, name, slug, role, memberCount, plan }: OrganizationChoice = recovery.organization;
+  const { id, name, slug, role, memberCount, plan }: OrganizationChoice = organization;
   return JSON.stringify({
     accountId,
     createdAt,
-    logoLost: recovery.logoLost,
     organization: { id, name, slug, role, memberCount, plan },
   });
 }
@@ -170,20 +202,94 @@ export function storedCreatedOrganization(
  * Function readStoredCreatedOrganization
  *
  * @description
- * Reads a stored recovery record for the signed-in account. Storage comes back from the browser
- * and is checked like any other input; a record of another account is `foreign`, an unreadable
- * record or one older than `CREATED_ORGANIZATION_LIFETIME_MS` (or dated in the future) is `stale`.
+ * Reads a stored recovery record for the signed-in account (see `readForAccount`).
  *
  * @param {string} stored - The stored record.
  * @param {string} accountId - The signed-in account.
  * @param {number} now - Current time, in milliseconds since the epoch.
- * @returns {StoredCreatedOrganization} What the record says for that account.
+ * @returns {StoredForAccount<OrganizationChoice>} The organization, `foreign` or `stale`.
  */
 export function readStoredCreatedOrganization(
   stored: string,
   accountId: string,
   now: number,
-): StoredCreatedOrganization {
+): StoredForAccount<OrganizationChoice> {
+  const record: StoredForAccount<Record<string, unknown>> = readForAccount(stored, accountId, now);
+  if (typeof record === 'string') return record;
+  return organizationChoiceOf(record['organization']) ?? 'stale';
+}
+
+/**
+ * Function storedLostLogo
+ *
+ * @description
+ * The record kept in the tab's `sessionStorage` when a logo chosen for a created organization
+ * could not be uploaded: the account it belongs to, when it was created and the organization's id
+ * and name. Kept apart from the recovery, so that the notice outlives the recovery row until the
+ * chooser has shown it once. Never the logo file.
+ *
+ * @param {OrganizationChoice} organization - The created organization.
+ * @param {string} accountId - The signed-in account that created it.
+ * @param {number} createdAt - Creation time, in milliseconds since the epoch.
+ * @returns {string} The record to store.
+ */
+export function storedLostLogo(
+  organization: OrganizationChoice,
+  accountId: string,
+  createdAt: number,
+): string {
+  return JSON.stringify({
+    accountId,
+    createdAt,
+    organizationId: organization.id,
+    name: organization.name,
+  });
+}
+
+/**
+ * Function readStoredLostLogo
+ *
+ * @description
+ * Reads a stored lost logo record for the signed-in account (see `readForAccount`).
+ *
+ * @param {string} stored - The stored record.
+ * @param {string} accountId - The signed-in account.
+ * @param {number} now - Current time, in milliseconds since the epoch.
+ * @returns {StoredForAccount<LostLogo>} The organization whose logo was lost, `foreign` or `stale`.
+ */
+export function readStoredLostLogo(
+  stored: string,
+  accountId: string,
+  now: number,
+): StoredForAccount<LostLogo> {
+  const record: StoredForAccount<Record<string, unknown>> = readForAccount(stored, accountId, now);
+  if (typeof record === 'string') return record;
+  const organizationId: unknown = record['organizationId'];
+  const name: unknown = record['name'];
+  return typeof organizationId === 'string' && organizationId !== '' && typeof name === 'string'
+    ? { organizationId, name }
+    : 'stale';
+}
+
+/**
+ * Function readForAccount
+ *
+ * @description
+ * Parses a stored record of a creation for the signed-in account. Storage comes back from the
+ * browser and is checked like any other input: an unreadable record, or one older than
+ * `CREATED_ORGANIZATION_LIFETIME_MS` or dated in the future, is `stale`; a record of another
+ * account is `foreign`.
+ *
+ * @param {string} stored - The stored record.
+ * @param {string} accountId - The signed-in account.
+ * @param {number} now - Current time, in milliseconds since the epoch.
+ * @returns {StoredForAccount<Record<string, unknown>>} The record's fields, `foreign` or `stale`.
+ */
+function readForAccount(
+  stored: string,
+  accountId: string,
+  now: number,
+): StoredForAccount<Record<string, unknown>> {
   let value: unknown;
   try {
     value = JSON.parse(stored);
@@ -193,17 +299,9 @@ export function readStoredCreatedOrganization(
   if (typeof value !== 'object' || value === null) return 'stale';
   const record: Record<string, unknown> = value as Record<string, unknown>;
   const createdAt: unknown = record['createdAt'];
-  const organization: OrganizationChoice | null = organizationChoiceOf(record['organization']);
-  if (
-    typeof record['accountId'] !== 'string' ||
-    typeof createdAt !== 'number' ||
-    organization === null
-  ) {
-    return 'stale';
-  }
+  if (typeof record['accountId'] !== 'string' || typeof createdAt !== 'number') return 'stale';
   if (createdAt > now || now - createdAt >= CREATED_ORGANIZATION_LIFETIME_MS) return 'stale';
-  if (record['accountId'] !== accountId) return 'foreign';
-  return { organization, logoLost: record['logoLost'] === true };
+  return record['accountId'] === accountId ? record : 'foreign';
 }
 
 /**

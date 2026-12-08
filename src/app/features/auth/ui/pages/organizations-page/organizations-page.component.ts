@@ -142,8 +142,9 @@ interface DeletionNotice {
  * invitations addressed to it (`Accept`, `Refuse` with `Undo`), its organizations, `Create an
  * organization` and `Sign out`. Choosing an organization moves the session to it and
  * opens `/<slug>`. An invitation named by `?invitation=` stands out. A failed list shows
- * `This page could not be loaded` with `Retry`; a lost session returns to `/login`.
- * A confirmed empty chooser opens the first organization form.
+ * `This page could not be loaded` with `Retry`; a lost session returns to `/login`. An
+ * account without organizations sees `No organization yet` above `Create an organization`: the
+ * chooser never opens the creation on its own (a new account goes there from its sign-up).
  *
  * An organization the person owns whose deletion is scheduled (its `deletion`, or listed by
  * `GET /v1/me/organization-deletions`) cannot be opened: its row says `Deletion scheduled for
@@ -280,7 +281,7 @@ export class OrganizationsPage {
    * @readonly
    */
   protected readonly createdNotice: Signal<string | null> = computed((): string | null => {
-    const name: string | undefined = this.store.recovery()?.organization.name;
+    const name: string | undefined = this.store.recovery()?.name;
     return name === undefined
       ? null
       : $localize`:@@auth.organizations.created-not-opened:${name}:name: was created but could not be opened yet. Open it below to continue.`;
@@ -290,30 +291,37 @@ export class OrganizationsPage {
    * Property createdLogoNotice
    *
    * @description
-   * Says that the logo chosen for the created organization was not saved, while it is offered
-   * as the recovery, or null.
+   * Says that the logo chosen for a created organization was not saved, or null. It does not
+   * depend on the recovery: it shows even when the organization is already listed, during the
+   * first visit of the chooser that shows it (the stored record is then forgotten).
    *
    * @type {Signal<string | null>}
    * @readonly
    */
-  protected readonly createdLogoNotice: Signal<string | null> = computed((): string | null =>
-    this.store.recovery()?.logoLost === true
-      ? $localize`:@@auth.organizations.created-logo-lost:Its logo was not saved: you can add it later from the organization settings.`
-      : null,
-  );
+  protected readonly createdLogoNotice: Signal<string | null> = computed((): string | null => {
+    const name: string | undefined = this.store.lostLogo()?.name;
+    return name === undefined
+      ? null
+      : $localize`:@@auth.organizations.created-logo-lost:The logo of ${name}:name: was not saved: you can add it later from the organization settings.`;
+  });
 
   /**
-   * Property checkedFirstOrganization
+   * Property noOrganization
    *
    * @description
-   * Whether the first organization redirect is decided. It is decided at most once, from the
-   * initial reads only (a `Retry` of a failed read still counts as one). Any chooser action
-   * (`settleFirstOrganization`) decides it against the redirect, even before the reads arrive, so
-   * that the action's feedback (an `Undo`, a notice, a failure alert) stays on the chooser.
+   * Whether a successful read shows no organization at all (none listed, no pending deletion, no
+   * recovery), which the chooser says above `Create an organization`.
    *
-   * @type {boolean}
+   * @type {Signal<boolean>}
+   * @readonly
    */
-  private checkedFirstOrganization: boolean = false;
+  protected readonly noOrganization: Signal<boolean> = computed(
+    (): boolean =>
+      this.store.organizations.hasValue() &&
+      this.store.choices().length === 0 &&
+      this.store.recovery() === null &&
+      this.scheduledOnly().length === 0,
+  );
 
   /**
    * Property signingOut
@@ -526,24 +534,24 @@ export class OrganizationsPage {
    * Constructor
    *
    * @description
-   * Returns to `/login` when the session is gone, or opens creation when the chooser is empty,
-   * unless an organization just created is offered as the recovery (handed over now, or kept by
-   * the tab for the signed-in account), which also cancels that redirect.
+   * Offers an organization just created (handed over now, or kept by the tab for the signed-in
+   * account) and says once that its logo was lost, then returns to `/login` when the session is
+   * gone. The chooser never opens the creation on its own.
    *
    * @constructor
    */
   public constructor() {
     this.store.restoreCreated(this.flow.account()?.id ?? null, this.handedOver);
-    if (this.store.recovery() !== null) this.settleFirstOrganization();
-    if (this.handedOver !== null) {
-      afterNextRender(() => {
+    afterNextRender(() => {
+      if (this.handedOver !== null) {
         this.location.replaceState(
           this.location.path(),
           '',
           withoutCreatedOrganization(this.location.getState()),
         );
-      });
-    }
+      }
+      if (this.store.lostLogo() !== null) this.store.acknowledgeLostLogo();
+    });
     effect(() => {
       if (
         this.store.loadProblem()?.status === 401 ||
@@ -553,31 +561,8 @@ export class OrganizationsPage {
         void this.router.navigateByUrl('/login', { replaceUrl: true });
       }
     });
-    effect(() => {
-      if (
-        this.checkedFirstOrganization ||
-        !this.store.organizations.hasValue() ||
-        !this.store.invitations.hasValue() ||
-        !this.transfers.transfers.hasValue() ||
-        !this.deletions.deletions.hasValue()
-      ) {
-        return;
-      }
-
-      this.checkedFirstOrganization = true;
-      if (
-        this.invitation() === undefined &&
-        this.store.choices().length === 0 &&
-        this.store.pendingInvitations().length === 0 &&
-        this.transfers.pending().length === 0 &&
-        this.deletions.listed().length === 0
-      ) {
-        void this.router.navigateByUrl('/organizations/new?first=true', { replaceUrl: true });
-      }
-    });
   }
   // #endregion
-
   // #region Methods
   /**
    * Method plan
@@ -615,7 +600,6 @@ export class OrganizationsPage {
    * @returns {Promise<void>} Resolves once handled.
    */
   protected async choose(organization: OrganizationChoice): Promise<void> {
-    this.settleFirstOrganization();
     const destination: string | null = await this.store.choose(organization);
     if (destination !== null && !this.destroyRef.destroyed) {
       await this.router.navigateByUrl(destination, { replaceUrl: true });
@@ -661,7 +645,6 @@ export class OrganizationsPage {
     organizationId: string,
     organization: string,
   ): Promise<void> {
-    this.settleFirstOrganization();
     this.deletionNotice.set(null);
     const outcome: DeletionCancellation = await this.deletions.cancel(deletion.id, organizationId);
     if (this.destroyRef.destroyed) return;
@@ -721,7 +704,7 @@ export class OrganizationsPage {
    */
   protected isNew(organization: OrganizationChoice): boolean {
     return (
-      this.store.recovery()?.organization.id === organization.id ||
+      this.store.recovery()?.id === organization.id ||
       this.store.joined().some((item: OrganizationChoice) => item.id === organization.id)
     );
   }
@@ -774,7 +757,6 @@ export class OrganizationsPage {
     transfer: ReceivedOwnershipTransfer,
     accept: boolean,
   ): Promise<void> {
-    this.settleFirstOrganization();
     this.transferNotice.set(null);
     const answer: ReceivedTransferAnswer = accept
       ? await this.transfers.accept(transfer)
@@ -840,15 +822,12 @@ export class OrganizationsPage {
    *
    * @description
    * Closes the session, then forgets the person's device data and opens `/logged-out` through
-   * `SignOut.leaveLocally()`, even when the chooser closed meanwhile. Starting a sign-out abandons
-   * the first organization redirect, so empty reads that arrive while it runs, or after it fails,
-   * keep the person on the chooser with the failure alert.
+   * `SignOut.leaveLocally()`, even when the chooser closed meanwhile.
    *
    * @returns {Promise<void>} Resolves once handled.
    */
   protected async signOut(): Promise<void> {
     if (this.signingOut()) return;
-    this.settleFirstOrganization();
     this.signingOut.set(true);
     this.signOutFailed.set(false);
     const result: StepResult = await this.flow.signOut();
@@ -858,55 +837,6 @@ export class OrganizationsPage {
       return;
     }
     await this.signedOut.leaveLocally();
-  }
-
-  /**
-   * Method accept
-   *
-   * @description
-   * Accepts an invitation; as a chooser action, it cancels the first organization redirect.
-   *
-   * @param {ReceivedInvitation} invitation - The invitation.
-   * @returns {Promise<void>} Resolves once the store settled it.
-   */
-  protected async accept(invitation: ReceivedInvitation): Promise<void> {
-    this.settleFirstOrganization();
-    await this.store.accept(invitation);
-  }
-
-  /**
-   * Method refuse
-   *
-   * @description
-   * Refuses an invitation with its `Undo`; as a chooser action, it cancels the first organization
-   * redirect, so the refused invitation's `Undo` stays even when the chooser then looks empty.
-   *
-   * @param {ReceivedInvitation} invitation - The invitation.
-   */
-  protected refuse(invitation: ReceivedInvitation): void {
-    this.settleFirstOrganization();
-    this.store.refuse(invitation);
-  }
-
-  /**
-   * Method undoRefuse
-   *
-   * @description
-   * Restores the invitation refused last.
-   */
-  protected undoRefuse(): void {
-    this.settleFirstOrganization();
-    this.store.undoRefuse();
-  }
-
-  /**
-   * Method settleFirstOrganization
-   *
-   * @description
-   * Decides the first organization redirect against it: called when any chooser action starts.
-   */
-  private settleFirstOrganization(): void {
-    this.checkedFirstOrganization = true;
   }
   // #endregion
 }

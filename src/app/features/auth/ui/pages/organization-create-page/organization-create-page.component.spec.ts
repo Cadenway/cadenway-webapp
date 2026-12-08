@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { signal, type WritableSignal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
@@ -358,7 +358,6 @@ describe('OrganizationCreatePage', () => {
         {
           accountId: 'user-camille',
           createdAt: Date.UTC(2026, 11, 8, 9, 0),
-          logoLost: withLogo,
           organization: {
             id: 'org-studio',
             name: 'Studio Nord',
@@ -369,10 +368,36 @@ describe('OrganizationCreatePage', () => {
           },
         },
       );
+      expect(JSON.parse(sessionStorage.getItem('cadenway-created-logo-lost') ?? 'null')).toEqual(
+        withLogo
+          ? {
+              accountId: 'user-camille',
+              createdAt: Date.UTC(2026, 11, 8, 9, 0),
+              organizationId: 'org-studio',
+              name: 'Studio Nord',
+            }
+          : null,
+      );
     }
     sessionStorage.clear();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('disables My organizations while the creation request runs', async () => {
+    const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+      { ok: true, destination: '/studio-nord', logoFailed: false },
+      'Studio Nord',
+    );
+    const back: HTMLAnchorElement | null = host.querySelector('[data-testid="creation-back"]');
+    expect(back?.getAttribute('aria-disabled')).toBeNull();
+
+    (
+      TestBed.inject(OrganizationCreateStore) as unknown as { creating: WritableSignal<boolean> }
+    ).creating.set(true);
+    await fixture.whenStable();
+    expect(back?.getAttribute('aria-disabled')).toBe('true');
+    expect(back?.getAttribute('tabindex')).toBe('-1');
   });
 
   it('adds and removes invitations and completes a domain from the current list', async () => {

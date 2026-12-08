@@ -10,6 +10,7 @@ import type {
 import {
   CREATED_ORGANIZATION_LIFETIME_MS,
   storedCreatedOrganization,
+  storedLostLogo,
 } from '../../utils/created-organization/created-organization.util';
 import { OrganizationChoiceStore } from './organization-choice.store';
 
@@ -22,6 +23,16 @@ import { OrganizationChoiceStore } from './organization-choice.store';
  * @type {string}
  */
 const CREATED_KEY: string = 'cadenway-created-organization';
+
+/**
+ * Constant LOGO_KEY
+ *
+ * @description
+ * The tab storage key of a created organization whose chosen logo was lost.
+ *
+ * @type {string}
+ */
+const LOGO_KEY: string = 'cadenway-created-logo-lost';
 
 /**
  * Constant NOW
@@ -238,15 +249,13 @@ describe('OrganizationChoiceStore', () => {
 
     sessionStorage.setItem(
       CREATED_KEY,
-      storedCreatedOrganization(
-        { organization: lumen, logoLost: true },
-        'user-camille',
-        NOW - 60_000,
-      ),
+      storedCreatedOrganization(lumen, 'user-camille', NOW - 60_000),
     );
+    sessionStorage.setItem(LOGO_KEY, storedLostLogo(lumen, 'user-camille', NOW - 60_000));
     store.restoreCreated('user-camille', null);
     TestBed.tick();
-    expect(store.recovery()).toEqual({ organization: lumen, logoLost: true });
+    expect(store.recovery()).toEqual(lumen);
+    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
     expect(store.choices()).toEqual([atelierNord]);
     expect(store.joined()).toEqual([]);
     await expect(store.choose(lumen)).resolves.toBe('/lumen');
@@ -258,27 +267,30 @@ describe('OrganizationChoiceStore', () => {
     expect(store.recovery()).toBeNull();
     expect(store.choices()).toEqual([scheduledLumen, atelierNord]);
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
+    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(sessionStorage.getItem(LOGO_KEY)).not.toBeNull();
+    store.acknowledgeLostLogo();
+    expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
+    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
 
     await settle();
     expect(store.loadProblem()).toMatchObject({ status: 503 });
     expect(store.recovery()).toBeNull();
   });
 
-  it('prefers the organization handed over by the creation, kept or not', async () => {
+  it('prefers the organization and the lost logo handed over by the creation', async () => {
     const store: OrganizationChoiceStore = await setup({});
 
-    store.restoreCreated(null, { organization: lumen, logoLost: false });
+    sessionStorage.setItem(LOGO_KEY, storedLostLogo(atelierNord, 'user-camille', NOW - 60_000));
+    store.restoreCreated('user-camille', { organization: lumen, logoLost: true });
 
-    expect(store.recovery()).toEqual({ organization: lumen, logoLost: false });
+    expect(store.recovery()).toEqual(lumen);
+    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
   });
 
   it('ignores the record of another account and forgets an expired one', async () => {
     const store: OrganizationChoiceStore = await setup({});
-    const foreign: string = storedCreatedOrganization(
-      { organization: lumen, logoLost: false },
-      'user-noah',
-      NOW - 60_000,
-    );
+    const foreign: string = storedCreatedOrganization(lumen, 'user-noah', NOW - 60_000);
     sessionStorage.setItem(CREATED_KEY, foreign);
 
     store.restoreCreated('user-camille', null);
@@ -287,15 +299,17 @@ describe('OrganizationChoiceStore', () => {
 
     sessionStorage.setItem(
       CREATED_KEY,
-      storedCreatedOrganization(
-        { organization: lumen, logoLost: false },
-        'user-camille',
-        NOW - CREATED_ORGANIZATION_LIFETIME_MS,
-      ),
+      storedCreatedOrganization(lumen, 'user-camille', NOW - CREATED_ORGANIZATION_LIFETIME_MS),
+    );
+    sessionStorage.setItem(
+      LOGO_KEY,
+      storedLostLogo(lumen, 'user-camille', NOW - CREATED_ORGANIZATION_LIFETIME_MS),
     );
     store.restoreCreated('user-camille', null);
     expect(store.recovery()).toBeNull();
+    expect(store.lostLogo()).toBeNull();
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
+    expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
   });
 
   it('refuses an invitation after 6 seconds unless undone', async () => {

@@ -36,13 +36,15 @@ describe('SignOut', () => {
     });
   });
 
-  it('forgets the organization the tab kept as created but not opened', async () => {
+  it('forgets the organization the tab kept as created but not opened, and its lost logo', async () => {
     sessionStorage.setItem('cadenway-created-organization', '{}');
+    sessionStorage.setItem('cadenway-created-logo-lost', '{}');
     sessionStorage.setItem('cadenway-sign-in-return', '/atelier-nord');
 
     await expect(TestBed.inject(SignOut).run()).resolves.toBe(true);
 
     expect(sessionStorage.getItem('cadenway-created-organization')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-created-logo-lost')).toBeNull();
     expect(sessionStorage.getItem('cadenway-sign-in-return')).toBe('/atelier-nord');
     sessionStorage.clear();
   });

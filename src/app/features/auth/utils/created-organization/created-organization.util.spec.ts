@@ -6,7 +6,9 @@ import {
   createdOrganizationOf,
   createdOrganizationState,
   readStoredCreatedOrganization,
+  readStoredLostLogo,
   storedCreatedOrganization,
+  storedLostLogo,
   withoutCreatedOrganization,
 } from './created-organization.util';
 
@@ -51,21 +53,15 @@ describe('createdOrganizationOf', () => {
 
 describe('readStoredCreatedOrganization', () => {
   const createdAt: number = Date.UTC(2026, 11, 8, 9, 0);
-  const stored: string = storedCreatedOrganization(
-    { organization: studioNord, logoLost: true },
-    'user-camille',
-    createdAt,
-  );
+  const stored: string = storedCreatedOrganization(studioNord, 'user-camille', createdAt);
 
   it('reads back the record of the signed-in account within its lifetime', () => {
-    expect(readStoredCreatedOrganization(stored, 'user-camille', createdAt + 60_000)).toEqual({
-      organization: studioNord,
-      logoLost: true,
-    });
+    expect(readStoredCreatedOrganization(stored, 'user-camille', createdAt + 60_000)).toEqual(
+      studioNord,
+    );
     expect(JSON.parse(stored)).toEqual({
       accountId: 'user-camille',
       createdAt,
-      logoLost: true,
       organization: {
         id: 'org-studio-nord',
         name: 'Studio Nord',
@@ -101,6 +97,28 @@ describe('readStoredCreatedOrganization', () => {
   });
 });
 
+describe('readStoredLostLogo', () => {
+  const createdAt: number = Date.UTC(2026, 11, 8, 9, 0);
+  const stored: string = storedLostLogo(studioNord, 'user-camille', createdAt);
+
+  it('reads back the organization whose logo was lost, for its account and within its lifetime', () => {
+    expect(readStoredLostLogo(stored, 'user-camille', createdAt + 60_000)).toEqual({
+      organizationId: 'org-studio-nord',
+      name: 'Studio Nord',
+    });
+    expect(readStoredLostLogo(stored, 'user-noah', createdAt + 60_000)).toBe('foreign');
+    expect(
+      readStoredLostLogo(stored, 'user-camille', createdAt + CREATED_ORGANIZATION_LIFETIME_MS),
+    ).toBe('stale');
+    expect(
+      readStoredLostLogo(
+        JSON.stringify({ accountId: 'user-camille', createdAt, name: 'Studio Nord' }),
+        'user-camille',
+        createdAt,
+      ),
+    ).toBe('stale');
+  });
+});
 describe('withoutCreatedOrganization', () => {
   it('drops the handed-over organization and keeps the rest of the history state', () => {
     expect(

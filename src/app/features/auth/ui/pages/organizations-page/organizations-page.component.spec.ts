@@ -23,7 +23,9 @@ import { ReceivedTransfersStore } from '../../../state/received-transfers/receiv
 import {
   CREATED_ORGANIZATION_LIFETIME_MS,
   type CreatedOrganizationRecovery,
+  type LostLogo,
   storedCreatedOrganization,
+  storedLostLogo,
 } from '../../../utils/created-organization/created-organization.util';
 import { OrganizationsPage } from './organizations-page.component';
 
@@ -36,6 +38,16 @@ import { OrganizationsPage } from './organizations-page.component';
  * @type {string}
  */
 const CREATED_KEY: string = 'cadenway-created-organization';
+
+/**
+ * Constant LOGO_KEY
+ *
+ * @description
+ * The tab storage key of a created organization whose chosen logo was lost.
+ *
+ * @type {string}
+ */
+const LOGO_KEY: string = 'cadenway-created-logo-lost';
 
 /**
  * Constant atelierNord
@@ -149,7 +161,9 @@ function chooser(): FakeChooser {
       refuse: vi.fn(),
       undoRefuse: vi.fn(),
       recovery: signal(null),
+      lostLogo: signal(null),
       restoreCreated: vi.fn(),
+      acknowledgeLostLogo: vi.fn(),
     },
   };
 }
@@ -267,23 +281,32 @@ async function render(
 }
 
 describe('OrganizationsPage', () => {
-  it('opens first organization creation after a successful empty read', async () => {
+  it('says there is no organization yet after an empty read, with Create, and never opens creation itself', async () => {
     const fake: FakeChooser = chooser();
     fake.store['choices'] = signal([]);
     fake.store['pendingInvitations'] = signal([]);
     fake.loading.set(true);
-    const { fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(fake);
-    expect(navigate).not.toHaveBeenCalled();
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(fake);
+    expect(host.querySelector('[data-testid="no-organization"]')).toBeNull();
 
     fake.loading.set(false);
     fake.loadProblem.set({ status: 503, code: 'upstream.unavailable', remainingAttempts: null });
     await fixture.whenStable();
-    expect(navigate).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="no-organization"]')).toBeNull();
+    expect(host.textContent).toContain('This page could not be loaded');
 
     fake.loadProblem.set(null);
     await fixture.whenStable();
 
-    expect(navigate).toHaveBeenCalledWith('/organizations/new?first=true', { replaceUrl: true });
+    const empty: Element | null = host.querySelector('[data-testid="no-organization"]');
+    expect(empty?.textContent).toContain('No organization yet');
+    expect(empty?.textContent).toContain(
+      'Create your organization to get started, or accept an invitation to join one.',
+    );
+    expect(
+      host.querySelector<HTMLAnchorElement>('a[href="/organizations/new"]')?.textContent,
+    ).toContain('Create an organization');
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('keeps actionable invitations available for an account without organizations', async () => {
@@ -380,19 +403,27 @@ describe('OrganizationsPage', () => {
      *
      * @description
      * Builds a faked chooser whose `restoreCreated` offers the handed-over organization as its
-     * `recovery`, with no organization listed and nothing to answer.
+     * `recovery` and its lost logo as `lostLogo`, with no organization listed and nothing to
+     * answer.
      *
      * @returns {FakeChooser} The fake.
      */
     function recovering(): FakeChooser {
       const fake: FakeChooser = chooser();
-      const recovery: WritableSignal<CreatedOrganizationRecovery | null> = signal(null);
+      const recovery: WritableSignal<OrganizationChoice | null> = signal(null);
+      const lostLogo: WritableSignal<LostLogo | null> = signal(null);
       fake.store['choices'] = signal([]);
       fake.store['pendingInvitations'] = signal([]);
       fake.store['recovery'] = recovery;
+      fake.store['lostLogo'] = lostLogo;
       fake.store['restoreCreated'] = vi.fn(
         (_accountId: string | null, handedOver: CreatedOrganizationRecovery | null): void => {
-          recovery.set(handedOver);
+          recovery.set(handedOver?.organization ?? null);
+          lostLogo.set(
+            handedOver?.logoLost === true
+              ? { organizationId: handedOver.organization.id, name: handedOver.organization.name }
+              : null,
+          );
         },
       );
       return fake;
@@ -490,20 +521,20 @@ describe('OrganizationsPage', () => {
      * Function keep
      *
      * @description
-     * Stores Studio Nord in the tab as created by an account some time ago.
+     * Stores Studio Nord in the tab as created by an account some time ago, its logo lost.
      *
      * @param {string} accountId - The account that created it.
      * @param {number} age - How long ago, in milliseconds.
+     * @param {boolean} [recovering] - Whether its recovery is kept too, not only its lost logo.
      */
-    function keep(accountId: string, age: number): void {
-      sessionStorage.setItem(
-        CREATED_KEY,
-        storedCreatedOrganization(
-          { organization: studioNord, logoLost: true },
-          accountId,
-          Date.now() - age,
-        ),
-      );
+    function keep(accountId: string, age: number, recovering: boolean = true): void {
+      if (recovering) {
+        sessionStorage.setItem(
+          CREATED_KEY,
+          storedCreatedOrganization(studioNord, accountId, Date.now() - age),
+        );
+      }
+      sessionStorage.setItem(LOGO_KEY, storedLostLogo(studioNord, accountId, Date.now() - age));
     }
 
     beforeEach(() => {
@@ -556,7 +587,7 @@ describe('OrganizationsPage', () => {
       expect(notice).toContain(
         'Studio Nord was created but could not be opened yet. Open it below to continue.',
       );
-      expect(notice).not.toContain('logo');
+      expect(host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
       expect(recoveryButton(host)?.textContent).toContain('Studio Nord');
       recoveryButton(host)?.click();
       await fixture.whenStable();
@@ -595,18 +626,40 @@ describe('OrganizationsPage', () => {
       expect(fake.store['reload']).toHaveBeenCalledOnce();
     });
 
-    it('says the chosen logo was not saved and can be added from the settings', async () => {
+    it('says the chosen logo was not saved and can be added from the settings, then marks it seen', async () => {
+      const fake: FakeChooser = recovering();
       const { host }: Awaited<ReturnType<typeof render>> = await render(
-        recovering(),
+        fake,
         undefined,
         undefined,
         undefined,
         { createdOrganization: studioNord, createdLogoLost: true },
       );
 
-      expect(host.querySelector('[data-testid="created-not-opened"]')?.textContent).toContain(
-        'Its logo was not saved: you can add it later from the organization settings.',
+      expect(host.querySelector('[data-testid="created-logo-lost"]')?.textContent).toContain(
+        'The logo of Studio Nord was not saved: you can add it later from the organization settings.',
       );
+      expect(fake.store['acknowledgeLostLogo']).toHaveBeenCalledOnce();
+    });
+
+    it('still says the logo was lost when the list already holds the organization on first load, once', async () => {
+      keep('user-camille', 60_000);
+      const first: ReturnType<typeof renderWithStore> = renderWithStore();
+
+      await first.answer([studioNord]);
+
+      expect(recoveryButton(first.host)).toBeNull();
+      expect(first.host.querySelector('[data-testid="created-not-opened"]')).toBeNull();
+      expect(first.host.querySelector('[data-testid="created-logo-lost"]')?.textContent).toContain(
+        'The logo of Studio Nord was not saved',
+      );
+      expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
+      expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
+
+      TestBed.resetTestingModule();
+      const again: ReturnType<typeof renderWithStore> = renderWithStore();
+      await again.answer([studioNord]);
+      expect(again.host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
     });
 
     it('shows the listed record with its scheduled deletion once read, and forgets the recovery', async () => {
@@ -637,42 +690,46 @@ describe('OrganizationsPage', () => {
       expect(navigate).not.toHaveBeenCalled();
     });
 
-    it('still offers it after a reload before it is listed, without the first organization redirect', async () => {
+    it('still offers it after a reload before it is listed, instead of the empty chooser', async () => {
       keep('user-camille', 60_000);
       const { host, navigate, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
 
       await answer([]);
 
       expect(recoveryButton(host)?.textContent).toContain('Studio Nord');
-      expect(host.querySelector('[data-testid="created-not-opened"]')?.textContent).toContain(
-        'Its logo was not saved',
-      );
+      expect(host.querySelector('[data-testid="created-not-opened"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="no-organization"]')).toBeNull();
       expect(navigate).not.toHaveBeenCalled();
       expect(sessionStorage.getItem(CREATED_KEY)).not.toBeNull();
     });
 
-    it('ignores the organization another account created in this tab', async () => {
+    it('ignores what another account created in this tab', async () => {
       keep('user-noah', 60_000);
       const { host, navigate, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
 
       await answer([]);
 
       expect(recoveryButton(host)).toBeNull();
-      expect(navigate).toHaveBeenCalledWith('/organizations/new?first=true', { replaceUrl: true });
+      expect(host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
+      expect(host.querySelector('[data-testid="no-organization"]')).not.toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
     });
 
-    it('ignores and forgets an expired record', async () => {
+    it('ignores and forgets expired records', async () => {
       keep('user-camille', CREATED_ORGANIZATION_LIFETIME_MS + 60_000);
       const { host, navigate, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
 
       await answer([]);
 
       expect(recoveryButton(host)).toBeNull();
+      expect(host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
       expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
-      expect(navigate).toHaveBeenCalledWith('/organizations/new?first=true', { replaceUrl: true });
+      expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
+      expect(host.querySelector('[data-testid="no-organization"]')).not.toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
     });
   });
-  it('keeps the Undo of the last invitation refused before a slower list arrives empty', async () => {
+  it('refuses an invitation with its Undo, staying on the chooser', async () => {
     const fake: FakeChooser = chooser();
     fake.store['choices'] = signal([]);
     const pendingInvitations: WritableSignal<readonly ReceivedInvitation[]> = signal([invitation]);
@@ -683,20 +740,11 @@ describe('OrganizationsPage', () => {
       pendingInvitations.set([]);
       refused.set(item);
     });
-    const transfersLoaded: WritableSignal<boolean> = signal(false);
-    const transfers: Record<string, unknown> = receivedTransfers([]);
-    transfers['transfers'] = { hasValue: (): boolean => transfersLoaded() };
-    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-      fake,
-      undefined,
-      transfers,
-    );
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(fake);
 
     Array.from(host.querySelectorAll('button'))
       .find((button: HTMLButtonElement) => button.textContent.trim() === 'Refuse')
       ?.click();
-    await fixture.whenStable();
-    transfersLoaded.set(true);
     await fixture.whenStable();
 
     expect(fake.store['refuse']).toHaveBeenCalledWith(invitation);
@@ -709,7 +757,7 @@ describe('OrganizationsPage', () => {
     expect(fake.store['undoRefuse']).toHaveBeenCalledOnce();
   });
 
-  describe('a sign-out started before the empty lists arrive', () => {
+  describe('a sign-out held while the empty lists arrive', () => {
     /**
      * Function pendingSignOut
      *
@@ -760,15 +808,12 @@ describe('OrganizationsPage', () => {
       };
     }
 
-    it('does not open creation and lands on the signed-out screen once the session closes', async () => {
+    it('lands on the signed-out screen once the session closes', async () => {
       const { page, finish }: Awaited<ReturnType<typeof pendingSignOut>> = await pendingSignOut();
 
       await finish(true);
 
-      expect(page.navigate).not.toHaveBeenCalledWith('/organizations/new?first=true', {
-        replaceUrl: true,
-      });
-      expect(page.navigate).toHaveBeenCalledWith('/logged-out?reason=signed-out', {
+      expect(page.navigate).toHaveBeenCalledExactlyOnceWith('/logged-out?reason=signed-out', {
         replaceUrl: true,
       });
     });
