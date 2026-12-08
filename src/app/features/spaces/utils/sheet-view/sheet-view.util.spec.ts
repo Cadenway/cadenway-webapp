@@ -5,6 +5,7 @@ import type { TaskSummary } from '@features/task';
 import type { ListViewPresentation } from '../../models/list-view-config/list-view-config.interface';
 import type { SheetCustomField, SheetRow } from '../../models/sheet-view/sheet-view.interface';
 import {
+  activatedFromCell,
   presentationOfOrder,
   type SheetSortContext,
   sheetOrderOf,
@@ -272,5 +273,28 @@ describe('sheetTotals', () => {
     expect(
       sheetTotals([row('CAD-482', { spentMinutes: 90 }), row('CAD-479')], []).spentMinutes,
     ).toBeNull();
+  });
+});
+
+describe('activatedFromCell', () => {
+  it("accepts only a focus handed from the control's own grid cell", () => {
+    const grid: HTMLElement = document.createElement('div');
+    grid.innerHTML =
+      '<div data-cw-cell tabindex="-1"><button type="button">Status of CAD-482</button></div>' +
+      '<div data-cw-cell tabindex="-1"><button type="button">Priority of CAD-482</button></div>';
+    const cells: HTMLElement[] = Array.from(grid.querySelectorAll<HTMLElement>('[data-cw-cell]'));
+    const statusCell: HTMLElement = cells[0];
+    const priorityCell: HTMLElement = cells[1];
+    const control: HTMLButtonElement | null = statusCell.querySelector('button');
+    if (!control) throw new Error('The editor control is missing.');
+    const focus: (from: EventTarget | null) => FocusEvent = (
+      from: EventTarget | null,
+    ): FocusEvent => new FocusEvent('focus', { relatedTarget: from });
+
+    expect(activatedFromCell(focus(statusCell), control)).toBe(true);
+    expect(activatedFromCell(focus(null), control)).toBe(false);
+    expect(activatedFromCell(focus(priorityCell), control)).toBe(false);
+    expect(activatedFromCell(focus(priorityCell.querySelector('button')), control)).toBe(false);
+    expect(activatedFromCell(focus(statusCell), document.createElement('button'))).toBe(false);
   });
 });

@@ -1,5 +1,4 @@
 import {
-  afterNextRender,
   Component,
   computed,
   DestroyRef,
@@ -23,6 +22,7 @@ import {
 } from '@features/account/ports/account-preferences';
 
 import { todayIso, toLocalDate } from '../../../utils/calendar-date/calendar-date.util';
+import { activatedFromCell } from '../../../utils/sheet-view/sheet-view.util';
 
 /**
  * Component SheetDueEditor
@@ -30,6 +30,13 @@ import { todayIso, toLocalDate } from '../../../utils/calendar-date/calendar-dat
  * @description
  * The sheet's due date editor (`App.dc.html`, `tblPopDue`). It opens the calendar at the cell,
  * selects a local calendar day, and offers Today and Clear. Dismissal cancels the table edit.
+ *
+ * The calendar opens on an explicit request only: the cell's activation (a click, Enter or F2 on
+ * the cell, which hands the focus from the cell to the trigger), or a click, Enter, Space or F2 on
+ * the trigger itself. Reaching the cell by Tab from another editor only focuses the trigger.
+ * Inside the panel the focus follows the document order, Shift + Tab included: the panel renders
+ * inside the cell, so its Tab keys stop there instead of reaching the table, which would move the
+ * edit to another cell. Escape closes the panel and the table returns the focus to the cell.
  */
 @Component({
   selector: 'cw-sheet-due-editor',
@@ -42,6 +49,8 @@ import { todayIso, toLocalDate } from '../../../utils/calendar-date/calendar-dat
       class="h-full w-full text-left text-sm"
       [attr.aria-label]="label()"
       [cwPopoverTrigger]="popover"
+      (focus)="handedOver($event)"
+      (keydown.f2)="requested($event)"
     >
       {{ value() || '—' }}
     </button>
@@ -55,12 +64,8 @@ import { todayIso, toLocalDate } from '../../../utils/calendar-date/calendar-dat
       [ariaLabel]="label()"
       (openChange)="openChanged($event)"
     >
-      <div class="p-2">
-        <button type="button" class="sr-only" cdkFocusInitial (focus)="calendar.focus()">
-          {{ label() }}
-        </button>
+      <div class="p-2" role="presentation" (keydown)="keepTab($event)">
         <cw-calendar
-          #calendar
           [selected]="selected()"
           [locale]="locale"
           [weekStartsOn]="firstDay()"
@@ -219,22 +224,33 @@ export class SheetDueEditor {
   private finished: boolean = false;
   // #endregion
 
-  // #region Constructor
+  // #region Methods
   /**
-   * Constructor
-   * @constructor
+   * Method handedOver
    *
    * @description
-   * Opens the panel when the table creates this editor.
+   * Opens the calendar when the table hands the focus from this editor's cell to its trigger,
+   * which it does only after a click, Enter or F2 on the cell.
+   *
+   * @param {FocusEvent} event - Focus received by the trigger.
    */
-  public constructor() {
-    afterNextRender((): void => {
-      this.popover().toggle(this.trigger().nativeElement);
-    });
+  protected handedOver(event: FocusEvent): void {
+    if (activatedFromCell(event, this.trigger().nativeElement)) this.show();
   }
-  // #endregion
 
-  // #region Methods
+  /**
+   * Method requested
+   *
+   * @description
+   * Opens the calendar on F2, the grid's edit key, pressed on the focused trigger.
+   *
+   * @param {Event} event - The F2 key press.
+   */
+  protected requested(event: Event): void {
+    event.preventDefault();
+    this.show();
+  }
+
   /**
    * Method pick
    *
@@ -270,6 +286,32 @@ export class SheetDueEditor {
    */
   protected openChanged(open: boolean): void {
     if (!open && !this.finished && !this.destroyRef.destroyed) this.cancelled.emit();
+  }
+
+  /**
+   * Method keepTab
+   *
+   * @description
+   * Keeps Tab and Shift + Tab inside the calendar panel: `cw-popover` renders it next to its
+   * trigger, within the table cell, where the table's editor would otherwise take them to move the
+   * edit to the next or previous cell. The browser then moves the focus in document order.
+   *
+   * @param {KeyboardEvent} event - A key pressed in the panel.
+   */
+  protected keepTab(event: KeyboardEvent): void {
+    if (event.key === 'Tab') event.stopPropagation();
+  }
+
+  /**
+   * Method show
+   *
+   * @description
+   * Opens the calendar at the trigger unless it is already open there.
+   */
+  private show(): void {
+    const trigger: HTMLButtonElement = this.trigger().nativeElement;
+    const popover: CwPopover = this.popover();
+    if (!popover.isOpenFrom(trigger)) popover.toggle(trigger);
   }
   // #endregion
 }
