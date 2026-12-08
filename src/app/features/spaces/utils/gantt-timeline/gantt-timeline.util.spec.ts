@@ -5,6 +5,7 @@ import type { TaskSummary } from '@features/task';
 
 import type { GanttTimeline } from '../../models/gantt-timeline/gantt-timeline.interface';
 import type { ListTaskItem } from '../../models/list-tasks/list-tasks.interface';
+import { emptyGroupsShown } from '../list-rows/list-rows.util';
 import {
   addMonths,
   ganttTimelineOf,
@@ -204,7 +205,7 @@ describe('gantt-timeline util', () => {
     expect(timeline.datedCount).toBe(1);
   });
 
-  it('puts each subtask right after its parent when nesting, at most two levels deep', () => {
+  it('nests each subtask under its top-level task, two levels deep, and leaves out the others', () => {
     const items: readonly ListTaskItem[] = [
       shown(task('CAD-488', { parentKey: 'CAD-486' })),
       shown(task('CAD-482')),
@@ -219,9 +220,11 @@ describe('gantt-timeline util', () => {
       ['CAD-482', 0],
       ['CAD-486', 1],
       ['CAD-488', 2],
-      ['CAD-489', 2],
-      ['CAD-490', 0],
       ['CAD-483', 0],
+    ]);
+    expect([...nested.parents]).toEqual([
+      ['CAD-482', { open: true, count: 1 }],
+      ['CAD-486', { open: true, count: 1 }],
     ]);
 
     const apart: GanttTimeline = ganttTimelineOf(items, 'all', [], String);
@@ -263,55 +266,111 @@ describe('gantt-timeline util', () => {
     ]);
   });
 
-  it('nests a subtask only under a parent of the same group, never hidden by another group', () => {
+  it('keeps the subtasks in the group of their top-level task, whatever their own status', () => {
     const items: readonly ListTaskItem[] = [
-      shown(task('CAD-482', { status: 'cancelled' })),
-      shown(task('CAD-486', { parentKey: 'CAD-482', status: 'progress' })),
-      shown(task('CAD-487', { parentKey: 'CAD-482', status: 'cancelled' })),
+      shown(task('CAD-482', { status: 'todo' })),
+      shown(task('CAD-486', { parentKey: 'CAD-482', status: 'triage' })),
+      shown(task('CAD-487', { parentKey: 'CAD-482', status: 'backlog' })),
+      shown(task('CAD-488', { parentKey: 'CAD-482', status: 'review' })),
+      shown(task('CAD-489', { parentKey: 'CAD-482', status: 'done' })),
     ];
     const statuses: readonly { value: string; label: string }[] = [
-      { value: 'progress', label: 'In progress' },
-      { value: 'cancelled', label: 'Cancelled' },
+      { value: 'triage', label: 'To sort' },
+      { value: 'backlog', label: 'To plan' },
+      { value: 'todo', label: 'To do' },
+      { value: 'review', label: 'In review' },
+      { value: 'done', label: 'Done' },
     ];
 
     const folded: GanttTimeline = ganttTimelineOf(items, 'status', statuses, String, () => false);
-    expect(folded.items.map((item) => [item.id, item.group, folded.depths.get(item.id)])).toEqual([
-      ['CAD-482', 'cancelled', 0],
-      ['CAD-486', 'progress', 0],
+    expect(folded.items.map((item) => [item.id, item.group, item.depth])).toEqual([
+      ['CAD-482', 'todo', 0],
     ]);
-    expect([...folded.parents]).toEqual([['CAD-482', { open: false, count: 1 }]]);
+    expect(folded.groups).toEqual([{ id: 'todo', label: 'To do', status: 'todo' }]);
+    expect([...folded.parents]).toEqual([['CAD-482', { open: false, count: 4 }]]);
 
     const open: GanttTimeline = ganttTimelineOf(items, 'status', statuses, String, () => true);
-    expect(open.items.map((item) => [item.id, item.group, open.depths.get(item.id)])).toEqual([
-      ['CAD-482', 'cancelled', 0],
-      ['CAD-487', 'cancelled', 1],
-      ['CAD-486', 'progress', 0],
+    expect(open.items.map((item) => [item.id, item.group, item.depth, item.status])).toEqual([
+      ['CAD-482', 'todo', 0, 'todo'],
+      ['CAD-486', 'todo', 1, 'triage'],
+      ['CAD-487', 'todo', 1, 'backlog'],
+      ['CAD-488', 'todo', 1, 'review'],
+      ['CAD-489', 'todo', 1, 'done'],
     ]);
+    expect(open.groups.map((group) => group.id)).toEqual(['todo']);
   });
 
-  it('nests a subtask under each assignee it shares with its parent only', () => {
-    const timeline: GanttTimeline = ganttTimelineOf(
-      [
-        shown(task('CAD-482', { assigneeIds: ['u-ines'] })),
-        shown(task('CAD-486', { parentKey: 'CAD-482', assigneeIds: ['u-ines', 'u-camille'] })),
-      ],
-      'assignee',
-      [
-        { value: 'u-ines', label: 'Inès Robert' },
-        { value: 'u-camille', label: 'Camille Martin' },
-      ],
-      String,
-      () => false,
-    );
+  it('nests a subtask under each assignee group of its top-level task only', () => {
+    const items: readonly ListTaskItem[] = [
+      shown(task('CAD-482', { assigneeIds: ['u-ines'] })),
+      shown(task('CAD-486', { parentKey: 'CAD-482', assigneeIds: ['u-ines', 'u-camille'] })),
+    ];
+    const people: readonly { value: string; label: string }[] = [
+      { value: 'u-ines', label: 'Inès Robert' },
+      { value: 'u-camille', label: 'Camille Martin' },
+    ];
 
-    expect(timeline.items.map((item) => [item.id, timeline.depths.get(item.id)])).toEqual([
+    const folded: GanttTimeline = ganttTimelineOf(items, 'assignee', people, String, () => false);
+    expect(folded.items.map((item) => [item.id, folded.depths.get(item.id)])).toEqual([
       ['CAD-482|u-ines', 0],
-      ['CAD-486|u-camille', 0],
     ]);
-    expect([...timeline.parents.keys()]).toEqual(['CAD-482|u-ines']);
+    expect([...folded.parents.keys()]).toEqual(['CAD-482|u-ines']);
+
+    const open: GanttTimeline = ganttTimelineOf(items, 'assignee', people, String, () => true);
+    expect(open.items.map((item) => [item.id, open.depths.get(item.id)])).toEqual([
+      ['CAD-482|u-ines', 0],
+      ['CAD-486|u-ines', 1],
+    ]);
+    expect(open.groups.map((group) => group.id)).toEqual(['u-ines']);
   });
 
-  it('keeps every task once when subtasks point at each other', () => {
+  it('leaves out hidden status groups and shows the default ones without a task', () => {
+    const statuses: readonly { value: string; label: string }[] = [
+      { value: 'triage', label: 'To sort' },
+      { value: 'todo', label: 'To do' },
+      { value: 'progress', label: 'In progress' },
+      { value: 'review', label: 'In review' },
+      { value: 'blocked', label: 'Blocked' },
+      { value: 'done', label: 'Done' },
+      { value: 'cancelled', label: 'Cancelled' },
+    ];
+    const rules: { hidden: readonly string[]; shownEmpty: readonly string[] } = {
+      hidden: ['triage'],
+      shownEmpty: emptyGroupsShown('status', false),
+    };
+    const items: readonly ListTaskItem[] = [
+      shown(task('CAD-482', { status: 'cancelled' })),
+      shown(task('CAD-483', { status: 'triage' })),
+      shown(task('CAD-486', { parentKey: 'CAD-482', status: 'triage' })),
+    ];
+
+    const timeline: GanttTimeline = ganttTimelineOf(
+      items,
+      'status',
+      statuses,
+      String,
+      () => true,
+      rules,
+    );
+    expect(timeline.items.map((item) => [item.id, item.group])).toEqual([
+      ['CAD-482', 'cancelled'],
+      ['CAD-486', 'cancelled'],
+    ]);
+    expect(timeline.groups).toEqual([
+      { id: 'todo', label: 'To do', status: 'todo' },
+      { id: 'progress', label: 'In progress', status: 'progress' },
+      { id: 'review', label: 'In review', status: 'review' },
+      { id: 'blocked', label: 'Blocked', status: 'blocked' },
+      { id: 'done', label: 'Done', status: 'done' },
+      { id: 'cancelled', label: 'Cancelled', status: 'cancelled' },
+    ]);
+
+    expect(ganttTimelineOf([], 'status', statuses, String, () => true, rules).groups).toEqual([]);
+    expect(emptyGroupsShown('status', true)).toEqual([]);
+    expect(emptyGroupsShown('priority', false)).toEqual([]);
+  });
+
+  it('draws no subtask that points at another without a top-level task above them', () => {
     const nested: GanttTimeline = ganttTimelineOf(
       [
         shown(task('CAD-482', { parentKey: 'CAD-486' })),
@@ -323,6 +382,6 @@ describe('gantt-timeline util', () => {
       () => true,
     );
 
-    expect(nested.items.map((item) => item.id)).toEqual(['CAD-482', 'CAD-486']);
+    expect(nested.items).toEqual([]);
   });
 });

@@ -97,7 +97,7 @@ import {
 } from '../../../state/view-task-writes/view-task-writes.store';
 import { VIEW_TASK_WRITER } from '../../../state/view-task-writes/view-task-writer.token';
 import { saveTextFile } from '../../../utils/file-download/file-download.util';
-import { NO_ASSIGNEE_GROUP } from '../../../utils/list-rows/list-rows.util';
+import { emptyGroupsShown, NO_ASSIGNEE_GROUP } from '../../../utils/list-rows/list-rows.util';
 import { injectStatusOrigin } from '../../../utils/status-origin/status-origin.util';
 import { BulkBar, type BulkPerson } from '../../components/bulk-bar/bulk-bar.component';
 
@@ -114,15 +114,6 @@ const LIST_DENSITY_ROWS: Readonly<Record<ListDensityPreference, CwDataTableDensi
   standard: 'default',
   comfortable: 'comfortable',
 };
-/**
- * Constant DEFAULT_STATUS_GROUPS
- *
- * @description
- * Status groups shown when empty in the unfiltered mockup list.
- *
- * @type {readonly string[]}
- */
-const DEFAULT_STATUS_GROUPS: readonly string[] = ['progress', 'review', 'todo', 'blocked', 'done'];
 
 /**
  * Type GroupSelectionState
@@ -890,6 +881,7 @@ export class ListViewPage {
   protected readonly tableGroups: Signal<readonly CwGroupDef[]> = computed(() => {
     const grouping: 'status' | 'priority' | 'assignee' | null = this.rows.groupBy();
     const loaded: ReadonlySet<string> = new Set(this.tableRows().map((row) => row.group));
+    const shownEmpty: readonly string[] = emptyGroupsShown(grouping, this.filtered());
     return this.rows
       .groupOrder()
       .filter((value) => {
@@ -900,7 +892,7 @@ export class ListViewPage {
           !hidden &&
           ((this.rows.groupCount(value) ?? 0) > 0 ||
             loaded.has(value) ||
-            (grouping === 'status' && !this.filtered() && DEFAULT_STATUS_GROUPS.includes(value)))
+            shownEmpty.includes(value))
         );
       })
       .map((value) => ({

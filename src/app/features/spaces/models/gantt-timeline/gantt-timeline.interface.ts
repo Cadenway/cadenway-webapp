@@ -83,6 +83,40 @@ export interface GanttGroupOption {
 }
 
 /**
+ * Interface GanttGroupRules
+ *
+ * @description
+ * Which groups the Gantt leaves out and which it shows without a task, as the `List` view does.
+ */
+export interface GanttGroupRules {
+  // #region Properties
+  /**
+   * Property hidden
+   *
+   * @description
+   * Groups left out with their top-level tasks: the statuses the space no longer uses, when
+   * grouping by status. A subtask of a task shown stays under it whatever its own status.
+   *
+   * @type {readonly string[] | undefined}
+   * @readonly
+   */
+  readonly hidden?: readonly string[];
+
+  /**
+   * Property shownEmpty
+   *
+   * @description
+   * Groups of the options drawn even without a task (`emptyGroupsShown`), once the chart draws a
+   * task; an empty chart keeps its empty state.
+   *
+   * @type {readonly string[] | undefined}
+   * @readonly
+   */
+  readonly shownEmpty?: readonly string[];
+  // #endregion
+}
+
+/**
  * Interface GanttParent
  *
  * @description
@@ -138,7 +172,7 @@ export interface GanttTimeline {
    * Property groups
    *
    * @description
-   * The group rows that hold tasks, in the order of the group options.
+   * The group rows that hold tasks and those shown without one, in the order of the group options.
    *
    * @type {readonly CwTimelineGroup[]}
    * @readonly
@@ -171,8 +205,8 @@ export interface GanttTimeline {
    * Property depths
    *
    * @description
-   * How deep each item sits under its parents, by item id: 0 for a task whose parent is not shown
-   * above it, up to `GANTT_SUBTASK_DEPTH`; always 0 when subtasks show apart.
+   * How deep each item sits under its top-level task, by item id: 0 for a top-level task, up to
+   * `SUBTASK_DEPTH`; always 0 when subtasks show apart.
    *
    * @type {ReadonlyMap<string, number>}
    * @readonly

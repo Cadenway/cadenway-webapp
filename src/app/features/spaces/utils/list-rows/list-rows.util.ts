@@ -29,6 +29,50 @@ export const ALL_GROUP: string = 'all';
 export const NO_ASSIGNEE_GROUP: string = 'none';
 
 /**
+ * Constant SUBTASK_DEPTH
+ *
+ * @description
+ * Deepest subtask level shown under a top-level task (`KID_MAX_DEPTH` of `App.dc.html`): a task,
+ * its subtasks and theirs. A row at this depth offers no chevron.
+ *
+ * @type {number}
+ */
+export const SUBTASK_DEPTH: number = 2;
+
+/**
+ * Constant DEFAULT_STATUS_GROUPS
+ *
+ * @description
+ * Status groups a view grouped by status shows even without a task while nothing narrows it: every
+ * status but `triage`, `backlog`, `testing`, `waiting` and `cancelled` (`App.dc.html` line 6338,
+ * the groups the `List` and `Gantt` views share).
+ *
+ * @type {readonly string[]}
+ */
+export const DEFAULT_STATUS_GROUPS: readonly string[] = [
+  'progress',
+  'review',
+  'todo',
+  'blocked',
+  'done',
+];
+
+/**
+ * Function emptyGroupsShown
+ *
+ * @description
+ * The groups a view shows even without a task: the default status groups when it groups by status
+ * and no filter, search or `Milestones` narrows it; none otherwise.
+ *
+ * @param {string | null} groupBy - What the view groups by, null (or `all`) without grouping.
+ * @param {boolean} filtered - Whether a filter, the search or `Milestones` narrows the view.
+ * @returns {readonly string[]} The group values.
+ */
+export function emptyGroupsShown(groupBy: string | null, filtered: boolean): readonly string[] {
+  return groupBy === 'status' && !filtered ? DEFAULT_STATUS_GROUPS : [];
+}
+
+/**
  * Function startGroups
  *
  * @description

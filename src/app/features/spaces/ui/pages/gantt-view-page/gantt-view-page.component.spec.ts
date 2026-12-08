@@ -9,6 +9,7 @@ import {
   withRouterConfig,
 } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import type { StatusKey } from '@cadenway/contracts';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { provideCwStatusLabels } from '@cadenway/ui/components/status-icon';
 import { type CwDependency, CwTimeline } from '@cadenway/ui/components/timeline';
@@ -880,6 +881,53 @@ describe('GanttViewPage', () => {
         element.getAttribute('aria-label')?.replace(/\s+/gu, ' '),
       ),
     ).toContain('Milestone Sign-off, Nov 26');
+  });
+
+  it('keeps subtasks of other statuses folded under their parent, with the List view groups and count', async () => {
+    const statuses: readonly StatusKey[] = ['triage', 'backlog', 'review', 'testing', 'blocked'];
+    page.mockResolvedValue({
+      items: [
+        task('CAD-482', 'Redesign the SSO sign-in screen', {
+          subtasks: { closed: 0, total: statuses.length },
+        }),
+        ...statuses.map((status: StatusKey, index: number): TaskSummary =>
+          task(`CAD-${String(486 + index)}`, `Step ${String(index + 1)}`, {
+            parentKey: 'CAD-482',
+            status,
+          }),
+        ),
+      ],
+      nextCursor: null,
+      total: statuses.length + 1,
+    });
+    const groupRows: (harness: RouterTestingHarness) => string[] = (harness) =>
+      [...hostOf(harness).querySelectorAll('[role="row"][aria-level="1"]')].map(
+        (row: Element): string => row.textContent.replace(/\s+/gu, ' ').trim(),
+      );
+
+    const harness: RouterTestingHarness = await open();
+
+    expect(rowsOf(harness)).toEqual([['CAD-482', '0']]);
+    expect(groupRows(harness).map((text: string): string => text.replace(/\s*\d+$/u, ''))).toEqual([
+      'To do',
+      'In progress',
+      'In review',
+      'Blocked',
+      'Done',
+    ]);
+    expect(TestBed.inject(ListViewStore).rows().visibleCount).toBe(1);
+
+    button('Show the 5 subtasks of CAD-482')?.click();
+    harness.detectChanges();
+    expect(rowsOf(harness)).toEqual([
+      ['CAD-482', '0'],
+      ['CAD-486', '1'],
+      ['CAD-487', '1'],
+      ['CAD-488', '1'],
+      ['CAD-489', '1'],
+      ['CAD-490', '1'],
+    ]);
+    expect(groupRows(harness)).toHaveLength(5);
   });
 
   it('folds and unfolds the subtasks of a parent from its keyboard menu', async () => {
