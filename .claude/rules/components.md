@@ -14,7 +14,10 @@ paths:
 - Members carry an access modifier and `readonly`: `public` for inputs and outputs, `protected` for
   what the template reads, `private` for injected collaborators (`inject()`).
 - Outputs are past-tense or nouns: `opened`, `statusChanged`, never `onOpen`.
-- Reserve state and service injection for pages.
+- Reserve state and service injection for pages and feature [layout slot containers](../../src/app/shared/layout-slot/README.md#contributions-are-containers).
+  Components rendered inside these containers use inputs and outputs.
+- For a component that embeds a form or overlay, also read the [forms](forms.md) or
+  [overlays](overlays.md) rule.
 - A page reads its SignalStore's signals and calls its methods; it provides a page-scoped store in
   its `providers` unless the route does. Never `patchState` on a store, never a `_` store member.
 - Visual bricks come from `@cadenway/ui`; icons through `<ng-icon name="phosphor…Bold" />` registered by

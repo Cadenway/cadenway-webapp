@@ -4,7 +4,6 @@ import { provideRouter, Router } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
-import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationCreateStore } from '../../../state/organization-create/organization-create.store';
 import { OrganizationCreatePage } from './organization-create-page.component';
 
@@ -16,12 +15,14 @@ import { OrganizationCreatePage } from './organization-create-page.component';
  *
  * @param {unknown} result - What the creation resolves to.
  * @param {string} name - The typed name.
+ * @param {boolean} [signOutFailed] - Whether the header's last sign-out failed.
  * @returns {Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationCreatePage>; navigate: Mock; create: Mock }>}
  * The page and its fakes.
  */
 async function render(
   result: unknown,
   name: string,
+  signOutFailed: boolean = false,
 ): Promise<{
   host: HTMLElement;
   fixture: ComponentFixture<OrganizationCreatePage>;
@@ -35,17 +36,15 @@ async function render(
       provideRouter([]),
       provideCadenwayIcons(),
       {
-        provide: AuthFlowStore,
-        useValue: { signOut: () => Promise.resolve({ ok: true, value: undefined }) },
+        provide: OrganizationCreateStore,
+        useValue: {
+          creating: signal(false),
+          signingOut: signal(false),
+          signOutFailed: signal(signOutFailed),
+          create,
+        },
       },
     ],
-  });
-  TestBed.overrideComponent(OrganizationCreatePage, {
-    set: {
-      providers: [
-        { provide: OrganizationCreateStore, useValue: { creating: signal(false), create } },
-      ],
-    },
   });
   const navigate: Mock = vi
     .spyOn(TestBed.inject(Router), 'navigateByUrl')
@@ -139,6 +138,29 @@ async function typeInvite(
 }
 
 describe('OrganizationCreatePage', () => {
+  it('shows a failed sign-out of the header above the steps', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render({ ok: true }, '', true);
+
+    expect(host.querySelector('[role="alert"]')?.textContent.trim()).toBe(
+      'The session could not be closed. Try again.',
+    );
+  });
+
+  it('offers the four team sizes of the mockup on the team step', async () => {
+    const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+      { ok: true },
+      'Studio Nord',
+    );
+
+    await submit(host, fixture);
+
+    const group: Element | null = host.querySelector('[role="radiogroup"]');
+    expect(group?.querySelectorAll('[role="radio"]')).toHaveLength(4);
+    expect(group?.textContent.replace(/\s+/gu, ' ').trim()).toBe(
+      '1–5 pplSmall team6–20 pplTeam21–100 pplSeveral teams100+ pplCompany',
+    );
+  });
+
   it('previews the address and opens the new workspace', async () => {
     const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
       { ok: true, destination: '/studio-nord', logoFailed: false },
@@ -219,6 +241,37 @@ describe('OrganizationCreatePage', () => {
     );
     expect(document.activeElement?.id).toBe('org-name');
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a blank or overlong trimmed name before continuing', async () => {
+    for (const [name, message] of [
+      ['   ', 'Enter the name of the organization.'],
+      ['a'.repeat(121), 'Use 120 characters at most.'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
+        { ok: true },
+        name,
+      );
+
+      await submit(host, fixture);
+
+      expect(host.querySelector('h2')?.textContent.trim()).toBe('Organization');
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain(message);
+      expect(document.activeElement?.id).toBe('org-name');
+      expect(create).not.toHaveBeenCalled();
+    }
+  });
+
+  it('accepts a name at the limit after trimming surrounding whitespace', async () => {
+    const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+      { ok: true },
+      ` ${'a'.repeat(120)} `,
+    );
+
+    await submit(host, fixture);
+
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Team');
   });
 
   it('shows a reserved or taken address on the name', async () => {

@@ -16,6 +16,7 @@ import { ThemeService } from '@core/theme';
 @Component({
   selector: 'cw-theme-toggle',
   imports: [CwButton, NgIcon],
+  host: { class: 'flex items-center' },
   template: `
     <button
       cwButton

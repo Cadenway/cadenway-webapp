@@ -7,13 +7,14 @@ The public entry screens of the mockup (`Main`, `Otp`, `Mfa`, `Inscription`, `Mo
 SSO or e-mail code, the two-step challenge, sign-up and its address verification, the forgotten
 and reset password, the signed-out screen with the accounts remembered on the device, and the
 choice or creation of an organization. Auth owns the `AuthLayout` slot contributions it binds
-(theme button, legal links). Its ownership ends once a session has an organization: `/:org` and
-everything below it belong to `workspace`.
+(theme button, creation `Sign out`, legal links). Its ownership ends once a session has an
+organization: `/:org` and everything below it belong to `workspace`.
 
 ## Routes
 
-`AUTH_ROUTES`, mounted at `''` by `APP_ROUTES`. Its root route loads `AuthLayout`; a path none of
-its children matches falls through to the next application route.
+`AUTH_ROUTES`, mounted at `''` by `APP_ROUTES`. Two branches of its root route load `AuthLayout`
+and bind its slots: `/organizations/new` and every other screen. A path neither branch matches
+falls through to the next application route.
 
 | Path                       | Screen                                                            | Guard            |
 | -------------------------- | ----------------------------------------------------------------- | ---------------- |
@@ -62,7 +63,7 @@ was scheduled, whose session the gateway already ended.
   `OrganizationDeletionService` (`listOwnedOrganizationDeletions`, `cancelOrganizationDeletion`),
   `ProfileMediaService`, `SignInProvidersService.listEnabledSignInProviders`)
   through `data-access/`; `@simplewebauthn/browser` for the security key.
-- `@layouts/auth-layout` and `@layouts/auth-layout/providers` (root route only), `@core/theme`,
+- `@layouts/auth-layout` and `@layouts/auth-layout/providers` (`auth.routes` only), `@core/theme`,
   `@core/config` (`siteUrl`), `@core/api` (`readProblem`), `@core/locale`
   (`LocaleService.remember()` before the login and SSO pages hand the browser to a
   provider, so the return to `/auth/federated/continue` keeps the locale; `LocaleService.current`,
@@ -157,23 +158,29 @@ was scheduled, whose session the gateway already ended.
   `/reset`, so neither the address bar nor `router.url` keeps it; it is sent in bodies only.
 - `AuthFlowStore` is provided by the auth root route and destroyed by the router when the person
   leaves the auth screens (`withAutoCleanupInjectors`), which also clears the tab's challenge
-  token. `OrganizationChoiceStore` and `OrganizationCreateStore` are provided by their pages. A
+  token. `OrganizationChoiceStore` is provided by its page. A
   refused invitation waits 6 seconds for `Undo` (`auth.undo`) and is sent when the page closes.
 - A failed organization list or invitation list shows its own inline error with `Retry` (`auth.retry`),
   never an empty list.
 - When the initial organization, invitation, transfer and scheduled deletion lists are confirmed
-  empty, `/organizations` replaces the navigation with `/organizations/new?first=true`. The first
-  organization form offers sign-out in place of the link back to the chooser. A highlighted
-  invitation keeps its destination.
-- `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header, sits at the top of the
-  chooser card: the header slots are bound once by the auth root route, so one screen cannot add
-  its own header action.
+  empty, `/organizations` replaces the navigation with `/organizations/new?first=true`, whose form
+  hides the link back to the chooser. A highlighted invitation keeps its destination.
+- `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
+  the theme button, is a header action of `/organizations/new`: that route binds its own layout
+  slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store
+  refuses a sign-out during a creation and a creation during a sign-out. A successful sign-out
+  forgets the device data and opens the signed-out screen even if the person left the form while it
+  was pending; a failed one shows `auth.organizations.sign-out-failed` on the form and is gone when
+  the form opens again. The chooser shares the other screens' slots, so its `Sign out` sits at the
+  top of its card.
 - A sign-up replaced by a newer one (`auth.sign-up-replaced`) returns to
   `/signup?reason=sign-up-replaced`.
 - Organization creation keeps a single draft across Organization, Team and Invitations. The
   optional invitations are validated and deduplicated as they are added. Domain suggestions use
-  only addresses already in the draft. The last step creates the organization and sends invitations
-  with the Member role. Address conflicts return to the organization name and preserve the draft.
+  only addresses already in the draft. The last step submits the organization and optional Member
+  invitations together; the API may skip individual addresses. Address conflicts return to the
+  organization name and preserve the draft. The step layout is not drawn by `Organisations.dc.html`,
+  which shows one form; the fields, copy and team size cards follow it.
 - A creation opens `/<slug>?onboarding=start`, which asks Onboarding's assistant to open
   (`OrganizationCreateStore` builds it); a reserved slug opens `/organizations` without the
   parameter. A creation whose logo could not be uploaded adds `notice=logo-upload-failed` to the

@@ -30,6 +30,7 @@ import { Router, RouterLink, UrlTree } from '@angular/router';
 import {
   CreateOrganizationBody,
   createOrganizationBodyInviteEmailsMax,
+  createOrganizationBodyNameMax,
 } from '@cadenway/contracts/validators/public/organizations';
 import { CwAlert, CwAlertDescription } from '@cadenway/ui/components/alert';
 import { CwBadge } from '@cadenway/ui/components/badge';
@@ -44,7 +45,6 @@ import { NgIcon } from '@ng-icons/core';
 import { initialsOf } from '@shared/initials';
 
 import type { PrimaryUse, TeamSize } from '../../../models/organization/organization.interface';
-import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import {
   type CreationResult,
   OrganizationCreateStore,
@@ -202,7 +202,6 @@ interface CreateModel {
     RouterLink,
   ],
   providers: [
-    OrganizationCreateStore,
     provideCwStepperLabels(() => ({
       step: $localize`:@@onboarding.wizard.stepper.step:step`,
       done: $localize`:@@onboarding.wizard.stepper.done:done`,
@@ -229,28 +228,6 @@ export class OrganizationCreatePage {
    * @readonly
    */
   public readonly first: InputSignal<string | undefined> = input<string | undefined>();
-
-  /**
-   * Property flow
-   *
-   * @description
-   * Session actions shared by the authentication screens.
-   *
-   * @type {AuthFlowStore}
-   * @readonly
-   */
-  private readonly flow: AuthFlowStore = inject(AuthFlowStore);
-
-  /**
-   * Property signingOut
-   *
-   * @description
-   * Whether the session is being closed.
-   *
-   * @type {WritableSignal<boolean>}
-   * @readonly
-   */
-  protected readonly signingOut: WritableSignal<boolean> = signal(false);
 
   /**
    * Property store
@@ -408,7 +385,7 @@ export class OrganizationCreatePage {
    * Property createForm
    *
    * @description
-   * Requires a name whose address has at least two characters.
+   * Requires a valid trimmed name whose address has at least two characters.
    *
    * @type {FieldTree<CreateModel>}
    * @readonly
@@ -416,6 +393,22 @@ export class OrganizationCreatePage {
   protected readonly createForm: FieldTree<CreateModel> = form(this.model, (path) => {
     required(path.name, {
       message: $localize`:@@auth.organization-create.name-required:Enter the name of the organization.`,
+    });
+    validate(path.name, (context: FieldContext<string>) => {
+      const name: string = context.value().trim();
+      if (context.value() !== '' && name === '') {
+        return {
+          kind: 'required',
+          message: $localize`:@@auth.organization-create.name-required:Enter the name of the organization.`,
+        };
+      }
+      if (name.length > createOrganizationBodyNameMax) {
+        return {
+          kind: 'maxLength',
+          message: $localize`:@@auth.organization-create.name-too-long:Use 120 characters at most.`,
+        };
+      }
+      return undefined;
     });
     validate(path.name, (context: FieldContext<string>) =>
       context.value().trim() !== '' && slugFromName(context.value()).length < 2
@@ -467,7 +460,7 @@ export class OrganizationCreatePage {
    * @readonly
    */
   protected readonly inviteForm: FieldTree<InviteModel> = form(this.inviteModel, (path) => {
-    disabled(path.email, { when: (): boolean => this.store.creating() || this.signingOut() });
+    disabled(path.email, { when: (): boolean => this.store.creating() || this.store.signingOut() });
     validate(path.email, (context: FieldContext<string>) => {
       const addresses: readonly string[] = splitAddresses(context.value());
       if (addresses.length === 0) return undefined;
@@ -859,7 +852,7 @@ export class OrganizationCreatePage {
    */
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
-    if (this.signingOut() || this.store.creating()) return;
+    if (this.store.signingOut() || this.store.creating()) return;
     this.unavailable.set(false);
     const step: CreationStep = this.step();
     if (step === 0) {
@@ -1030,27 +1023,6 @@ export class OrganizationCreatePage {
   ): ValidationError.WithOptionalFieldTree {
     this.showStep(0, true);
     return serverError(name, message);
-  }
-
-  /**
-   * Method signOut
-   *
-   * @description
-   * Lets the person switch accounts during first organization creation.
-   *
-   * @returns {Promise<void>} Resolves after closing the session or displaying the error.
-   */
-  protected async signOut(): Promise<void> {
-    if (this.signingOut() || this.store.creating()) return;
-    this.signingOut.set(true);
-    this.unavailable.set(false);
-    const result: StepResult = await this.flow.signOut();
-    this.signingOut.set(false);
-    if (result.ok) {
-      await this.open('/logged-out?reason=signed-out');
-    } else {
-      this.unavailable.set(true);
-    }
   }
 
   /**

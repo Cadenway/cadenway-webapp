@@ -550,6 +550,49 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test('the creation header signs out, even after the person left the form', async ({ page }) => {
+  await stubGateway(page);
+  let releaseSignOut: () => void = () => undefined;
+  const signOutResponse = new Promise<void>((resolve) => {
+    releaseSignOut = resolve;
+  });
+  await page.route('**/v1/auth/sign-out', async (route) => {
+    await signOutResponse;
+    await route.fulfill({ status: 204 });
+  });
+
+  await page.goto('organizations/new');
+  const signOut = page.getByRole('banner').getByRole('button', { name: 'Sign out' });
+  const signOutRequest = page.waitForRequest('**/v1/auth/sign-out');
+  await signOut.click();
+  await signOutRequest;
+  await expect(signOut).toBeDisabled();
+  await page.getByRole('link', { name: 'My organizations' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose an organization' })).toBeVisible();
+  releaseSignOut();
+
+  await expect(page).toHaveURL(/\/logged-out\?reason=signed-out$/);
+});
+
+test('a failed creation header sign-out is cleared when opening the form again', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  await page.route('**/v1/auth/sign-out', (route) =>
+    route.fulfill(problem(503, 'upstream.unavailable')),
+  );
+
+  await page.goto('organizations/new');
+  await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
+  const failure = page.getByText('The session could not be closed. Try again.');
+  await expect(failure).toBeVisible();
+
+  await page.getByRole('link', { name: 'My organizations' }).click();
+  await page.getByRole('link', { name: 'Create an organization' }).click();
+  await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+});
+
 test('a new organization opens the assistant, which provisions the space and shows the checklist', async ({
   page,
 }) => {
@@ -559,7 +602,10 @@ test('a new organization opens the assistant, which provisions the space and sho
   await expect(page).toHaveURL(/\/organizations\/new\?first=true$/);
   await expect(page.getByRole('heading', { name: 'Create an organization' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'My organizations' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  const header = page.getByRole('banner');
+  await expect(header.getByRole('button')).toHaveText(['Sign out', '']);
+  await expect(header.getByRole('button', { name: /^Switch to the/u })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   const organizationName = page.getByLabel('Organization name');
   const continueCreation = page.getByRole('button', { name: 'Continue', exact: true });
   const back = page.getByRole('button', { name: 'Back', exact: true });

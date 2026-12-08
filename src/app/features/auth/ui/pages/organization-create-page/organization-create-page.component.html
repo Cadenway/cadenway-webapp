@@ -1,20 +1,7 @@
 <div class="flex w-full max-w-[520px] flex-col gap-5">
   <cw-card class="gap-6 p-6 sm:p-8">
     <div class="flex flex-col gap-3">
-      @if (first() === 'true') {
-        <button
-          cwButton
-          type="button"
-          variant="ghost"
-          size="sm"
-          class="self-end text-muted-foreground hover:text-foreground"
-          [disabled]="signingOut() || store.creating()"
-          (click)="signOut()"
-        >
-          <ng-icon name="phosphorSignOutBold" aria-hidden="true" />
-          <span i18n="@@auth.organizations.sign-out">Sign out</span>
-        </button>
-      } @else {
+      @if (first() !== 'true') {
         <a
           cwButton
           variant="ghost"
@@ -36,7 +23,13 @@
       </div>
     </div>
 
-    @if (unavailable()) {
+    @if (store.signOutFailed()) {
+      <cw-alert variant="destructive" role="alert">
+        <cw-alert-description i18n="@@auth.organizations.sign-out-failed"
+          >The session could not be closed. Try again.</cw-alert-description
+        >
+      </cw-alert>
+    } @else if (unavailable()) {
       <cw-alert variant="destructive" role="alert">
         <cw-alert-description i18n="@@auth.organizations.action-failed"
           >The action is unavailable. Try again in a moment.</cw-alert-description
@@ -57,7 +50,7 @@
     </cw-stepper>
 
     <form class="flex flex-col gap-5" novalidate (submit)="create($event)">
-      @let pending = store.creating() || signingOut();
+      @let pending = store.creating() || store.signingOut();
       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <h2
           #stepHeading
@@ -201,7 +194,8 @@
               >Address</label
             >
             <div
-              class="flex h-9 items-center overflow-hidden rounded-lg border border-input bg-muted/40 text-sm"
+              role="group"
+              class="flex h-9 items-center overflow-hidden rounded-lg border border-input text-sm transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20"
             >
               <span class="shrink-0 ps-3 text-muted-foreground" aria-hidden="true"
                 >{{ host }}/</span
@@ -231,54 +225,33 @@
               i18n-ariaLabel="@@auth.organization-create.size"
               [formField]="createForm.teamSize"
             >
-              <cw-radio-group-item variant="card" value="1-5">
-                <span class="flex flex-col gap-1">
-                  <ng-icon [name]="sizes[0].icon" aria-hidden="true" />
-                  <span class="text-sm font-medium"
-                    >{{ sizes[0].label }}
-                    <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
-                      >ppl</span
-                    ></span
-                  >
-                  <span class="text-xs text-muted-foreground">{{ sizes[0].hint }}</span>
-                </span>
-              </cw-radio-group-item>
-              <cw-radio-group-item variant="card" value="6-20">
-                <span class="flex flex-col gap-1">
-                  <ng-icon [name]="sizes[1].icon" aria-hidden="true" />
-                  <span class="text-sm font-medium"
-                    >{{ sizes[1].label }}
-                    <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
-                      >ppl</span
-                    ></span
-                  >
-                  <span class="text-xs text-muted-foreground">{{ sizes[1].hint }}</span>
-                </span>
-              </cw-radio-group-item>
-              <cw-radio-group-item variant="card" value="21-100">
-                <span class="flex flex-col gap-1">
-                  <ng-icon [name]="sizes[2].icon" aria-hidden="true" />
-                  <span class="text-sm font-medium"
-                    >{{ sizes[2].label }}
-                    <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
-                      >ppl</span
-                    ></span
-                  >
-                  <span class="text-xs text-muted-foreground">{{ sizes[2].hint }}</span>
-                </span>
-              </cw-radio-group-item>
-              <cw-radio-group-item variant="card" value="over-100">
-                <span class="flex flex-col gap-1">
-                  <ng-icon [name]="sizes[3].icon" aria-hidden="true" />
-                  <span class="text-sm font-medium"
-                    >{{ sizes[3].label }}
-                    <span class="text-muted-foreground" i18n="@@auth.organization-create.people"
-                      >ppl</span
-                    ></span
-                  >
-                  <span class="text-xs text-muted-foreground">{{ sizes[3].hint }}</span>
-                </span>
-              </cw-radio-group-item>
+              @for (size of sizes; track size.value) {
+                @let selected = createForm.teamSize().value() === size.value;
+                <cw-radio-group-item variant="card" [value]="size.value">
+                  <span class="flex min-w-0 flex-col items-start gap-0.5">
+                    <span
+                      class="mb-2 flex size-8 items-center justify-center rounded-md border bg-background transition-colors"
+                      [class]="
+                        selected
+                          ? 'border-primary/30 text-primary'
+                          : 'border-border text-muted-foreground'
+                      "
+                      aria-hidden="true"
+                    >
+                      <ng-icon [name]="size.icon" size="1rem" />
+                    </span>
+                    <span class="text-sm font-medium whitespace-nowrap tabular-nums"
+                      >{{ size.label }}
+                      <span
+                        class="font-normal text-muted-foreground"
+                        i18n="@@auth.organization-create.people"
+                        >ppl</span
+                      ></span
+                    >
+                    <span class="text-xs text-muted-foreground">{{ size.hint }}</span>
+                  </span>
+                </cw-radio-group-item>
+              }
             </cw-radio-group>
           </fieldset>
 
@@ -380,7 +353,7 @@
               class="text-xs text-muted-foreground"
               i18n="@@auth.organization-create.invite-hint"
             >
-              Type or paste email addresses. Invitations are sent at creation with the Member role.
+              They will receive an email; Member role by default.
             </p>
           </div>
 

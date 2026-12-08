@@ -55,15 +55,16 @@ function byTestId(harness: RouterTestingHarness, id: string): HTMLElement | null
 }
 
 /**
- * Function authChildren
+ * Function standardAuthRoutes
  *
  * @description
- * The screens of `AUTH_ROUTES`, without the layout of their root route, in their order.
+ * Reads the shared auth screens in their declared order so this harness exercises the production
+ * invitation route precedence with its other destinations stubbed.
  *
  * @returns {Routes} The child routes.
  */
-function authChildren(): Routes {
-  return AUTH_ROUTES[0].children ?? [];
+function standardAuthRoutes(): Routes {
+  return AUTH_ROUTES[0].children?.find((route: Route) => route.path === '')?.children ?? [];
 }
 
 describe('JoinLinkPage', () => {
@@ -94,7 +95,9 @@ describe('JoinLinkPage', () => {
       providers: [
         provideCadenwayIcons(),
         provideRouter([
-          ...authChildren().filter((route: Route) => route.path?.startsWith('invite/') === true),
+          ...standardAuthRoutes().filter(
+            (route: Route) => route.path?.startsWith('invite/') === true,
+          ),
           { path: 'login', component: Elsewhere },
           { path: 'signup', component: Elsewhere },
           { path: 'organizations', component: Elsewhere },
@@ -111,7 +114,7 @@ describe('JoinLinkPage', () => {
   });
 
   it('declares the join page before the e-mail invitations, which take an id', () => {
-    const paths: (string | undefined)[] = authChildren().map((route: Route) => route.path);
+    const paths: (string | undefined)[] = standardAuthRoutes().map((route: Route) => route.path);
 
     expect(paths.indexOf('invite/link')).toBeGreaterThanOrEqual(0);
     expect(paths.indexOf('invite/link')).toBeLessThan(paths.indexOf('invite/:invitationId'));

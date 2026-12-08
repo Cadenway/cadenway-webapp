@@ -10,6 +10,7 @@ import type {
   OrganizationChoice,
   OrganizationDraft,
 } from '../../models/organization/organization.interface';
+import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
 
 /**
  * Type CreationResult
@@ -64,6 +65,28 @@ interface OrganizationCreateStoreInstance {
    * @readonly
    */
   readonly creating: Signal<boolean>;
+
+  /**
+   * Property signingOut
+   *
+   * @description
+   * Whether the header's `Sign out` is closing the session.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly signingOut: Signal<boolean>;
+
+  /**
+   * Property signOutFailed
+   *
+   * @description
+   * Whether the last attempt to close the session failed.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  readonly signOutFailed: Signal<boolean>;
   // #endregion
 
   // #region Methods
@@ -79,6 +102,16 @@ interface OrganizationCreateStoreInstance {
    * @returns {Promise<CreationResult>} The workspace path or the refusal.
    */
   create(draft: OrganizationDraft): Promise<CreationResult>;
+
+  /**
+   * Method signOut
+   *
+   * @description
+   * Closes the session while keeping organization creation blocked.
+   *
+   * @returns {Promise<boolean>} Whether sign-out succeeded.
+   */
+  signOut(): Promise<boolean>;
   // #endregion
 }
 
@@ -86,36 +119,53 @@ interface OrganizationCreateStoreInstance {
  * Function createOrganizationCreateStore
  *
  * @description
- * Creates the store of the creation page, provided by that page.
+ * Creates the store shared by the creation page and its header `Sign out`.
  *
  * @returns {Type<OrganizationCreateStoreInstance>} The store provider.
  */
 function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> {
   return signalStore(
-    withState({ creating: false }),
-    withMethods((store, api: OrganizationApi = inject(OrganizationApi)) => ({
-      async create(draft: OrganizationDraft): Promise<CreationResult> {
-        if (store.creating()) {
-          return { ok: false, problem: authProblem(null), created: null };
-        }
-        patchState(store, { creating: true });
-        let created: OrganizationChoice | null = null;
-        let logoFailed: boolean;
-        try {
-          created = await api.create(draft);
-          const entered: { readonly logoFailed: boolean } = await api.enterCreated(
-            created.id,
-            draft.logo,
-          );
-          logoFailed = entered.logoFailed;
-        } catch (error: unknown) {
+    withState({ creating: false, signingOut: false, signOutFailed: false }),
+    withMethods(
+      (
+        store,
+        api: OrganizationApi = inject(OrganizationApi),
+        flow: AuthFlowStore = inject(AuthFlowStore),
+      ) => ({
+        async create(draft: OrganizationDraft): Promise<CreationResult> {
+          if (store.creating() || store.signingOut()) {
+            return { ok: false, problem: authProblem(null), created: null };
+          }
+          patchState(store, { creating: true, signOutFailed: false });
+          let created: OrganizationChoice | null = null;
+          let logoFailed: boolean;
+          try {
+            created = await api.create(draft);
+            const entered: { readonly logoFailed: boolean } = await api.enterCreated(
+              created.id,
+              draft.logo,
+            );
+            logoFailed = entered.logoFailed;
+          } catch (error: unknown) {
+            patchState(store, { creating: false });
+            return { ok: false, problem: authProblem(error), created };
+          }
           patchState(store, { creating: false });
-          return { ok: false, problem: authProblem(error), created };
-        }
-        patchState(store, { creating: false });
-        return { ok: true, destination: creationDestination(created.slug), logoFailed };
-      },
-    })),
+          return { ok: true, destination: creationDestination(created.slug), logoFailed };
+        },
+        async signOut(): Promise<boolean> {
+          if (store.creating() || store.signingOut()) return false;
+          patchState(store, { signingOut: true, signOutFailed: false });
+          try {
+            const result: StepResult = await flow.signOut();
+            patchState(store, { signOutFailed: !result.ok });
+            return result.ok;
+          } finally {
+            patchState(store, { signingOut: false });
+          }
+        },
+      }),
+    ),
   );
 }
 
@@ -123,7 +173,8 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
  * Constant OrganizationCreateStore
  *
  * @description
- * Creation state, provided by the creation page.
+ * Creation state scoped to the `organizations/new` layout route, shared by the creation page and
+ * its header `Sign out`.
  *
  * @type {Type<OrganizationCreateStoreInstance>}
  */
