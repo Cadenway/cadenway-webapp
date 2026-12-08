@@ -114,7 +114,9 @@ for `Create your first task`, and reads its progress again after each `created`.
   (`takeTab(taskKey)`); `subtasks` also focuses the new-subtask field (a row's `Add a subtask`).
   The Sheet can request `openTime` when opening a task. While the request is pending for the
   matching task (`hasTimeRequest`), the task detail opens the time panel through its `open` state
-  when the caller can edit it, and consumes the request (`takeTime`) once the panel is dismissed.
+  when the caller can edit it, and consumes the request (`takeTime`) once the person closes the panel:
+  a dismissal or an added entry. A revoked edit permission only hides the panel, which opens again
+  while the request is still held once the permission is back.
 - Presentational components, inputs and outputs only: `cw-task-status-picker` (`statusChanged`
   for the split button's advance, `statusPicked` for a menu option; a block whose split button
   fills the width its owner gives it, caret at the right end, content width in a flex row).

@@ -131,7 +131,7 @@ interface TimeEntryRow {
  * stops it (`timerToggled`). The container records (`added`), deletes and runs the timer; `now`
  * is its clock. `disabled` hides the timer and leaves the panel closed. `openRequested` opens the
  * panel through the popover's `open` state (no synthetic click on the trigger) and `closed`
- * reports its dismissal.
+ * reports every close the person makes: a dismissal or an added entry.
  */
 @Component({
   selector: 'cw-task-property-time',
@@ -612,7 +612,8 @@ export class TaskPropertyTime {
    * Property closed
    *
    * @description
-   * The panel was dismissed, which ends any request that opened it.
+   * The person closed the panel (a dismissal or an added entry), which ends any request that
+   * opened it.
    *
    * @type {OutputEmitterRef<void>}
    * @readonly
@@ -652,8 +653,10 @@ export class TaskPropertyTime {
    *
    * @description
    * Whether the panel is open: the popover's `open` state. A new `openRequested` opens it when
-   * editing is permitted; the trigger and a dismissal change it afterwards. Losing the permission
-   * closes it, however it was opened, and getting it back opens it only on a new request.
+   * editing is permitted; the trigger, a dismissal and an added entry change it afterwards. Every
+   * close the person makes emits `closed`, which consumes the request. Losing the permission hides
+   * the panel however it was opened, without consuming the request: getting the permission back
+   * reopens it while that request is still held, and leaves a panel opened by hand closed.
    *
    * @type {WritableSignal<boolean>}
    * @readonly
@@ -674,9 +677,9 @@ export class TaskPropertyTime {
       },
     ): boolean => {
       if (source.disabled) return false;
-      if (previous === undefined) return source.requested;
+      if (previous === undefined || previous.source.disabled) return source.requested;
       if (source.requested && !previous.source.requested) return true;
-      return !previous.source.disabled && previous.value;
+      return previous.value;
     },
   });
 
@@ -925,18 +928,32 @@ export class TaskPropertyTime {
    * Method openChange
    *
    * @description
-   * Follows the panel; it starts empty each time it opens, and `closed` reports a dismissal.
+   * Follows the panel; it starts empty each time it opens, and closing goes through `close`.
    *
    * @param {boolean} open - Whether it opens.
    */
   protected openChange(open: boolean): void {
-    if (open) {
-      this.draft.set('');
-      this.note.set('');
-      this.tried.set(false);
+    if (!open) {
+      this.close();
+      return;
     }
-    this.open.set(open);
-    if (!open) this.closed.emit();
+    this.draft.set('');
+    this.note.set('');
+    this.tried.set(false);
+    this.open.set(true);
+  }
+
+  /**
+   * Method close
+   *
+   * @description
+   * Closes the panel and emits `closed`, so the opener consumes the request that opened it and a
+   * later request opens it again. Every close the person makes (a dismissal, an added entry) comes
+   * here.
+   */
+  private close(): void {
+    this.open.set(false);
+    this.closed.emit();
   }
 
   /**
@@ -976,7 +993,7 @@ export class TaskPropertyTime {
    */
   protected addQuick(minutes: number): void {
     this.added.emit({ minutes, note: '' });
-    this.open.set(false);
+    this.close();
   }
 
   /**
@@ -992,7 +1009,7 @@ export class TaskPropertyTime {
       return;
     }
     this.added.emit({ minutes, note: this.note().trim() });
-    this.open.set(false);
+    this.close();
   }
 
   /**

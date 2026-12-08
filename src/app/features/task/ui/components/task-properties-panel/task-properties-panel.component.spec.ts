@@ -231,6 +231,25 @@ describe('TaskPropertiesPanel', () => {
     expect(timeRequest()).toBeNull();
   });
 
+  it('consumes the time request once an entry is added, so the next request opens the panel again', async () => {
+    task.set(taskAt({ id: 'CAD-483', key: 'CAD-483' }));
+    timeRequest.set('CAD-483');
+    await fixture.whenStable();
+
+    Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+      .find((button: HTMLButtonElement) => button.textContent.trim() === '+ 15 min')
+      ?.click();
+    await fixture.whenStable();
+
+    expect(takeTime).toHaveBeenCalledWith('CAD-483');
+    expect(timeRequest()).toBeNull();
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+
+    timeRequest.set('CAD-483');
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+  });
+
   it('leaves out the estimate, the approval and the time in status for a milestone', async () => {
     task.set(taskAt({ milestone: true, status: 'todo', estimateMinutes: null }));
     await fixture.whenStable();
