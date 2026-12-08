@@ -299,7 +299,7 @@ describe('OrganizationCreatePage', () => {
     }
   });
 
-  it('opens the chooser with the created organization when the session could not move to it', async () => {
+  it('opens the chooser with the created organization and its unsaved logo flag when the session could not move', async () => {
     const studioNord: OrganizationChoice = {
       id: 'org-studio',
       name: 'Studio Nord',
@@ -309,21 +309,40 @@ describe('OrganizationCreatePage', () => {
       plan: 'free',
       deletion: null,
     };
-    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-      {
-        ok: false,
-        problem: { status: 404, code: 'organization.not-found', remainingAttempts: null },
-        created: studioNord,
-      },
-      'Studio Nord',
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:logo'), revokeObjectURL: vi.fn() }),
     );
-    await openInvitations(host, fixture);
-    await submit(host, fixture);
+    for (const withLogo of [false, true]) {
+      TestBed.resetTestingModule();
+      const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+        {
+          ok: false,
+          problem: { status: 404, code: 'organization.not-found', remainingAttempts: null },
+          created: studioNord,
+        },
+        'Studio Nord',
+      );
+      if (withLogo) {
+        const input: HTMLInputElement | null = host.querySelector('#org-logo');
+        if (input === null) throw new Error('Expected the logo input.');
+        const file: File = new File([new Uint8Array(2048)], 'logo.png', { type: 'image/png' });
+        Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+        input.dispatchEvent(new Event('change'));
+        await fixture.whenStable();
+      }
+      await openInvitations(host, fixture);
+      await submit(host, fixture);
 
-    expect(navigate).toHaveBeenCalledWith('/organizations', {
-      replaceUrl: true,
-      state: { createdOrganization: studioNord },
-    });
+      expect(navigate, withLogo ? 'with a logo' : 'without a logo').toHaveBeenCalledWith(
+        '/organizations',
+        {
+          replaceUrl: true,
+          state: { createdOrganization: studioNord, createdLogoLost: withLogo },
+        },
+      );
+    }
+    vi.unstubAllGlobals();
   });
 
   it('adds and removes invitations and completes a domain from the current list', async () => {

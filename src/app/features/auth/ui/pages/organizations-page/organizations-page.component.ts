@@ -1,5 +1,6 @@
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, Location, NgTemplateOutlet } from '@angular/common';
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
@@ -51,7 +52,11 @@ import {
   ReceivedTransfersStore,
   type ReceivedTransfersStoreInstance,
 } from '../../../state/received-transfers/received-transfers.store';
-import { createdOrganizationOf } from '../../../utils/created-organization/created-organization.util';
+import {
+  type CreatedOrganizationRecovery,
+  createdOrganizationOf,
+  withoutCreatedOrganization,
+} from '../../../utils/created-organization/created-organization.util';
 
 /**
  * Interface TransferNotice
@@ -238,17 +243,28 @@ export class OrganizationsPage {
   private readonly signedOut: SignOut = inject(SignOut);
 
   /**
-   * Property created
+   * Property location
    *
    * @description
-   * The organization the person has just created while the session could not move to it, handed
-   * over by the creation page in the navigation state, or null. While it is set, the chooser offers
-   * it first (opening it retries the switch) and never sends the person back to creation.
+   * Replaces the history entry once the created organization is taken from it.
    *
-   * @type {OrganizationChoice | null}
+   * @type {Location}
    * @readonly
    */
-  protected readonly created: OrganizationChoice | null = createdOrganizationOf(
+  private readonly location: Location = inject(Location);
+
+  /**
+   * Property handedOver
+   *
+   * @description
+   * The organization the person has just created while the session could not move to it, and
+   * whether its chosen logo was lost, handed over once by the creation page in the navigation
+   * state, or null. The history entry is then rewritten without it.
+   *
+   * @type {CreatedOrganizationRecovery | null}
+   * @readonly
+   */
+  private readonly handedOver: CreatedOrganizationRecovery | null = createdOrganizationOf(
     this.router.currentNavigation()?.extras.state,
   );
 
@@ -261,8 +277,21 @@ export class OrganizationsPage {
    * @type {string | null}
    * @readonly
    */
-  protected readonly createdNotice: string | null = this.created
-    ? $localize`:@@auth.organizations.created-not-opened:${this.created.name}:name: was created but could not be opened yet. Open it below to continue.`
+  protected readonly createdNotice: string | null = this.handedOver
+    ? $localize`:@@auth.organizations.created-not-opened:${this.handedOver.organization.name}:name: was created but could not be opened yet. Open it below to continue.`
+    : null;
+
+  /**
+   * Property createdLogoNotice
+   *
+   * @description
+   * Says that the logo chosen for the created organization was not saved, or null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  protected readonly createdLogoNotice: string | null = this.handedOver?.logoLost
+    ? $localize`:@@auth.organizations.created-logo-lost:Its logo was not saved: you can add it later from the organization settings.`
     : null;
 
   /**
@@ -495,9 +524,16 @@ export class OrganizationsPage {
    * @constructor
    */
   public constructor() {
-    if (this.created !== null) {
+    if (this.handedOver !== null) {
       this.settleFirstOrganization();
-      this.store.recordCreated(this.created);
+      this.store.recordCreated(this.handedOver.organization);
+      afterNextRender(() => {
+        this.location.replaceState(
+          this.location.path(),
+          '',
+          withoutCreatedOrganization(this.location.getState()),
+        );
+      });
     }
     effect(() => {
       if (
@@ -545,6 +581,19 @@ export class OrganizationsPage {
    */
   protected plan(key: string): string {
     return this.plans[key] ?? key;
+  }
+
+  /**
+   * Method roleOf
+   *
+   * @description
+   * Label of the person's role in an organization.
+   *
+   * @param {OrganizationChoice} organization - The organization.
+   * @returns {string} The role label.
+   */
+  protected roleOf(organization: OrganizationChoice): string {
+    return this.roles[organization.role];
   }
 
   /**
@@ -662,7 +711,10 @@ export class OrganizationsPage {
    * @returns {boolean} Whether it shows `New`.
    */
   protected isNew(organization: OrganizationChoice): boolean {
-    return this.store.joined().some((item: OrganizationChoice) => item.id === organization.id);
+    return (
+      this.store.recovery()?.id === organization.id ||
+      this.store.joined().some((item: OrganizationChoice) => item.id === organization.id)
+    );
   }
 
   /**

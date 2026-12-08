@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { OrganizationChoice } from '../../models/organization/organization.interface';
-import { createdOrganizationOf, createdOrganizationState } from './created-organization.util';
+import {
+  createdOrganizationOf,
+  createdOrganizationState,
+  withoutCreatedOrganization,
+} from './created-organization.util';
 
 /**
  * Constant studioNord
@@ -22,8 +26,14 @@ const studioNord: OrganizationChoice = {
 };
 
 describe('createdOrganizationOf', () => {
-  it('reads back the organization handed over in the navigation state', () => {
-    expect(createdOrganizationOf(createdOrganizationState(studioNord))).toEqual(studioNord);
+  it('reads back the organization and the logo flag handed over in the navigation state', () => {
+    expect(createdOrganizationOf(createdOrganizationState(studioNord, true))).toEqual({
+      organization: studioNord,
+      logoLost: true,
+    });
+    expect(createdOrganizationOf(createdOrganizationState(studioNord, false))?.logoLost).toBe(
+      false,
+    );
   });
 
   it('ignores a missing or incomplete state', () => {
@@ -33,5 +43,17 @@ describe('createdOrganizationOf', () => {
     expect(
       createdOrganizationOf({ createdOrganization: { ...studioNord, role: 'superuser' } }),
     ).toBeNull();
+  });
+});
+
+describe('withoutCreatedOrganization', () => {
+  it('drops the handed-over organization and keeps the rest of the history state', () => {
+    expect(
+      withoutCreatedOrganization({
+        navigationId: 4,
+        ...createdOrganizationState(studioNord, true),
+      }),
+    ).toEqual({ navigationId: 4 });
+    expect(withoutCreatedOrganization(null)).toEqual({});
   });
 });

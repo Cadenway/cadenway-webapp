@@ -896,7 +896,10 @@ export class OrganizationCreatePage {
           return undefined;
         }
         if (result.created !== null) {
-          await this.open('/organizations', createdOrganizationState(result.created));
+          await this.open(
+            '/organizations',
+            createdOrganizationState(result.created, this.logo() !== null),
+          );
           return undefined;
         }
         switch (result.problem.code) {

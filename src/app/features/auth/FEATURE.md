@@ -170,11 +170,15 @@ was scheduled, whose session the gateway already ended.
   cancelling a deletion, opening an organization) cancels it for good, so its `Undo`, notice or
   failure alert stays on the chooser.
 - When a creation succeeds but the session cannot move to the new organization, the creation page
-  opens `/organizations` with that organization in the router navigation state (never in the
-  address). The chooser then cancels the first organization redirect, shows it first with `New`
-  (`OrganizationChoiceStore.recordCreated`) even before its list reads it, and says so with
-  `auth.organizations.created-not-opened`; opening it retries the switch like a joined
-  organization, and a refused switch shows its alert and can be tried again.
+  opens `/organizations` with that organization, and a flag saying whether a chosen logo was lost
+  (never the file), in the router navigation state, never in the address. The chooser reads it
+  once, rewrites the history entry without it (back, forward and later visits cannot revive it),
+  cancels the first organization redirect and shows `auth.organizations.created-not-opened`, plus
+  `auth.organizations.created-logo-lost` when the logo was lost. The organization is a transient
+  `OrganizationChoiceStore.recovery`, never merged into `joined`: its card shows above the list,
+  also above a failed list and its `Retry`, until a successful organizations read lists it; from
+  then on only the listed record shows, its scheduled deletion and `Cancel deletion` included.
+  Opening the card retries the switch's `404` like a joined organization.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store

@@ -1,6 +1,14 @@
-import { inject, resource, type ResourceRef, type Signal, type Type } from '@angular/core';
+import {
+  computed,
+  inject,
+  resource,
+  type ResourceRef,
+  type Signal,
+  type Type,
+} from '@angular/core';
 import {
   patchState,
+  signalMethod,
   signalStore,
   withComputed,
   withHooks,
@@ -101,6 +109,18 @@ interface OrganizationChoiceState {
    * @readonly
    */
   readonly _answered: readonly string[];
+
+  /**
+   * Property _created
+   *
+   * @description
+   * An organization just created whose session switch failed, kept apart from the reads until a
+   * successful organizations read lists it; never merged into `joined`.
+   *
+   * @type {OrganizationChoice | null}
+   * @readonly
+   */
+  readonly _created: OrganizationChoice | null;
   // #endregion
 }
 
@@ -144,6 +164,19 @@ interface OrganizationChoiceStoreInstance {
    * @readonly
    */
   readonly choices: Signal<readonly OrganizationChoice[]>;
+
+  /**
+   * Property recovery
+   *
+   * @description
+   * The organization just created whose switch failed (`recordCreated`), while no successful
+   * organizations read lists it yet, or null. Once listed, the listed record, deletion included,
+   * is the only one shown and the recovery is dropped for good.
+   *
+   * @type {Signal<OrganizationChoice | null>}
+   * @readonly
+   */
+  readonly recovery: Signal<OrganizationChoice | null>;
 
   /**
    * Property pendingInvitations
@@ -267,9 +300,9 @@ interface OrganizationChoiceStoreInstance {
    * Method recordCreated
    *
    * @description
-   * Shows an organization the person has just created, whose session switch failed, first with
-   * `New`, even before the list reads it while the membership propagates; choosing it retries the
-   * switch's `404` like a joined one.
+   * Offers an organization the person has just created, whose session switch failed, as the
+   * transient `recovery` until a successful organizations read lists it; choosing it retries the
+   * switch's `404` like a joined one. It never stands for the listed record.
    *
    * @param {OrganizationChoice} organization - The created organization.
    */
@@ -310,6 +343,7 @@ const initialState: OrganizationChoiceState = {
   joined: [],
   refused: null,
   _answered: [],
+  _created: null,
 };
 
 /**
@@ -354,6 +388,15 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
         const error: Error | undefined = store.organizations.error();
         return error === undefined ? null : authProblem(error.cause ?? error);
       },
+      recovery: (): OrganizationChoice | null => {
+        const created: OrganizationChoice | null = store._created();
+        if (created === null || !store.organizations.hasValue()) return created;
+        return store.organizations
+          .value()
+          .some((item: OrganizationChoice) => item.id === created.id)
+          ? null
+          : created;
+      },
       invitationsProblem: (): AuthProblem | null => {
         const error: Error | undefined = store.invitations.error();
         return error === undefined ? null : authProblem(error.cause ?? error);
@@ -396,7 +439,8 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           try {
             await store._api.choose(
               organization.id,
-              store.joined().some((item: OrganizationChoice) => item.id === organization.id),
+              store._created()?.id === organization.id ||
+                store.joined().some((item: OrganizationChoice) => item.id === organization.id),
             );
             patchState(store, { pendingId: null });
             return workspacePath(organization.slug);
@@ -428,13 +472,19 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           }
         },
         recordCreated(organization: OrganizationChoice): void {
-          patchState(store, (state: OrganizationChoiceState) => ({
-            joined: [
-              organization,
-              ...state.joined.filter((item: OrganizationChoice) => item.id !== organization.id),
-            ],
-          }));
+          patchState(store, { _created: organization });
         },
+        _forgetListedCreated: signalMethod<readonly OrganizationChoice[] | null>(
+          (listed: readonly OrganizationChoice[] | null): void => {
+            const created: OrganizationChoice | null = store._created();
+            if (
+              created !== null &&
+              listed?.some((item: OrganizationChoice) => item.id === created.id) === true
+            ) {
+              patchState(store, { _created: null });
+            }
+          },
+        ),
         refuse(invitation: ReceivedInvitation): void {
           flush();
           patchState(store, (state: OrganizationChoiceState) => ({
@@ -463,6 +513,13 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
       };
     }),
     withHooks({
+      onInit(store): void {
+        store._forgetListedCreated(
+          computed((): readonly OrganizationChoice[] | null =>
+            store.organizations.hasValue() ? store.organizations.value() : null,
+          ),
+        );
+      },
       onDestroy(store): void {
         store._flush();
       },

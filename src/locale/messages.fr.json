@@ -850,6 +850,7 @@
     "auth.organizations.transfer-gone": "Ce transfert de {$organization} n’est plus en attente.",
     "auth.organizations.transfer-failed": "Votre réponse n’a pas pu être envoyée. Réessayez.",
     "auth.organizations.sign-out": "Se déconnecter",
+    "auth.organizations.created-logo-lost": "Son logo n’a pas été enregistré : vous pourrez l’ajouter plus tard depuis les réglages de l’organisation.",
     "auth.organizations.created-not-opened": "{$name} a été créée, mais n’a pas encore pu être ouverte. Ouvrez-la ci-dessous pour continuer.",
     "auth.organizations.sign-out-failed": "Impossible de fermer la session. Réessayez.",
     "auth.organizations.signed-in-as": "Connecté en tant que {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}.",

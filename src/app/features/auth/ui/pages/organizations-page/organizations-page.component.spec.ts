@@ -1,9 +1,11 @@
+import { Location } from '@angular/common';
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { type Navigation, provideRouter, Router } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import { OrganizationApi } from '../../../data-access/services/organization-api/organization-api.service';
 import type { AuthProblem } from '../../../models/auth-problem/auth-problem.interface';
 import type {
   OrganizationChoice,
@@ -131,6 +133,7 @@ function chooser(): FakeChooser {
       accept: vi.fn(),
       refuse: vi.fn(),
       undoRefuse: vi.fn(),
+      recovery: signal(null),
       recordCreated: vi.fn(),
     },
   };
@@ -228,6 +231,10 @@ async function render(
     },
   });
   if (navigationState !== undefined) {
+    TestBed.inject(Location).replaceState('/organizations', '', {
+      navigationId: 2,
+      ...navigationState,
+    });
     vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
       extras: { state: navigationState },
     } as unknown as Navigation);
@@ -338,7 +345,7 @@ describe('OrganizationsPage', () => {
     expect(navigate).toHaveBeenCalledWith('/logged-out?reason=signed-out', { replaceUrl: true });
   });
 
-  it('offers an organization just created whose switch failed instead of sending back to creation', async () => {
+  describe('an organization just created whose session switch failed', () => {
     const studioNord: OrganizationChoice = {
       id: 'org-studio-nord',
       name: 'Studio Nord',
@@ -348,47 +355,186 @@ describe('OrganizationsPage', () => {
       plan: 'free',
       deletion: null,
     };
-    const fake: FakeChooser = chooser();
-    const choices: WritableSignal<readonly OrganizationChoice[]> = signal([]);
-    fake.store['choices'] = choices;
-    fake.store['pendingInvitations'] = signal([]);
-    fake.store['recordCreated'] = vi.fn((organization: OrganizationChoice): void => {
-      choices.update((listed: readonly OrganizationChoice[]) => [organization, ...listed]);
-    });
-    fake.store['choose'] = vi
-      .fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce('/studio-nord');
-    fake.loading.set(true);
-    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-      fake,
-      undefined,
-      undefined,
-      undefined,
-      { createdOrganization: studioNord },
-    );
-    fake.loading.set(false);
-    await fixture.whenStable();
 
-    expect(fake.store['recordCreated']).toHaveBeenCalledWith(studioNord);
-    expect(navigate).not.toHaveBeenCalled();
-    expect(host.querySelector('[data-testid="created-not-opened"]')?.textContent).toContain(
-      'Studio Nord was created but could not be opened yet. Open it below to continue.',
-    );
-    const open: () => HTMLButtonElement | undefined = (): HTMLButtonElement | undefined =>
-      Array.from(host.querySelectorAll('button')).find((button: HTMLButtonElement) =>
-        button.textContent.includes('Studio Nord'),
+    /**
+     * Function recovering
+     *
+     * @description
+     * Builds a faked chooser whose `recordCreated` fills its transient `recovery`, with no
+     * organization listed and nothing to answer.
+     *
+     * @returns {FakeChooser} The fake.
+     */
+    function recovering(): FakeChooser {
+      const fake: FakeChooser = chooser();
+      const recovery: WritableSignal<OrganizationChoice | null> = signal(null);
+      fake.store['choices'] = signal([]);
+      fake.store['pendingInvitations'] = signal([]);
+      fake.store['recovery'] = recovery;
+      fake.store['recordCreated'] = vi.fn((organization: OrganizationChoice): void => {
+        recovery.set(organization);
+      });
+      return fake;
+    }
+
+    /**
+     * Function recoveryButton
+     *
+     * @description
+     * The button of the recovery card.
+     *
+     * @param {HTMLElement} host - The page.
+     * @returns {HTMLButtonElement | null} The button, or null without a recovery card.
+     */
+    function recoveryButton(host: HTMLElement): HTMLButtonElement | null {
+      return host.querySelector<HTMLButtonElement>('[data-testid="created-recovery"] button');
+    }
+
+    it('offers it after an empty list instead of sending back to creation, and retries opening it', async () => {
+      const fake: FakeChooser = recovering();
+      fake.store['choose'] = vi
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce('/studio-nord');
+      fake.loading.set(true);
+      const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        undefined,
+        undefined,
+        { createdOrganization: studioNord, createdLogoLost: false },
       );
-    open()?.click();
-    await fixture.whenStable();
-    expect(navigate).not.toHaveBeenCalled();
+      fake.loading.set(false);
+      await fixture.whenStable();
 
-    open()?.click();
-    await fixture.whenStable();
-    expect(fake.store['choose']).toHaveBeenNthCalledWith(2, studioNord);
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('/studio-nord', { replaceUrl: true });
+      expect(fake.store['recordCreated']).toHaveBeenCalledWith(studioNord);
+      expect(TestBed.inject(Location).getState()).toEqual({ navigationId: 2 });
+      expect(navigate).not.toHaveBeenCalled();
+      const notice: string | undefined = host.querySelector(
+        '[data-testid="created-not-opened"]',
+      )?.textContent;
+      expect(notice).toContain(
+        'Studio Nord was created but could not be opened yet. Open it below to continue.',
+      );
+      expect(notice).not.toContain('logo');
+      expect(recoveryButton(host)?.textContent).toContain('Studio Nord');
+      recoveryButton(host)?.click();
+      await fixture.whenStable();
+      expect(navigate).not.toHaveBeenCalled();
+
+      recoveryButton(host)?.click();
+      await fixture.whenStable();
+      expect(fake.store['choose']).toHaveBeenNthCalledWith(2, studioNord);
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/studio-nord', { replaceUrl: true });
+    });
+
+    it('keeps the recovery card above a failed list and its Retry', async () => {
+      const fake: FakeChooser = recovering();
+      fake.loadProblem.set({ status: 503, code: 'upstream.unavailable', remainingAttempts: null });
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        undefined,
+        undefined,
+        { createdOrganization: studioNord },
+      );
+
+      const card: HTMLButtonElement | null = recoveryButton(host);
+      expect(card?.textContent).toContain('Studio Nord');
+      expect(host.textContent).toContain('This page could not be loaded');
+      const retry: HTMLButtonElement | undefined = Array.from(host.querySelectorAll('button')).find(
+        (button: HTMLButtonElement) => button.textContent.trim() === 'Retry',
+      );
+      expect(
+        card !== null &&
+          retry !== undefined &&
+          (card.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+      ).toBe(true);
+      retry?.click();
+      await fixture.whenStable();
+      expect(fake.store['reload']).toHaveBeenCalledOnce();
+    });
+
+    it('says the chosen logo was not saved and can be added from the settings', async () => {
+      const { host }: Awaited<ReturnType<typeof render>> = await render(
+        recovering(),
+        undefined,
+        undefined,
+        undefined,
+        { createdOrganization: studioNord, createdLogoLost: true },
+      );
+
+      expect(host.querySelector('[data-testid="created-not-opened"]')?.textContent).toContain(
+        'Its logo was not saved: you can add it later from the organization settings.',
+      );
+    });
+
+    it('shows the listed record with its scheduled deletion once read, and drops the recovery', async () => {
+      const scheduledStudio: OrganizationChoice = {
+        ...studioNord,
+        deletion: { id: 'deletion-studio', deleteAt: '2027-01-09T10:00:00Z' },
+      };
+      let answer!: (listed: readonly OrganizationChoice[]) => void;
+      const deletions: Record<string, unknown> = ownedDeletions();
+      deletions['deletions'] = { hasValue: (): boolean => false };
+      deletions['failed'] = signal(true);
+      TestBed.configureTestingModule({
+        imports: [OrganizationsPage],
+        providers: [
+          provideRouter([]),
+          provideCadenwayIcons(),
+          { provide: AuthFlowStore, useValue: { account: signal(null), signOut: vi.fn() } },
+          {
+            provide: OrganizationApi,
+            useValue: {
+              listMine: vi.fn(
+                () =>
+                  new Promise<readonly OrganizationChoice[]>(
+                    (resolve: (listed: readonly OrganizationChoice[]) => void) => {
+                      answer = resolve;
+                    },
+                  ),
+              ),
+              listReceivedInvitations: vi.fn(() => Promise.resolve([])),
+            },
+          },
+        ],
+      });
+      TestBed.overrideComponent(OrganizationsPage, {
+        set: {
+          providers: [
+            OrganizationChoiceStore,
+            { provide: ReceivedTransfersStore, useValue: receivedTransfers([]) },
+            { provide: OwnedDeletionsStore, useValue: deletions },
+          ],
+        },
+      });
+      vi.spyOn(TestBed.inject(Router), 'currentNavigation').mockReturnValue({
+        extras: { state: { createdOrganization: studioNord } },
+      } as unknown as Navigation);
+      const navigate: Mock = vi
+        .spyOn(TestBed.inject(Router), 'navigateByUrl')
+        .mockResolvedValue(true) as Mock;
+      const fixture: ComponentFixture<OrganizationsPage> =
+        TestBed.createComponent(OrganizationsPage);
+      const host: HTMLElement = fixture.nativeElement as HTMLElement;
+      fixture.detectChanges();
+      await new Promise<void>((resolve: () => void) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(recoveryButton(host)?.textContent).toContain('Studio Nord');
+
+      answer([scheduledStudio]);
+      await fixture.whenStable();
+
+      expect(recoveryButton(host)).toBeNull();
+      expect(host.querySelector('[data-testid="deletions-error"]')).not.toBeNull();
+      expect(
+        host.querySelector('[data-testid="scheduled-deletion-deletion-studio"]')?.textContent,
+      ).toContain('Studio Nord');
+      expect(host.querySelector('[data-testid="cancel-deletion-deletion-studio"]')).not.toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    });
   });
-
   it('keeps the Undo of the last invitation refused before a slower list arrives empty', async () => {
     const fake: FakeChooser = chooser();
     fake.store['choices'] = signal([]);

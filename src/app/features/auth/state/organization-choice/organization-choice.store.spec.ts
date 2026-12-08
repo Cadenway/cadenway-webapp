@@ -190,21 +190,42 @@ describe('OrganizationChoiceStore', () => {
     expect(choose).toHaveBeenCalledWith('org-lumen', true);
   });
 
-  it('shows a created organization the list does not read yet, once, and switches with retries', async () => {
+  it('offers a created organization apart from the list, then drops it once a read lists it', async () => {
+    const scheduledLumen: OrganizationChoice = {
+      ...lumen,
+      deletion: { id: 'deletion-lumen', deleteAt: '2027-01-09T10:00:00Z' },
+    };
+    const listMine: Mock = vi
+      .fn()
+      .mockResolvedValueOnce([atelierNord])
+      .mockResolvedValueOnce([scheduledLumen, atelierNord])
+      .mockRejectedValue(new HttpErrorResponse({ status: 503 }));
     const choose: Mock = vi.fn(() => Promise.resolve());
-    const store: OrganizationChoiceStore = await setup({ choose });
+    const store: OrganizationChoiceStore = await setup({ listMine, choose });
+    const settle: () => Promise<void> = async (): Promise<void> => {
+      store.reload();
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+    };
 
     store.recordCreated(lumen);
-    store.recordCreated(lumen);
-
-    expect(store.choices().map((item: OrganizationChoice) => item.id)).toEqual([
-      'org-lumen',
-      'org-atelier-nord',
-    ]);
+    TestBed.tick();
+    expect(store.recovery()).toEqual(lumen);
+    expect(store.choices()).toEqual([atelierNord]);
+    expect(store.joined()).toEqual([]);
     await expect(store.choose(lumen)).resolves.toBe('/lumen');
     expect(choose).toHaveBeenCalledWith('org-lumen', true);
-  });
 
+    await settle();
+    expect(store.recovery()).toBeNull();
+    expect(store.choices()).toEqual([scheduledLumen, atelierNord]);
+
+    await settle();
+    expect(store.loadProblem()).toMatchObject({ status: 503 });
+    expect(store.recovery()).toBeNull();
+  });
   it('refuses an invitation after 6 seconds unless undone', async () => {
     const refuseInvitation: Mock = vi.fn(() => Promise.resolve());
     const store: OrganizationChoiceStore = await setup({ refuseInvitation });
