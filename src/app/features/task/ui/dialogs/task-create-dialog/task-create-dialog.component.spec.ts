@@ -173,7 +173,7 @@ function fileOf(name: string, size: number): File {
 describe('TaskCreateDialog', () => {
   let create: Mock<(listId: string, draft: TaskDraft, key: string) => Observable<CreatedTask>>;
   let createSubtask: Mock<(parentKey: string, draft: TaskDraft) => Observable<CreatedTask>>;
-  let show: Mock<(title: string, options?: CwToastOptions) => string>;
+  let success: Mock<(title: string, options?: CwToastOptions) => string>;
   let error: Mock<(title: string, options?: CwToastOptions) => string>;
   let openTask: Mock<(taskKey: string) => Promise<boolean>>;
   let upload: Mock<(taskKey: string, file: File) => Promise<unknown>>;
@@ -186,7 +186,7 @@ describe('TaskCreateDialog', () => {
     createSubtask = vi.fn(() =>
       of({ key: 'CAD-496', listId: 'sprint-14', status: 'todo', subtasks: 0 }),
     );
-    show = vi.fn(() => 't1');
+    success = vi.fn(() => 't1');
     error = vi.fn(() => 't2');
     openTask = vi.fn(() => Promise.resolve(true));
     upload = vi.fn((_taskKey: string, file: File) => Promise.resolve({ name: file.name }));
@@ -226,7 +226,7 @@ describe('TaskCreateDialog', () => {
             supported: () => true,
           },
         },
-        { provide: CwToastService, useValue: { show, error } },
+        { provide: CwToastService, useValue: { success, error } },
         { provide: TaskDetailOpener, useValue: { open: openTask, isOpen: detailOpen } },
       ],
     });
@@ -285,7 +285,7 @@ describe('TaskCreateDialog', () => {
     expect(document.querySelector<HTMLInputElement>('#task-create-name')?.value).toBe(
       'Second draft',
     );
-    expect(show).not.toHaveBeenCalled();
+    expect(success).not.toHaveBeenCalled();
   });
 
   it('opens with N outside fields', async () => {
@@ -449,8 +449,11 @@ describe('TaskCreateDialog', () => {
       assigneeIds: ['u1'],
       subtasks: ['Slides'],
     });
-    const [title, options]: [string, CwToastOptions?] = show.mock.calls[0];
+    expect(success).toHaveBeenCalledOnce();
+    const [title, options]: [string, CwToastOptions?] = success.mock.calls[0];
     expect(title).toBe('Task CAD-495 created');
+    expect(options?.icon).toBe('phosphorPlusCircleBold');
+    expect(options?.duration).toBe(6000);
     expect(options?.description).toBe('Sprint 14 · To do · 1 subtask.');
     expect(options?.action?.label).toBe('Open');
     options?.action?.run();
@@ -530,7 +533,7 @@ describe('TaskCreateDialog', () => {
       expect.any(Function),
     );
     expect(error).not.toHaveBeenCalled();
-    expect(show.mock.calls[0][0]).toBe('Task CAD-495 created');
+    expect(success.mock.calls[0][0]).toBe('Task CAD-495 created');
   });
 
   it('freezes the files while the creation runs, then sends them all', async () => {
@@ -576,7 +579,7 @@ describe('TaskCreateDialog', () => {
     buttonNamed('Create the task')?.click();
     await fixture.whenStable();
 
-    expect(show.mock.calls[0][0]).toBe('Task CAD-495 created');
+    expect(success.mock.calls[0][0]).toBe('Task CAD-495 created');
     expect(error).toHaveBeenCalledWith('Could not attach capture.png', {
       description: 'The server did not answer. Try again in a moment.',
     });
