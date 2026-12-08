@@ -143,6 +143,31 @@ describe('TaskPropertyTime', () => {
     expect(control.textContent).toContain('2 h 30');
   });
 
+  it('spaces the time words by the layout, without non-breaking spaces padding the values', async () => {
+    fixture.componentRef.setInput('totalMinutes', 60);
+    fixture.componentRef.setInput('subtaskMinutes', 150);
+    fixture.componentRef.setInput('estimateMinutes', 120);
+    await fixture.whenStable();
+
+    const control: HTMLButtonElement = byTestId('task-property-time');
+    expect(control.textContent).not.toContain(' ');
+    expect(control.textContent.replace(/\s+/gu, ' ')).toContain('This task 1 h / 2 h');
+    const values: string[] = Array.from(control.querySelectorAll('span'))
+      .filter((span: HTMLSpanElement) => span.children.length === 0)
+      .map((span: HTMLSpanElement) => span.textContent);
+    expect(values).toEqual(
+      expect.arrayContaining([
+        'Total',
+        '3 h 30',
+        'This task',
+        '1 h',
+        '/ 2 h',
+        'Subtasks',
+        '2 h 30',
+      ]),
+    );
+  });
+
   it('shows a total for subtask time without time recorded on the task', async () => {
     fixture.componentRef.setInput('subtaskMinutes', 30);
     await fixture.whenStable();

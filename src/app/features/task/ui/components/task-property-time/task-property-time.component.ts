@@ -157,32 +157,30 @@ interface TimeEntryRow {
         data-testid="task-property-time"
       >
         @if (subtaskMinutes() > 0) {
-          <span class="flex flex-wrap items-baseline gap-x-1.5 text-sm">
+          <span class="flex flex-wrap items-baseline gap-x-1.5 text-sm" ngPreserveWhitespaces>
             <span class="text-xs text-muted-foreground" i18n="@@task.properties.time-rollup-total"
               >Total</span
-            >&nbsp;
-            <span class="font-medium tabular-nums"
-              >{{ format(totalMinutes() + subtaskMinutes()) }}&nbsp;</span
             >
+            <span class="font-medium tabular-nums">{{
+              format(totalMinutes() + subtaskMinutes())
+            }}</span>
           </span>
         }
-        <span class="flex flex-wrap items-baseline gap-x-1.5">
+        <span class="flex flex-wrap items-baseline gap-x-1.5" ngPreserveWhitespaces>
           @if (subtaskMinutes() > 0) {
             <span class="text-xs text-muted-foreground" i18n="@@task.properties.time-this-task"
               >This task</span
-            >&nbsp;
+            >
           }
           @if (totalMinutes() > 0) {
-            <span class="font-medium tabular-nums" [class.text-grenat-text]="over()"
-              >{{ format(totalMinutes()) }}&nbsp;</span
-            >
+            <span class="font-medium tabular-nums" [class.text-grenat-text]="over()">{{
+              format(totalMinutes())
+            }}</span>
           } @else {
-            <span class="text-muted-foreground" i18n="@@task.properties.time-none">None</span>&nbsp;
+            <span class="text-muted-foreground" i18n="@@task.properties.time-none">None</span>
           }
           @if (estimateMinutes(); as estimate) {
-            <span class="text-xs text-muted-foreground tabular-nums"
-              >/ {{ format(estimate) }}&nbsp;</span
-            >
+            <span class="text-xs text-muted-foreground tabular-nums">/ {{ format(estimate) }}</span>
           }
         </span>
         @if (estimateMinutes()) {
@@ -196,8 +194,11 @@ interface TimeEntryRow {
           />
         }
         @if (subtaskMinutes() > 0) {
-          <span class="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
-            <span i18n="@@task.properties.time-subtasks">Subtasks</span>&nbsp;
+          <span
+            class="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground"
+            ngPreserveWhitespaces
+          >
+            <span i18n="@@task.properties.time-subtasks">Subtasks</span>
             <span class="tabular-nums">{{ format(subtaskMinutes()) }}</span>
           </span>
         }

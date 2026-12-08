@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { StatusKey } from '@cadenway/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { injectStatusOrigin } from './status-origin.util';
+import { injectStatusOrigin, STATUS_ORIGIN_RETAIN_MS } from './status-origin.util';
 
 describe('status origins when rows are mounted again', () => {
   afterEach(() => {
@@ -55,7 +55,24 @@ describe('status origins when rows are mounted again', () => {
     status.set('todo');
     TestBed.tick();
     expect(from('CAD-1')).toBe('review');
-    vi.advanceTimersByTime(900);
+    vi.advanceTimersByTime(STATUS_ORIGIN_RETAIN_MS);
+    expect(from('CAD-1')).toBeUndefined();
+  });
+
+  it('retains an origin for the 900 ms of the mockup exactly', () => {
+    vi.useFakeTimers();
+    const status: WritableSignal<StatusKey> = signal<StatusKey>('todo');
+    const from: (key: string) => StatusKey | undefined = TestBed.runInInjectionContext(() =>
+      injectStatusOrigin(signal('list-1'), () => [{ task: { key: 'CAD-1' }, status: status() }]),
+    );
+    TestBed.tick();
+    status.set('done');
+    TestBed.tick();
+
+    expect(STATUS_ORIGIN_RETAIN_MS).toBe(900);
+    vi.advanceTimersByTime(STATUS_ORIGIN_RETAIN_MS - 1);
+    expect(from('CAD-1')).toBe('todo');
+    vi.advanceTimersByTime(1);
     expect(from('CAD-1')).toBeUndefined();
   });
 });
