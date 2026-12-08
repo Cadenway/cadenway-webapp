@@ -127,7 +127,14 @@ function methodFrom(problem: ApiProblem | null): ReauthenticationMethod | null {
  * @returns {ReauthenticationPrompt} The empty prompt for that method.
  */
 function initialPrompt(method: ReauthenticationMethod): ReauthenticationPrompt {
-  return { method, pending: false, failure: null, remainingAttempts: null, emailDelivery: null };
+  return {
+    method,
+    pending: false,
+    failure: null,
+    remainingAttempts: null,
+    emailDelivery: null,
+    resendAvailableAt: null,
+  };
 }
 
 /**
@@ -305,6 +312,7 @@ export class ReauthenticationService {
         failure: null,
         remainingAttempts: null,
         emailDelivery,
+        resendAvailableAt: emailDelivery.resendAvailableAt,
       });
     } catch (error: unknown) {
       this.showRefusal(readProblem(error), prompt, waiting);
@@ -357,8 +365,9 @@ export class ReauthenticationService {
    * Method showRefusal
    *
    * @description
-   * Keeps the receipt for the active challenge on a retryable failure, clears it if Identity
-   * changes the method and cancels all waiting operations when the session has ended.
+   * Keeps the receipt for the active challenge on a retryable failure, takes the wait of a throttled
+   * request from the problem, clears all of it if Identity changes the method and cancels all
+   * waiting operations when the session has ended.
    *
    * @param {ApiProblem | null} problem - The gateway refusal, if one was received.
    * @param {ReauthenticationPrompt} prompt - The challenge before the request.
@@ -389,6 +398,10 @@ export class ReauthenticationService {
             pending: false,
             failure: failureFrom(problem),
             remainingAttempts: remainingAttemptsFrom(problem),
+            resendAvailableAt:
+              problem?.code === 'auth.code-throttled'
+                ? (this.api.throttledUntil(problem.details) ?? prompt.resendAvailableAt)
+                : prompt.resendAvailableAt,
           },
     );
   }

@@ -64,23 +64,23 @@ export interface ReauthenticationEmailDelivery {
    * Property expiresAt
    *
    * @description
-   * The gateway timestamp after which the current code is invalid.
+   * When the current code stops being valid, in milliseconds since the epoch.
    *
-   * @type {string}
+   * @type {number}
    * @readonly
    */
-  readonly expiresAt: string;
+  readonly expiresAt: number;
 
   /**
    * Property resendAvailableAt
    *
    * @description
-   * The gateway timestamp from which the person can request another code.
+   * When the person can request another code, in milliseconds since the epoch.
    *
-   * @type {string}
+   * @type {number}
    * @readonly
    */
-  readonly resendAvailableAt: string;
+  readonly resendAvailableAt: number;
   // #endregion
 }
 
@@ -147,5 +147,18 @@ export interface ReauthenticationPrompt {
    * @readonly
    */
   readonly emailDelivery: ReauthenticationEmailDelivery | null;
+
+  /**
+   * Property resendAvailableAt
+   *
+   * @description
+   * When another code can be requested, in milliseconds since the epoch: from the last receipt,
+   * or from the wait the gateway gave when it throttled a request. Null when the gateway gave
+   * none.
+   *
+   * @type {number | null}
+   * @readonly
+   */
+  readonly resendAvailableAt: number | null;
   // #endregion
 }

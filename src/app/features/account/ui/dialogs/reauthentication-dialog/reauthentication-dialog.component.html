@@ -37,13 +37,14 @@
         >Email verification code</label
       >
       <cw-input-otp
+        #emailCodeField
         fullWidth
         [id]="'reauthentication-email-code'"
         ariaLabel="Email verification code"
         i18n-ariaLabel="@@account.reauthentication.email-code-label"
         [formField]="emailCodeForm.code"
         [ariaDescribedBy]="
-          (emailCodeForm.code().touched() && emailCodeForm.code().invalid()) || prompt()?.failure
+          (emailCodeForm.code().touched() && emailCodeForm.code().invalid()) || shownFailure()
             ? 'reauthentication-help'
             : ''
         "
@@ -64,12 +65,18 @@
         cwButton
         type="button"
         variant="ghost"
-        class="self-start"
-        [disabled]="prompt()?.pending ?? false"
+        class="self-start tabular-nums"
+        data-testid="reauthentication-resend"
+        [disabled]="resendDisabled()"
         (click)="requestEmailCode()"
-        i18n="@@account.reauthentication.email-resend"
       >
-        Resend code
+        @if (resendIn() > 0 && !emailExpired()) {
+          <ng-container i18n="@@account.reauthentication.email-resend-in"
+            >Resend code in {{ resendWait() }}</ng-container
+          >
+        } @else {
+          <ng-container i18n="@@account.reauthentication.email-resend">Resend code</ng-container>
+        }
       </button>
     }
     @if (
@@ -91,13 +98,14 @@
         >Authentication code</label
       >
       <cw-input-otp
+        #codeField
         fullWidth
         [id]="'reauthentication-code'"
         ariaLabel="Authentication code"
         i18n-ariaLabel="@@account.reauthentication.code-label"
         [formField]="codeForm.code"
         [ariaDescribedBy]="
-          (codeForm.code().touched() && codeForm.code().invalid()) || prompt()?.failure
+          (codeForm.code().touched() && codeForm.code().invalid()) || shownFailure()
             ? 'reauthentication-help'
             : ''
         "
@@ -128,8 +136,7 @@
         autocomplete="current-password"
         [formField]="passwordForm.password"
         [attr.aria-describedby]="
-          (passwordForm.password().touched() && passwordForm.password().invalid()) ||
-          prompt()?.failure
+          (passwordForm.password().touched() && passwordForm.password().invalid()) || shownFailure()
             ? 'reauthentication-help'
             : null
         "
@@ -146,7 +153,7 @@
           : passwordForm.password().touched()
             ? passwordForm.password().errors()[0]?.message
             : undefined;
-    @if (fieldError || prompt()?.failure) {
+    @if (fieldError || shownFailure()) {
       <p
         id="reauthentication-help"
         role="alert"
@@ -161,7 +168,7 @@
         @if (fieldError) {
           {{ fieldError }}
         } @else {
-          @switch (prompt()?.failure) {
+          @switch (shownFailure()) {
             @case ('password-incorrect') {
               @if (prompt()?.remainingAttempts; as attempts) {
                 <span i18n="@@account.reauthentication.password-incorrect-attempts"
@@ -195,9 +202,15 @@
               </span>
             }
             @case ('email-code-throttled') {
-              <span i18n="@@account.reauthentication.email-code-throttled">
-                A code was requested recently. Try again in a moment.
-              </span>
+              @if (resendIn() > 0) {
+                <span i18n="@@account.reauthentication.email-code-throttled-wait">
+                  A code was requested recently. Try again in {{ resendWait() }}.
+                </span>
+              } @else {
+                <span i18n="@@account.reauthentication.email-code-throttled">
+                  A code was requested recently. Try again in a moment.
+                </span>
+              }
             }
             @case ('locked') {
               <span i18n="@@account.reauthentication.locked"
@@ -231,6 +244,7 @@
         cwButton
         type="button"
         [loading]="prompt()?.pending ?? false"
+        [disabled]="resendIn() > 0"
         (click)="requestEmailCode()"
         i18n="@@account.reauthentication.email-send"
       >

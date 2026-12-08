@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vite
 import { ReauthenticationApi } from '../../../data-access/services/reauthentication-api/reauthentication-api.service';
 import type {
   ReauthenticationAnswer,
+  ReauthenticationEmailDelivery,
+  ReauthenticationMethod,
   ReauthenticationPrompt,
 } from '../../../models/reauthentication/reauthentication.interface';
 import { ReauthenticationCancelledError } from '../../../reauthentication/reauthentication-cancelled.error';
@@ -222,6 +224,7 @@ describe('ReauthenticationDialog email verification', () => {
       pending: false,
       failure: null,
       remainingAttempts: null,
+      resendAvailableAt: null,
     });
     answer = vi.fn(() => Promise.resolve());
     requestEmailCode = vi.fn(() => {
@@ -232,8 +235,8 @@ describe('ReauthenticationDialog email verification', () => {
               ...current,
               emailDelivery: {
                 email: 'example@domain.example',
-                expiresAt: '2026-12-04T20:10:00Z',
-                resendAvailableAt: '2026-12-04T20:01:00Z',
+                expiresAt: Date.parse('2026-12-04T20:10:00Z'),
+                resendAvailableAt: Date.parse('2026-12-04T20:01:00Z'),
               },
             },
       );
@@ -312,6 +315,390 @@ describe('ReauthenticationDialog email verification', () => {
     button('Confirm')?.click();
     await vi.waitFor(() => {
       expect(answer).toHaveBeenCalledWith({ emailCode: '123456', code: '654321' });
+    });
+  });
+});
+
+/**
+ * Constant EMAIL
+ *
+ * @description
+ * The verified address of the account the receipts below were sent to.
+ *
+ * @type {string}
+ */
+const EMAIL: string = 'camille.martin@ateliernord.fr';
+
+describe('ReauthenticationDialog resend countdown and refusals', () => {
+  const start: Date = new Date('2026-11-08T13:00:00Z');
+  let fixture: ComponentFixture<ReauthenticationDialog>;
+  let prompt: WritableSignal<ReauthenticationPrompt | null>;
+  let answer: Mock<(value: ReauthenticationAnswer) => Promise<void>>;
+  let requestEmailCode: Mock<() => Promise<void>>;
+
+  /**
+   * Function question
+   *
+   * @description
+   * A prompt of the given method, settled, with the given overrides.
+   *
+   * @param {ReauthenticationMethod} method - What the dialog asks for.
+   * @param {Partial<ReauthenticationPrompt>} [overrides] - Members to replace.
+   * @returns {ReauthenticationPrompt} The prompt.
+   */
+  function question(
+    method: ReauthenticationMethod,
+    overrides: Partial<ReauthenticationPrompt> = {},
+  ): ReauthenticationPrompt {
+    return {
+      method,
+      pending: false,
+      failure: null,
+      remainingAttempts: null,
+      emailDelivery: null,
+      resendAvailableAt: null,
+      ...overrides,
+    };
+  }
+
+  /**
+   * Function receipt
+   *
+   * @description
+   * A receipt for a code requested now: it can be resent in `resendIn` seconds and lasts
+   * `lifetime` seconds.
+   *
+   * @param {number} resendIn - Seconds before another code can be requested.
+   * @param {number} lifetime - Seconds the code stays valid.
+   * @returns {ReauthenticationEmailDelivery} The receipt.
+   */
+  function receipt(resendIn: number, lifetime: number): ReauthenticationEmailDelivery {
+    return {
+      email: EMAIL,
+      resendAvailableAt: Date.now() + resendIn * 1000,
+      expiresAt: Date.now() + lifetime * 1000,
+    };
+  }
+
+  /**
+   * Function mount
+   *
+   * @description
+   * Shows the dialog on a prompt, with the clock fixed and ticking only when advanced.
+   *
+   * @param {ReauthenticationPrompt} initial - The prompt shown.
+   * @returns {Promise<void>} Resolves once the dialog rendered.
+   */
+  async function mount(initial: ReauthenticationPrompt): Promise<void> {
+    prompt = signal<ReauthenticationPrompt | null>(initial);
+    TestBed.configureTestingModule({
+      providers: [
+        provideCadenwayIcons(),
+        {
+          provide: ReauthenticationService,
+          useValue: { prompt, answer, requestEmailCode, cancel: vi.fn() },
+        },
+      ],
+    });
+    fixture = TestBed.createComponent(ReauthenticationDialog);
+    await fixture.whenStable();
+  }
+
+  /**
+   * Function elapse
+   *
+   * @description
+   * Lets seconds pass on the fake clock and renders what changed.
+   *
+   * @param {number} seconds - The seconds that pass.
+   * @returns {Promise<void>} Resolves once the dialog rendered.
+   */
+  async function elapse(seconds: number): Promise<void> {
+    vi.advanceTimersByTime(seconds * 1000);
+    await fixture.whenStable();
+  }
+
+  /**
+   * Function field
+   *
+   * @description
+   * One of the code inputs of the dialog.
+   *
+   * @param {string} id - The input's identifier.
+   * @returns {HTMLInputElement} The input.
+   */
+  function field(id: string): HTMLInputElement {
+    const input: HTMLInputElement | null | undefined = dialog()?.querySelector<HTMLInputElement>(
+      `input#${id}`,
+    );
+    if (!input) throw new Error(`Missing ${id}`);
+    return input;
+  }
+
+  /**
+   * Function typeCode
+   *
+   * @description
+   * Enters a code in one of the code inputs.
+   *
+   * @param {string} id - The input's identifier.
+   * @param {string} value - The code.
+   */
+  function typeCode(id: string, value: string): void {
+    const input: HTMLInputElement = field(id);
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+  }
+
+  /**
+   * Function alert
+   *
+   * @description
+   * The text of the dialog's refusal, empty when it shows none.
+   *
+   * @returns {string} The text.
+   */
+  function alert(): string {
+    return dialog()?.querySelector('[role="alert"]')?.textContent.trim() ?? '';
+  }
+
+  /**
+   * Function refuseNext
+   *
+   * @description
+   * Makes the next answer end the way the service shows a refusal: checking, then settled with
+   * the failure.
+   *
+   * @param {Partial<ReauthenticationPrompt>} refusal - The settled prompt's failure members.
+   */
+  function refuseNext(refusal: Partial<ReauthenticationPrompt>): void {
+    answer.mockImplementationOnce(async (): Promise<void> => {
+      prompt.update((current) => (current === null ? null : { ...current, pending: true }));
+      await fixture.whenStable();
+      prompt.update((current) =>
+        current === null ? null : { ...current, pending: false, ...refusal },
+      );
+    });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.setSystemTime(start);
+    answer = vi.fn(() => Promise.resolve());
+    requestEmailCode = vi.fn(() => Promise.resolve());
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.useRealTimers();
+  });
+
+  it('counts down to resendAvailableAt, then lets the code be resent', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(30, 600);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+
+    expect(button('Resend code in 0:30')?.disabled).toBe(true);
+    await elapse(1);
+    expect(button('Resend code in 0:29')?.disabled).toBe(true);
+    await elapse(28);
+    expect(button('Resend code in 0:01')?.disabled).toBe(true);
+    await elapse(1);
+
+    expect(button('Resend code in 0:01')).toBeUndefined();
+    expect(button('Resend code')?.disabled).toBe(false);
+    button('Resend code')?.click();
+    expect(requestEmailCode).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Resend code disabled while a code is requested', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(0, 600);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    expect(button('Resend code')?.disabled).toBe(false);
+
+    prompt.update((current) => (current === null ? null : { ...current, pending: true }));
+    await fixture.whenStable();
+
+    expect(button('Resend code')?.disabled).toBe(true);
+  });
+
+  it('says the code expired once expiresAt passes and keeps Resend code available', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(30, 600);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    expect(alert()).toBe('');
+
+    await elapse(599);
+    expect(alert()).toBe('');
+    await elapse(1);
+
+    expect(alert()).toContain('This email code has expired. Request a new code.');
+    expect(button('Resend code')?.disabled).toBe(false);
+  });
+
+  it('offers Resend code at once when Identity refuses the code as expired', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(20, 600);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123456');
+    refuseNext({ failure: 'email-code-expired' });
+
+    button('Confirm')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('This email code has expired. Request a new code.');
+    });
+
+    expect(button('Resend code')?.disabled).toBe(false);
+    expect(field('reauthentication-email-code').value).toBe('');
+  });
+
+  it('shows the precise wait of a throttled request and holds Send code until it ends', async () => {
+    await mount(question('email-code'));
+    prompt.set(
+      question('email-code', {
+        failure: 'email-code-throttled',
+        resendAvailableAt: Date.now() + 27_000,
+      }),
+    );
+    await fixture.whenStable();
+
+    expect(alert()).toContain('A code was requested recently. Try again in 0:27.');
+    expect(button('Send code')?.disabled).toBe(true);
+    await elapse(10);
+    expect(alert()).toContain('Try again in 0:17.');
+    await elapse(17);
+
+    expect(alert()).toBe('');
+    expect(button('Send code')?.disabled).toBe(false);
+  });
+
+  it('falls back to the generic throttling message when the gateway gives no wait', async () => {
+    await mount(question('email-code', { failure: 'email-code-throttled' }));
+
+    expect(alert()).toContain('A code was requested recently. Try again in a moment.');
+    expect(button('Send code')?.disabled).toBe(false);
+  });
+
+  it('keeps the email code after a wrong authenticator code and focuses only that field', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(30, 600);
+    await mount(
+      question('email-code-and-authenticator-app', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123456');
+    typeCode('reauthentication-code', '654321');
+    refuseNext({ failure: 'code-incorrect', remainingAttempts: 4 });
+
+    button('Confirm')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('Incorrect or already used code. Attempts left: 4.');
+    });
+    await fixture.whenStable();
+
+    expect(answer).toHaveBeenCalledWith({ emailCode: '123456', code: '654321' });
+    expect(field('reauthentication-email-code').value).toBe('123456');
+    expect(field('reauthentication-code').value).toBe('');
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(field('reauthentication-code'));
+    });
+  });
+
+  it('clears only the email code after a wrong email code and focuses it', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(30, 600);
+    await mount(
+      question('email-code-and-authenticator-app', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123456');
+    typeCode('reauthentication-code', '654321');
+    refuseNext({ failure: 'email-code-incorrect' });
+
+    button('Confirm')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('Incorrect or already used email code.');
+    });
+    await fixture.whenStable();
+
+    expect(field('reauthentication-email-code').value).toBe('');
+    expect(field('reauthentication-code').value).toBe('654321');
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(field('reauthentication-email-code'));
+    });
+  });
+
+  it('keeps the authenticator code when a resent email code arrives', async () => {
+    const first: ReauthenticationEmailDelivery = receipt(0, 600);
+    await mount(
+      question('email-code-and-authenticator-app', {
+        emailDelivery: first,
+        resendAvailableAt: first.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123456');
+    typeCode('reauthentication-code', '654321');
+    requestEmailCode.mockImplementationOnce(async (): Promise<void> => {
+      prompt.update((current) => (current === null ? null : { ...current, pending: true }));
+      await fixture.whenStable();
+      const second: ReauthenticationEmailDelivery = receipt(30, 600);
+      prompt.update((current) =>
+        current === null
+          ? null
+          : {
+              ...current,
+              pending: false,
+              emailDelivery: second,
+              resendAvailableAt: second.resendAvailableAt,
+            },
+      );
+    });
+
+    button('Resend code')?.click();
+    await vi.waitFor(() => {
+      expect(button('Resend code in 0:30')).toBeDefined();
+    });
+
+    expect(field('reauthentication-email-code').value).toBe('');
+    expect(field('reauthentication-code').value).toBe('654321');
+  });
+
+  it('clears the password after a wrong password and keeps nothing else to clear', async () => {
+    await mount(question('password'));
+    const input: HTMLInputElement | null =
+      dialog()?.querySelector<HTMLInputElement>('input[type="password"]') ?? null;
+    if (input === null) throw new Error('Expected the password field.');
+    input.value = 'wrong';
+    input.dispatchEvent(new Event('input'));
+    refuseNext({ failure: 'password-incorrect', remainingAttempts: 2 });
+
+    button('Confirm')?.click();
+    await vi.waitFor(() => {
+      expect(alert()).toContain('Incorrect password. Attempts left: 2.');
+    });
+
+    expect(input.value).toBe('');
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(input);
     });
   });
 });
