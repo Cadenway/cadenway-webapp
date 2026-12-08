@@ -469,6 +469,53 @@ describe('RealtimeConnection', () => {
     );
   });
 
+  it('tells when a watched room is joined, at once if it already is and again after a rejoin', async () => {
+    const {
+      connection,
+      sockets,
+    }: { connection: RealtimeConnection; sockets: FakeSocket[]; ticket: Mock } = setup();
+    const room: { kind: 'list'; listId: string } = { kind: 'list', listId: 'list' };
+    const joined: Mock = vi.fn();
+    connection.joined(room).subscribe(joined);
+    connection.watch(room).subscribe();
+    await flush();
+    expect(joined).not.toHaveBeenCalled();
+
+    sockets[0].trigger('hello', hello);
+    await flush();
+    expect(joined).toHaveBeenCalledOnce();
+
+    const late: Mock = vi.fn();
+    connection.joined(room).subscribe(late);
+    expect(late).toHaveBeenCalledOnce();
+    const other: Mock = vi.fn();
+    connection.joined({ kind: 'list', listId: 'other' }).subscribe(other);
+    expect(other).not.toHaveBeenCalled();
+
+    sockets[0].trigger('disconnect');
+    await vi.advanceTimersByTimeAsync(1000);
+    await flush();
+    sockets[1].trigger('hello', hello);
+    await flush();
+    expect(joined).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not tell that a room was joined when its join is refused', async () => {
+    const { connection, sockets }: { connection: RealtimeConnection; sockets: FakeSocket[] } =
+      setup();
+    const room: { kind: 'task'; taskKey: string } = { kind: 'task', taskKey: 'CAD-1' };
+    const joined: Mock = vi.fn();
+    connection.joined(room).subscribe(joined);
+    connection.watch(room).subscribe({ error: vi.fn() });
+    await flush();
+    sockets[0].automatic = false;
+    sockets[0].trigger('hello', hello);
+    await flush();
+    sockets[0].respond('room:join', { ok: false, code: 'room.not-found' });
+    await flush();
+
+    expect(joined).not.toHaveBeenCalled();
+  });
   it('rejects an unexpected organization and limits resource rooms', async () => {
     const { connection, sockets }: { connection: RealtimeConnection; sockets: FakeSocket[] } =
       setup();

@@ -2,7 +2,7 @@ import { signal, type WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Subject } from 'rxjs';
+import { Observable, Subject, type Subscription } from 'rxjs';
 
 import { type RealtimeChange, RealtimeConnection } from '@core/realtime';
 import { TaskDetailOpener } from '@features/task';
@@ -190,12 +190,24 @@ describe('GanttViewStore', () => {
     type RealtimeStatus = 'disabled' | 'connecting' | 'connected' | 'reconnecting';
 
     /**
-     * Interface Pending
+     * Type Delivery
+     *
+     * @description
+     * How the fake realtime connection starts: `steady` joined and connected with the edges read
+     * twice (the second read follows the join), `joining` connected with the room not joined,
+     * `offline` not connected, `none` without any connection.
+     *
+     * @type {'steady' | 'joining' | 'offline' | 'none'}
+     */
+    type Delivery = 'steady' | 'joining' | 'offline' | 'none';
+
+    /**
+     * Interface PendingRead
      *
      * @description
      * A dependency read the fake api has not answered yet.
      */
-    interface Pending {
+    interface PendingRead {
       // #region Properties
       /**
        * Property resolve
@@ -207,6 +219,17 @@ describe('GanttViewStore', () => {
        * @readonly
        */
       readonly resolve: (edges: GanttDependencies) => void;
+
+      /**
+       * Property reject
+       *
+       * @description
+       * Fails the read.
+       *
+       * @type {() => void}
+       * @readonly
+       */
+      readonly reject: () => void;
       // #endregion
     }
 
@@ -246,10 +269,10 @@ describe('GanttViewStore', () => {
        * @description
        * The reads waiting for an answer, oldest first.
        *
-       * @type {Pending[]}
+       * @type {PendingRead[]}
        * @readonly
        */
-      readonly pending: Pending[];
+      readonly pending: PendingRead[];
 
       /**
        * Property notices
@@ -294,8 +317,20 @@ describe('GanttViewStore', () => {
        * @readonly
        */
       readonly reconnected: Subject<void>;
+
+      /**
+       * Property join
+       *
+       * @description
+       * Acknowledges the join of the list's room.
+       *
+       * @type {() => void}
+       * @readonly
+       */
+      readonly join: () => void;
       // #endregion
     }
+
     let visibility: DocumentVisibilityState = 'visible';
 
     /**
@@ -343,37 +378,68 @@ describe('GanttViewStore', () => {
      * Function setupReads
      *
      * @description
-     * Provides the store with a fake dependency read answering on demand, a realtime room and the
-     * real task detail opener, and follows the list list-1.
+     * Provides the store with a fake dependency read answering on demand, a fake realtime
+     * connection and the real task detail opener, and follows the list `list-1`. For the
+     * `steady` delivery the reads that make the edges known to be current are answered, then the
+     * read counters start again from zero.
      *
-     * @param {boolean} shown - Whether the dependencies are shown from the start.
-     * @param {boolean} [withRealtime] - Whether a realtime connection is provided.
+     * @param {Delivery} delivery - How the realtime connection starts.
+     * @param {boolean} [shown] - Whether the dependencies are shown from the start.
      * @returns {Promise<ReadsHarness>} The store and the controls of its collaborators.
      */
-    async function setupReads(shown: boolean, withRealtime: boolean = true): Promise<ReadsHarness> {
-      const pending: Pending[] = [];
+    async function setupReads(delivery: Delivery, shown: boolean = true): Promise<ReadsHarness> {
+      const pending: PendingRead[] = [];
       const read: Mock = vi.fn(
         (): Promise<GanttDependencies> =>
-          new Promise<GanttDependencies>((resolve): void => {
-            pending.push({ resolve });
+          new Promise<GanttDependencies>((resolve, reject): void => {
+            pending.push({
+              resolve,
+              reject: (): void => {
+                reject(new Error('read failed'));
+              },
+            });
           }),
       );
       const notices: Subject<RealtimeChange> = new Subject<RealtimeChange>();
-      const status: WritableSignal<RealtimeStatus> = signal<RealtimeStatus>('connected');
+      const status: WritableSignal<RealtimeStatus> = signal<RealtimeStatus>(
+        delivery === 'offline' ? 'reconnecting' : 'connected',
+      );
       const reconnected: Subject<void> = new Subject<void>();
+      const joins: Subject<void> = new Subject<void>();
+      const room: { joined: boolean } = { joined: delivery === 'steady' };
+      const join: () => void = (): void => {
+        room.joined = true;
+        joins.next();
+      };
       TestBed.configureTestingModule({
         providers: [
           GanttViewStore,
           provideRouter([]),
           { provide: ListDependenciesApi, useValue: { read } },
-          ...(withRealtime
-            ? [
+          ...(delivery === 'none'
+            ? []
+            : [
                 {
                   provide: RealtimeConnection,
-                  useValue: { watch: vi.fn(() => notices), status, reconnected },
+                  useValue: {
+                    watch: vi.fn(() => notices),
+                    status,
+                    reconnected,
+                    joined: vi.fn(
+                      () =>
+                        new Observable<void>((subscriber): (() => void) => {
+                          if (room.joined) subscriber.next();
+                          const subscription: Subscription = joins.subscribe((): void => {
+                            subscriber.next();
+                          });
+                          return (): void => {
+                            subscription.unsubscribe();
+                          };
+                        }),
+                    ),
+                  },
                 },
-              ]
-            : []),
+              ]),
           {
             provide: WORKSPACE_CONTEXT,
             useValue: { organization: signal({ id: 'org-atelier-nord', slug: 'atelier-nord' }) },
@@ -385,7 +451,27 @@ describe('GanttViewStore', () => {
       if (!shown) store.setShowDependencies(false);
       store.followList('list-1');
       await settle();
-      return { store, read, pending, notices, opener, status, reconnected };
+      const harness: ReadsHarness = {
+        store,
+        read,
+        pending,
+        notices,
+        opener,
+        status,
+        reconnected,
+        join,
+      };
+      if (shown && delivery !== 'joining') {
+        await answerLatest(harness, edges('CAD-481'));
+        if (delivery === 'steady') {
+          await vi.advanceTimersByTimeAsync(1_000);
+          await settle();
+          await answerLatest(harness, edges('CAD-481'));
+        }
+        read.mockClear();
+        pending.length = 0;
+      }
+      return harness;
     }
 
     /**
@@ -416,6 +502,20 @@ describe('GanttViewStore', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     }
 
+    /**
+     * Function elapse
+     *
+     * @description
+     * Lets time pass and the store react to it.
+     *
+     * @param {number} milliseconds - The time to let pass.
+     * @returns {Promise<void>} Resolves once it passed.
+     */
+    async function elapse(milliseconds: number): Promise<void> {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+      await settle();
+    }
+
     beforeEach(() => {
       vi.useRealTimers();
       vi.useFakeTimers({ now: new Date(2026, 10, 26, 10, 30) });
@@ -431,23 +531,28 @@ describe('GanttViewStore', () => {
     });
 
     it('reads nothing while the dependencies are hidden, whatever happens to the list', async () => {
-      const harness: ReadsHarness = await setupReads(false);
+      const harness: ReadsHarness = await setupReads('steady', false);
 
       harness.notices.next(notice('list.tasks-changed.v1', { listId: 'list-1' }));
       harness.opener.notifyDependenciesChanged('CAD-482');
       harness.opener.notifyChanged('CAD-482');
       await harness.opener.open('CAD-482');
       await harness.opener.close();
+      harness.status.set('reconnecting');
+      await settle();
+      harness.status.set('connected');
+      harness.reconnected.next();
+      harness.join();
       changeVisibility('hidden');
-      await vi.advanceTimersByTimeAsync(60_000);
+      await elapse(60_000);
       changeVisibility('visible');
-      await vi.advanceTimersByTimeAsync(5_000);
+      await elapse(5_000);
 
       expect(harness.read).not.toHaveBeenCalled();
     });
 
     it('reads once when the dependencies are shown and again each time they are shown anew', async () => {
-      const harness: ReadsHarness = await setupReads(false);
+      const harness: ReadsHarness = await setupReads('none', false);
 
       harness.store.setShowDependencies(true);
       await settle();
@@ -464,48 +569,112 @@ describe('GanttViewStore', () => {
       expect(harness.read).toHaveBeenCalledTimes(2);
     });
 
-    it('reads once at the start when the dependencies are shown', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-
+    it('reads once more after the room is joined, since earlier notices are never delivered', async () => {
+      const harness: ReadsHarness = await setupReads('joining');
       expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-481'));
+
+      harness.join();
+      await elapse(1_000);
+
+      expect(harness.read).toHaveBeenCalledTimes(2);
     });
 
-    it('reads nothing when a task detail closes without a change to the dependencies', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-      await answerLatest(harness, edges('CAD-481'));
+    it('reads nothing when a task detail closes without a write while the delivery is assured', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
 
       await harness.opener.open('CAD-482');
       await harness.opener.close();
-      await vi.advanceTimersByTimeAsync(5_000);
+      await elapse(5_000);
+
+      expect(harness.read).not.toHaveBeenCalled();
+    });
+
+    it('reads on every close and every tab return while no realtime connection exists', async () => {
+      const harness: ReadsHarness = await setupReads('none');
+
+      await harness.opener.open('CAD-482');
+      await harness.opener.close();
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-482'));
+
+      changeVisibility('hidden');
+      await elapse(2_000);
+      changeVisibility('visible');
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads on every close and every tab return while the connection is down', async () => {
+      const harness: ReadsHarness = await setupReads('offline');
+
+      await harness.opener.open('CAD-482');
+      await harness.opener.close();
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-482'));
+
+      changeVisibility('hidden');
+      await elapse(2_000);
+      changeVisibility('visible');
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads once when a task detail closes after the list room failed, another user having changed an edge', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
+      harness.notices.error(new Error('room.not-found'));
       await settle();
+      expect(harness.read).not.toHaveBeenCalled();
+
+      await harness.opener.open('CAD-482');
+      await harness.opener.close();
+      await elapse(2_000);
 
       expect(harness.read).toHaveBeenCalledTimes(1);
     });
 
-    it('reads once for a dependency written from the task detail and once for an Undo', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-      await answerLatest(harness, edges('CAD-481'));
-
-      harness.opener.notifyDependenciesChanged('CAD-482');
-      await vi.advanceTimersByTimeAsync(1_000);
+    it('reads again on a close after a read failed, until one completes in a live delivery', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
+      harness.notices.next(notice('list.tasks-changed.v1', { listId: 'list-1' }));
+      await elapse(1_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      harness.pending[0].reject();
       await settle();
+
+      await harness.opener.open('CAD-482');
+      await harness.opener.close();
+      await elapse(2_000);
       expect(harness.read).toHaveBeenCalledTimes(2);
       await answerLatest(harness, edges('CAD-482'));
 
+      await harness.opener.open('CAD-482');
+      await harness.opener.close();
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads once for a dependency written from the task detail and once for an Undo', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
+
+      harness.opener.notifyDependenciesChanged('CAD-482');
+      await elapse(1_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-482'));
+
       harness.opener.notifyChanged('CAD-482');
-      await vi.advanceTimersByTimeAsync(1_000);
-      await settle();
-      expect(harness.read).toHaveBeenCalledTimes(3);
+      await elapse(1_000);
+      expect(harness.read).toHaveBeenCalledTimes(2);
     });
 
     it('reads once for a burst of notices and ignores the ones that cannot touch the edges', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-      await answerLatest(harness, edges('CAD-481'));
+      const harness: ReadsHarness = await setupReads('steady');
 
       harness.notices.next(notice('task.updated.v1', { changed: ['title'] }));
       harness.notices.next(notice('list.tasks-changed.v1', { listId: 'list-2' }));
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(harness.read).toHaveBeenCalledTimes(1);
+      await elapse(5_000);
+      expect(harness.read).not.toHaveBeenCalled();
 
       for (let index: number = 0; index < 6; index++) {
         harness.notices.next(notice('list.tasks-changed.v1', { listId: 'list-1' }));
@@ -513,39 +682,37 @@ describe('GanttViewStore', () => {
         await vi.advanceTimersByTimeAsync(100);
       }
       harness.opener.notifyDependenciesChanged('CAD-482');
-      await vi.advanceTimersByTimeAsync(2_000);
-      await settle();
+      await elapse(2_000);
 
-      expect(harness.read).toHaveBeenCalledTimes(2);
+      expect(harness.read).toHaveBeenCalledTimes(1);
     });
 
     it('never runs two reads at once and queues a single one behind the read in flight', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-      await answerLatest(harness, edges('CAD-481'));
+      const harness: ReadsHarness = await setupReads('steady');
 
       harness.notices.next(notice('list.tasks-changed.v1', { listId: 'list-1' }));
-      await vi.advanceTimersByTimeAsync(1_000);
-      await settle();
-      expect(harness.read).toHaveBeenCalledTimes(2);
+      await elapse(1_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
 
       for (let index: number = 0; index < 3; index++) {
         harness.notices.next(notice('list.tasks-changed.v1', { listId: 'list-1' }));
-        await vi.advanceTimersByTimeAsync(1_000);
-        await settle();
+        await elapse(1_000);
       }
-      expect(harness.read).toHaveBeenCalledTimes(2);
+      expect(harness.read).toHaveBeenCalledTimes(1);
 
       await answerLatest(harness, edges('CAD-482'));
-      expect(harness.read).toHaveBeenCalledTimes(3);
+      expect(harness.read).toHaveBeenCalledTimes(2);
 
       await answerLatest(harness, edges('CAD-483'));
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(harness.read).toHaveBeenCalledTimes(3);
+      await elapse(5_000);
+      expect(harness.read).toHaveBeenCalledTimes(2);
       expect(harness.store.dependencyRead.value()).toEqual(edges('CAD-483'));
     });
 
     it('ignores the late answer of a read that another list superseded', async () => {
-      const harness: ReadsHarness = await setupReads(true);
+      const harness: ReadsHarness = await setupReads('none', false);
+      harness.store.setShowDependencies(true);
+      await settle();
       expect(harness.read).toHaveBeenCalledTimes(1);
 
       harness.store.followList('list-2');
@@ -560,99 +727,81 @@ describe('GanttViewStore', () => {
 
       expect(harness.store.dependencyRead.value()).toEqual(edges('CAD-482'));
     });
-    it('reads once when the tab returns shortly after a realtime drop that missed a change', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-      await answerLatest(harness, edges('CAD-481'));
+
+    it('reads nothing on a short tab return while the delivery is assured, and once after a long one', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
 
       changeVisibility('hidden');
-      await vi.advanceTimersByTimeAsync(3_000);
-      harness.status.set('reconnecting');
-      await vi.advanceTimersByTimeAsync(3_000);
-      harness.status.set('connected');
-      harness.reconnected.next();
+      await elapse(5_000);
       changeVisibility('visible');
-      await vi.advanceTimersByTimeAsync(2_000);
-      await settle();
-
-      expect(harness.read).toHaveBeenCalledTimes(2);
-      await answerLatest(harness, edges('CAD-482'));
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(harness.read).toHaveBeenCalledTimes(2);
-    });
-
-    it('reads on a short return while realtime is still down, then once more when it is back', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-      await answerLatest(harness, edges('CAD-481'));
-
-      changeVisibility('hidden');
-      await vi.advanceTimersByTimeAsync(3_000);
-      harness.status.set('reconnecting');
-      changeVisibility('visible');
-      await vi.advanceTimersByTimeAsync(2_000);
-      await settle();
-      expect(harness.read).toHaveBeenCalledTimes(2);
-      await answerLatest(harness, edges('CAD-482'));
-
-      harness.status.set('connected');
-      harness.reconnected.next();
-      await vi.advanceTimersByTimeAsync(2_000);
-      await settle();
-      expect(harness.read).toHaveBeenCalledTimes(3);
-    });
-
-    it('reads again after a realtime reconnection while the tab stays visible', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-      await answerLatest(harness, edges('CAD-481'));
-
-      harness.reconnected.next();
-      harness.reconnected.next();
-      await vi.advanceTimersByTimeAsync(2_000);
-      await settle();
-
-      expect(harness.read).toHaveBeenCalledTimes(2);
-    });
-
-    it('reads nothing after a reconnection while the dependencies are hidden', async () => {
-      const harness: ReadsHarness = await setupReads(false);
-
-      harness.reconnected.next();
-      changeVisibility('hidden');
-      harness.status.set('reconnecting');
-      changeVisibility('visible');
-      await vi.advanceTimersByTimeAsync(5_000);
-
+      await elapse(2_000);
       expect(harness.read).not.toHaveBeenCalled();
-    });
-
-    it('reads on every tab return when no realtime connection exists', async () => {
-      const harness: ReadsHarness = await setupReads(true, false);
-      await answerLatest(harness, edges('CAD-481'));
 
       changeVisibility('hidden');
-      await vi.advanceTimersByTimeAsync(2_000);
+      await elapse(10 * 60_000);
       changeVisibility('visible');
-      await vi.advanceTimersByTimeAsync(2_000);
-      await settle();
-
-      expect(harness.read).toHaveBeenCalledTimes(2);
-    });
-    it('reads again, once, when the tab returns after a long absence only', async () => {
-      const harness: ReadsHarness = await setupReads(true);
-      await answerLatest(harness, edges('CAD-481'));
-
-      changeVisibility('hidden');
-      await vi.advanceTimersByTimeAsync(5_000);
-      changeVisibility('visible');
-      await vi.advanceTimersByTimeAsync(2_000);
-      await settle();
+      await elapse(2_000);
       expect(harness.read).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads once when the connection first completes while the tab is hidden and it returns shortly after', async () => {
+      const harness: ReadsHarness = await setupReads('offline');
+      harness.status.set('connecting');
+      await settle();
 
       changeVisibility('hidden');
-      await vi.advanceTimersByTimeAsync(10 * 60_000);
-      changeVisibility('visible');
-      await vi.advanceTimersByTimeAsync(2_000);
+      await elapse(2_000);
+      harness.status.set('connected');
+      harness.join();
       await settle();
-      expect(harness.read).toHaveBeenCalledTimes(2);
+      changeVisibility('visible');
+      await elapse(2_000);
+
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-482'));
+      changeVisibility('hidden');
+      await elapse(2_000);
+      changeVisibility('visible');
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads once when the tab returns shortly after a realtime drop that missed a change', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
+
+      changeVisibility('hidden');
+      await elapse(3_000);
+      harness.status.set('reconnecting');
+      await elapse(3_000);
+      harness.status.set('connected');
+      harness.join();
+      harness.reconnected.next();
+      changeVisibility('visible');
+      await elapse(2_000);
+
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-482'));
+      await elapse(5_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads again after a reconnection while the tab stays visible, then trusts the delivery again', async () => {
+      const harness: ReadsHarness = await setupReads('steady');
+
+      harness.status.set('reconnecting');
+      await settle();
+      harness.status.set('connected');
+      harness.join();
+      harness.reconnected.next();
+      harness.reconnected.next();
+      await elapse(2_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
+      await answerLatest(harness, edges('CAD-482'));
+
+      await harness.opener.open('CAD-482');
+      await harness.opener.close();
+      await elapse(5_000);
+      expect(harness.read).toHaveBeenCalledTimes(1);
     });
   });
 });

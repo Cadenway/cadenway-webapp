@@ -878,6 +878,16 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
         return false;
       };
 
+      const touchEdges: (action: TaskBulkAction, outcome: ViewTaskOutcome) => void = (
+        action: TaskBulkAction,
+        outcome: ViewTaskOutcome,
+      ): void => {
+        if (action.type !== 'move' && action.type !== 'trash') return;
+        for (const item of [...outcome.done, ...outcome.unknown]) {
+          store._taskDetail.notifyDependenciesChanged(item.taskKey);
+        }
+      };
+
       const keepUndoToast: (id: string) => void = (id: string): void => {
         const shown: ReadonlySet<string> = new Set(
           toasts.toasts().map((item: { readonly id: string }): string => item.id),
@@ -954,6 +964,7 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
         if (tasks.length === 0) return;
         const organizationId: string = store._workspace.organization().id;
         const outcome: ViewTaskOutcome = await writer.act(tasks, action);
+        touchEdges(action, outcome);
         report(tasks, outcome, toast, organizationId);
       };
 
@@ -1002,6 +1013,9 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
         const outcomes: readonly ViewTaskOutcome[] = await Promise.all(
           sent.map((write: ReverseWrite) => writer.act(write.tasks, write.action, after)),
         );
+        sent.forEach((write: ReverseWrite, index: number): void => {
+          touchEdges(write.action, outcomes[index]);
+        });
         settleUndo(
           outcomes,
           sent.reduce((sum: number, write: ReverseWrite): number => sum + write.tasks.length, 0),
@@ -1028,10 +1042,15 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
         );
       };
 
-      const restore: (entryIds: readonly string[]) => Promise<void> = async (
+      const restore: (
         entryIds: readonly string[],
+        taskKeys: readonly string[],
+      ) => Promise<void> = async (
+        entryIds: readonly string[],
+        taskKeys: readonly string[],
       ): Promise<void> => {
         const restored: boolean = await writer.restore(entryIds);
+        for (const key of taskKeys) store._taskDetail.notifyDependenciesChanged(key);
         if (!store._destroyRef.destroyed) store._page.refreshCounts();
         if (!restored) {
           toasts.error($localize`:@@spaces.bulk.restore-failed:The tasks could not be restored`);
@@ -1405,7 +1424,10 @@ function createViewTaskWritesStore(): Type<ViewTaskWritesStoreInstance> {
                 undo:
                   entries.length > 0
                     ? (): void => {
-                        void restore(entries);
+                        void restore(
+                          entries,
+                          done.map((entry: TaskBulkEntry): string => entry.taskKey),
+                        );
                       }
                     : null,
               };

@@ -271,12 +271,22 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
     a task). `dependenciesChanged` is emitted, once, when a task detail session that wrote
     something able to change the edges closes or gives way (see Task's `FEATURE.md`: a dependency
     added or removed, a move into or out of a list, an archive, a deletion, each confirmed or of
-    unknown outcome, such as a lost answer, a timeout or a `5xx`); a detail that closes without
-    such a write reads nothing, so the chart rereads without realtime too.
-  - A realtime reconnection reads once (notices are not replayed). The tab returning to the
-    foreground reads once when it was hidden for 30 s or more, or whenever the realtime
-    connection is not up at that moment (or there is none), since a socket dropped while hidden
-    misses notices; a shorter absence with a live connection reads nothing.
+    unknown outcome, such as a lost answer, a timeout or a `5xx`), or at once for such a write
+    from the chart's own row menu and selection bar (`ViewTaskWritesStore`: a move, its `Undo`, a
+    deletion, its restore).
+  - Delivery assured: the store tracks whether no change by someone else can have been missed
+    since its last read. It is true only while the realtime connection is `connected`, the list's
+    room is joined (`RealtimeConnection.joined`, from the join acknowledgement on) and its watch
+    has not failed, without interruption, and a read that began after that point has completed
+    (a failed read clears it). Any other status, a failed room watch, a reconnection, the first
+    connection (until the room is joined and a read then completes) or a missing connection
+    ends it. While assured, a task detail closing without a write and a tab returning after
+    less than 30 s read nothing. While not assured, every task detail close and every tab return
+    reads, as before; the realtime connection absent or disabled therefore reads on each. Each
+    time the delivery becomes assured (the room joined after a connection or a reconnection) one
+    read follows, which also closes the gap before the join: with a healthy connection a page
+    opens with two reads, the second about a second after the first. A tab returning after 30 s
+    or more always reads once.
   - The triggers share one 1 s window (`auditTime`): a burst of notices, writes and a tab return
     gives one read, started when the window ends.
   - One read runs at a time. A trigger during a read queues a single new read for when it
