@@ -153,12 +153,26 @@ export interface ReauthenticationPrompt {
    *
    * @description
    * When another code can be requested, in milliseconds since the epoch: from the last receipt,
-   * or from the wait the gateway gave when it throttled a request. Null when the gateway gave
-   * none.
+   * or from the wait the gateway gave when it throttled a request. Null when there is none: a
+   * throttled request that gave no wait leaves the throttling failure with a null
+   * deadline, the throttling whose wait is unknown.
    *
    * @type {number | null}
    * @readonly
    */
   readonly resendAvailableAt: number | null;
+
+  /**
+   * Property emailExpired
+   *
+   * @description
+   * Whether Identity refused the email code as expired. It stays true until a new receipt
+   * arrives or Identity changes the method, so a later refusal (a throttled resend) does not make
+   * the dialog forget it.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly emailExpired: boolean;
   // #endregion
 }

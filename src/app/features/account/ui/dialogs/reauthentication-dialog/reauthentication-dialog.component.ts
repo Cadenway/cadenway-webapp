@@ -142,8 +142,10 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * focuses it again: with the combined challenge, a wrong authenticator code keeps the email code,
  * which Identity still holds as valid. `Resend code` counts down to the latest `resendAvailableAt`
  * the gateway gave (the receipt's, or the wait of a throttled request), expired code or not. One
- * message is shown, by precedence: lockout, throttling wait, expired email code (its `expiresAt`
- * passed, or Identity refused it as expired), then the refusal of a field. Closing it (`Cancel`, Escape, the close button) cancels the waiting operation. It is a
+ * message is shown, by precedence: lockout, throttling (its wait, or unknown when the gateway gave
+ * none), expired email code (its `expiresAt` passed, or Identity refused it as expired, which
+ * stays so until a new receipt), the validation message of a touched field, then the refusal of
+ * the last answer. Closing it (`Cancel`, Escape, the close button) cancels the waiting operation. It is a
  * settings shell `overlays` contribution.
  */
 @Component({
@@ -342,7 +344,7 @@ export class ReauthenticationDialog {
    *
    * @description
    * Whether the code sent by email can no longer be used: its `expiresAt` passed, or Identity
-   * refused it as expired.
+   * refused it as expired (which the prompt remembers until a new receipt arrives).
    *
    * @type {Signal<boolean>}
    * @readonly
@@ -351,7 +353,7 @@ export class ReauthenticationDialog {
     const prompt: ReauthenticationPrompt | null = this.prompt();
     if (prompt === null) return false;
     return (
-      prompt.failure === 'email-code-expired' ||
+      prompt.emailExpired ||
       (prompt.emailDelivery !== null && prompt.emailDelivery.expiresAt <= this.clock.now())
     );
   });
@@ -372,19 +374,17 @@ export class ReauthenticationDialog {
   );
 
   /**
-   * Property shownFailure
+   * Property urgentFailure
    *
    * @description
-   * The one explanation the dialog shows, chosen by precedence: the lockout, then the throttling
-   * while its wait runs (or when the gateway gave none), then the expiry of the email code, then
-   * the refusal of a field (wrong password or code, unavailable gateway). A throttling whose wait
-   * is over is not shown. An expired code takes precedence over the refusal of an earlier
-   * answer, which no longer helps the person.
+   * What the person must know before anything else, by precedence: the lockout, then the
+   * throttling while its wait runs or when the gateway gave none (a throttling whose wait is over
+   * is not shown), then the expiry of the email code. Null when none applies.
    *
    * @type {Signal<ReauthenticationFailure | null>}
    * @readonly
    */
-  protected readonly shownFailure: Signal<ReauthenticationFailure | null> = computed(
+  private readonly urgentFailure: Signal<ReauthenticationFailure | null> = computed(
     (): ReauthenticationFailure | null => {
       const prompt: ReauthenticationPrompt | null = this.prompt();
       const failure: ReauthenticationFailure | null = prompt?.failure ?? null;
@@ -395,7 +395,64 @@ export class ReauthenticationDialog {
       ) {
         return failure;
       }
-      if (this.emailExpired()) return 'email-code-expired';
+      return this.emailExpired() ? 'email-code-expired' : null;
+    },
+  );
+
+  /**
+   * Property fieldError
+   *
+   * @description
+   * The validation message of the field the method asks for, once it was touched.
+   *
+   * @type {Signal<string | undefined>}
+   * @readonly
+   */
+  private readonly fieldError: Signal<string | undefined> = computed((): string | undefined => {
+    if (this.needsEmailCode() && this.emailCodeForm.code().touched()) {
+      if (this.emailCodeForm.code().invalid())
+        return this.emailCodeForm.code().errors()[0]?.message;
+    }
+    if (this.method() === 'code' || this.method() === 'email-code-and-authenticator-app') {
+      return this.codeForm.code().touched() ? this.codeForm.code().errors()[0]?.message : undefined;
+    }
+    return this.passwordForm.password().touched()
+      ? this.passwordForm.password().errors()[0]?.message
+      : undefined;
+  });
+
+  /**
+   * Property shownFieldError
+   *
+   * @description
+   * The validation message the dialog shows: after the lockout, the throttling and the expiry of
+   * the email code in the order of precedence, which hide it.
+   *
+   * @type {Signal<string | undefined>}
+   * @readonly
+   */
+  protected readonly shownFieldError: Signal<string | undefined> = computed(
+    (): string | undefined => (this.urgentFailure() === null ? this.fieldError() : undefined),
+  );
+
+  /**
+   * Property shownFailure
+   *
+   * @description
+   * The refusal the dialog explains, by one precedence for all its messages: the lockout, the
+   * throttling wait, the expiry of the email code, then the validation message of a field
+   * (`shownFieldError`, which stands in for this one), then the refusal of the last answer (wrong
+   * password or code, unavailable gateway). An expired code hides the refusal of an earlier
+   * answer, which no longer helps the person.
+   *
+   * @type {Signal<ReauthenticationFailure | null>}
+   * @readonly
+   */
+  protected readonly shownFailure: Signal<ReauthenticationFailure | null> = computed(
+    (): ReauthenticationFailure | null => {
+      const urgent: ReauthenticationFailure | null = this.urgentFailure();
+      if (urgent !== null) return urgent;
+      const failure: ReauthenticationFailure | null = this.prompt()?.failure ?? null;
       return failure === 'email-code-throttled' ? null : failure;
     },
   );

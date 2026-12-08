@@ -225,6 +225,7 @@ describe('ReauthenticationDialog email verification', () => {
       failure: null,
       remainingAttempts: null,
       resendAvailableAt: null,
+      emailExpired: false,
     });
     answer = vi.fn(() => Promise.resolve());
     requestEmailCode = vi.fn(() => {
@@ -235,8 +236,8 @@ describe('ReauthenticationDialog email verification', () => {
               ...current,
               emailDelivery: {
                 email: 'example@domain.example',
-                expiresAt: Date.parse('2026-12-04T20:10:00Z'),
-                resendAvailableAt: Date.parse('2026-12-04T20:01:00Z'),
+                expiresAt: Date.now() + 600_000,
+                resendAvailableAt: Date.now(),
               },
             },
       );
@@ -357,6 +358,7 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
       remainingAttempts: null,
       emailDelivery: null,
       resendAvailableAt: null,
+      emailExpired: false,
       ...overrides,
     };
   }
@@ -592,6 +594,84 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     expect(alert()).toContain('Too many attempts.');
   });
 
+  it('shows the generic throttling notice when a resend after the deadline gets no wait', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(30, 600);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    requestEmailCode.mockImplementationOnce((): Promise<void> => {
+      prompt.update((current) =>
+        current === null
+          ? null
+          : { ...current, failure: 'email-code-throttled', resendAvailableAt: null },
+      );
+      return Promise.resolve();
+    });
+    await elapse(31);
+    expect(alert()).toBe('');
+
+    button('Resend code')?.click();
+    await fixture.whenStable();
+
+    expect(alert()).toContain('A code was requested recently. Try again in a moment.');
+    await elapse(30);
+    expect(alert()).toContain('A code was requested recently. Try again in a moment.');
+    expect(button('Resend code')?.disabled).toBe(false);
+  });
+
+  it('shows the expiry over the validation message of a touched incomplete code', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(0, 60);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123');
+    button('Confirm')?.click();
+    await fixture.whenStable();
+    expect(alert()).toContain('Enter the 6 digits of the code.');
+
+    await elapse(60);
+
+    expect(alert()).toContain('This email code has expired. Request a new code.');
+    expect(alert()).not.toContain('Enter the 6 digits');
+  });
+
+  it('shows the throttling wait over the validation message, then the expiry Identity reported', async () => {
+    const delivery: ReauthenticationEmailDelivery = receipt(0, 600);
+    await mount(
+      question('email-code', {
+        emailDelivery: delivery,
+        resendAvailableAt: delivery.resendAvailableAt,
+      }),
+    );
+    typeCode('reauthentication-email-code', '123');
+    button('Confirm')?.click();
+    await fixture.whenStable();
+    expect(alert()).toContain('Enter the 6 digits of the code.');
+    prompt.update((current) =>
+      current === null
+        ? null
+        : {
+            ...current,
+            failure: 'email-code-throttled',
+            resendAvailableAt: Date.now() + 20_000,
+            emailExpired: true,
+          },
+    );
+    await fixture.whenStable();
+
+    expect(alert()).toContain('Try again in 0:20.');
+    await elapse(20);
+
+    expect(alert()).toContain('This email code has expired. Request a new code.');
+    expect(button('Resend code')?.disabled).toBe(false);
+  });
+
   it('keeps Resend code disabled while a code is requested', async () => {
     const delivery: ReauthenticationEmailDelivery = receipt(0, 600);
     await mount(
@@ -635,7 +715,7 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
       }),
     );
     typeCode('reauthentication-email-code', '123456');
-    refuseNext({ failure: 'email-code-expired' });
+    refuseNext({ failure: 'email-code-expired', emailExpired: true });
 
     button('Confirm')?.click();
     await vi.waitFor(() => {

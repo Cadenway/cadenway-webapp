@@ -134,6 +134,7 @@ function initialPrompt(method: ReauthenticationMethod): ReauthenticationPrompt {
     remainingAttempts: null,
     emailDelivery: null,
     resendAvailableAt: null,
+    emailExpired: false,
   };
 }
 
@@ -313,6 +314,7 @@ export class ReauthenticationService {
         remainingAttempts: null,
         emailDelivery,
         resendAvailableAt: emailDelivery.resendAvailableAt,
+        emailExpired: false,
       });
     } catch (error: unknown) {
       this.showRefusal(readProblem(error), prompt, waiting);
@@ -366,8 +368,9 @@ export class ReauthenticationService {
    *
    * @description
    * Keeps the receipt for the active challenge on a retryable failure, takes the wait of a throttled
-   * request from the problem, clears all of it if Identity changes the method and cancels all
-   * waiting operations when the session has ended.
+   * request from the problem (none when it gives none and the known one has elapsed), remembers
+   * that Identity refused the email code as expired until a new receipt arrives, clears all of it
+   * if Identity changes the method and cancels all waiting operations when the session has ended.
    *
    * @param {ApiProblem | null} problem - The gateway refusal, if one was received.
    * @param {ReauthenticationPrompt} prompt - The challenge before the request.
@@ -400,10 +403,33 @@ export class ReauthenticationService {
             remainingAttempts: remainingAttemptsFrom(problem),
             resendAvailableAt:
               problem?.code === 'auth.code-throttled'
-                ? (this.api.throttledUntil(problem.details) ?? prompt.resendAvailableAt)
+                ? this.resendDeadline(problem.details, prompt)
                 : prompt.resendAvailableAt,
+            emailExpired: prompt.emailExpired || problem?.code === 'auth.code-expired',
           },
     );
+  }
+
+  /**
+   * Method resendDeadline
+   *
+   * @description
+   * The deadline after a throttled request: the wait the gateway gave, else the deadline already
+   * known if it still lies ahead, else none. An elapsed deadline is dropped so that the dialog
+   * shows a throttling whose wait is unknown instead of hiding it.
+   *
+   * @param {Readonly<Record<string, unknown>> | null} details - The problem's `details`.
+   * @param {ReauthenticationPrompt} prompt - The challenge before the request.
+   * @returns {number | null} Milliseconds since the epoch, or null when the wait is unknown.
+   */
+  private resendDeadline(
+    details: Readonly<Record<string, unknown>> | null,
+    prompt: ReauthenticationPrompt,
+  ): number | null {
+    const given: number | null = this.api.throttledUntil(details);
+    if (given !== null) return given;
+    const known: number | null = prompt.resendAvailableAt;
+    return known !== null && known > Date.now() ? known : null;
   }
 
   /**

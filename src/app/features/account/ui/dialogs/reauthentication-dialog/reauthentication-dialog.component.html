@@ -143,16 +143,7 @@
       />
     }
 
-    @let fieldError =
-      needsEmailCode() && emailCodeForm.code().touched() && emailCodeForm.code().invalid()
-        ? emailCodeForm.code().errors()[0]?.message
-        : method() === 'code' || method() === 'email-code-and-authenticator-app'
-          ? codeForm.code().touched()
-            ? codeForm.code().errors()[0]?.message
-            : undefined
-          : passwordForm.password().touched()
-            ? passwordForm.password().errors()[0]?.message
-            : undefined;
+    @let fieldError = shownFieldError();
     @if (fieldError || shownFailure()) {
       <p
         id="reauthentication-help"
