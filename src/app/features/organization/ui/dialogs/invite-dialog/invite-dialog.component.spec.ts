@@ -147,6 +147,17 @@ describe('InviteDialog', () => {
     document.body.innerHTML = '';
   });
 
+  it('tells how to add addresses to the single-line field and names their list', async () => {
+    const [fixture]: [ComponentFixture<InviteDialog>, Mock] = await open(null);
+
+    expect(text(find('invite-hint'))).toBe('Add each address with Enter or Add, or paste a list.');
+    await type(fixture, 'first@example.com');
+    find('invite-add')?.click();
+    await fixture.whenStable();
+
+    expect(find('invite-addresses')?.getAttribute('aria-label')).toBe('Addresses to invite');
+  });
+
   it('adds and removes addresses, and sends the remaining typed address with the list', async () => {
     const [fixture, submitted]: [ComponentFixture<InviteDialog>, Mock] = await open(null);
     await type(fixture, 'first@example.com, second@example.com');

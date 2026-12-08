@@ -1037,9 +1037,12 @@ describe('ListViewPage', () => {
     });
   });
 
-  it('opens the task from the `…` button and its menu from a right click', async () => {
+  it('opens the task from its open button and its menu from a right click', async () => {
     const fixture: ComponentFixture<ListViewPage> = await render();
     const navigate: MockInstance = vi.spyOn(TestBed.inject(Router), 'navigate');
+    expect(required(button('Open CAD-482')).querySelector('ng-icon')?.getAttribute('name')).toBe(
+      'phosphorArrowSquareOutBold',
+    );
     required(button('Open CAD-482')).click();
     expect(navigate).toHaveBeenCalledWith(
       [],

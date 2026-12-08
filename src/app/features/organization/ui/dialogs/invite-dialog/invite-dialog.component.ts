@@ -258,8 +258,8 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * @description
  * The dialog `Invite members` (`Organisation.dc.html` lines 661-670, logic lines 1874-1886):
  * `<n> seats available on the <plan> plan.` when the seats are known (an owner's), the
- * `Email addresses` input and a removable list with the count of valid addresses under it (`Separate the addresses
- * with a comma or a line break.`, then `<n> valid addresses ·` and the seats left, `guests do not
+ * `Email addresses` input and a removable list with the count of valid addresses under it (`Add each address with
+ * Enter or Add, or paste a list.`, where the mockup's textarea said to separate them with a comma or a line break, then `<n> valid addresses ·` and the seats left, `guests do not
  * take a seat`, or the shortage), the `Role` select (`Member`, `Administrator`, `Guest`, each with
  * what it gives) and `Cancel` / `Invite`. `Invite` stays enabled: an invalid submit shows the error
  * (no address, an invalid or refused one, more than 50, or more members than free seats) and
@@ -569,7 +569,7 @@ export class InviteDialog {
    * Property hint
    *
    * @description
-   * The line under the addresses (`Organisation.dc.html` lines 1878-1881): how to separate them,
+   * The line under the addresses (`Organisation.dc.html` lines 1878-1881): how to add them,
    * or the valid count followed by what the seats allow when they are known.
    *
    * @type {Signal<string>}
@@ -578,7 +578,7 @@ export class InviteDialog {
   protected readonly hint: Signal<string> = computed((): string => {
     const count: number = this.parsed().valid.length;
     if (count === 0) {
-      return $localize`:@@organization.members.invite-hint:Separate the addresses with a comma or a line break.`;
+      return $localize`:@@organization.members.invite-hint:Add each address with Enter or Add, or paste a list.`;
     }
     const valid: string = takesSingular(count)
       ? $localize`:@@organization.members.invite-valid-one:${count}:count: valid address`

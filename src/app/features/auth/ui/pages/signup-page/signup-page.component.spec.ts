@@ -127,6 +127,21 @@ describe('SignupPage', () => {
     expect(navigate).toHaveBeenCalledWith('/signup/verify');
   });
 
+  it('names the separator before the email form with its visible text', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render(
+      { ok: true, value: undefined },
+      null,
+      () => Promise.resolve(['github']),
+    );
+    const separator: HTMLElement | null = host.querySelector('[role="separator"]');
+    const labelledBy: string | null = separator?.getAttribute('aria-labelledby') ?? null;
+
+    expect(labelledBy).not.toBeNull();
+    expect(host.querySelector(`#${labelledBy ?? ''}`)?.textContent.trim()).toBe(
+      'or with your email address',
+    );
+  });
+
   it('links the terms and the privacy policy on the public site, in a new tab', async () => {
     const { host }: Awaited<ReturnType<typeof render>> = await render({
       ok: true,

@@ -450,6 +450,7 @@ describe('OrganizationCreatePage', () => {
       'button[aria-label*="lead@example.com"]',
     );
     expect(lead?.closest('li')?.textContent).toContain('Member');
+    expect(lead?.closest('ul')?.getAttribute('aria-label')).toBe('Addresses to invite');
 
     await typeInvite(host, fixture, 'LEAD@EXAMPLE.COM');
     const add: HTMLButtonElement | undefined = Array.from(host.querySelectorAll('button')).find(

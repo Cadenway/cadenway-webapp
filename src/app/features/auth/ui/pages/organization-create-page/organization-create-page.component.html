@@ -362,6 +362,8 @@
           @if (inviteEmails().length) {
             <ul
               class="flex max-h-56 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border"
+              aria-label="Addresses to invite"
+              i18n-aria-label="@@auth.organization-create.invite-list"
             >
               @for (email of inviteEmails(); track email) {
                 <li class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:px-3">

@@ -357,7 +357,7 @@ export class SignupPage {
     if (provider !== 'github') return;
     this.signupForm.acceptTerms().markAsTouched();
     const accepted: boolean = this.model().acceptTerms;
-    if (this.signupForm.acceptTerms().invalid() || accepted !== true) {
+    if (this.signupForm.acceptTerms().invalid() || !accepted) {
       this.termsCheckbox().focus();
       return;
     }
