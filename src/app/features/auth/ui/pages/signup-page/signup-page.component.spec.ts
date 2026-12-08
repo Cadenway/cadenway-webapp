@@ -122,6 +122,7 @@ describe('SignupPage', () => {
       name: 'Camille Martin',
       email: 'camille.martin@ateliernord.fr',
       password: 'atelier-nord-2026',
+      acceptTerms: true,
     });
     expect(navigate).toHaveBeenCalledWith('/signup/verify');
   });
@@ -276,6 +277,7 @@ describe('SignupPage', () => {
     button?.click();
     await fixture.whenStable();
     expect(startFederatedSignUp).toHaveBeenCalledTimes(1);
+    expect(startFederatedSignUp).toHaveBeenCalledWith(true);
     expect(host.querySelector('cw-alert[role="alert"]')?.textContent).toContain(
       'Sign-in is unavailable.',
     );

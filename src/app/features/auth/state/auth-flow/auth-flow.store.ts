@@ -20,6 +20,7 @@ import type {
   PasswordResetResult,
   SignedInAccount,
   SignInOutcome,
+  SignUpAccount,
   TwoStepChallenge,
 } from '../../models/session/session.interface';
 import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
@@ -352,12 +353,13 @@ interface AuthFlowStoreInstance {
    * Method startFederatedSignUp
    *
    * @description
-   * Prepares the GitHub sign-up redirect after the page validates acceptance of the terms.
+   * Prepares the GitHub sign-up redirect once the page has read the acceptance of the terms.
    *
+   * @param {true} acceptTerms - The acceptance read from the sign-up form.
    * @returns {Promise<StepResult<string> | null>} The destination, a refusal, or null while
    * another redirect is being prepared.
    */
-  startFederatedSignUp(): Promise<StepResult<string> | null>;
+  startFederatedSignUp(acceptTerms: true): Promise<StepResult<string> | null>;
 
   /**
    * Method enabledProviders
@@ -471,15 +473,10 @@ interface AuthFlowStoreInstance {
    * @description
    * Creates the account and keeps the address and password for the verification.
    *
-   * @param {{ readonly name: string; readonly email: string; readonly password: string }} account -
-   * The sign-up form values.
+   * @param {SignUpAccount} account - The sign-up form values, the acceptance of the terms included.
    * @returns {Promise<StepResult>} Whether the code was sent.
    */
-  signUp(account: {
-    readonly name: string;
-    readonly email: string;
-    readonly password: string;
-  }): Promise<StepResult>;
+  signUp(account: SignUpAccount): Promise<StepResult>;
 
   /**
    * Method verifySignUp
@@ -718,8 +715,8 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           startFederatedSignIn(provider: FederatedProvider): Promise<StepResult<string> | null> {
             return startFederated(() => api.startFederatedSignIn(provider, store.rememberMe()));
           },
-          startFederatedSignUp(): Promise<StepResult<string> | null> {
-            return startFederated(() => api.startFederatedSignUp());
+          startFederatedSignUp(acceptTerms: true): Promise<StepResult<string> | null> {
+            return startFederated(() => api.startFederatedSignUp(acceptTerms));
           },
           enabledProviders(signal?: AbortSignal): Promise<readonly FederatedProvider[]> {
             return api.enabledProviders(signal);
@@ -806,11 +803,7 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
             storage.keepChallengeToken(null);
             patchState(store, { challenge: null, _challengeToken: null });
           },
-          async signUp(account: {
-            readonly name: string;
-            readonly email: string;
-            readonly password: string;
-          }): Promise<StepResult> {
+          async signUp(account: SignUpAccount): Promise<StepResult> {
             const result: StepResult = await step(() => api.signUp(account));
             if (result.ok) {
               patchState(store, {

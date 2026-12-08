@@ -336,11 +336,12 @@ describe('AuthFlowStore', () => {
     const store: AuthFlowStore = setup({ startFederatedSignIn, startFederatedSignUp });
     store.setReturnUrl('/invite/atelier-nord');
 
-    const first: Promise<StepResult<string> | null> = store.startFederatedSignUp();
+    const first: Promise<StepResult<string> | null> = store.startFederatedSignUp(true);
     expect(store.federatedStarting()).toBe(true);
-    await expect(store.startFederatedSignUp()).resolves.toBeNull();
+    await expect(store.startFederatedSignUp(true)).resolves.toBeNull();
     await expect(store.startFederatedSignIn('github')).resolves.toBeNull();
     expect(startFederatedSignUp).toHaveBeenCalledOnce();
+    expect(startFederatedSignUp).toHaveBeenCalledWith(true);
     expect(startFederatedSignIn).not.toHaveBeenCalled();
 
     refuse(problem(503, 'auth.federated-unavailable'));
@@ -349,7 +350,7 @@ describe('AuthFlowStore', () => {
       problem: { status: 503, code: 'auth.federated-unavailable' },
     });
     expect(store.federatedStarting()).toBe(false);
-    await expect(store.startFederatedSignUp()).resolves.toEqual({ ok: true, value: url });
+    await expect(store.startFederatedSignUp(true)).resolves.toEqual({ ok: true, value: url });
     expect(store.returnUrl()).toBe('/invite/atelier-nord');
   });
 
@@ -362,7 +363,12 @@ describe('AuthFlowStore', () => {
     });
 
     await expect(store.verifySignUp('123456')).resolves.toMatchObject({ kind: 'failed' });
-    await store.signUp({ name: camille.name, email: camille.email, password: 'long-password-1' });
+    await store.signUp({
+      name: camille.name,
+      email: camille.email,
+      password: 'long-password-1',
+      acceptTerms: true,
+    });
     expect(store.signUpEmail()).toBe(camille.email);
     await expect(store.resendSignUpCode()).resolves.toEqual({ ok: true, value: undefined });
     await expect(store.verifySignUp('123456')).resolves.toMatchObject({ kind: 'signed-in' });
@@ -388,7 +394,12 @@ describe('AuthFlowStore', () => {
       },
     );
     const verified: () => Promise<SessionResult> = async (): Promise<SessionResult> => {
-      await store.signUp({ name: camille.name, email: camille.email, password: 'long-password-1' });
+      await store.signUp({
+        name: camille.name,
+        email: camille.email,
+        password: 'long-password-1',
+        acceptTerms: true,
+      });
       return store.verifySignUp('123456');
     };
 
