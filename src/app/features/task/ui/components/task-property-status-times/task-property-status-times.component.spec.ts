@@ -2,6 +2,7 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideCwStatusLabels } from '@cadenway/ui/components/status-icon';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { STATUS_LABEL_OFFSET } from '../../../constants/status-label-offset/status-label-offset.constants';
 import { STATUS_LABELS } from '../../../constants/task-copy/task-copy.constants';
 import type { TaskStatusTimes } from '../../../models/task-property/task-property.interface';
 import { defaultStatusOptions } from '../../../utils/task-status/task-status.util';
@@ -84,6 +85,22 @@ describe('TaskPropertyStatusTimes', () => {
       'In review | 3 h | 4%',
     ]);
     expect(text).toContain('Longest: In progress (2 d 4 h).');
+  });
+
+  it('sets each text of a row with the shared offset beside its status icon', async () => {
+    fixture.componentRef.setInput('times', TIMES);
+    await fixture.whenStable();
+    const row: HTMLElement | null = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-testid="task-property-status-time"]',
+    );
+    const texts: Element[] = Array.from(row?.children ?? []).filter(
+      (cell: Element) => cell.localName === 'span',
+    );
+
+    expect(texts).toHaveLength(3);
+    for (const text of texts) {
+      expect([...text.classList]).toEqual(expect.arrayContaining(STATUS_LABEL_OFFSET.split(' ')));
+    }
   });
 
   it('spaces the bar segments by 2 px and sizes them by flex grow so none is clipped', async () => {

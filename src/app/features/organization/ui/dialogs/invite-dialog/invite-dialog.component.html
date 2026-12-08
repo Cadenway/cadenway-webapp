@@ -24,7 +24,7 @@
           spellcheck="false"
           class="min-w-0 flex-1"
           placeholder="example@domain.example"
-          i18n-placeholder="@@auth.email-placeholder"
+          i18n-placeholder="@@organization.members.invite-email-placeholder"
           [formField]="inviteForm.emails"
           [attr.aria-describedby]="
             error() ? 'invite-emails-error invite-emails-hint' : 'invite-emails-hint'
@@ -44,7 +44,7 @@
           data-testid="invite-add"
           (click)="addAddresses()"
         >
-          <ng-container i18n="@@onboarding.invite.add">Add</ng-container>
+          <ng-container i18n="@@organization.members.invite-add">Add</ng-container>
         </button>
       </div>
       <p
@@ -89,6 +89,8 @@
       @if (addresses().length) {
         <ul
           class="flex max-h-56 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border"
+          aria-label="Addresses to invite"
+          i18n-aria-label="@@organization.members.invite-list"
           data-testid="invite-addresses"
         >
           @for (address of addresses(); track address) {

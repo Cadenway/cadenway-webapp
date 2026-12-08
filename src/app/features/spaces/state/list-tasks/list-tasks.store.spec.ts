@@ -18,7 +18,7 @@ import {
 } from '@features/task';
 import { TaskApi } from '@features/task/data-access/services/task-api/task-api.service';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
-import { AccessDeniedRouteError } from '@shared/route-errors';
+import { AccessDeniedRouteError, UnavailableRouteError } from '@shared/route-errors';
 
 import {
   ListTasksApi,
@@ -544,15 +544,22 @@ describe('ListTasksStore', () => {
     expect(store.hasCurrentSnapshot()).toBe(true);
   });
 
-  it('loses the previous list immediately when its refresh confirms access was revoked', async () => {
+  it.each([
+    [
+      'access denied',
+      (): Error =>
+        new AccessDeniedRouteError({
+          kind: 'list',
+          id: sprint.listId,
+          name: null,
+          ownerName: null,
+        }),
+    ],
+    ['a 403', (): Error => new UnavailableRouteError(403, null)],
+  ])('loses the previous list immediately when its refresh answers %s', async (_, refusal) => {
     const store: InstanceType<typeof ListTasksStore> = setup(sprint);
     await settle();
-    const denial: AccessDeniedRouteError = new AccessDeniedRouteError({
-      kind: 'list',
-      id: sprint.listId,
-      name: null,
-      ownerName: null,
-    });
+    const denial: Error = refusal();
     page.mockRejectedValueOnce(denial);
 
     store.reload();

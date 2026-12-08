@@ -1292,17 +1292,19 @@ describe('ListRowsStore', () => {
     expect(store.rows()).toHaveLength(1);
   });
 
-  it('discards the snapshot and selection scope when a refresh confirms access was revoked', async () => {
+  it.each([
+    [
+      'access denied',
+      (): Error =>
+        new AccessDeniedRouteError({ kind: 'list', id: 'sprint-14', name: null, ownerName: null }),
+    ],
+    ['a 403', (): Error => new UnavailableRouteError(403, null)],
+  ])('discards the snapshot and selection scope when a refresh answers %s', async (_, refusal) => {
     const store: InstanceType<typeof ListRowsStore> = setup(flat);
     await settle();
     expect(store.rows()).toHaveLength(1);
     expect(store.queryKey()).not.toBeNull();
-    const denial: AccessDeniedRouteError = new AccessDeniedRouteError({
-      kind: 'list',
-      id: 'sprint-14',
-      name: null,
-      ownerName: null,
-    });
+    const denial: Error = refusal();
     page.mockRejectedValueOnce(denial);
 
     store.reload();

@@ -3,18 +3,17 @@ import {
   booleanAttribute,
   Component,
   computed,
-  ElementRef,
   inject,
   input,
   type InputSignal,
   type InputSignalWithTransform,
+  linkedSignal,
   LOCALE_ID,
   output,
   type OutputEmitterRef,
   type Signal,
   signal,
   type WritableSignal,
-  viewChild,
 } from '@angular/core';
 import {
   CwAlertDialog,
@@ -130,7 +129,9 @@ interface TimeEntryRow {
  * entries have a delete button whose confirmation (`Delete this 45 min entry?`) emits `removed`.
  * Next to the trigger, the timer button starts the timer, then shows the running duration and
  * stops it (`timerToggled`). The container records (`added`), deletes and runs the timer; `now`
- * is its clock. `disabled` hides the timer and leaves the panel closed.
+ * is its clock. `disabled` hides the timer and leaves the panel closed. `openRequested` opens the
+ * panel through the popover's `open` state (no synthetic click on the trigger) and `closed`
+ * reports every close the person makes: a dismissal or an added entry.
  */
 @Component({
   selector: 'cw-task-property-time',
@@ -149,7 +150,6 @@ interface TimeEntryRow {
   template: `
     <div class="flex items-center gap-1">
       <button
-        #trigger
         type="button"
         class="relative isolate flex min-h-8 min-w-0 flex-1 flex-col justify-center gap-1 overflow-hidden rounded-md border border-transparent px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none aria-expanded:bg-selected"
         [disabled]="disabled()"
@@ -157,32 +157,30 @@ interface TimeEntryRow {
         data-testid="task-property-time"
       >
         @if (subtaskMinutes() > 0) {
-          <span class="flex flex-wrap items-baseline gap-x-1.5 text-sm">
+          <span class="flex flex-wrap items-baseline gap-x-1.5 text-sm" ngPreserveWhitespaces>
             <span class="text-xs text-muted-foreground" i18n="@@task.properties.time-rollup-total"
               >Total</span
-            >&nbsp;
-            <span class="font-medium tabular-nums"
-              >{{ format(totalMinutes() + subtaskMinutes()) }}&nbsp;</span
             >
+            <span class="font-medium tabular-nums">{{
+              format(totalMinutes() + subtaskMinutes())
+            }}</span>
           </span>
         }
-        <span class="flex flex-wrap items-baseline gap-x-1.5">
+        <span class="flex flex-wrap items-baseline gap-x-1.5" ngPreserveWhitespaces>
           @if (subtaskMinutes() > 0) {
             <span class="text-xs text-muted-foreground" i18n="@@task.properties.time-this-task"
               >This task</span
-            >&nbsp;
+            >
           }
           @if (totalMinutes() > 0) {
-            <span class="font-medium tabular-nums" [class.text-grenat-text]="over()"
-              >{{ format(totalMinutes()) }}&nbsp;</span
-            >
+            <span class="font-medium tabular-nums" [class.text-grenat-text]="over()">{{
+              format(totalMinutes())
+            }}</span>
           } @else {
-            <span class="text-muted-foreground" i18n="@@task.properties.time-none">None</span>&nbsp;
+            <span class="text-muted-foreground" i18n="@@task.properties.time-none">None</span>
           }
           @if (estimateMinutes(); as estimate) {
-            <span class="text-xs text-muted-foreground tabular-nums"
-              >/ {{ format(estimate) }}&nbsp;</span
-            >
+            <span class="text-xs text-muted-foreground tabular-nums">/ {{ format(estimate) }}</span>
           }
         </span>
         @if (estimateMinutes()) {
@@ -196,8 +194,11 @@ interface TimeEntryRow {
           />
         }
         @if (subtaskMinutes() > 0) {
-          <span class="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
-            <span i18n="@@task.properties.time-subtasks">Subtasks</span>&nbsp;
+          <span
+            class="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground"
+            ngPreserveWhitespaces
+          >
+            <span i18n="@@task.properties.time-subtasks">Subtasks</span>
             <span class="tabular-nums">{{ format(subtaskMinutes()) }}</span>
           </span>
         }
@@ -423,18 +424,6 @@ interface TimeEntryRow {
 export class TaskPropertyTime {
   // #region Properties
   /**
-   * Property trigger
-   *
-   * @description
-   * The time control that anchors the add-time panel.
-   *
-   * @type {Signal<ElementRef<HTMLButtonElement> | undefined>}
-   * @readonly
-   */
-  private readonly trigger: Signal<ElementRef<HTMLButtonElement> | undefined> =
-    viewChild<ElementRef<HTMLButtonElement>>('trigger');
-
-  /**
    * Property totalMinutes
    *
    * @description
@@ -606,6 +595,32 @@ export class TaskPropertyTime {
   public readonly retried: OutputEmitterRef<void> = output();
 
   /**
+   * Property openRequested
+   *
+   * @description
+   * Whether the container asks for the panel (the Sheet's `openTime`): turning true opens it
+   * through the popover's `open` state, emptied, unless editing is disabled.
+   *
+   * @type {InputSignalWithTransform<boolean, unknown>}
+   * @readonly
+   */
+  public readonly openRequested: InputSignalWithTransform<boolean, unknown> = input(false, {
+    transform: booleanAttribute,
+  });
+
+  /**
+   * Property closed
+   *
+   * @description
+   * The person closed the panel (a dismissal or an added entry), which ends any request that
+   * opened it.
+   *
+   * @type {OutputEmitterRef<void>}
+   * @readonly
+   */
+  public readonly closed: OutputEmitterRef<void> = output();
+
+  /**
    * Property quick
    *
    * @description
@@ -637,45 +652,82 @@ export class TaskPropertyTime {
    * Property open
    *
    * @description
-   * Whether the panel is open.
+   * Whether the panel is open: the popover's `open` state. A new `openRequested` opens it when
+   * editing is permitted; the trigger, a dismissal and an added entry change it afterwards. Every
+   * close the person makes emits `closed`, which consumes the request. Losing the permission hides
+   * the panel however it was opened, without consuming the request: getting the permission back
+   * reopens it while that request is still held, and leaves a panel opened by hand closed.
    *
    * @type {WritableSignal<boolean>}
    * @readonly
    */
-  protected readonly open: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly open: WritableSignal<boolean> = linkedSignal<
+    { readonly requested: boolean; readonly disabled: boolean },
+    boolean
+  >({
+    source: (): { readonly requested: boolean; readonly disabled: boolean } => ({
+      requested: this.openRequested(),
+      disabled: this.disabled(),
+    }),
+    computation: (
+      source: { readonly requested: boolean; readonly disabled: boolean },
+      previous?: {
+        source: { readonly requested: boolean; readonly disabled: boolean };
+        value: boolean;
+      },
+    ): boolean => {
+      if (source.disabled) return false;
+      if (previous === undefined || previous.source.disabled) return source.requested;
+      if (source.requested && !previous.source.requested) return true;
+      return previous.value;
+    },
+  });
 
   /**
    * Property draft
    *
    * @description
-   * The typed duration.
+   * The typed duration, empty again when a request opens the panel.
    *
    * @type {WritableSignal<string>}
    * @readonly
    */
-  protected readonly draft: WritableSignal<string> = signal<string>('');
+  protected readonly draft: WritableSignal<string> = linkedSignal<boolean, string>({
+    source: (): boolean => this.openRequested(),
+    computation: (requested: boolean, previous?: { value: string }): string =>
+      requested ? '' : (previous?.value ?? ''),
+  });
 
   /**
    * Property note
    *
    * @description
-   * The typed note.
+   * The typed note, empty again when a request opens the panel.
    *
    * @type {WritableSignal<string>}
    * @readonly
    */
-  protected readonly note: WritableSignal<string> = signal<string>('');
+  protected readonly note: WritableSignal<string> = linkedSignal<boolean, string>({
+    source: (): boolean => this.openRequested(),
+    computation: (requested: boolean, previous?: { value: string }): string =>
+      requested ? '' : (previous?.value ?? ''),
+  });
 
   /**
    * Property tried
    *
    * @description
-   * Whether `Add` was tried with an unreadable duration (the error shows until it changes).
+   * Whether `Add` was tried with an unreadable duration (the error shows until it changes),
+   * cleared when a request opens the panel.
    *
    * @type {WritableSignal<boolean>}
    * @readonly
    */
-  protected readonly tried: WritableSignal<boolean> = signal<boolean>(false);
+  protected readonly tried: WritableSignal<boolean> = linkedSignal<boolean, boolean>({
+    source: (): boolean => this.openRequested(),
+    computation: (requested: boolean, previous?: { value: boolean }): boolean =>
+      !requested && (previous?.value ?? false),
+  });
 
   /**
    * Property confirming
@@ -860,16 +912,6 @@ export class TaskPropertyTime {
 
   // #region Methods
   /**
-   * Method openPanel
-   *
-   * @description
-   * Opens the time panel through its existing trigger when editing is permitted.
-   */
-  public openPanel(): void {
-    if (!this.disabled() && !this.open()) this.trigger()?.nativeElement.click();
-  }
-
-  /**
    * Method format
    *
    * @description
@@ -886,17 +928,32 @@ export class TaskPropertyTime {
    * Method openChange
    *
    * @description
-   * Follows the panel; it starts empty each time it opens.
+   * Follows the panel; it starts empty each time it opens, and closing goes through `close`.
    *
    * @param {boolean} open - Whether it opens.
    */
   protected openChange(open: boolean): void {
-    if (open) {
-      this.draft.set('');
-      this.note.set('');
-      this.tried.set(false);
+    if (!open) {
+      this.close();
+      return;
     }
-    this.open.set(open);
+    this.draft.set('');
+    this.note.set('');
+    this.tried.set(false);
+    this.open.set(true);
+  }
+
+  /**
+   * Method close
+   *
+   * @description
+   * Closes the panel and emits `closed`, so the opener consumes the request that opened it and a
+   * later request opens it again. Every close the person makes (a dismissal, an added entry) comes
+   * here.
+   */
+  private close(): void {
+    this.open.set(false);
+    this.closed.emit();
   }
 
   /**
@@ -936,7 +993,7 @@ export class TaskPropertyTime {
    */
   protected addQuick(minutes: number): void {
     this.added.emit({ minutes, note: '' });
-    this.open.set(false);
+    this.close();
   }
 
   /**
@@ -952,7 +1009,7 @@ export class TaskPropertyTime {
       return;
     }
     this.added.emit({ minutes, note: this.note().trim() });
-    this.open.set(false);
+    this.close();
   }
 
   /**

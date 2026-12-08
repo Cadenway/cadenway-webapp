@@ -299,3 +299,21 @@ export function isRouteError(error: unknown): error is KnownRouteError {
     error instanceof UnavailableRouteError
   );
 }
+
+/**
+ * Function isAccessRefusal
+ *
+ * @description
+ * Identifies a read that confirms the caller lost access: the typed `Access denied` state, or a
+ * `403` the gateway answered with. A store holding a snapshot of the resource discards it on
+ * such a failure (the boundary then shows the typed state) instead of keeping it actionable as
+ * it does through a temporary failure.
+ * @param {unknown} error - Value to inspect.
+ * @returns {boolean} Whether the failure refuses access.
+ */
+export function isAccessRefusal(error: unknown): boolean {
+  return (
+    error instanceof AccessDeniedRouteError ||
+    (error instanceof UnavailableRouteError && error.status === 403)
+  );
+}

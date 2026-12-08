@@ -2,6 +2,17 @@ import { effect, linkedSignal, type Signal, type WritableSignal } from '@angular
 import type { StatusKey } from '@cadenway/contracts';
 
 /**
+ * Constant STATUS_ORIGIN_RETAIN_MS
+ *
+ * @description
+ * How long a row mounted again after a status change keeps drawing the change from its previous
+ * status, in milliseconds: `App.dc.html` retains `statusFx` for 900 ms across a change of group.
+ *
+ * @type {number}
+ */
+export const STATUS_ORIGIN_RETAIN_MS: number = 900;
+
+/**
  * Interface StatusSnapshot
  *
  * @description
@@ -97,8 +108,7 @@ export function injectStatusOrigin(
         const before: StatusKey | undefined = previous.source.statuses.get(key);
         const origin: StatusOrigin | undefined = previous.value.get(key);
         if (before !== undefined && before !== status) {
-          // App.dc.html retains statusFx for 900 ms across a change of group.
-          current.set(key, { from: before, expires: now + 900 });
+          current.set(key, { from: before, expires: now + STATUS_ORIGIN_RETAIN_MS });
         } else if (origin && origin.expires > now) {
           current.set(key, origin);
         }

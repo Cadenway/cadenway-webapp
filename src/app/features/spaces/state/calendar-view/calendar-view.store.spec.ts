@@ -15,7 +15,7 @@ import {
 } from '@features/task';
 import { TaskApi } from '@features/task/data-access/services/task-api/task-api.service';
 import { WORKSPACE_CONTEXT } from '@features/workspace/ports/workspace-context';
-import { AccessDeniedRouteError } from '@shared/route-errors';
+import { AccessDeniedRouteError, UnavailableRouteError } from '@shared/route-errors';
 
 import { ListTasksApi } from '../../data-access/services/list-tasks-api/list-tasks-api.service';
 import type { CalendarRead } from '../../models/calendar-view/calendar-view.interface';
@@ -300,43 +300,48 @@ describe('CalendarViewStore', () => {
     );
   });
 
-  it.each(['grid', 'panel'])(
-    'hides both collections after the %s refresh loses access',
-    async (denied) => {
-      const store: CalendarViewStoreInstance = setup();
-      await settle();
-      expect(keysOf(store.gridItems())).toEqual(['CAD-482']);
-      expect(keysOf(store.undatedItems())).toEqual(['CAD-490']);
-      const denial: AccessDeniedRouteError = new AccessDeniedRouteError({
-        kind: 'list',
-        id: 'sprint-14',
-        name: null,
-        ownerName: null,
-      });
-      const read: ListTasksApi['page'] = serverRead();
-      page.mockImplementation((...params: Parameters<ListTasksApi['page']>) =>
-        (params[6] ? 'grid' : 'panel') === denied ? Promise.reject(denial) : read(...params),
-      );
+  it.each([
+    ['grid', 'access denied'],
+    ['panel', 'access denied'],
+    ['grid', 'a 403'],
+    ['panel', 'a 403'],
+  ])('hides both collections after the %s refresh answers %s', async (denied, refusal) => {
+    const store: CalendarViewStoreInstance = setup();
+    await settle();
+    expect(keysOf(store.gridItems())).toEqual(['CAD-482']);
+    expect(keysOf(store.undatedItems())).toEqual(['CAD-490']);
+    const denial: Error =
+      refusal === 'a 403'
+        ? new UnavailableRouteError(403, null)
+        : new AccessDeniedRouteError({
+            kind: 'list',
+            id: 'sprint-14',
+            name: null,
+            ownerName: null,
+          });
+    const read: ListTasksApi['page'] = serverRead();
+    page.mockImplementation((...params: Parameters<ListTasksApi['page']>) =>
+      (params[6] ? 'grid' : 'panel') === denied ? Promise.reject(denial) : read(...params),
+    );
 
-      store.reload();
-      await settle();
+    store.reload();
+    await settle();
 
-      expect(store.gridItems()).toEqual([]);
-      expect(store.itemOf('CAD-482')).toBeUndefined();
-      expect(store.undatedItems()).toEqual([]);
-      expect(store.itemOf('CAD-490')).toBeUndefined();
-      expect(store.hasCurrentSnapshot()).toBe(false);
-      expect(store.primaryError()).toBe(denial);
-      expect(store.primarySnapshot).toThrow(expect.objectContaining({ cause: denial }));
+    expect(store.gridItems()).toEqual([]);
+    expect(store.itemOf('CAD-482')).toBeUndefined();
+    expect(store.undatedItems()).toEqual([]);
+    expect(store.itemOf('CAD-490')).toBeUndefined();
+    expect(store.hasCurrentSnapshot()).toBe(false);
+    expect(store.primaryError()).toBe(denial);
+    expect(store.primarySnapshot).toThrow(expect.objectContaining({ cause: denial }));
 
-      page.mockImplementation(read);
-      store.reload();
-      await settle();
-      expect(store.primaryError()).toBeUndefined();
-      expect(keysOf(store.gridItems())).toEqual(['CAD-482']);
-      expect(keysOf(store.undatedItems())).toEqual(['CAD-490']);
-    },
-  );
+    page.mockImplementation(read);
+    store.reload();
+    await settle();
+    expect(store.primaryError()).toBeUndefined();
+    expect(keysOf(store.gridItems())).toEqual(['CAD-482']);
+    expect(keysOf(store.undatedItems())).toEqual(['CAD-490']);
+  });
 
   it('keeps the previous grid and panel available through a temporary failure', async () => {
     const store: CalendarViewStoreInstance = setup();

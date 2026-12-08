@@ -231,17 +231,33 @@ describe('AuthApi', () => {
 
   it('starts GitHub sign-up with accepted terms and rejects an unsafe destination', async () => {
     const api: AuthApi = TestBed.inject(AuthApi);
-    const started: Promise<string> = api.startFederatedSignUp();
+    const started: Promise<string> = api.startFederatedSignUp(true);
     const request: TestRequest = http().expectOne('/v1/auth/sign-up/federated/start');
     expect(request.request.body).toEqual({ provider: 'github', acceptTerms: true, language: 'en' });
     request.flush({ authorizationUrl: 'https://github.com/login/oauth/authorize?state=x' });
     await expect(started).resolves.toBe('https://github.com/login/oauth/authorize?state=x');
 
-    const unsafe: Promise<string> = api.startFederatedSignUp();
+    const unsafe: Promise<string> = api.startFederatedSignUp(true);
     http()
       .expectOne('/v1/auth/sign-up/federated/start')
       .flush({ authorizationUrl: 'http://github.example/' });
     await expect(unsafe).rejects.toThrow();
+  });
+
+  it('sends the consent the form gave, a refusal included', async () => {
+    const signUp: Promise<void> = TestBed.inject(AuthApi).signUp({
+      name: 'Camille',
+      email: 'c@a.fr',
+      password: 'p',
+      acceptTerms: false,
+    });
+    const request: TestRequest = http().expectOne('/v1/auth/sign-up');
+    expect(request.request.body).toMatchObject({ acceptTerms: false });
+    request.flush(
+      { type: 'about:blank', title: 'Unprocessable', status: 422, code: 'auth.terms-not-accepted' },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await expect(signUp).rejects.toBeDefined();
   });
 
   it('redeems the federated continuation with an empty body', async () => {
@@ -314,7 +330,12 @@ describe('AuthApi', () => {
   it('maps the sign-up, codes, reset and sign-out operations', async () => {
     const api: AuthApi = TestBed.inject(AuthApi);
 
-    const signUp: Promise<void> = api.signUp({ name: 'Camille', email: 'c@a.fr', password: 'p' });
+    const signUp: Promise<void> = api.signUp({
+      name: 'Camille',
+      email: 'c@a.fr',
+      password: 'p',
+      acceptTerms: true,
+    });
     const signUpRequest: TestRequest = http().expectOne('/v1/auth/sign-up');
     expect(signUpRequest.request.body).toEqual({
       name: 'Camille',
@@ -365,6 +386,7 @@ describe('AuthApi', () => {
         name: 'Camille',
         email: 'c@a.fr',
         password: 'p',
+        acceptTerms: true,
       });
       const request: TestRequest = http().expectOne('/v1/auth/sign-up');
       expect(request.request.body).toMatchObject({ acceptTerms: true, language: 'fr' });

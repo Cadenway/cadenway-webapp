@@ -495,6 +495,11 @@ describe('MembersStore', () => {
   });
 
   afterEach(() => {
+    // jsdom runs its animation frames and focus fix-up on the global `setInterval`. Destroy the
+    // tested code first, then run the fake clock dry: a frame loop left on a discarded fake clock
+    // stops `requestAnimationFrame` for every later spec file of the worker.
+    TestBed.resetTestingModule();
+    vi.runAllTimers();
     vi.useRealTimers();
   });
 

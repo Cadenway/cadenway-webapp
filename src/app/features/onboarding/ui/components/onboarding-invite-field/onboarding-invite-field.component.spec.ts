@@ -147,6 +147,7 @@ describe('OnboardingInviteField', () => {
 
     expect(fixture.componentInstance.emails()).toEqual(['ines.robert@ateliernord.fr']);
     expect(pills()).toEqual(['ines.robert@ateliernord.fr']);
+    expect(find('onboarding-invite-list')?.getAttribute('aria-label')).toBe('Addresses to invite');
     expect(field().value).toBe('');
     expect(document.activeElement).toBe(field());
     expect(find('onboarding-invite-error')).toBeNull();

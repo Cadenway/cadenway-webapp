@@ -95,6 +95,8 @@
         [now]="now()"
         [pending]="time.pending()"
         [disabled]="!store.canEdit()"
+        [openRequested]="timeRequested()"
+        (closed)="timeClosed()"
         (added)="time.add($event)"
         (removed)="time.remove($event)"
         (timerToggled)="toggleTimer()"

@@ -356,12 +356,13 @@ export class SignupPage {
   protected async startProvider(provider: FederatedProvider): Promise<void> {
     if (provider !== 'github') return;
     this.signupForm.acceptTerms().markAsTouched();
-    if (this.signupForm.acceptTerms().invalid()) {
+    const accepted: boolean = this.model().acceptTerms;
+    if (this.signupForm.acceptTerms().invalid() || !accepted) {
       this.termsCheckbox().focus();
       return;
     }
     this.problem.set(null);
-    const result: StepResult<string> | null = await this.flow.startFederatedSignUp();
+    const result: StepResult<string> | null = await this.flow.startFederatedSignUp(accepted);
     if (result === null || this.destroyRef.destroyed) return;
     if (!result.ok) {
       this.problem.set(result.problem);
@@ -390,6 +391,7 @@ export class SignupPage {
           name: value.name.trim(),
           email: value.email.trim(),
           password: value.password,
+          acceptTerms: value.acceptTerms,
         });
         if (result.ok) {
           if (!this.destroyRef.destroyed) await this.router.navigateByUrl('/signup/verify');

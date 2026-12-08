@@ -586,6 +586,59 @@ describe('ListViewPage', () => {
     },
   );
 
+  it('shows the group being read as checked and busy, and unchecking it cancels the read', async () => {
+    const first: TaskSummary = task('CAD-484', 'Previous sign-in flow', 'cancelled');
+    const last: TaskSummary = task('CAD-485', 'Previous quotas flow', 'cancelled');
+    let finish: (page: ListTaskPage) => void = () => undefined;
+    const continuation: Promise<ListTaskPage> = new Promise<ListTaskPage>((resolve) => {
+      finish = resolve;
+    });
+    groups.mockResolvedValue([{ value: 'cancelled', count: 2 }]);
+    page.mockImplementation((_listId, _query, _group, cursor): Promise<ListTaskPage> =>
+      cursor === null
+        ? Promise.resolve({ items: [first], nextCursor: 'cancelled-page-2', total: 2 })
+        : continuation,
+    );
+    const fixture: ComponentFixture<ListViewPage> = await render();
+    const groupCheckbox: HTMLElement = required(checkbox('Select all tasks in Cancelled'));
+
+    groupCheckbox.click();
+    await settle(fixture);
+    fixture.detectChanges();
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('true');
+    expect(groupCheckbox.closest('cw-checkbox')?.getAttribute('aria-busy')).toBe('true');
+
+    groupCheckbox.click();
+    fixture.detectChanges();
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('false');
+    expect(groupCheckbox.closest('cw-checkbox')?.hasAttribute('aria-busy')).toBe(false);
+
+    finish({ items: [last], nextCursor: null, total: 2 });
+    await settle(fixture);
+    fixture.detectChanges();
+    expect(groupCheckbox.getAttribute('aria-checked')).toBe('false');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('selected');
+  });
+
+  it('derives the group checkboxes once per change, not on every render', async () => {
+    const fixture: ComponentFixture<ListViewPage> = await render();
+    const unloaded: MockInstance = vi.spyOn(
+      TestBed.inject(ListRowsStore),
+      'hasUnloadedGroupMembers',
+    );
+    await openRowMenu(fixture, 'CAD-482');
+    required(document.activeElement).dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Escape' }),
+    );
+    fixture.detectChanges();
+    await settle(fixture);
+    fixture.detectChanges();
+    expect(unloaded).not.toHaveBeenCalled();
+    expect(required(checkbox('Select all tasks in To do')).getAttribute('aria-checked')).toBe(
+      'false',
+    );
+  });
+
   it('does not reselect tasks when returning to an earlier filter', async () => {
     const fixture: ComponentFixture<ListViewPage> = await render();
     required(checkbox('Select CAD-482')).click();
@@ -984,9 +1037,12 @@ describe('ListViewPage', () => {
     });
   });
 
-  it('opens the task from the `…` button and its menu from a right click', async () => {
+  it('opens the task from its open button and its menu from a right click', async () => {
     const fixture: ComponentFixture<ListViewPage> = await render();
     const navigate: MockInstance = vi.spyOn(TestBed.inject(Router), 'navigate');
+    expect(required(button('Open CAD-482')).querySelector('ng-icon')?.getAttribute('name')).toBe(
+      'phosphorArrowSquareOutBold',
+    );
     required(button('Open CAD-482')).click();
     expect(navigate).toHaveBeenCalledWith(
       [],

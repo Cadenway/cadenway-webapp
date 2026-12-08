@@ -202,3 +202,57 @@ export interface PasswordResetResult {
   readonly closedSessionCount: number;
   // #endregion
 }
+
+/**
+ * Interface SignUpAccount
+ *
+ * @description
+ * The values of the sign-up form that create an account.
+ */
+export interface SignUpAccount {
+  // #region Properties
+  /**
+   * Property name
+   *
+   * @description
+   * Full name, trimmed.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly name: string;
+
+  /**
+   * Property email
+   *
+   * @description
+   * Address that receives the sign-up code, trimmed.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly email: string;
+
+  /**
+   * Property password
+   *
+   * @description
+   * Chosen password, kept in memory until the address is verified.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly password: string;
+
+  /**
+   * Property acceptTerms
+   *
+   * @description
+   * Whether the person ticked the acceptance of the terms of use and privacy policy.
+   *
+   * @type {boolean}
+   * @readonly
+   */
+  readonly acceptTerms: boolean;
+  // #endregion
+}

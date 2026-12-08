@@ -274,6 +274,9 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
     unknown outcome, such as a lost answer, a timeout or a `5xx`), or at once for such a write
     from the chart's own row menu and selection bar (`ViewTaskWritesStore`: a move, its `Undo`, a
     deletion, its restore).
+  - A write of unknown outcome (`TaskDetailOpener.dependenciesUncertain`) may still commit after
+    that read: two follow-up reads start 5 s and 15 s after its report (a later report restarts
+    them), so a missed notice cannot leave its edge out for good.
   - Delivery assured: the store tracks whether no change by someone else can have been missed
     since its last read. It is true only while the realtime connection is `connected`, the list's
     room is joined (`RealtimeConnection.joined`, from the join acknowledgement on) and its watch
@@ -283,7 +286,8 @@ included: it reads every level (`level: 'all'`) whatever the subtask display.
     ends it. While assured, a task detail closing without a write and a tab returning after
     less than 30 s read nothing. While not assured, every task detail close and every tab return
     reads, as before; the realtime connection absent or disabled therefore reads on each. Each
-    time the delivery becomes assured (the room joined after a connection or a reconnection) one
+    time the delivery becomes assured (the room's join acknowledged after a connection or a
+    reconnection; `reconnected` alone never counts, the rejoin may still be queued) one
     read follows, which also closes the gap before the join: with a healthy connection a page
     opens with two reads, the second about a second after the first. A tab returning after 30 s
     or more always reads once.
@@ -1223,7 +1227,7 @@ text file to the browser's download through a temporary object URL (false when t
   priority or assignee, nobody for `Unassigned`), the empty state's `Add a task`, the
   list menu's `New task` and `N` (`TaskCreate.useDefaults`) open the create dialog in the
   open list.
-- A row: a click on the name, Enter or the `…` button opens the task's detail over the view
+- A row: a click on the name, Enter or the `Open <KEY>` button opens the task's detail over the view
   (Task's `TaskDetailOpener`, `?task=<KEY>` merged into the address, the row as the header's
   preview; `App.dc.html` line 695); a milestone of the overview opens it the same way. The table's
   `rowContextMenu` opens on right click, the Menu key, Shift F10 or a long press, including on
@@ -1232,7 +1236,9 @@ text file to the browser's download through a temporary object URL (false when t
   reason for the tasks not cancelled already), `Priority`, `Assign` (ticked when every task
   has the person, picking them again removes them), `Move to`, `Remind me tomorrow morning`
   (9 h tomorrow, `setTaskReminder`), `Duplicate`, `Copy the link` (`/<slug>/t/<KEY>`),
-  `Copy the identifier` and `Delete` (confirmed). `…` and the add-subtask button show on
+  `Copy the identifier` and `Delete` (confirmed). `App.dc.html` draws that button as `…` labelled
+  `Actions sur <KEY>`, yet it opens the task: it shows the open icon of the sheet's `Open <KEY>`
+  (`phosphorArrowSquareOutBold`, line 1070) so that it does not promise a menu. It and the add-subtask button show on
   row hover or focus. The add-subtask button (`Add a subtask to <key>`, offered while the depth
   and the 25-subtask limits allow) opens the task's detail on its `Subtasks` tab with the
   new-subtask field focused (`TaskDetailOpener.open(key, preview, { tab: 'subtasks' })`,

@@ -43,9 +43,8 @@
     (nearEnd)="rows.loadMore()"
   >
     <ng-template cwDataTableGroupSelection let-key>
-      @let state = groupSelectionState(key);
+      @let state = groupSelectionStates().get(key) ?? 'empty';
       <cw-checkbox
-        #groupCheckbox
         [checked]="state === 'checked'"
         [indeterminate]="state === 'mixed'"
         [disabled]="
@@ -55,7 +54,7 @@
         "
         [ariaLabel]="groupSelectionLabel(key)"
         [attr.aria-busy]="pendingGroupSelection()?.group === key ? 'true' : null"
-        (checkedChange)="toggleGroupSelection(key, $event, groupCheckbox)"
+        (checkedChange)="toggleGroupSelection(key, $event)"
       />
     </ng-template>
 
@@ -240,7 +239,7 @@
           [title]="openLabel(row)"
           (click)="open(row.task.key, row.task)"
         >
-          <ng-icon name="phosphorDotsThreeBold" size="1rem" aria-hidden="true" />
+          <ng-icon name="phosphorArrowSquareOutBold" size="1rem" aria-hidden="true" />
         </button>
       </ng-template>
     </cw-data-table-column>

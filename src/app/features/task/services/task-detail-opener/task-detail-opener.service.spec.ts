@@ -63,7 +63,11 @@ describe('TaskDetailOpener', () => {
 
     expect(router.url).toBe('/atelier-nord/l/sprint-14/list?group=status&task=CAD-482');
     expect(opener.takeTime('CAD-470')).toBe(false);
+    expect(opener.hasTimeRequest('CAD-470')).toBe(false);
+    expect(opener.hasTimeRequest('CAD-482')).toBe(true);
+    expect(opener.hasTimeRequest('CAD-482')).toBe(true);
     expect(opener.takeTime('CAD-482')).toBe(true);
+    expect(opener.hasTimeRequest('CAD-482')).toBe(false);
     expect(opener.takeTime('CAD-482')).toBe(false);
   });
 
@@ -197,5 +201,27 @@ describe('TaskDetailOpener', () => {
     opener.notifyDependenciesWriteFailed('CAD-7', new HttpErrorResponse({ status: 412 }));
     opener.notifyDependenciesWriteFailed('CAD-8', new TaskVersionConflict('CAD-8'));
     expect(written).toEqual(['CAD-1', 'CAD-2', 'CAD-3', 'CAD-4']);
+  });
+
+  it('marks a write of unknown outcome as uncertain, at once or when its detail gives way', async () => {
+    const reports: string[] = [];
+    opener.dependenciesChanged.subscribe((key: string) => reports.push(`changed ${key}`));
+    opener.dependenciesUncertain.subscribe((key: string) => reports.push(`uncertain ${key}`));
+    await opener.open('CAD-482');
+
+    opener.notifyDependenciesChanged('CAD-470');
+    opener.notifyDependenciesWriteFailed('CAD-471', new HttpErrorResponse({ status: 503 }));
+    opener.notifyDependenciesWriteFailed('CAD-472', new HttpErrorResponse({ status: 422 }));
+    opener.notifyDependenciesWriteFailed('CAD-482', new HttpErrorResponse({ status: 0 }));
+    opener.notifyDependenciesChanged('CAD-482');
+    expect(reports).toEqual(['changed CAD-470', 'changed CAD-471', 'uncertain CAD-471']);
+
+    await opener.close();
+    expect(reports.slice(3)).toEqual(['changed CAD-482', 'uncertain CAD-482']);
+
+    await opener.open('CAD-482');
+    opener.notifyDependenciesChanged('CAD-482');
+    await opener.close();
+    expect(reports.slice(5)).toEqual(['changed CAD-482']);
   });
 });

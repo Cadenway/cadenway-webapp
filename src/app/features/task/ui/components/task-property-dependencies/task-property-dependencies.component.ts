@@ -24,6 +24,7 @@ import type {
   TaskDependencyDirection,
   TaskDependencyTask,
 } from '../../../models/task-property/task-property.interface';
+import { STATUS_LABEL_OFFSET } from '../../../constants/status-label-offset/status-label-offset.constants';
 import { isClosedStatus } from '../../../utils/task-status/task-status.util';
 import { localDay, shortDayLabel } from '../../../utils/task-property/task-property.util';
 
@@ -173,7 +174,7 @@ export interface DependencyLink {
       <span
         class="group/dep flex min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs hover:bg-muted"
       >
-        <span class="relative top-[0.5px] shrink-0 text-muted-foreground">{{
+        <span class="shrink-0 text-muted-foreground" [class]="labelOffset">{{
           kinds[dependency.direction]
         }}</span>
         <cw-status-icon
@@ -183,7 +184,8 @@ export interface DependencyLink {
         />
         <button
           type="button"
-          class="relative top-[0.5px] min-w-0 truncate rounded-sm text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          class="min-w-0 truncate rounded-sm text-left font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          [class]="labelOffset"
           [title]="dependency.task.name"
           (click)="opened.emit(dependency.task)"
         >
@@ -316,6 +318,17 @@ export interface DependencyLink {
 })
 export class TaskPropertyDependencies {
   // #region Properties
+  /**
+   * Property labelOffset
+   *
+   * @description
+   * The optical offset of the texts beside a status icon (`STATUS_LABEL_OFFSET`).
+   *
+   * @type {string}
+   * @readonly
+   */
+  protected readonly labelOffset: string = STATUS_LABEL_OFFSET;
+
   /**
    * Property dependencies
    *

@@ -143,6 +143,31 @@ describe('TaskPropertyTime', () => {
     expect(control.textContent).toContain('2 h 30');
   });
 
+  it('spaces the time words by the layout, without non-breaking spaces padding the values', async () => {
+    fixture.componentRef.setInput('totalMinutes', 60);
+    fixture.componentRef.setInput('subtaskMinutes', 150);
+    fixture.componentRef.setInput('estimateMinutes', 120);
+    await fixture.whenStable();
+
+    const control: HTMLButtonElement = byTestId('task-property-time');
+    expect(control.textContent).not.toContain(' ');
+    expect(control.textContent.replace(/\s+/gu, ' ')).toContain('This task 1 h / 2 h');
+    const values: string[] = Array.from(control.querySelectorAll('span'))
+      .filter((span: HTMLSpanElement) => span.children.length === 0)
+      .map((span: HTMLSpanElement) => span.textContent);
+    expect(values).toEqual(
+      expect.arrayContaining([
+        'Total',
+        '3 h 30',
+        'This task',
+        '1 h',
+        '/ 2 h',
+        'Subtasks',
+        '2 h 30',
+      ]),
+    );
+  });
+
   it('shows a total for subtask time without time recorded on the task', async () => {
     fixture.componentRef.setInput('subtaskMinutes', 30);
     await fixture.whenStable();
@@ -153,23 +178,137 @@ describe('TaskPropertyTime', () => {
     expect(text).toContain('Subtasks 30 min');
   });
 
-  it('opens the panel on request and keeps it open on repeated requests', async () => {
-    fixture.componentInstance.openPanel();
-    await fixture.whenStable();
-    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+  it('opens the panel on request without clicking its trigger, and reports its dismissal', async () => {
+    let clicks: number = 0;
+    byTestId('task-property-time').addEventListener('click', () => {
+      clicks += 1;
+    });
+    let closed: number = 0;
+    fixture.componentInstance.closed.subscribe(() => {
+      closed += 1;
+    });
 
-    fixture.componentInstance.openPanel();
+    fixture.componentRef.setInput('openRequested', true);
     await fixture.whenStable();
     expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+    expect(byTestId('task-property-time').getAttribute('aria-expanded')).toBe('true');
+    expect(clicks).toBe(0);
+
+    document
+      .querySelector('[aria-label="Add time spent"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+    await fixture.whenStable();
+    expect(closed).toBe(1);
+    expect(byTestId('task-property-time').getAttribute('aria-expanded')).toBe('false');
+
+    fixture.componentRef.setInput('openRequested', false);
+    await fixture.whenStable();
+    expect(byTestId('task-property-time').getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('starts a requested panel empty after an earlier draft', async () => {
+    await openPanel();
+    const duration: HTMLInputElement | null = document.querySelector<HTMLInputElement>(
+      '[aria-label="Add time spent"] input',
+    );
+    if (!duration) throw new Error('No duration field');
+    duration.value = '45';
+    duration.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    byTestId('task-property-time').click();
+    await fixture.whenStable();
+
+    fixture.componentRef.setInput('openRequested', true);
+    await fixture.whenStable();
+    expect(
+      document.querySelector<HTMLInputElement>('[aria-label="Add time spent"] input')?.value,
+    ).toBe('');
   });
 
   it('does not open the panel when editing is disabled', async () => {
     fixture.componentRef.setInput('disabled', true);
     await fixture.whenStable();
-    fixture.componentInstance.openPanel();
+    fixture.componentRef.setInput('openRequested', true);
     await fixture.whenStable();
 
     expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+  });
+
+  it('closes the panel when editing is revoked, whether it was requested or opened by hand', async () => {
+    fixture.componentRef.setInput('openRequested', true);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+
+    // The request was never consumed (no close by the person): it opens the panel again.
+    fixture.componentRef.setInput('disabled', false);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+
+    fixture.componentRef.setInput('openRequested', false);
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    fixture.componentRef.setInput('disabled', false);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+    await openPanel();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
+    fixture.componentRef.setInput('disabled', true);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+    fixture.componentRef.setInput('disabled', false);
+    await fixture.whenStable();
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+  });
+
+  it('reports the close of an added entry, so a new request opens the panel again', async () => {
+    let closed: number = 0;
+    fixture.componentInstance.closed.subscribe(() => {
+      closed += 1;
+    });
+    /**
+     * Function requestPanel
+     *
+     * @description
+     * Asks for the panel as the Sheet does once the opener consumed the previous request.
+     *
+     * @returns {Promise<void>} Resolves once rendered.
+     */
+    const requestPanel: () => Promise<void> = async (): Promise<void> => {
+      fixture.componentRef.setInput('openRequested', false);
+      await fixture.whenStable();
+      fixture.componentRef.setInput('openRequested', true);
+      await fixture.whenStable();
+    };
+
+    await requestPanel();
+    buttonNamed('+ 15 min')?.click();
+    await fixture.whenStable();
+    expect(added).toEqual([{ minutes: 15, note: '' }]);
+    expect(closed).toBe(1);
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+
+    await requestPanel();
+    const duration: HTMLInputElement | null = document.querySelector<HTMLInputElement>(
+      '[aria-label="Add time spent"] input',
+    );
+    if (!duration) throw new Error('No duration field');
+    duration.value = '45';
+    duration.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    buttonNamed('Add')?.click();
+    await fixture.whenStable();
+    expect(added).toEqual([
+      { minutes: 15, note: '' },
+      { minutes: 45, note: '' },
+    ]);
+    expect(closed).toBe(2);
+    expect(document.querySelector('[aria-label="Add time spent"]')).toBeNull();
+
+    await requestPanel();
+    expect(document.querySelector('[aria-label="Add time spent"]')).not.toBeNull();
   });
 
   it('adds a shortcut at once', async () => {

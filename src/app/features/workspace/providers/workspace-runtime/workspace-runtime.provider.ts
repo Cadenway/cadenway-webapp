@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import {
+  ApplicationRef,
   computed,
   DestroyRef,
   type EnvironmentProviders,
@@ -66,6 +67,11 @@ export function shouldRevalidateWorkspace(
  * Provides realtime credentials, context-change recovery and `WORKSPACE_REFRESH` (a recovery the
  * features ask for) for the workspace route. The resolver
  * commits the pin after verification; this initializer clears it with the route injector.
+ *
+ * The recovery retries itself with a backoff while the context stays stale, so it stops with the
+ * route injector or with the application, whichever is destroyed first: the router destroys a
+ * route injector only on a later navigation, and one left alive at teardown would otherwise keep
+ * rescheduling recoveries against a destroyed router.
  *
  * @returns {(Provider | EnvironmentProviders)[]} Workspace-scoped runtime providers.
  */
@@ -178,15 +184,24 @@ export function provideWorkspaceRuntime(): (Provider | EnvironmentProviders)[] {
       });
       document.addEventListener('visibilitychange', foreground);
       document.defaultView?.addEventListener('focus', foreground);
-      inject(DestroyRef).onDestroy(() => {
+      const dispose: () => void = () => {
+        if (disposed) return;
         disposed = true;
         clearTimeout(retryTimer);
+        retryTimer = undefined;
         document.removeEventListener('visibilitychange', foreground);
         document.defaultView?.removeEventListener('focus', foreground);
         staleSubscription.unsubscribe();
         verifiedSubscription.unsubscribe();
         navigationSubscription.unsubscribe();
         pin.set(null);
+      };
+      const stopWithApplication: () => void = inject(ApplicationRef)
+        .injector.get(DestroyRef)
+        .onDestroy(dispose);
+      inject(DestroyRef).onDestroy(() => {
+        stopWithApplication();
+        dispose();
       });
     }),
   ];

@@ -31,9 +31,15 @@
         [busy]="flow.federatedStarting() || signupForm().submitting()"
         (selected)="startProvider($event)"
       />
-      <div class="flex items-center gap-3 text-xs text-muted-foreground" role="separator">
+      <div
+        class="flex items-center gap-3 text-xs text-muted-foreground"
+        role="separator"
+        aria-labelledby="signup-email-separator"
+      >
         <div class="h-px flex-1 bg-border"></div>
-        <span i18n="@@auth.signup.email-separator">or with your email address</span>
+        <span id="signup-email-separator" i18n="@@auth.signup.email-separator"
+          >or with your email address</span
+        >
         <div class="h-px flex-1 bg-border"></div>
       </div>
     }

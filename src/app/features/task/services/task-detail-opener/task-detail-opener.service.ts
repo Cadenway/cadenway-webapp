@@ -197,6 +197,44 @@ export class TaskDetailOpener {
   public readonly dependenciesChanged: Observable<string> = this.dependencyChanges.asObservable();
 
   /**
+   * Property uncertainDependencyChanges
+   *
+   * @description
+   * Keys of the tasks whose reported edge write had an unknown outcome.
+   *
+   * @type {Subject<string>}
+   * @readonly
+   */
+  private readonly uncertainDependencyChanges: Subject<string> = new Subject<string>();
+
+  /**
+   * Property uncertainEdges
+   *
+   * @description
+   * Keys among `staleEdges` whose open detail session had a write of unknown outcome; reported
+   * with them when the detail closes or gives way.
+   *
+   * @type {Set<string>}
+   * @readonly
+   */
+  private readonly uncertainEdges: Set<string> = new Set<string>();
+
+  /**
+   * Property dependenciesUncertain
+   *
+   * @description
+   * Emits, right after its `dependenciesChanged` report, the key of a task whose edge write had
+   * an unknown outcome (`notifyDependenciesWriteFailed`): the gateway may still commit it after
+   * the view's next read, so a view that draws the edges reads them again a bounded number of
+   * times later.
+   *
+   * @type {Observable<string>}
+   * @readonly
+   */
+  public readonly dependenciesUncertain: Observable<string> =
+    this.uncertainDependencyChanges.asObservable();
+
+  /**
    * Property taskKey
    *
    * @description
@@ -214,7 +252,10 @@ export class TaskDetailOpener {
         this.shownKey = key;
         if (left !== null && left !== key) {
           if (this.timeRequest()?.key === left) this.timeRequest.set(null);
-          if (this.staleEdges.delete(left)) this.dependencyChanges.next(left);
+          if (this.staleEdges.delete(left)) {
+            this.dependencyChanges.next(left);
+            if (this.uncertainEdges.delete(left)) this.uncertainDependencyChanges.next(left);
+          }
           this.departures.next(left);
         }
       }),
@@ -330,8 +371,7 @@ export class TaskDetailOpener {
    * @param {string} taskKey - Key of the task written.
    */
   public notifyDependenciesChanged(taskKey: string): void {
-    if (this.shownKey === taskKey) this.staleEdges.add(taskKey);
-    else this.dependencyChanges.next(taskKey);
+    this.reportEdges(taskKey, false);
   }
 
   /**
@@ -341,14 +381,34 @@ export class TaskDetailOpener {
    * Reports a failed write that can change the dependency edges when it may still have been
    * applied: no answer, an unreadable `2xx`, a `408`, a `5xx` or a request still being processed
    * (`isUnknownWriteOutcome`). A definite refusal (another `4xx`) and a version conflict prove
-   * nothing was written and report nothing.
+   * nothing was written and report nothing. The report also reaches `dependenciesUncertain`.
    *
    * @param {string} taskKey - Key of the task written.
    * @param {unknown} error - The failure of the write.
    */
   public notifyDependenciesWriteFailed(taskKey: string, error: unknown): void {
     if (error instanceof TaskVersionConflict || !isUnknownWriteOutcome(error)) return;
-    this.notifyDependenciesChanged(taskKey);
+    this.reportEdges(taskKey, true);
+  }
+
+  /**
+   * Method reportEdges
+   *
+   * @description
+   * Emits an edge report at once, or keeps it for the closing of the task's open detail; an
+   * uncertain report is also emitted to `dependenciesUncertain`, after the plain one.
+   *
+   * @param {string} taskKey - Key of the task written.
+   * @param {boolean} uncertain - Whether the write's outcome is unknown.
+   */
+  private reportEdges(taskKey: string, uncertain: boolean): void {
+    if (this.shownKey === taskKey) {
+      this.staleEdges.add(taskKey);
+      if (uncertain) this.uncertainEdges.add(taskKey);
+      return;
+    }
+    this.dependencyChanges.next(taskKey);
+    if (uncertain) this.uncertainDependencyChanges.next(taskKey);
   }
 
   /**
@@ -369,16 +429,30 @@ export class TaskDetailOpener {
   }
 
   /**
+   * Method hasTimeRequest
+   *
+   * @description
+   * Whether a time tracking request is pending for the task whose detail is active. Reads
+   * signals only, so a template or a `computed` can follow it; `takeTime` consumes it.
+   *
+   * @param {string} taskKey - Key of the task the detail shows.
+   * @returns {boolean} Whether the time tracking panel is requested.
+   */
+  public hasTimeRequest(taskKey: string): boolean {
+    return this.timeRequest()?.key === taskKey && this.taskKey() === taskKey;
+  }
+
+  /**
    * Method takeTime
    *
    * @description
    * Consumes the pending time tracking request when the matching task's detail is active.
    *
    * @param {string} taskKey - Key of the task the detail shows.
-   * @returns {boolean} Whether to open the time tracking panel.
+   * @returns {boolean} Whether a request was pending.
    */
   public takeTime(taskKey: string): boolean {
-    if (this.timeRequest()?.key !== taskKey || this.taskKey() !== taskKey) return false;
+    if (!this.hasTimeRequest(taskKey)) return false;
     this.timeRequest.set(null);
     return true;
   }

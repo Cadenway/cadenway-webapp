@@ -873,7 +873,7 @@ export class OrganizationCreatePage {
    * @returns {string} The accessible name.
    */
   protected removeInviteLabel(email: string): string {
-    return $localize`:@@onboarding.invite.remove:Remove ${email}:email:`;
+    return $localize`:@@auth.organization-create.invite-remove:Remove ${email}:email:`;
   }
 
   /**

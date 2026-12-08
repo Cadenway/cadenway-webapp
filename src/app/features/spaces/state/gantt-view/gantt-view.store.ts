@@ -35,7 +35,9 @@ import {
   pipe,
   Subject,
   switchMap,
+  take,
   tap,
+  timer,
 } from 'rxjs';
 
 import { type RealtimeChange, RealtimeConnection, type RealtimeRoom } from '@core/realtime';
@@ -262,6 +264,18 @@ const DEPENDENCY_REFRESH_WINDOW_MS: number = 1000;
 const DEPENDENCY_AWAY_REFRESH_MS: number = 30_000;
 
 /**
+ * Constant DEPENDENCY_UNCERTAIN_FOLLOW_UPS_MS
+ *
+ * @description
+ * When the follow-up reads of an edge write of unknown outcome start, after its report: the
+ * gateway may commit such a write after the read its report triggers, and a missed realtime
+ * notice would leave the chart without it. Bounded: a later report restarts them, none repeats.
+ *
+ * @type {readonly number[]}
+ */
+const DEPENDENCY_UNCERTAIN_FOLLOW_UPS_MS: readonly number[] = [5_000, 15_000];
+
+/**
  * Function affectsDependencies
  *
  * @description
@@ -304,7 +318,8 @@ function isAssured(delivery: DependencyDelivery): boolean {
  * Watches the list's room and keeps `delivery` up to date. The delivery is live only while the
  * connection is `connected`, the room is joined and its watch has not failed, from the join
  * acknowledgement on (notices published earlier are never delivered); any other state, a
- * reconnection included, ends it. Each time it becomes live the returned stream asks for a read,
+ * reconnection included, ends it, and only `RealtimeConnection.joined(room)` makes it live again
+ * (a reconnection's room join may still be queued). Each time it becomes live the returned stream asks for a read,
  * which `covered` then waits for. Emits that request and each notice that can touch the edges.
  *
  * @param {RealtimeConnection | null} realtime - The connection, absent in a build without one.
@@ -356,8 +371,16 @@ function followDelivery(
       }),
     ),
     realtime.reconnected.pipe(
-      tap((): void => {
+      switchMap((): Observable<void> => {
+        // A reconnection ends the stretch, whatever the status signal saw. Only the room's own
+        // join acknowledgement in this connection makes the delivery live again: `joined` emits
+        // at once when it already came, else when the queued join is acknowledged.
         delivery.live = false;
+        delivery.covered = false;
+        joined = false;
+        return realtime.joined(room).pipe(take(1));
+      }),
+      tap((): void => {
         joined = true;
         update();
       }),
@@ -811,6 +834,15 @@ function createGanttViewStore(): Type<GanttViewStoreInstance> {
               return merge(
                 followDelivery(realtime, scope.listId, delivery, injector),
                 opener.dependenciesChanged,
+                opener.dependenciesUncertain.pipe(
+                  switchMap((): Observable<number> =>
+                    merge(
+                      ...DEPENDENCY_UNCERTAIN_FOLLOW_UPS_MS.map(
+                        (delay: number): Observable<number> => timer(delay),
+                      ),
+                    ),
+                  ),
+                ),
                 opener.changed,
                 opener.closed.pipe(filter((): boolean => !isAssured(delivery))),
                 longReturns(document, (): boolean => isAssured(delivery)),

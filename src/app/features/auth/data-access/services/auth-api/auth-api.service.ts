@@ -26,6 +26,7 @@ import type {
   PasswordResetResult,
   SignedInAccount,
   SignInOutcome,
+  SignUpAccount,
   TwoStepChallenge,
 } from '../../../models/session/session.interface';
 import { SecurityKeyService } from '../../../services/security-key/security-key.service';
@@ -322,16 +323,18 @@ export class AuthApi {
    * Method startFederatedSignUp
    *
    * @description
-   * Starts the GitHub sign-up flow after the person accepts the terms.
+   * Starts the GitHub sign-up flow after the person accepts the terms. The contract only takes an
+   * acceptance, so the caller passes the consent it read from the form, never a constant.
    *
+   * @param {true} acceptTerms - The person's acceptance of the terms of use and privacy policy.
    * @returns {Promise<string>} The checked HTTPS authorization URL.
    */
-  public async startFederatedSignUp(): Promise<string> {
+  public async startFederatedSignUp(acceptTerms: true): Promise<string> {
     return providerDestination(
       await firstValueFrom(
         this.auth.startFederatedSignUp({
           provider: 'github',
-          acceptTerms: true,
+          acceptTerms,
           language: this.locale.current,
         }),
       ),
@@ -536,20 +539,15 @@ export class AuthApi {
    * @description
    * Creates an unverified account and sends a 6-digit code to its address. Opens no session.
    * Sends the locale of this build as `language`: it becomes the language of the account and of
-   * the email that carries the code.
+   * the email that carries the code. Sends the form's consent as `acceptTerms`: a refusal
+   * answers `auth.terms-not-accepted`.
    *
-   * @param {{ readonly name: string; readonly email: string; readonly password: string }} account -
-   * The sign-up form values.
+   * @param {SignUpAccount} account - The sign-up form values, the acceptance of the terms
+   * included.
    * @returns {Promise<void>} Resolves once the code is sent; `auth.email-taken` rejects.
    */
-  public async signUp(account: {
-    readonly name: string;
-    readonly email: string;
-    readonly password: string;
-  }): Promise<void> {
-    await firstValueFrom(
-      this.auth.signUp({ ...account, acceptTerms: true, language: this.locale.current }),
-    );
+  public async signUp(account: SignUpAccount): Promise<void> {
+    await firstValueFrom(this.auth.signUp({ ...account, language: this.locale.current }));
   }
 
   /**

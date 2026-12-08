@@ -48,7 +48,7 @@ import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
-import { AccessDeniedRouteError } from '@shared/route-errors';
+import { isAccessRefusal } from '@shared/route-errors';
 
 import { ListTasksApi } from '../../data-access/services/list-tasks-api/list-tasks-api.service';
 import type { ListRowsSummary, ListTaskPage } from '../../models/list-rows/list-rows.interface';
@@ -644,7 +644,7 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
         _reloadRequests: new Subject<void>(),
         _reads: (): number => reads,
         _params: params,
-        _accessDenied: computed((): boolean => primary.error() instanceof AccessDeniedRouteError),
+        _accessDenied: computed((): boolean => isAccessRefusal(primary.error())),
         _status: inject(TaskStatusChangesStore),
         _taskCreate: inject(TaskCreate),
         _taskDetail: inject(TaskDetailOpener),
@@ -844,7 +844,8 @@ function createListTasksStore(): Type<ListTasksStoreInstance> {
  * (`truncated`). Another read keeps the tasks until it answers and aborts a superseded one;
  * another list or organization (`WORKSPACE_CONTEXT`) empties them at once and drops late
  * answers. A failed first read passes `primary` to the route's error boundary. A refresh keeps
- * the tasks through a temporary failure. Confirmed access denial discards the snapshot and
+ * the tasks through a temporary failure. Confirmed access denial (`isAccessRefusal`: `Access
+ * denied` or a `403`, as for the list rows and the calendar) discards the snapshot and
  * reaches the boundary. The reader watches the list's realtime room and reads again in place 1 s after the
  * first notice of a window, once per window (up to 5 s for a large or truncated read:
  * `refreshWindowOf`); so do a completed status write, a task detail that

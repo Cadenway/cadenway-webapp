@@ -104,15 +104,19 @@ for `Create your first task`, and reads its progress again after each `created`.
   other `4xx`) and a version conflict prove nothing was written and report nothing. While the
   task's detail is open the reports wait and one `dependenciesChanged` is emitted when it closes
   or gives way; with no detail open for the task, it is emitted at once. A detail that closes
-  without such a write emits nothing. The same moves and deletions made from a view's row menu or
+  without such a write emits nothing. A report that includes a write of unknown outcome is
+  followed at once by `dependenciesUncertain` for the same task. The same moves and deletions made from a view's row menu or
   selection bar (Spaces' `ViewTaskWritesStore`) call `notifyDependenciesChanged` at once. Spaces'
   Gantt rereads its edges on it. `TaskDetailPreview` (key, name, status,
   milestone), what the opening screen shows of the task while the detail is read;
   `TaskDetailOpenOptions` (`tab`, a `TaskDetailTab`: `details`, `subtasks`, `comments` or
   `activity`) opens the column on that tab, kept out of the address, which the tabs take once
   (`takeTab(taskKey)`); `subtasks` also focuses the new-subtask field (a row's `Add a subtask`).
-  The Sheet can request `openTime` when opening a task. The task detail consumes this request
-  once for the matching task and opens the time panel when the caller can edit it.
+  The Sheet can request `openTime` when opening a task. While the request is pending for the
+  matching task (`hasTimeRequest`), the task detail opens the time panel through its `open` state
+  when the caller can edit it, and consumes the request (`takeTime`) once the person closes the panel:
+  a dismissal or an added entry. A revoked edit permission only hides the panel, which opens again
+  while the request is still held once the permission is back.
 - Presentational components, inputs and outputs only: `cw-task-status-picker` (`statusChanged`
   for the split button's advance, `statusPicked` for a menu option; a block whose split button
   fills the width its owner gives it, caret at the right end, content width in a flex row).

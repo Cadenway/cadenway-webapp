@@ -2,6 +2,7 @@ import { Component, computed, input, type InputSignal, type Signal } from '@angu
 import type { StatusKey } from '@cadenway/contracts';
 import { CwStatusIcon } from '@cadenway/ui/components/status-icon';
 
+import { STATUS_LABEL_OFFSET } from '../../../constants/status-label-offset/status-label-offset.constants';
 import type { StatusOption } from '../../../models/status-option/status-option.interface';
 import type {
   TaskStatusTime,
@@ -177,7 +178,8 @@ interface StatusTimeRow {
             <li class="flex items-center gap-2 text-xs" data-testid="task-property-status-time">
               <cw-status-icon [status]="row.status" size="3" />
               <span
-                class="relative top-[0.5px] min-w-0 flex-1 truncate"
+                class="min-w-0 flex-1 truncate"
+                [class]="labelOffset"
                 [class.font-medium]="row.longest"
                 [class.text-foreground]="row.longest"
                 [class.text-muted-foreground]="!row.longest"
@@ -189,14 +191,16 @@ interface StatusTimeRow {
                 }
               </span>
               <span
-                class="relative top-[0.5px] shrink-0 whitespace-nowrap tabular-nums"
+                class="shrink-0 whitespace-nowrap tabular-nums"
+                [class]="labelOffset"
                 [class.font-medium]="row.longest"
                 [class.text-foreground]="row.longest"
                 [class.text-muted-foreground]="!row.longest"
                 >{{ row.duration }}</span
               >
               <span
-                class="relative top-[0.5px] min-w-10 shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums"
+                class="min-w-10 shrink-0 text-right whitespace-nowrap text-muted-foreground tabular-nums"
+                [class]="labelOffset"
                 i18n="@@task.properties.status-times-percent"
                 >{{ row.percent }}%</span
               >
@@ -214,6 +218,17 @@ interface StatusTimeRow {
 })
 export class TaskPropertyStatusTimes {
   // #region Properties
+  /**
+   * Property labelOffset
+   *
+   * @description
+   * The optical offset of the texts beside a status icon (`STATUS_LABEL_OFFSET`).
+   *
+   * @type {string}
+   * @readonly
+   */
+  protected readonly labelOffset: string = STATUS_LABEL_OFFSET;
+
   /**
    * Property times
    *
