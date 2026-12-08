@@ -214,12 +214,9 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   the same account and settles it as `outcomeUnknown`, which opens the chooser. A late success
   restores the recovery and lost-logo records and reads the organizations again, without a reload.
   The lost logo is then said at once and forgotten from the tab. A late failure only ends the
-  pending state. When the creation is submitted, the store also reads the ids of the organizations
-  the account owns (`ownedBefore`). A later read ends the pending state only if it lists an owned
-  organization with the submitted name whose id is not in that snapshot. A namesake that existed
-  before never ends it, and without a snapshot (the read failed or had not answered) only the
-  creation's own answer does. The relay lives in memory. After a reload, only the records of a
-  late success remain.
+  pending state. A read that lists an owned organization under the submitted name ends it too: its
+  answer was lost, so the name is the only link. The relay lives in memory. After a reload, only
+  the records of a late success remain.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store

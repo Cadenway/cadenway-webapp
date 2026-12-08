@@ -31,20 +31,6 @@ export interface PendingCreation {
    * @readonly
    */
   readonly name: string;
-
-  /**
-   * Property ownedBefore
-   *
-   * @description
-   * Ids of the organizations the account owned when the creation was submitted, or null when
-   * that read had not answered or failed. Only an owned organization of the submitted name that
-   * is not among them can be the new one; without them, only the creation's own answer ends the
-   * pending state.
-   *
-   * @type {readonly string[] | null}
-   * @readonly
-   */
-  readonly ownedBefore: readonly string[] | null;
   // #endregion
 }
 
@@ -90,8 +76,7 @@ export interface CreationSettlement {
  * the creation is `pending`, the chooser says it may still be under way and the creation refuses a
  * second one for the same account. Its late answer clears `pending` and publishes a `settled`
  * value; the chooser then reads the recovery records again and reloads its list. A chooser list
- * that shows a new owned organization of that name, absent from the `ownedBefore` snapshot,
- * reconciles it too (`reconcile`); without a snapshot only the answer does. It lives in memory: after a reload,
+ * that shows the organization reconciles it too (`reconcile`). It lives in memory: after a reload,
  * only the recovery records the creation stored for a late success remain (`AuthStorageService`).
  */
 @Service()

@@ -718,15 +718,12 @@ describe('OrganizationsPage', () => {
      * Follows a creation of Studio Nord by `user-camille` that got no answer in time, as the
      * creation page leaves it, and returns the settlement of its late answer.
      *
-     * @param {readonly string[] | null} [ownedBefore] - Organizations owned at submission.
      * @returns {(created: OrganizationChoice | null) => void} Settles the late answer.
      */
-    function pendingCreation(
-      ownedBefore: readonly string[] | null = [],
-    ): (created: OrganizationChoice | null) => void {
+    function pendingCreation(): (created: OrganizationChoice | null) => void {
       let settle: (created: OrganizationChoice | null) => void = () => undefined;
       TestBed.inject(LateCreation).follow(
-        { accountId: 'user-camille', name: 'Studio Nord', ownedBefore },
+        { accountId: 'user-camille', name: 'Studio Nord' },
         new Promise<OrganizationChoice | null>(
           (resolve: (created: OrganizationChoice | null) => void) => {
             settle = resolve;
@@ -770,19 +767,6 @@ describe('OrganizationsPage', () => {
       );
       expect(createEntry(page.host)?.getAttribute('href')).toBe('/organizations/new');
       expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
-    });
-
-    it('keeps Create disabled when the list shows an organization that already had the name', async () => {
-      const namesake: OrganizationChoice = { ...studioNord, id: 'org-studio-earlier' };
-      const page: ReturnType<typeof renderWithStore> = renderWithStore();
-      await page.answer([namesake]);
-      pendingCreation([namesake.id]);
-      await page.fixture.whenStable();
-
-      expect(page.host.querySelector('[data-testid="creation-pending"]')).not.toBeNull();
-      const blocked: HTMLElement | undefined = createEntry(page.host);
-      expect(blocked?.tagName).toBe('BUTTON');
-      expect((blocked as HTMLButtonElement | undefined)?.disabled).toBe(true);
     });
 
     it('ends the pending creation when it fails late, and offers Create again', async () => {

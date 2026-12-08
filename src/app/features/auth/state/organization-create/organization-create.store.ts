@@ -59,30 +59,6 @@ function creationDestination(slug: string): string {
 }
 
 /**
- * Function ownedOrganizationIds
- *
- * @description
- * Reads the ids of the organizations the caller owns, as a creation is submitted, so that a later
- * read can tell the new organization from one that already had its name (`LateCreation`).
- *
- * @param {OrganizationApi} api - The organization API.
- * @returns {Promise<readonly string[] | null>} The ids, or null when the read fails. Never rejects.
- */
-function ownedOrganizationIds(api: OrganizationApi): Promise<readonly string[] | null> {
-  try {
-    return api.listMine().then(
-      (listed: readonly OrganizationChoice[]): readonly string[] =>
-        listed
-          .filter((item: OrganizationChoice): boolean => item.role === 'owner')
-          .map((item: OrganizationChoice): string => item.id),
-      (): null => null,
-    );
-  } catch {
-    return Promise.resolve(null);
-  }
-}
-
-/**
  * Interface OrganizationCreateStoreInstance
  *
  * @description
@@ -135,9 +111,7 @@ interface OrganizationCreateStoreInstance {
    * an answer within `CREATION_BOUND_MS` settles as `outcomeUnknown`, so the person can leave the
    * form; if its answer still arrives, the organization is kept as the chooser's recovery record,
    * and the chooser open meanwhile hears of it (`LateCreation`). Until that answer, another
-   * creation for the same account settles as `outcomeUnknown` without being sent. The ids of the
-   * organizations owned at submission are read alongside the creation, so the chooser can tell
-   * the new organization from one that already had its name.
+   * creation for the same account settles as `outcomeUnknown` without being sent.
    *
    * @param {OrganizationDraft} draft - The submitted form.
    * @returns {Promise<CreationResult>} The workspace path or the refusal.
@@ -178,16 +152,11 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         const recordLate: (
           late: Promise<OrganizationChoice | null>,
           draft: OrganizationDraft,
-          ownedBefore: readonly string[] | null,
-        ) => void = (
-          late: Promise<OrganizationChoice | null>,
-          draft: OrganizationDraft,
-          ownedBefore: readonly string[] | null,
-        ): void => {
+        ) => void = (late: Promise<OrganizationChoice | null>, draft: OrganizationDraft): void => {
           const accountId: string | undefined = flow.account()?.id;
           if (accountId === undefined) return;
           lateCreation.follow(
-            { accountId, name: draft.name, ownedBefore },
+            { accountId, name: draft.name },
             late.then((created: OrganizationChoice | null): OrganizationChoice | null => {
               if (created === null || flow.account()?.id !== accountId) return null;
               const now: number = Date.now();
@@ -219,12 +188,6 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               };
             }
             patchState(store, { creating: true, signOutFailed: false });
-            // Read before the creation is sent: a snapshot taken after it commits would hold the
-            // new organization too, which only keeps the pending state until the answer.
-            const snapshot: { ownedBefore: readonly string[] | null } = { ownedBefore: null };
-            void ownedOrganizationIds(api).then((ids: readonly string[] | null): void => {
-              snapshot.ownedBefore = ids;
-            });
             let created: OrganizationChoice | null = null;
             let logoFailed: boolean;
             try {
@@ -237,8 +200,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             } catch (error: unknown) {
               patchState(store, { creating: false });
               const outcomeUnknown: boolean = error instanceof CreationOutcomeUnknownError;
-              if (error instanceof CreationOutcomeUnknownError)
-                recordLate(error.late, draft, snapshot.ownedBefore);
+              if (error instanceof CreationOutcomeUnknownError) recordLate(error.late, draft);
               return { ok: false, problem: authProblem(error), created, outcomeUnknown };
             }
             patchState(store, { creating: false });
