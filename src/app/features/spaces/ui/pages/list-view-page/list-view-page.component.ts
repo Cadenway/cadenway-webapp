@@ -1,6 +1,7 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { DOCUMENT } from '@angular/common';
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
@@ -8,6 +9,7 @@ import {
   ElementRef,
   effect,
   inject,
+  Injector,
   input,
   type InputSignal,
   linkedSignal,
@@ -421,6 +423,17 @@ export class ListViewPage {
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
   /**
+   * Property injector
+   *
+   * @description
+   * Registers the render hook that a group selection waits for before applying its outcome.
+   *
+   * @type {Injector}
+   * @readonly
+   */
+  private readonly injector: Injector = inject(Injector);
+
+  /**
    * Property taskCreate
    *
    * @description
@@ -534,6 +547,52 @@ export class ListViewPage {
     const selection: CwDataTableSelection = this.tableSelection();
     return new Set(selection === 'all' ? this.tableRows().map(this.rowId) : selection);
   });
+
+  /**
+   * Property groupSelectionStates
+   *
+   * @description
+   * The checkbox state of each group, derived once per change of the rows, the selection or the
+   * pending request rather than on every render. An unread page keeps a selected group mixed
+   * until every matching row is known and ticked. The group whose remaining pages are being read
+   * shows the requested `checked` state (busy) until the read settles, so the checkbox always
+   * mirrors this state and never needs to be written to.
+   *
+   * @type {Signal<ReadonlyMap<string, GroupSelectionState>>}
+   * @readonly
+   */
+  protected readonly groupSelectionStates: Signal<ReadonlyMap<string, GroupSelectionState>> =
+    computed((): ReadonlyMap<string, GroupSelectionState> => {
+      const selection: ReadonlySet<string> = this.selectedRowIds();
+      const members: ReadonlyMap<string, readonly ListRow[]> = this.rows.groupSelectionRows();
+      const pending: string | undefined = this.pendingGroupSelection()?.group;
+      const states: Map<string, GroupSelectionState> = new Map<string, GroupSelectionState>();
+      for (const group of this.rows.groupOrder()) {
+        const rows: readonly ListRow[] = members.get(group) ?? [];
+        const hasUnloadedMembers: boolean = this.rows.hasUnloadedGroupMembers(group);
+        if (group === pending) {
+          states.set(group, 'checked');
+          continue;
+        }
+        if (rows.length === 0 && !hasUnloadedMembers) {
+          states.set(group, 'empty');
+          continue;
+        }
+        const selectedCount: number = rows.reduce(
+          (count: number, row: ListRow): number => count + Number(selection.has(row.id)),
+          0,
+        );
+        states.set(
+          group,
+          selectedCount === 0
+            ? 'unchecked'
+            : selectedCount === rows.length && !hasUnloadedMembers
+              ? 'checked'
+              : 'mixed',
+        );
+      }
+      return states;
+    });
 
   /**
    * Property selectedTasks
@@ -1295,66 +1354,51 @@ export class ListViewPage {
   }
 
   /**
-   * Method groupSelectionState
-   *
-   * @description
-   * An unread page keeps selected groups mixed until every matching row is known and ticked.
-   *
-   * @param {string} group - The group key.
-   * @returns {GroupSelectionState} The group's checkbox state.
-   */
-  protected groupSelectionState(group: string): GroupSelectionState {
-    const members: readonly ListRow[] = this.rows.groupSelectionRows().get(group) ?? [];
-    const hasUnloadedMembers: boolean = this.rows.hasUnloadedGroupMembers(group);
-    if (members.length === 0 && !hasUnloadedMembers) return 'empty';
-    const selection: ReadonlySet<string> = this.selectedRowIds();
-    const selectedCount: number = members.reduce(
-      (count: number, row: ListRow): number => count + Number(selection.has(row.id)),
-      0,
-    );
-    if (selectedCount === 0) return 'unchecked';
-    return selectedCount === members.length && !hasUnloadedMembers ? 'checked' : 'mixed';
-  }
-
-  /**
    * Method toggleGroupSelection
    *
    * @description
-   * Applies the selection after reading every page in the active group. The checkbox reflects
-   * the committed selection while the request runs, and the same control can retry a failed read.
+   * Applies the selection after reading every page in the active group. While the request runs
+   * the checkbox shows the requested state as busy; unchecking it then cancels the request, a
+   * failure restores the committed state, and the same control can retry a failed read.
    *
    * @param {string} group - The group key.
    * @param {boolean} checked - The requested selection state.
-   * @param {CwCheckbox} checkbox - The checkbox that issued the request.
    * @returns {Promise<void>} Resolves after the selection or failure feedback.
    */
-  protected async toggleGroupSelection(
-    group: string,
-    checked: boolean,
-    checkbox: CwCheckbox,
-  ): Promise<void> {
-    const state: GroupSelectionState = this.groupSelectionState(group);
-    const currentChecked: boolean = state === 'checked';
-    if (checked === currentChecked) return;
+  protected async toggleGroupSelection(group: string, checked: boolean): Promise<void> {
+    if (this.pendingGroupSelection()?.group === group) {
+      if (!checked) {
+        this.rows.cancelGroupSelection();
+        this.pendingGroupSelection.set(null);
+      }
+      return;
+    }
+    const state: GroupSelectionState = this.groupSelectionStates().get(group) ?? 'empty';
+    if (checked === (state === 'checked')) return;
     const canChange: boolean =
       state !== 'empty' && this.rows.hasCurrentSnapshot() && !this.rows.groupSelectionBusy();
+    if (!canChange) return;
 
-    if (canChange && (!checked || !this.rows.hasUnloadedGroupMembers(group))) {
+    if (!checked || !this.rows.hasUnloadedGroupMembers(group)) {
       this.setGroupSelection(this.rows.groupSelectionRows().get(group) ?? [], checked);
       return;
     }
 
-    checkbox.checked.set(currentChecked);
-    checkbox.indeterminate.set(state === 'mixed');
-    if (!canChange) return;
     const request: { readonly group: string } = { group };
     const stillWanted: () => boolean = (): boolean =>
       !this.destroyRef.destroyed && this.pendingGroupSelection() === request;
     this.pendingGroupSelection.set(request);
+    // The checkbox shows the busy request before its outcome applies, so even a read that settles
+    // at once changes the bound state back and the checkbox follows it.
+    const rendered: Promise<void> = new Promise<void>((resolve: () => void): void => {
+      afterNextRender(resolve, { injector: this.injector });
+    });
     try {
       const members: readonly ListRow[] | null = await this.rows.loadGroupForSelection(group);
+      await rendered;
       if (members && stillWanted()) this.setGroupSelection(members, true);
     } catch {
+      await rendered;
       if (stillWanted()) {
         this.toasts.error(
           $localize`:@@spaces.list-view.select-group-failed:The group could not be selected. Try again.`,

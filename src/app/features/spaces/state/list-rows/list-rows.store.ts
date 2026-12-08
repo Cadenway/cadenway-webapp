@@ -55,7 +55,7 @@ import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
 } from '@features/workspace/ports/workspace-context';
-import { AccessDeniedRouteError, UnavailableRouteError } from '@shared/route-errors';
+import { isAccessRefusal } from '@shared/route-errors';
 
 import { ListTasksApi } from '../../data-access/services/list-tasks-api/list-tasks-api.service';
 import type {
@@ -1072,7 +1072,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         _reloadRequests: new Subject<void>(),
         _reads: (): number => reads,
         _params: params,
-        _accessDenied: computed((): boolean => primary.error() instanceof AccessDeniedRouteError),
+        _accessDenied: computed((): boolean => isAccessRefusal(primary.error())),
         _status: inject(TaskStatusChangesStore),
         _reduceMotion: inject(MotionService).reduced,
         _taskCreate: inject(TaskCreate),
@@ -1476,11 +1476,7 @@ function createListRowsStore(): Type<ListRowsStoreInstance> {
         });
       };
       const recheckAccessOnPageError: (error: unknown) => boolean = (error: unknown): boolean => {
-        if (
-          !(error instanceof AccessDeniedRouteError) &&
-          !(error instanceof UnavailableRouteError && error.status === 403)
-        )
-          return false;
+        if (!isAccessRefusal(error)) return false;
         // A continuation can be refused before the primary read hears about it. Remove the
         // actionable snapshot now and let a fresh primary read determine the route state.
         reloadQueued = false;

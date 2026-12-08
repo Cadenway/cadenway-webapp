@@ -16,7 +16,7 @@ import {
   injectCalendarFirstDay,
 } from '@features/account/ports/account-preferences';
 import type { TaskBulkAction, TaskSummary } from '@features/task';
-import { AccessDeniedRouteError } from '@shared/route-errors';
+import { isAccessRefusal } from '@shared/route-errors';
 
 import type {
   CalendarMode,
@@ -408,8 +408,8 @@ function createCalendarViewStore(): Type<CalendarViewStoreInstance> {
       const held: (key: string) => boolean = (key: string): boolean =>
         store._windowed.taskOf(key) !== undefined;
       const deniedRead: Signal<ResourceRef<TasksSnapshot | undefined> | undefined> = computed(() =>
-        [store._windowed.primary, store._unwindowed.primary].find(
-          (read): boolean => read.error() instanceof AccessDeniedRouteError,
+        [store._windowed.primary, store._unwindowed.primary].find((read): boolean =>
+          isAccessRefusal(read.error()),
         ),
       );
       return {
