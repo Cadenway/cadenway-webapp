@@ -49,6 +49,17 @@ describe('SignOut', () => {
     sessionStorage.clear();
   });
 
+  it('forgets the pending keyed creations and the proof of replay protection', async () => {
+    sessionStorage.setItem('cadenway-organization-creations', '[]');
+    sessionStorage.setItem('cadenway-organization-creation-proof', '{}');
+
+    await TestBed.inject(SignOut).leaveLocally();
+
+    expect(sessionStorage.getItem('cadenway-organization-creations')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-organization-creation-proof')).toBeNull();
+    sessionStorage.clear();
+  });
+
   it('stays on the page when the gateway refuses', async () => {
     signOut.mockRejectedValueOnce(new Error('unavailable'));
     localStorage.setItem('cadenway-recent-tasks:u1:o1', '[]');

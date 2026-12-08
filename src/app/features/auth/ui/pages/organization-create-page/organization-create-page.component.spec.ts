@@ -19,6 +19,7 @@ import { OrganizationCreatePage } from './organization-create-page.component';
  * @param {unknown} result - What the creation resolves to.
  * @param {string} name - The typed name.
  * @param {boolean} [signOutFailed] - Whether the header's last sign-out failed.
+ * @param {Record<string, unknown>} [store] - Other members of the faked store.
  * @returns {Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationCreatePage>; navigate: Mock; create: Mock }>}
  * The page and its fakes.
  */
@@ -26,6 +27,7 @@ async function render(
   result: unknown,
   name: string,
   signOutFailed: boolean = false,
+  store: Record<string, unknown> = {},
 ): Promise<{
   host: HTMLElement;
   fixture: ComponentFixture<OrganizationCreatePage>;
@@ -52,9 +54,15 @@ async function render(
         provide: OrganizationCreateStore,
         useValue: {
           creating: signal(false),
+          sending: signal(false),
+          pause: signal(null),
+          held: signal(false),
           signingOut: signal(false),
           signOutFailed: signal(signOutFailed),
+          pendingBody: (): null => null,
+          resume: vi.fn(() => Promise.resolve(null)),
           create,
+          ...store,
         },
       },
     ],
@@ -67,10 +75,13 @@ async function render(
   await fixture.whenStable();
   const host: HTMLElement = fixture.nativeElement as HTMLElement;
   const input: HTMLInputElement | null = host.querySelector('#org-name');
-  if (input === null) throw new Error('Expected the name.');
-  input.value = name;
-  input.dispatchEvent(new Event('input'));
-  await fixture.whenStable();
+  if (input !== null) {
+    input.value = name;
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  } else if (name !== '') {
+    throw new Error('Expected the name.');
+  }
   return { host, fixture, navigate, create };
 }
 
@@ -152,7 +163,11 @@ async function typeInvite(
 
 describe('OrganizationCreatePage', () => {
   it('shows a failed sign-out of the header above the steps', async () => {
-    const { host }: Awaited<ReturnType<typeof render>> = await render({ ok: true }, '', true);
+    const { host }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      '',
+      true,
+    );
 
     expect(host.querySelector('[role="alert"]')?.textContent.trim()).toBe(
       'The session could not be closed. Try again.',
@@ -161,7 +176,7 @@ describe('OrganizationCreatePage', () => {
 
   it('offers the four team sizes of the mockup on the team step', async () => {
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true },
+      { kind: 'stopped' },
       'Studio Nord',
     );
 
@@ -176,7 +191,7 @@ describe('OrganizationCreatePage', () => {
 
   it('previews the address and opens the new workspace', async () => {
     const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true, destination: '/studio-nord', logoFailed: false },
+      { kind: 'opened', destination: '/studio-nord', logoFailed: false },
       'Studio N\u00f6rd',
     );
 
@@ -203,7 +218,7 @@ describe('OrganizationCreatePage', () => {
     ] as const) {
       TestBed.resetTestingModule();
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-        { ok: true, destination, logoFailed: true },
+        { kind: 'opened', destination, logoFailed: true },
         'Studio Nord',
       );
 
@@ -218,7 +233,7 @@ describe('OrganizationCreatePage', () => {
     const createObjectURL: Mock = vi.fn(() => 'blob:logo');
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true },
+      { kind: 'stopped' },
       'Studio Nord',
     );
 
@@ -241,7 +256,7 @@ describe('OrganizationCreatePage', () => {
 
   it('refuses a name without an address before sending', async () => {
     const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true },
+      { kind: 'stopped' },
       '***',
     );
 
@@ -263,7 +278,7 @@ describe('OrganizationCreatePage', () => {
     ] as const) {
       TestBed.resetTestingModule();
       const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
-        { ok: true },
+        { kind: 'stopped' },
         name,
       );
 
@@ -278,7 +293,7 @@ describe('OrganizationCreatePage', () => {
 
   it('accepts a name at the limit after trimming surrounding whitespace', async () => {
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true },
+      { kind: 'stopped' },
       ` ${'a'.repeat(120)} `,
     );
 
@@ -298,7 +313,7 @@ describe('OrganizationCreatePage', () => {
     ] as const) {
       TestBed.resetTestingModule();
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-        { ok: false, problem: { status: 422, code, remainingAttempts: null }, created: null },
+        { kind: 'refused', problem: { status: 422, code, remainingAttempts: null } },
         'Settings',
       );
       await openInvitations(host, fixture);
@@ -330,9 +345,10 @@ describe('OrganizationCreatePage', () => {
       sessionStorage.clear();
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
         {
-          ok: false,
-          problem: { status: 404, code: 'organization.not-found', remainingAttempts: null },
+          kind: 'created-not-opened',
           created: studioNord,
+          accountId: 'user-camille',
+          logoLost: withLogo,
         },
         'Studio Nord',
       );
@@ -386,7 +402,7 @@ describe('OrganizationCreatePage', () => {
 
   it('disables My organizations while the creation request or the sign-out runs', async () => {
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true, destination: '/studio-nord', logoFailed: false },
+      { kind: 'opened', destination: '/studio-nord', logoFailed: false },
       'Studio Nord',
     );
     const back: HTMLAnchorElement | null = host.querySelector('[data-testid="creation-back"]');
@@ -416,7 +432,7 @@ describe('OrganizationCreatePage', () => {
 
   it('adds and removes invitations and completes a domain from the current list', async () => {
     const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true, destination: '/studio-nord', logoFailed: false },
+      { kind: 'opened', destination: '/studio-nord', logoFailed: false },
       'Studio Nord',
     );
     await openInvitations(host, fixture);
@@ -462,9 +478,8 @@ describe('OrganizationCreatePage', () => {
   it('blocks an invalid draft and keeps the invitations step on a server limit', async () => {
     const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
       {
-        ok: false,
+        kind: 'refused',
         problem: { status: 429, code: 'invitation.daily-limit-reached', remainingAttempts: null },
-        created: null,
       },
       'Studio Nord',
     );
@@ -480,5 +495,136 @@ describe('OrganizationCreatePage', () => {
     expect(host.querySelector('h2')?.textContent.trim()).toBe('Invitations');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Too many invitations');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says why a creation waits to be sent again, and how to finish it after the session ended', async () => {
+    const pause: WritableSignal<string | null> = signal('retrying');
+    const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      'Studio Nord',
+      false,
+      { pause },
+    );
+
+    expect(host.querySelector('[data-testid="creation-retrying"]')?.textContent).toContain(
+      'The connection was interrupted: the creation is being sent again. Your organization will not be created twice.',
+    );
+
+    pause.set('sign-in');
+    await fixture.whenStable();
+    const waiting: Element | null = host.querySelector('[data-testid="creation-sign-in"]');
+    expect(waiting?.textContent).toContain(
+      'Your session has ended. Sign in again with the same account to finish creating the organization.',
+    );
+    expect(
+      Array.from(waiting?.querySelectorAll('a') ?? [])
+        .find((link: HTMLAnchorElement) => link.textContent.trim() === 'Sign in again')
+        ?.getAttribute('href'),
+    ).toBe('/login?next=%2Forganizations%2Fnew');
+  });
+
+  it('says that a creation is on hold while another account is signed in', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      'Studio Nord',
+      false,
+      { held: signal(true) },
+    );
+
+    expect(host.querySelector('[data-testid="creation-held"]')?.textContent).toContain(
+      'Another account is signed in: the creation started with the previous account is on hold until it signs in again.',
+    );
+  });
+
+  it('shows the refusals of the key above the form', async () => {
+    for (const [code, message] of [
+      [
+        'idempotency.key-expired',
+        'The date or time of this device seems wrong. Correct it, then create the organization again.',
+      ],
+      [
+        'organization.keyed-creation-limit-reached',
+        'Too many organizations were created recently. Try again later.',
+      ],
+      ['user.not-synchronized', 'The action is unavailable. Try again in a moment.'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+        { kind: 'refused', problem: { status: 422, code, remainingAttempts: null } },
+        'Studio Nord',
+      );
+      await openInvitations(host, fixture);
+      await submit(host, fixture);
+
+      expect(host.querySelector('cw-alert[role="alert"]')?.textContent).toContain(message);
+      expect(navigate).not.toHaveBeenCalled();
+    }
+  });
+
+  it('opens the organizations with a notice when the outcome is not known', async () => {
+    for (const reason of ['key-reused', 'unknown'] as const) {
+      TestBed.resetTestingModule();
+      const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+        { kind: 'uncertain', reason },
+        'Studio Nord',
+      );
+      await openInvitations(host, fixture);
+      await submit(host, fixture);
+
+      expect(navigate).toHaveBeenCalledWith('/organizations', {
+        replaceUrl: true,
+        state: { creationOutcome: reason },
+      });
+    }
+  });
+
+  it('shows a creation the tab keeps pending on the last step and resumes it', async () => {
+    const resume: Mock = vi.fn(() =>
+      Promise.resolve({ kind: 'opened', destination: '/atelier-nord', logoFailed: false }),
+    );
+    const { host, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      '',
+      false,
+      {
+        pendingBody: (accountId: string | null) =>
+          accountId === 'user-camille'
+            ? {
+                name: 'Atelier Nord',
+                teamSize: '21-100',
+                primaryUse: 'other',
+                inviteEmails: ['ines.robert@ateliernord.fr'],
+              }
+            : null,
+        resume,
+      },
+    );
+
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Invitations');
+    expect(host.textContent).toContain('ines.robert@ateliernord.fr');
+    expect(resume).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
+    expect(opened(navigate)[0]).toBe('/atelier-nord');
+  });
+
+  it('shows a refusal of a resumed creation on the name', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      'Atelier Nord',
+      false,
+      {
+        pendingBody: () => ({ name: 'Atelier Nord', teamSize: '6-20', primaryUse: 'other' }),
+        resume: () =>
+          Promise.resolve({
+            kind: 'refused',
+            problem: { status: 409, code: 'organization.slug-taken', remainingAttempts: null },
+          }),
+      },
+    );
+
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Organization');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'This address is already used: choose another name.',
+    );
   });
 });

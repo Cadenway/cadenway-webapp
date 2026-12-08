@@ -55,6 +55,8 @@ import {
 import {
   type CreatedOrganizationRecovery,
   createdOrganizationOf,
+  type CreationOutcome,
+  creationOutcomeOf,
   withoutCreatedOrganization,
 } from '../../../utils/created-organization/created-organization.util';
 
@@ -269,6 +271,38 @@ export class OrganizationsPage {
   private readonly handedOver: CreatedOrganizationRecovery | null = createdOrganizationOf(
     this.router.currentNavigation()?.extras.state,
   );
+
+  /**
+   * Property creationOutcome
+   *
+   * @description
+   * Why the creation page sent the person here without a known outcome, handed over once in the
+   * navigation state, or null. The history entry is then rewritten without it.
+   *
+   * @type {CreationOutcome | null}
+   * @readonly
+   */
+  private readonly creationOutcome: CreationOutcome | null = creationOutcomeOf(
+    this.router.currentNavigation()?.extras.state,
+  );
+
+  /**
+   * Property creationOutcomeNotice
+   *
+   * @description
+   * Tells the person, above their organizations, that a creation may already have created the
+   * organization or that its outcome is unknown, so they check the list before submitting again
+   * (`organizations.yaml`, "Automatic sending"), or null.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  protected readonly creationOutcomeNotice: string | null =
+    this.creationOutcome === 'key-reused'
+      ? $localize`:@@auth.organizations.creation-may-exist:An earlier attempt may already have created this organization. Check your organizations below before creating it again.`
+      : this.creationOutcome === 'unknown'
+        ? $localize`:@@auth.organizations.creation-unknown:The organization may or may not have been created. Check your organizations below before creating it again.`
+        : null;
 
   /**
    * Property createdNotice
@@ -545,7 +579,7 @@ export class OrganizationsPage {
   public constructor() {
     this.store.restoreCreated(this.flow.account()?.id ?? null, this.handedOver);
     afterNextRender(() => {
-      if (this.handedOver !== null) {
+      if (this.handedOver !== null || this.creationOutcome !== null) {
         this.location.replaceState(
           this.location.path(),
           '',

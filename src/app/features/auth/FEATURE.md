@@ -63,7 +63,10 @@ was scheduled, whose session the gateway already ended.
   (`listReceivedOwnershipTransfers`, `acceptOwnershipTransfer`, `declineOwnershipTransfer`),
   `OrganizationDeletionService` (`listOwnedOrganizationDeletions`, `cancelOrganizationDeletion`),
   `ProfileMediaService`, `SignInProvidersService.listEnabledSignInProviders`)
-  through `data-access/`; `@simplewebauthn/browser` for the security key.
+  through `data-access/`; `@simplewebauthn/browser` for the security key. From api-client 1.26.0
+  (contracts 0.68.0), `OrganizationApi.creationContext` reads `getCurrentUser` with its response
+  headers (`Idempotency-Key-Support`) and `OrganizationApi.sendCreation` calls `createOrganization`
+  with an `Idempotency-Key` and reads `Idempotency-Key-Status` and `Retry-After`.
 - `@layouts/auth-layout` and `@layouts/auth-layout/providers` (`auth.routes` only), `@core/theme`,
   `@core/config` (`siteUrl`), `@core/api` (`readProblem`), `@core/locale`
   (`LocaleService.remember()` before the login and SSO pages hand the browser to a
@@ -194,11 +197,55 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organizations.created-logo-lost` names the organization even when the first read already
   lists it. It counts as seen once the chooser has rendered it: its record is then forgotten, and it
   stays on screen for that visit only. A sign-out (`SignOut.leaveLocally()`) forgets both records.
-- While the creation request or the header's `Sign out` runs, `My organizations` is disabled and
+- While a creation runs (its pauses included) or the header's `Sign out` runs, `My organizations`
+  is disabled. While a request of the creation is on its way (`OrganizationCreateStore.sending`:
+  the creation itself, then the move of the session and the logo upload) or the sign-out runs,
   the route's `leaveWhenCreationSettled` (`canDeactivate`) refuses any navigation away from the
-  form (the logo, Back, a typed address). Leaving would drop the route's `OrganizationCreateStore`:
-  coming back could then start a second creation while the first may still move the session, or a
-  creation in the middle of the sign-out. Leaving works again once the request settled.
+  form (the logo, Back, a typed address), and the store refuses the sign-out. Leaving would drop
+  the route's `OrganizationCreateStore` while the first request may still move the session. A
+  creation that only waits to be sent again can be left: its entry stays in the tab, and the page
+  resumes it when it opens again.
+- Keyed creation (contracts 0.68.0, `organizations.yaml` `POST /v1/organizations`, "Retries" to
+  "Deployment barrier"): every submission reads `GET /v1/me` first (`OrganizationApi.creationContext`,
+  bounded to 8 s), then sends a new UUIDv7 (`uuidV7`, generated at the submission) as
+  `Idempotency-Key`. `OrganizationCreateStore` keeps one pending entry per account in the tab's
+  `sessionStorage` (`cadenway-organization-creations`, `AuthStorageService`): the key, the body
+  exactly as sent, the first submission instant, the submitting account id, the number of
+  sendings, whether replay protection was proven, the instant before which it is not sent again,
+  the next fallback pause, whether a logo was chosen (never the file) and whether the key replaced
+  one refused with `user.not-synchronized`. The proof of replay protection
+  (`cadenway-organization-creation-proof`: account id, `supported`, `keyStatusSeen`) holds when
+  the latest `GET /v1/me` of the account listed `organization-creation` in
+  `Idempotency-Key-Support`, or an answer to a keyed creation carried `Idempotency-Key-Status`;
+  a `201` without the header clears both. An entry records whether the proof held at its
+  submission (or since, from a keyed answer); a later `GET /v1/me` without the signal changes
+  only later submissions.
+- Resolution (`resolveCreationAnswer`): `201` (any status header) deletes the entry and opens the
+  workspace; `refused` or `replayed` final refusals delete it and show as a first answer
+  (`user.not-synchronized` submits once more after 1 s with a new key); `422 idempotency.key-reused`
+  and every terminal condition whose outcome stays unknown (the 1-hour client deadline, a resend
+  without proven protection, `422 idempotency.key-expired` on a resend, a `400`, `403` or other
+  status without the header on a resend) delete it and open `/organizations` with
+  `auth.organizations.creation-may-exist` or `auth.organizations.creation-unknown` in the
+  navigation state, so the person checks the list before submitting again with a new key.
+  `422 idempotency.key-expired` and `429 organization.keyed-creation-limit-reached` on the first
+  sending show `auth.organization-create.clock-wrong` and `auth.organization-create.creation-limit`.
+  Temporary conditions keep the entry and resend the same key and stored body, never a body
+  rebuilt from the form, only while the proof holds, the deadline has not passed and `GET /v1/me`,
+  read again before each resend, names the entry's account: no answer (20 s,
+  `CREATION_ANSWER_BOUND_MS`) waits 2 s; `409 idempotency.request-in-progress` waits `Retry-After`
+  or 5 s; `429`/`503` without the header and the keyed limit on a resend wait `Retry-After`, or
+  30 s doubling up to 5 minutes; a `401` waits for the same account to sign in again (the session
+  is read every 30 s, and `Sign in again` returns to the page), shown as
+  `auth.organization-create.sign-in-again-text`; the other pauses show
+  `auth.organization-create.retrying`. No pause runs past the deadline. Another account signed in
+  holds the entry unsent (`auth.organization-create.held`) and lets that account create its own;
+  its own account resumes it. A reload, or coming back to the page, shows the pending body again on
+  the last step and resumes it within the deadline. An explicit sign-out (`SignOut`) forgets every
+  entry and the proof; a creation paused during the header's sign-out sends nothing until it
+  settles. Rollout: this ships only after the gateway that honours the key
+  (Cadenway/cadenway-api-gateway#89) and organization-service (Cadenway/cadenway-organization-service#67)
+  are deployed, and after the contract's integration check of the deployment barrier.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store
@@ -333,3 +380,5 @@ These units have no mockup wording, or adapt it to the contract.
 | `auth.join-link.*`                                                                                                                                                                                                                                       | The mockup draws no join page for an invitation link; `Join <organization>` is the invitation e-mail's button.                                                  |
 | `auth.login.providers-failed`                                                                                                                                                                                                                            | The mockup draws no failed read of the configured providers.                                                                                                    |
 | `auth.two-step.key-recognized-generic`                                                                                                                                                                                                                   | The key name is known only when the account has a single key.                                                                                                   |
+| `auth.organization-create.clock-wrong`, `auth.organization-create.creation-limit`, `auth.organization-create.retrying`, `auth.organization-create.sign-in-again-text`, `auth.organization-create.sign-in-again`, `auth.organization-create.held`         | States of the keyed creation (contracts 0.68.0) the mockup does not draw.                                                                                       |
+| `auth.organizations.creation-may-exist`, `auth.organizations.creation-unknown`                                                                                                                                                                           | A creation whose outcome stays unknown; the mockup does not draw it.                                                                                            |

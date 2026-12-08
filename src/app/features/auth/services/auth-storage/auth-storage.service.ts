@@ -1,6 +1,16 @@
 import { DOCUMENT } from '@angular/common';
 import { inject, Service } from '@angular/core';
 
+import type {
+  CreationProof,
+  PendingCreation,
+} from '../../models/organization-creation/organization-creation.interface';
+import {
+  pendingCreationsText,
+  readCreationProof,
+  readPendingCreations,
+} from '../../utils/pending-creation/pending-creation.util';
+
 /**
  * Constant CHALLENGE_KEY
  *
@@ -52,6 +62,27 @@ const CREATED_ORGANIZATION_KEY: string = 'cadenway-created-organization';
 const LOST_LOGO_KEY: string = 'cadenway-created-logo-lost';
 
 /**
+ * Constant PENDING_CREATIONS_KEY
+ *
+ * @description
+ * `sessionStorage` key of the keyed organization creations whose outcome is not known yet, at most
+ * one per account.
+ *
+ * @type {string}
+ */
+const PENDING_CREATIONS_KEY: string = 'cadenway-organization-creations';
+
+/**
+ * Constant CREATION_PROOF_KEY
+ *
+ * @description
+ * `sessionStorage` key of the proof of replay protection of organization creations.
+ *
+ * @type {string}
+ */
+const CREATION_PROOF_KEY: string = 'cadenway-organization-creation-proof';
+
+/**
  * Service AuthStorageService
  *
  * @description
@@ -60,8 +91,9 @@ const LOST_LOGO_KEY: string = 'cadenway-created-logo-lost';
  * the path to open once signed in. Both are cleared when the session opens or the person starts
  * over. It also keeps the organization created while the session could not move to it, until
  * the chooser lists it, it expires or the person signs out, and a logo lost by a creation, until
- * the chooser has said so once. Storage the browser refuses leaves
- * nothing behind.
+ * the chooser has said so once. It keeps the keyed organization creations whose outcome is not
+ * known yet and the proof of replay protection, until they resolve or the person signs out.
+ * Storage the browser refuses leaves nothing behind.
  */
 @Service()
 export class AuthStorageService {
@@ -218,6 +250,92 @@ export class AuthStorageService {
   public forgetCreatedOrganization(): void {
     this.set(CREATED_ORGANIZATION_KEY, null);
     this.set(LOST_LOGO_KEY, null);
+  }
+
+  /**
+   * Method pendingCreations
+   *
+   * @description
+   * The keyed organization creations of the tab whose outcome is not known yet, at most one per
+   * account; an unreadable record reads as none.
+   *
+   * @returns {PendingCreation[]} The entries.
+   */
+  public pendingCreations(): PendingCreation[] {
+    return readPendingCreations(this.get(PENDING_CREATIONS_KEY));
+  }
+
+  /**
+   * Method keepPendingCreation
+   *
+   * @description
+   * Keeps an entry in place of the one of its account.
+   *
+   * @param {PendingCreation} entry - The entry.
+   */
+  public keepPendingCreation(entry: PendingCreation): void {
+    this.set(
+      PENDING_CREATIONS_KEY,
+      pendingCreationsText([
+        ...this.pendingCreations().filter(
+          (stored: PendingCreation) => stored.accountId !== entry.accountId,
+        ),
+        entry,
+      ]),
+    );
+  }
+
+  /**
+   * Method forgetPendingCreation
+   *
+   * @description
+   * Deletes the entry of a key once its outcome is known or can no longer be learnt.
+   *
+   * @param {string} key - The entry's `Idempotency-Key`.
+   */
+  public forgetPendingCreation(key: string): void {
+    this.set(
+      PENDING_CREATIONS_KEY,
+      pendingCreationsText(
+        this.pendingCreations().filter((stored: PendingCreation) => stored.key !== key),
+      ),
+    );
+  }
+
+  /**
+   * Method creationProof
+   *
+   * @description
+   * The proof of replay protection of organization creations, or null.
+   *
+   * @returns {CreationProof | null} The proof, or null.
+   */
+  public creationProof(): CreationProof | null {
+    return readCreationProof(this.get(CREATION_PROOF_KEY));
+  }
+
+  /**
+   * Method keepCreationProof
+   *
+   * @description
+   * Keeps the proof of replay protection.
+   *
+   * @param {CreationProof} proof - The proof.
+   */
+  public keepCreationProof(proof: CreationProof): void {
+    this.set(CREATION_PROOF_KEY, JSON.stringify(proof));
+  }
+
+  /**
+   * Method forgetPendingCreations
+   *
+   * @description
+   * Forgets every pending creation and the proof (an explicit sign-out): their outcome stays
+   * unknown, and the person finds a created organization in their list at the next sign-in.
+   */
+  public forgetPendingCreations(): void {
+    this.set(PENDING_CREATIONS_KEY, null);
+    this.set(CREATION_PROOF_KEY, null);
   }
 
   /**

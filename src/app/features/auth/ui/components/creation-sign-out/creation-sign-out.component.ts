@@ -11,9 +11,10 @@ import { OrganizationCreateStore } from '../../../state/organization-create/orga
  * @description
  * The header's `Sign out` of organization creation (`Organisations.dc.html`), before the theme
  * button. It closes the session through the route's `OrganizationCreateStore`, which refuses it
- * while an organization is being created and creation while it runs, then forgets the person's
- * device data and opens the signed-out screen, even if the person left the form while the request
- * was pending. A refusal leaves the session open and the creation page shows the error. It is a
+ * while a request of the creation is on its way and holds a creation waiting to be sent again
+ * while it runs, then forgets the person's device data (a pending creation included: an explicit
+ * sign-out ends it) and opens the signed-out screen, even if the person left the form while the
+ * request was pending. A refusal leaves the session open and the creation page shows the error. It is a
  * layout slot contribution, not a page component, so it injects the route's store itself.
  */
 @Component({
@@ -26,7 +27,7 @@ import { OrganizationCreateStore } from '../../../state/organization-create/orga
       type="button"
       variant="ghost"
       class="text-muted-foreground hover:text-foreground"
-      [disabled]="creation.creating() || creation.signingOut()"
+      [disabled]="creation.sending() || creation.signingOut()"
       (click)="signOut()"
     >
       <ng-icon name="phosphorSignOutBold" aria-hidden="true" />

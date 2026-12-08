@@ -14,7 +14,7 @@ import { CreationSignOut } from './creation-sign-out.component';
  * Renders the header's sign-out with a faked creation store and sign-out service.
  *
  * @param {boolean} closed - What the store's sign-out resolves to.
- * @returns {Promise<{ button: HTMLButtonElement; fixture: ComponentFixture<CreationSignOut>; signOut: Mock; leaveLocally: Mock; creating: WritableSignal<boolean> }>}
+ * @returns {Promise<{ button: HTMLButtonElement; fixture: ComponentFixture<CreationSignOut>; signOut: Mock; leaveLocally: Mock; sending: WritableSignal<boolean> }>}
  * The button and its fakes.
  */
 async function render(closed: boolean): Promise<{
@@ -22,9 +22,9 @@ async function render(closed: boolean): Promise<{
   fixture: ComponentFixture<CreationSignOut>;
   signOut: Mock;
   leaveLocally: Mock;
-  creating: WritableSignal<boolean>;
+  sending: WritableSignal<boolean>;
 }> {
-  const creating: WritableSignal<boolean> = signal(false);
+  const sending: WritableSignal<boolean> = signal(false);
   const signOut: Mock = vi.fn(() => Promise.resolve(closed));
   const leaveLocally: Mock = vi.fn(() => Promise.resolve());
   TestBed.configureTestingModule({
@@ -33,7 +33,7 @@ async function render(closed: boolean): Promise<{
       provideCadenwayIcons(),
       {
         provide: OrganizationCreateStore,
-        useValue: { creating, signingOut: signal(false), signOut },
+        useValue: { sending, signingOut: signal(false), signOut },
       },
       { provide: SignOut, useValue: { leaveLocally } },
     ],
@@ -44,7 +44,7 @@ async function render(closed: boolean): Promise<{
     'button',
   );
   if (button === null) throw new Error('Expected the sign-out button.');
-  return { button, fixture, signOut, leaveLocally, creating };
+  return { button, fixture, signOut, leaveLocally, sending };
 }
 
 describe('CreationSignOut', () => {
@@ -70,10 +70,10 @@ describe('CreationSignOut', () => {
     expect(leaveLocally).not.toHaveBeenCalled();
   });
 
-  it('is disabled while the organization is being created', async () => {
-    const { button, fixture, creating }: Awaited<ReturnType<typeof render>> = await render(true);
+  it('is disabled while a request of the creation is on its way', async () => {
+    const { button, fixture, sending }: Awaited<ReturnType<typeof render>> = await render(true);
 
-    creating.set(true);
+    sending.set(true);
     await fixture.whenStable();
 
     expect(button.disabled).toBe(true);

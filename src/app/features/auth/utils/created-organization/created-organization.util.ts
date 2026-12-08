@@ -25,6 +25,29 @@ export const CREATED_ORGANIZATION_STATE: string = 'createdOrganization';
 export const CREATED_LOGO_LOST_STATE: string = 'createdLogoLost';
 
 /**
+ * Constant CREATION_OUTCOME_STATE
+ *
+ * @description
+ * Key of the navigation state that tells the chooser a creation ended without a known outcome
+ * (`CreationOutcome`), so that it says so above the person's organizations.
+ *
+ * @type {string}
+ */
+export const CREATION_OUTCOME_STATE: string = 'creationOutcome';
+
+/**
+ * Type CreationOutcome
+ *
+ * @description
+ * Why the creation page sent the person to their organizations: `key-reused` when an earlier
+ * submission of the key may already have created the organization, `unknown` when automatic
+ * sending stopped without knowing whether it was created.
+ *
+ * @type {'key-reused' | 'unknown'}
+ */
+export type CreationOutcome = 'key-reused' | 'unknown';
+
+/**
  * Interface CreatedOrganizationRecovery
  *
  * @description
@@ -74,10 +97,40 @@ export function createdOrganizationState(
 }
 
 /**
+ * Function creationOutcomeState
+ *
+ * @description
+ * The navigation state that tells the chooser a creation ended without a known outcome.
+ *
+ * @param {CreationOutcome} outcome - Why.
+ * @returns {Record<string, unknown>} The state to pass with the navigation.
+ */
+export function creationOutcomeState(outcome: CreationOutcome): Record<string, unknown> {
+  return { [CREATION_OUTCOME_STATE]: outcome };
+}
+
+/**
+ * Function creationOutcomeOf
+ *
+ * @description
+ * Reads the outcome of a creation from a navigation state, or null when it holds none or an
+ * unknown value.
+ *
+ * @param {unknown} state - The navigation's `extras.state`.
+ * @returns {CreationOutcome | null} The outcome, or null.
+ */
+export function creationOutcomeOf(state: unknown): CreationOutcome | null {
+  if (typeof state !== 'object' || state === null) return null;
+  const outcome: unknown = (state as Record<string, unknown>)[CREATION_OUTCOME_STATE];
+  return outcome === 'key-reused' || outcome === 'unknown' ? outcome : null;
+}
+
+/**
  * Function withoutCreatedOrganization
  *
  * @description
- * A history state without the created organization and its logo flag, every other entry (the
+ * A history state without the created organization, its logo flag and a creation's outcome,
+ * every other entry (the
  * router's `navigationId` included) kept, so that back, forward or a reload cannot hand it over
  * again.
  *
@@ -89,7 +142,9 @@ export function withoutCreatedOrganization(state: unknown): Record<string, unkno
   return Object.fromEntries(
     Object.entries(state).filter(
       ([key]: [string, unknown]): boolean =>
-        key !== CREATED_ORGANIZATION_STATE && key !== CREATED_LOGO_LOST_STATE,
+        key !== CREATED_ORGANIZATION_STATE &&
+        key !== CREATED_LOGO_LOST_STATE &&
+        key !== CREATION_OUTCOME_STATE,
     ),
   );
 }

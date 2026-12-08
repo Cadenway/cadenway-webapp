@@ -8,6 +8,11 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
+  CreationAnswer,
+  CreationContext,
+  OrganizationCreationBody,
+} from '../../../models/organization-creation/organization-creation.interface';
+import type {
   OrganizationChoice,
   OwnedOrganizationDeletion,
   ReceivedInvitation,
@@ -50,6 +55,16 @@ const currentOrganization: Record<string, unknown> = {
   createdAt: '',
   version: 1,
 };
+
+/**
+ * Constant KEY
+ *
+ * @description
+ * A UUIDv7 idempotency key.
+ *
+ * @type {string}
+ */
+const KEY: string = '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c1d';
 
 /**
  * Function http
@@ -248,26 +263,104 @@ describe('OrganizationApi', () => {
     await expect(choice).rejects.toBeTruthy();
   });
 
-  it('creates the organization with distinct invitations and no logo field', async () => {
-    const created: Promise<OrganizationChoice> = TestBed.inject(OrganizationApi).create({
+  it('reads the account and the keyed creation support of GET /v1/me', async () => {
+    const api: OrganizationApi = TestBed.inject(OrganizationApi);
+
+    const supported: Promise<CreationContext> = api.creationContext();
+    http()
+      .expectOne('/v1/me')
+      .flush(
+        { id: 'user-camille' },
+        { headers: { 'Idempotency-Key-Support': 'organization-creation' } },
+      );
+    await expect(supported).resolves.toEqual({
+      accountId: 'user-camille',
+      keyedCreationSupported: true,
+    });
+
+    const unsupported: Promise<CreationContext> = api.creationContext();
+    http().expectOne('/v1/me').flush({ id: 'user-camille' });
+    await expect(unsupported).resolves.toEqual({
+      accountId: 'user-camille',
+      keyedCreationSupported: false,
+    });
+  });
+
+  it('sends a creation with its key and the stored body, and reads the key status', async () => {
+    const sent: Promise<CreationAnswer> = TestBed.inject(OrganizationApi).sendCreation(KEY, {
       name: 'Studio Nord',
       teamSize: '6-20',
       primaryUse: 'other',
       inviteEmails: ['ines@ateliernord.fr'],
-      logo: null,
     });
     const request: TestRequest = http().expectOne('/v1/organizations');
+    expect(request.request.headers.get('Idempotency-Key')).toBe(KEY);
     expect(request.request.body).toEqual({
       name: 'Studio Nord',
       teamSize: '6-20',
       primaryUse: 'other',
       inviteEmails: ['ines@ateliernord.fr'],
     });
-    request.flush({
-      organization: { ...atelierNord, id: 'org-studio', name: 'Studio Nord', slug: 'studio-nord' },
-      invitations: [],
+    request.flush(
+      {
+        organization: {
+          ...atelierNord,
+          id: 'org-studio',
+          name: 'Studio Nord',
+          slug: 'studio-nord',
+        },
+        invitations: [],
+      },
+      { status: 201, statusText: 'Created', headers: { 'Idempotency-Key-Status': 'recorded' } },
+    );
+    await expect(sent).resolves.toMatchObject({
+      kind: 'created',
+      keyStatus: 'recorded',
+      organization: { slug: 'studio-nord', role: 'owner' },
     });
-    await expect(created).resolves.toMatchObject({ slug: 'studio-nord', role: 'owner' });
+  });
+
+  it('reports a refusal with its key status and Retry-After, and a dropped request as no answer', async () => {
+    const api: OrganizationApi = TestBed.inject(OrganizationApi);
+    const body: OrganizationCreationBody = {
+      name: 'Studio Nord',
+      teamSize: '6-20',
+      primaryUse: 'other',
+    };
+
+    const refused: Promise<CreationAnswer> = api.sendCreation(KEY, body);
+    const request: TestRequest = http().expectOne('/v1/organizations');
+    expect(request.request.body).toEqual(body);
+    request.flush(
+      { code: 'idempotency.request-in-progress' },
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: { 'Idempotency-Key-Status': 'refused', 'Retry-After': '3' },
+      },
+    );
+    await expect(refused).resolves.toEqual({
+      kind: 'refused',
+      problem: { status: 409, code: 'idempotency.request-in-progress', remainingAttempts: null },
+      keyStatus: 'refused',
+      retryAfterSeconds: 3,
+    });
+
+    const dropped: Promise<CreationAnswer> = api.sendCreation(KEY, body);
+    http().expectOne('/v1/organizations').error(new ProgressEvent('error'));
+    await expect(dropped).resolves.toEqual({ kind: 'no-answer' });
+  });
+
+  it('counts a creation not answered in 20 seconds as no answer and cancels it', async () => {
+    const sent: Promise<CreationAnswer> = TestBed.inject(OrganizationApi).sendCreation(KEY, {
+      name: 'Studio Nord',
+      teamSize: '6-20',
+      primaryUse: 'other',
+    });
+    const request: TestRequest = http().expectOne('/v1/organizations');
+    await vi.advanceTimersByTimeAsync(20_000);
+    await expect(sent).resolves.toEqual({ kind: 'no-answer' });
+    expect(request.cancelled).toBe(true);
   });
 
   it('enters the created organization, checks it is current, then uploads its logo', async () => {

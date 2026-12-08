@@ -281,6 +281,39 @@ async function render(
 }
 
 describe('OrganizationsPage', () => {
+  it('says above the organizations that a creation may have created one, once', async () => {
+    for (const [creationOutcome, message] of [
+      [
+        'key-reused',
+        'An earlier attempt may already have created this organization. Check your organizations below before creating it again.',
+      ],
+      [
+        'unknown',
+        'The organization may or may not have been created. Check your organizations below before creating it again.',
+      ],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { host }: Awaited<ReturnType<typeof render>> = await render(
+        chooser(),
+        undefined,
+        undefined,
+        undefined,
+        { creationOutcome },
+      );
+
+      expect(host.querySelector('[data-testid="creation-outcome"]')?.textContent).toContain(
+        message,
+      );
+      expect(TestBed.inject(Location).getState()).toEqual({ navigationId: 2 });
+    }
+  });
+
+  it('says nothing of a creation outcome the navigation does not carry', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render(chooser());
+
+    expect(host.querySelector('[data-testid="creation-outcome"]')).toBeNull();
+  });
+
   it('says there is no organization yet after an empty read, with Create, and never opens creation itself', async () => {
     const fake: FakeChooser = chooser();
     fake.store['choices'] = signal([]);

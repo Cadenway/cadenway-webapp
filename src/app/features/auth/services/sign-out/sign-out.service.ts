@@ -10,8 +10,9 @@ import { AuthStorageService } from '../auth-storage/auth-storage.service';
  * @description
  * `localStorage` key prefixes of what a signed-in person leaves on the device and a sign-out must
  * forget: the command palette's recent tasks of Search (`cadenway-recent-tasks:<user>:<org>`).
- * The tab's records of an organization created while the session could not move to it, and of
- * its lost logo, are forgotten with them (`AuthStorageService`). The accounts remembered for the signed-out screen
+ * The tab's records of an organization created while the session could not move to it, of
+ * its lost logo, and of the keyed creations still pending with the proof of replay protection, are
+ * forgotten with them (`AuthStorageService`). The accounts remembered for the signed-out screen
  * are kept on purpose.
  *
  * @type {readonly string[]}
@@ -117,11 +118,12 @@ export class SignOut {
    * Method forgetPersonalData
    *
    * @description
-   * Removes the person's device data from `localStorage` and the tab's created organization
-   * record, tolerating inaccessible storage.
+   * Removes the person's device data from `localStorage`, the tab's created organization
+   * record and its pending keyed creations, tolerating inaccessible storage.
    */
   private forgetPersonalData(): void {
     this.authStorage.forgetCreatedOrganization();
+    this.authStorage.forgetPendingCreations();
     try {
       const storage: Storage | undefined = this.document.defaultView?.localStorage;
       if (!storage) return;

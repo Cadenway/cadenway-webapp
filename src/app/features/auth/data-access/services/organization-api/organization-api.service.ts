@@ -1,6 +1,8 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, type HttpResponse } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import {
+  AuthService,
+  type CurrentUser,
   InvitationLinkService,
   InvitationsService,
   type JoinedOrganization,
@@ -24,14 +26,19 @@ import {
   type Subscriber,
   type Subscription,
   timeout,
+  TimeoutError,
 } from 'rxjs';
 
 import { readProblem } from '@core/api';
 
 import type {
+  CreationAnswer,
+  CreationContext,
+  OrganizationCreationBody,
+} from '../../../models/organization-creation/organization-creation.interface';
+import type {
   InvitationLinkPreview,
   OrganizationChoice,
-  OrganizationDraft,
   OwnedOrganizationDeletion,
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
@@ -49,6 +56,11 @@ import {
   receivedInvitation,
   receivedOwnershipTransfer,
 } from '../../adapters/organization/organization.adapter';
+import {
+  creationRefusal,
+  creationRequest,
+  keyedCreationSupported,
+} from '../../adapters/organization-creation/organization-creation.adapter';
 import { SessionMutation } from '../session-mutation/session-mutation.service';
 
 /**
@@ -84,6 +96,19 @@ const LOGO_ENTRY_BOUND_MS: number = 60_000;
  * @type {number}
  */
 const RETRY_DELAY_MS: number = 1_000;
+
+/**
+ * Constant CREATION_ANSWER_BOUND_MS
+ *
+ * @description
+ * How long a keyed creation waits for its answer, in milliseconds, before it counts as not
+ * answered: twice the 10 s budget the gateway and the services give a public request. The
+ * request is then cancelled; the creation may still commit, which only a resend of the same key
+ * can tell.
+ *
+ * @type {number}
+ */
+const CREATION_ANSWER_BOUND_MS: number = 20_000;
 
 /**
  * Function delay
@@ -172,7 +197,8 @@ async function retryOn<T>(
  * @description
  * The organization chooser's access to the gateway: the caller's organizations and received
  * invitations, the transfers of ownership and the pending deletions of the organizations they
- * own, the session's current organization, the creation and its logo upload. A session
+ * own, the session's current organization, the keyed creation (with the session read that tells
+ * whether the gateway protects it against replays) and its logo upload. A session
  * switch runs under the exclusive session lock and its uncertainty fence (`SessionMutation`).
  */
 @Service()
@@ -188,6 +214,17 @@ export class OrganizationApi {
    * @readonly
    */
   private readonly organizations: OrganizationsService = inject(OrganizationsService);
+
+  /**
+   * Property auth
+   *
+   * @description
+   * Generated current user operation, read before a keyed creation.
+   *
+   * @type {AuthService}
+   * @readonly
+   */
+  private readonly auth: AuthService = inject(AuthService);
 
   /**
    * Property invitations
@@ -560,31 +597,67 @@ export class OrganizationApi {
   }
 
   /**
-   * Method create
+   * Method creationContext
    *
    * @description
-   * Creates an organization owned by the caller, its address derived from the name by the
-   * gateway, and invites the given addresses as members. A `404 user.not-synchronized` is retried
-   * once after a second, as the contract asks.
+   * Reads `GET /v1/me` before a keyed creation is sent: the account the key is scoped to, and
+   * whether `Idempotency-Key-Support` lists `organization-creation`, the proof of replay
+   * protection before the first creation of a session. The read is bounded to
+   * `SESSION_READ_BOUND_MS`.
    *
-   * @param {OrganizationDraft} draft - The submitted form.
-   * @returns {Promise<OrganizationChoice>} The created organization.
+   * @returns {Promise<CreationContext>} The account and the support signal; rejects with the read's
+   * failure (`401` without a session).
    */
-  public async create(draft: OrganizationDraft): Promise<OrganizationChoice> {
-    const created: OrganizationCreated = await retryOn(
-      () =>
-        firstValueFrom(
-          this.organizations.createOrganization({
-            name: draft.name,
-            teamSize: draft.teamSize,
-            primaryUse: draft.primaryUse,
-            ...(draft.inviteEmails.length > 0 ? { inviteEmails: [...draft.inviteEmails] } : {}),
-          }),
-        ),
-      (status: number, code: string | null) => status === 404 && code === 'user.not-synchronized',
-      2,
+  public async creationContext(): Promise<CreationContext> {
+    const response: HttpResponse<CurrentUser> = await firstValueFrom(
+      this.auth
+        .getCurrentUser({ cache: 'no-store', observe: 'response' })
+        .pipe(timeout({ first: SESSION_READ_BOUND_MS })),
     );
-    return organizationChoice(created.organization);
+    if (response.body === null) throw new TypeError('The current user answer has no body.');
+    return {
+      accountId: response.body.id,
+      keyedCreationSupported: keyedCreationSupported(response.headers),
+    };
+  }
+
+  /**
+   * Method sendCreation
+   *
+   * @description
+   * Sends one creation of an organization owned by the caller with its `Idempotency-Key`, the
+   * body exactly as given, and reports the answer with its `Idempotency-Key-Status` and
+   * `Retry-After`, which the gateway exposes to the web origins. It never retries: the caller
+   * applies the contract's rules (`OrganizationCreateStore`). An answer not received within
+   * `CREATION_ANSWER_BOUND_MS`, a network failure or a `201` without a body reads as
+   * `no-answer`.
+   *
+   * @param {string} key - The UUIDv7 key of the submission.
+   * @param {OrganizationCreationBody} body - The body as first sent.
+   * @returns {Promise<CreationAnswer>} The answer; never rejects for an HTTP failure.
+   */
+  public async sendCreation(key: string, body: OrganizationCreationBody): Promise<CreationAnswer> {
+    let response: HttpResponse<OrganizationCreated>;
+    try {
+      response = await firstValueFrom(
+        this.organizations
+          .createOrganization(creationRequest(body), {
+            observe: 'response',
+            headers: { 'Idempotency-Key': key },
+          })
+          .pipe(timeout({ first: CREATION_ANSWER_BOUND_MS })),
+      );
+    } catch (error: unknown) {
+      if (error instanceof HttpErrorResponse) return creationRefusal(error);
+      if (error instanceof TimeoutError) return { kind: 'no-answer' };
+      throw error;
+    }
+    if (response.body === null) return { kind: 'no-answer' };
+    return {
+      kind: 'created',
+      organization: organizationChoice(response.body.organization),
+      keyStatus: response.headers.get('Idempotency-Key-Status'),
+    };
   }
 
   /**

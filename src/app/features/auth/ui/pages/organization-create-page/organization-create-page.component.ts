@@ -47,13 +47,14 @@ import { initialsOf } from '@shared/initials';
 import type { PrimaryUse, TeamSize } from '../../../models/organization/organization.interface';
 import { AuthStorageService } from '../../../services/auth-storage/auth-storage.service';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
+import type { OrganizationCreationBody } from '../../../models/organization-creation/organization-creation.interface';
 import {
   type CreationResult,
   OrganizationCreateStore,
 } from '../../../state/organization-create/organization-create.store';
 import {
-  type CreatedOrganizationRecovery,
   createdOrganizationState,
+  creationOutcomeState,
   storedCreatedOrganization,
   storedLostLogo,
 } from '../../../utils/created-organization/created-organization.util';
@@ -89,6 +90,19 @@ const LOGO_TYPES: readonly string[] = ['image/png', 'image/svg+xml'];
  * @type {0 | 1 | 2}
  */
 type CreationStep = 0 | 1 | 2;
+
+/**
+ * Type FormProblem
+ *
+ * @description
+ * A refusal shown above the form rather than on a field: `unavailable` for any failure without
+ * its own wording, `clock` for `422 idempotency.key-expired` on the first sending of a key (the
+ * device clock is wrong, nothing was created), `creation-limit` for
+ * `429 organization.keyed-creation-limit-reached` on a first sending (nothing was created).
+ *
+ * @type {'unavailable' | 'clock' | 'creation-limit'}
+ */
+type FormProblem = 'unavailable' | 'clock' | 'creation-limit';
 
 /**
  * Function isInviteAddress
@@ -192,8 +206,13 @@ interface CreateModel {
  * `/organizations` opens with the created organization in the navigation state, so the chooser
  * offers it instead of sending the person back here; the tab also keeps it, and its lost logo,
  * for the signed-in account (`AuthStorageService`), so a reload or a later visit of the chooser
- * still offers it. While the creation request or the header's sign-out runs, `My organizations`
- * is disabled and the route's `canDeactivate` guard refuses to leave the page.
+ * still offers it. A creation is keyed (`OrganizationCreateStore`): while it waits to be sent
+ * again the page says why, and a creation the tab keeps pending for the signed-in account is
+ * shown again on the last step and resumed when the page opens. A creation whose outcome cannot
+ * be known opens `/organizations` with a notice, so the person checks their organizations before
+ * submitting again. While a creation runs, `My organizations` is disabled; while a request is on
+ * its way or the header's sign-out runs, the route's `canDeactivate` guard refuses to leave the
+ * page.
  */
 @Component({
   selector: 'cw-organization-create-page',
@@ -268,7 +287,7 @@ export class OrganizationCreatePage {
    * Property flow
    *
    * @description
-   * Flow state with the session's account, which a kept created organization belongs to.
+   * Flow state with the session's account, whose pending creation the page shows again.
    *
    * @type {AuthFlowStore}
    * @readonly
@@ -600,15 +619,27 @@ export class OrganizationCreatePage {
   protected readonly logoError: WritableSignal<boolean> = signal(false);
 
   /**
-   * Property unavailable
+   * Property problem
    *
    * @description
-   * Whether the last creation failed for another reason than a field.
+   * The last creation's refusal shown above the form, or null.
    *
-   * @type {WritableSignal<boolean>}
+   * @type {WritableSignal<FormProblem | null>}
    * @readonly
    */
-  protected readonly unavailable: WritableSignal<boolean> = signal(false);
+  protected readonly problem: WritableSignal<FormProblem | null> = signal(null);
+
+  /**
+   * Property signInAgain
+   *
+   * @description
+   * Query of the sign-in link shown while a creation waits for its account: the page to come back
+   * to, which resumes it.
+   *
+   * @type {{ readonly next: string }}
+   * @readonly
+   */
+  protected readonly signInAgain: { readonly next: string } = { next: '/organizations/new' };
 
   /**
    * Property sizes
@@ -686,7 +717,8 @@ export class OrganizationCreatePage {
    * Constructor
    *
    * @description
-   * Revokes the logo preview with the page.
+   * Revokes the logo preview with the page, and shows again, on the last step, a creation the tab
+   * keeps pending for the signed-in account, then resumes it with its own key and body.
    *
    * @constructor
    */
@@ -694,6 +726,24 @@ export class OrganizationCreatePage {
     this.destroyRef.onDestroy(() => {
       this.revokeLogo();
     });
+    const pending: OrganizationCreationBody | null = this.store.pendingBody(
+      this.flow.account()?.id ?? null,
+    );
+    if (pending !== null) {
+      this.model.set({
+        name: pending.name,
+        teamSize: pending.teamSize,
+        primaryUse: pending.primaryUse,
+      });
+      this.inviteEmails.set(pending.inviteEmails ?? []);
+      this.step.set(2);
+      afterNextRender(
+        (): void => {
+          void this.resume();
+        },
+        { injector: this.injector },
+      );
+    }
   }
   // #endregion
 
@@ -888,7 +938,7 @@ export class OrganizationCreatePage {
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
     if (this.store.signingOut() || this.store.creating()) return;
-    this.unavailable.set(false);
+    this.problem.set(null);
     const step: CreationStep = this.step();
     if (step === 0) {
       const name: ReturnType<FieldTree<string>> = this.createForm.name();
@@ -914,68 +964,131 @@ export class OrganizationCreatePage {
           inviteEmails: this.inviteEmails(),
           logo: this.logo()?.file ?? null,
         });
-        if (result.ok) {
-          const destination: UrlTree = this.router.parseUrl(result.destination);
-          await this.open(
-            result.logoFailed && result.destination !== '/organizations'
-              ? new UrlTree(
-                  destination.root,
-                  { ...destination.queryParams, notice: 'logo-upload-failed' },
-                  destination.fragment,
-                )
-              : destination,
-          );
-          return undefined;
-        }
-        if (result.created !== null) {
-          const recovery: CreatedOrganizationRecovery = {
-            organization: result.created,
-            logoLost: this.logo() !== null,
-          };
-          const accountId: string | undefined = this.flow.account()?.id;
-          if (accountId !== undefined) {
-            const now: number = Date.now();
-            this.authStorage.keepCreatedOrganization(
-              storedCreatedOrganization(recovery.organization, accountId, now),
-            );
-            this.authStorage.keepLostLogo(
-              recovery.logoLost ? storedLostLogo(recovery.organization, accountId, now) : null,
-            );
-          }
-          await this.open(
-            '/organizations',
-            createdOrganizationState(recovery.organization, recovery.logoLost),
-          );
-          return undefined;
-        }
-        switch (result.problem.code) {
-          case 'organization.slug-invalid':
-            return this.showNameError(fields.name, this.slugInvalidMessage);
-          case 'organization.slug-reserved':
-            return this.showNameError(
-              fields.name,
-              $localize`:@@auth.organization-create.slug-reserved:This address is reserved: choose another name.`,
-            );
-          case 'organization.slug-taken':
-            return this.showNameError(
-              fields.name,
-              $localize`:@@auth.organization-create.slug-taken:This address is already used: choose another name.`,
-            );
-          case 'invitation.daily-limit-reached':
-            this.inviteProblem.set(
-              $localize`:@@auth.organization-create.invites-limit:Too many invitations today: invite fewer people, or invite them later from the settings.`,
-            );
-            this.inviteForm.email().focusBoundControl();
-            return undefined;
-          default:
-            this.unavailable.set(true);
-            return undefined;
-        }
+        return this.settle(result, fields);
       },
       onInvalid: (): void => {
         this.showStep(0, true);
       },
     });
+  }
+
+  /**
+   * Method resume
+   *
+   * @description
+   * Resumes the creation the tab keeps pending, shown again in the form, and settles it like a
+   * submission, so that a refusal lands on its field.
+   *
+   * @returns {Promise<void>} Resolves once handled.
+   */
+  private async resume(): Promise<void> {
+    await submit(this.createForm, {
+      action: async (fields: FieldTree<CreateModel>) => {
+        const result: CreationResult | null = await this.store.resume();
+        return result === null ? undefined : this.settle(result, fields);
+      },
+    });
+  }
+
+  /**
+   * Method settle
+   *
+   * @description
+   * Shows how a creation ended: opens the workspace, hands a created organization the session
+   * could not move to over to the chooser, opens the chooser with a notice when the outcome is not
+   * known, or shows a refusal on its field or above the form.
+   *
+   * @param {CreationResult} result - How the creation ended.
+   * @param {FieldTree<CreateModel>} fields - The submitted form.
+   * @returns {Promise<ValidationError.WithOptionalFieldTree | undefined>} A field error, if any.
+   */
+  private async settle(
+    result: CreationResult,
+    fields: FieldTree<CreateModel>,
+  ): Promise<ValidationError.WithOptionalFieldTree | undefined> {
+    switch (result.kind) {
+      case 'opened': {
+        const destination: UrlTree = this.router.parseUrl(result.destination);
+        await this.open(
+          result.logoFailed && result.destination !== '/organizations'
+            ? new UrlTree(
+                destination.root,
+                { ...destination.queryParams, notice: 'logo-upload-failed' },
+                destination.fragment,
+              )
+            : destination,
+        );
+        return undefined;
+      }
+      case 'created-not-opened': {
+        const now: number = Date.now();
+        this.authStorage.keepCreatedOrganization(
+          storedCreatedOrganization(result.created, result.accountId, now),
+        );
+        this.authStorage.keepLostLogo(
+          result.logoLost ? storedLostLogo(result.created, result.accountId, now) : null,
+        );
+        await this.open(
+          '/organizations',
+          createdOrganizationState(result.created, result.logoLost),
+        );
+        return undefined;
+      }
+      case 'uncertain':
+        await this.open('/organizations', creationOutcomeState(result.reason));
+        return undefined;
+      case 'held':
+      case 'stopped':
+        return undefined;
+      case 'refused':
+        return this.refuse(result.problem.code, fields);
+    }
+  }
+
+  /**
+   * Method refuse
+   *
+   * @description
+   * Shows a refusal of the creation: the address refusals on the name, the invitation allowance on
+   * the invitations, the others above the form.
+   *
+   * @param {string | null} code - The problem code.
+   * @param {FieldTree<CreateModel>} fields - The submitted form.
+   * @returns {ValidationError.WithOptionalFieldTree | undefined} A field error, if any.
+   */
+  private refuse(
+    code: string | null,
+    fields: FieldTree<CreateModel>,
+  ): ValidationError.WithOptionalFieldTree | undefined {
+    switch (code) {
+      case 'organization.slug-invalid':
+        return this.showNameError(fields.name, this.slugInvalidMessage);
+      case 'organization.slug-reserved':
+        return this.showNameError(
+          fields.name,
+          $localize`:@@auth.organization-create.slug-reserved:This address is reserved: choose another name.`,
+        );
+      case 'organization.slug-taken':
+        return this.showNameError(
+          fields.name,
+          $localize`:@@auth.organization-create.slug-taken:This address is already used: choose another name.`,
+        );
+      case 'invitation.daily-limit-reached':
+        this.inviteProblem.set(
+          $localize`:@@auth.organization-create.invites-limit:Too many invitations today: invite fewer people, or invite them later from the settings.`,
+        );
+        this.inviteForm.email().focusBoundControl();
+        return undefined;
+      case 'idempotency.key-expired':
+        this.problem.set('clock');
+        return undefined;
+      case 'organization.keyed-creation-limit-reached':
+        this.problem.set('creation-limit');
+        return undefined;
+      default:
+        this.problem.set('unavailable');
+        return undefined;
+    }
   }
 
   /**

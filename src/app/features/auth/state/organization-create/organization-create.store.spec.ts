@@ -1,27 +1,56 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
+import type {
+  CreationAnswer,
+  CreationContext,
+  CreationProof,
+  PendingCreation,
+} from '../../models/organization-creation/organization-creation.interface';
 import type {
   OrganizationChoice,
   OrganizationDraft,
 } from '../../models/organization/organization.interface';
+import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
+import { readPendingCreations } from '../../utils/pending-creation/pending-creation.util';
 import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
-import { OrganizationCreateStore } from './organization-create.store';
+import { type CreationResult, OrganizationCreateStore } from './organization-create.store';
 
 /**
- * Constant studio
+ * Constant NOW
+ *
+ * @description
+ * The instant of the first submission in these specs.
+ *
+ * @type {number}
+ */
+const NOW: number = Date.UTC(2026, 11, 8, 9, 0, 0);
+
+/**
+ * Constant KEY_PATTERN
+ *
+ * @description
+ * The UUIDv7 pattern the contract requires of the key.
+ *
+ * @type {RegExp}
+ */
+const KEY_PATTERN: RegExp =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+
+/**
+ * Constant atelierNord
  *
  * @description
  * The created organization.
  *
  * @type {OrganizationChoice}
  */
-const studio: OrganizationChoice = {
-  id: 'org-studio',
-  name: 'Studio Nord',
-  slug: 'studio-nord',
+const atelierNord: OrganizationChoice = {
+  id: 'org-atelier-nord',
+  name: 'Atelier Nord',
+  slug: 'atelier-nord',
   role: 'owner',
   memberCount: 1,
   plan: 'free',
@@ -32,135 +61,843 @@ const studio: OrganizationChoice = {
  * Constant draft
  *
  * @description
- * A creation with a logo.
+ * A submission with two invitations and a logo.
  *
  * @type {OrganizationDraft}
  */
 const draft: OrganizationDraft = {
-  name: 'Studio Nord',
+  name: 'Atelier Nord',
   teamSize: '6-20',
   primaryUse: 'product-engineering',
-  inviteEmails: [],
+  inviteEmails: ['ines.robert@ateliernord.fr', 'hugo.dubois@ateliernord.fr'],
   logo: new File(['png'], 'logo.png', { type: 'image/png' }),
 };
+
+/**
+ * Constant body
+ *
+ * @description
+ * The body that submission sends.
+ *
+ * @type {PendingCreation['body']}
+ */
+const body: PendingCreation['body'] = {
+  name: 'Atelier Nord',
+  teamSize: '6-20',
+  primaryUse: 'product-engineering',
+  inviteEmails: ['ines.robert@ateliernord.fr', 'hugo.dubois@ateliernord.fr'],
+};
+
+/**
+ * Function context
+ *
+ * @description
+ * A `GET /v1/me` answer.
+ *
+ * @param {boolean} [supported] - Whether it lists `organization-creation`.
+ * @param {string} [accountId] - The signed-in account.
+ * @returns {CreationContext} The context.
+ */
+function context(supported: boolean = true, accountId: string = 'user-camille'): CreationContext {
+  return { accountId, keyedCreationSupported: supported };
+}
+
+/**
+ * Function created
+ *
+ * @description
+ * A `201` answer.
+ *
+ * @param {string | null} keyStatus - Its `Idempotency-Key-Status`.
+ * @returns {CreationAnswer} The answer.
+ */
+function created(keyStatus: string | null): CreationAnswer {
+  return { kind: 'created', organization: atelierNord, keyStatus };
+}
+
+/**
+ * Function refusal
+ *
+ * @description
+ * A refused answer.
+ *
+ * @param {number} status - HTTP status.
+ * @param {string | null} code - Problem code.
+ * @param {string | null} keyStatus - Its `Idempotency-Key-Status`.
+ * @param {number | null} [retryAfterSeconds] - Its `Retry-After`.
+ * @returns {CreationAnswer} The answer.
+ */
+function refusal(
+  status: number,
+  code: string | null,
+  keyStatus: string | null,
+  retryAfterSeconds: number | null = null,
+): CreationAnswer {
+  return {
+    kind: 'refused',
+    problem: { status, code, remainingAttempts: null },
+    keyStatus,
+    retryAfterSeconds,
+  };
+}
+
+/**
+ * Constant NO_ANSWER
+ *
+ * @description
+ * A sending that got no answer.
+ *
+ * @type {CreationAnswer}
+ */
+const NO_ANSWER: CreationAnswer = { kind: 'no-answer' };
+
+/**
+ * Interface Fakes
+ *
+ * @description
+ * The faked operations a spec arranges and inspects.
+ */
+interface Fakes {
+  // #region Properties
+  /**
+   * Property creationContext
+   *
+   * @description
+   * `OrganizationApi.creationContext`.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly creationContext: Mock;
+
+  /**
+   * Property sendCreation
+   *
+   * @description
+   * `OrganizationApi.sendCreation`.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly sendCreation: Mock;
+
+  /**
+   * Property enterCreated
+   *
+   * @description
+   * `OrganizationApi.enterCreated`.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly enterCreated: Mock;
+
+  /**
+   * Property signOut
+   *
+   * @description
+   * `AuthFlowStore.signOut`.
+   *
+   * @type {Mock}
+   * @readonly
+   */
+  readonly signOut: Mock;
+  // #endregion
+}
+
+/**
+ * Function fakes
+ *
+ * @description
+ * Operations answering a supported `GET /v1/me`, a recorded `201` and a session switch.
+ *
+ * @returns {Fakes} The fakes.
+ */
+function fakes(): Fakes {
+  return {
+    creationContext: vi.fn().mockResolvedValue(context()),
+    sendCreation: vi.fn().mockResolvedValue(created('recorded')),
+    enterCreated: vi.fn().mockResolvedValue({ logoFailed: false }),
+    signOut: vi.fn().mockResolvedValue({ ok: true, value: undefined }),
+  };
+}
 
 /**
  * Function setup
  *
  * @description
- * Provides the store with a faked organization API.
+ * Provides the store with faked operations and the real tab storage.
  *
- * @param {Partial<Record<keyof OrganizationApi, unknown>>} api - Faked operations.
- * @param {() => Promise<StepResult>} [signOut] - The session operation.
+ * @param {Fakes} api - The fakes.
  * @returns {OrganizationCreateStore} The store.
  */
-function setup(
-  api: Partial<Record<keyof OrganizationApi, unknown>>,
-  signOut: () => Promise<StepResult> = vi.fn().mockResolvedValue({ ok: true, value: undefined }),
-): OrganizationCreateStore {
+function setup(api: Fakes): OrganizationCreateStore {
+  TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
       OrganizationCreateStore,
-      { provide: OrganizationApi, useValue: api },
-      { provide: AuthFlowStore, useValue: { signOut } },
+      {
+        provide: OrganizationApi,
+        useValue: {
+          creationContext: api.creationContext,
+          sendCreation: api.sendCreation,
+          enterCreated: api.enterCreated,
+        },
+      },
+      { provide: AuthFlowStore, useValue: { signOut: api.signOut } },
     ],
   });
   return TestBed.inject(OrganizationCreateStore);
 }
 
+/**
+ * Function storage
+ *
+ * @description
+ * The tab storage of the current test bed.
+ *
+ * @returns {AuthStorageService} The storage.
+ */
+function storage(): AuthStorageService {
+  return TestBed.inject(AuthStorageService);
+}
+
+/**
+ * Function sentKeys
+ *
+ * @description
+ * The keys of every sending so far.
+ *
+ * @param {Fakes} api - The fakes.
+ * @returns {string[]} The keys, in order.
+ */
+function sentKeys(api: Fakes): string[] {
+  return api.sendCreation.mock.calls.map((call: unknown[]) => String(call[0]));
+}
+
+/**
+ * Function pendingEntry
+ *
+ * @description
+ * A pending creation as a previous page of the tab left it.
+ *
+ * @param {Partial<PendingCreation>} [overrides] - Fields to change.
+ * @returns {PendingCreation} The entry.
+ */
+function pendingEntry(overrides: Partial<PendingCreation> = {}): PendingCreation {
+  return {
+    key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c1d',
+    body,
+    submittedAt: NOW - 60_000,
+    accountId: 'user-camille',
+    sendings: 1,
+    protectedByReplay: true,
+    notBefore: 0,
+    fallbackPauseMs: null,
+    withLogo: false,
+    renewed: false,
+    ...overrides,
+  };
+}
+
 describe('OrganizationCreateStore', () => {
-  it('keeps the creation and a second sign-out blocked while closing the session', async () => {
-    let finish: ((result: StepResult) => void) | undefined;
-    const request: Promise<StepResult> = new Promise<StepResult>((resolve) => {
-      finish = resolve;
-    });
-    const signOut: Mock = vi.fn(() => request);
-    const create: Mock = vi.fn();
-    const store: OrganizationCreateStore = setup({ create }, signOut);
-    const closing: Promise<boolean> = store.signOut();
-
-    expect(store.signingOut()).toBe(true);
-    await expect(store.signOut()).resolves.toBe(false);
-    await expect(store.create(draft)).resolves.toMatchObject({ ok: false });
-    expect(signOut).toHaveBeenCalledOnce();
-    expect(create).not.toHaveBeenCalled();
-
-    finish?.({
-      ok: false,
-      problem: { status: 503, code: 'upstream.unavailable', remainingAttempts: null },
-    });
-    await expect(closing).resolves.toBe(false);
-    expect(store.signingOut()).toBe(false);
-    expect(store.signOutFailed()).toBe(true);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
   });
 
-  it('creates, then enters the new organization with its logo and opens its workspace with the assistant', async () => {
-    const calls: string[] = [];
-    const store: OrganizationCreateStore = setup({
-      create: vi.fn(() => {
-        calls.push('create');
-        return Promise.resolve(studio);
-      }),
-      enterCreated: vi.fn((id: string, logo: File | null) => {
-        calls.push(`enter ${id} ${logo?.name ?? 'without logo'}`);
-        return Promise.resolve({ logoFailed: false });
-      }),
-    });
-
-    await expect(store.create(draft)).resolves.toEqual({
-      ok: true,
-      destination: '/studio-nord?onboarding=start',
-      logoFailed: false,
-    });
-    expect(calls).toEqual(['create', 'enter org-studio logo.png']);
-    expect(store.creating()).toBe(false);
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    sessionStorage.clear();
+    vi.useRealTimers();
   });
 
-  it('opens the chooser without the assistant for a created organization whose slug is reserved', async () => {
-    const store: OrganizationCreateStore = setup({
-      create: () => Promise.resolve({ ...studio, slug: 'home' }),
-      enterCreated: () => Promise.resolve({ logoFailed: false }),
-    });
+  describe('a first submission', () => {
+    it('reads the session, sends a new UUIDv7 key with the body, then enters the organization with its logo', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
 
-    await expect(store.create({ ...draft, logo: null })).resolves.toMatchObject({
-      ok: true,
-      destination: '/organizations',
-    });
-  });
-
-  it('keeps the creation when the logo upload fails', async () => {
-    const store: OrganizationCreateStore = setup({
-      create: () => Promise.resolve(studio),
-      enterCreated: () => Promise.resolve({ logoFailed: true }),
-    });
-
-    await expect(store.create(draft)).resolves.toMatchObject({ ok: true, logoFailed: true });
-  });
-
-  it('returns the address refusals of the gateway without a created organization', async () => {
-    for (const [status, code] of [
-      [422, 'organization.slug-invalid'],
-      [422, 'organization.slug-reserved'],
-      [409, 'organization.slug-taken'],
-    ] as const) {
-      TestBed.resetTestingModule();
-      const store: OrganizationCreateStore = setup({
-        create: vi.fn().mockRejectedValue(new HttpErrorResponse({ status, error: { code } })),
+      await expect(store.create(draft)).resolves.toEqual({
+        kind: 'opened',
+        destination: '/atelier-nord?onboarding=start',
+        logoFailed: false,
       });
-      await expect(store.create({ ...draft, logo: null })).resolves.toEqual({
+      const call: [string, PendingCreation['body']] = api.sendCreation.mock.calls[0] as [
+        string,
+        PendingCreation['body'],
+      ];
+      const key: string = call[0];
+      const sent: PendingCreation['body'] = call[1];
+      expect(KEY_PATTERN.test(key)).toBe(true);
+      expect(Number.parseInt(key.replaceAll('-', '').slice(0, 12), 16)).toBe(NOW);
+      expect(sent).toEqual(body);
+      expect(api.creationContext).toHaveBeenCalledOnce();
+      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', draft.logo);
+      expect(storage().pendingCreations()).toEqual([]);
+      expect(store.creating()).toBe(false);
+    });
+
+    it('omits inviteEmails when nobody is invited, and opens the chooser for a reserved slug', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue({
+        kind: 'created',
+        organization: { ...atelierNord, slug: 'home' },
+        keyStatus: 'recorded',
+      });
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create({ ...draft, inviteEmails: [], logo: null })).resolves.toEqual({
+        kind: 'opened',
+        destination: '/organizations',
+        logoFailed: false,
+      });
+      expect(api.sendCreation.mock.calls[0]?.[1]).toEqual({
+        name: 'Atelier Nord',
+        teamSize: '6-20',
+        primaryUse: 'product-engineering',
+      });
+    });
+
+    it('keeps the pending entry while its request is on the way', async () => {
+      const api: Fakes = fakes();
+      let answer: ((value: CreationAnswer) => void) | undefined;
+      api.sendCreation.mockReturnValue(
+        new Promise<CreationAnswer>((resolve) => {
+          answer = resolve;
+        }),
+      );
+      const store: OrganizationCreateStore = setup(api);
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.sending()).toBe(true);
+      expect(storage().pendingCreations()).toEqual([
+        expect.objectContaining({
+          body,
+          submittedAt: NOW,
+          accountId: 'user-camille',
+          sendings: 1,
+          withLogo: true,
+        }),
+      ]);
+      answer?.(created('recorded'));
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+    });
+
+    it('reports the created organization when the session could not move to it', async () => {
+      const api: Fakes = fakes();
+      api.enterCreated.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toEqual({
+        kind: 'created-not-opened',
+        created: atelierNord,
+        accountId: 'user-camille',
+        logoLost: true,
+      });
+    });
+
+    it('refuses a submission when the session cannot be read, sending nothing', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockRejectedValue(new HttpErrorResponse({ status: 401 }));
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toMatchObject({
+        kind: 'refused',
+        problem: { status: 401 },
+      });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the proof of replay protection', () => {
+    it('resends after no answer when GET /v1/me listed organization-creation', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(NO_ANSWER).mockResolvedValueOnce(created('replayed'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.pause()).toBe('retrying');
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+      const keys: string[] = sentKeys(api);
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).toBe(keys[0]);
+      expect(api.sendCreation.mock.calls[1]?.[1]).toEqual(body);
+    });
+
+    it('stops with an unknown outcome after no answer when protection is not proven', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockResolvedValue(context(false));
+      api.sendCreation.mockResolvedValue(NO_ANSWER);
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('takes an earlier keyed answer of the session as the proof when GET /v1/me lacks the signal', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockResolvedValue(context(false));
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(409, 'organization.slug-taken', 'refused'))
+        .mockResolvedValueOnce(NO_ANSWER)
+        .mockResolvedValueOnce(created('replayed'));
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toMatchObject({ kind: 'refused' });
+      const second: Promise<CreationResult> = store.create({ ...draft, name: 'Atelier Nord Est' });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(second).resolves.toMatchObject({ kind: 'opened' });
+      expect(api.sendCreation).toHaveBeenCalledTimes(3);
+    });
+
+    it('lets a later GET /v1/me without the signal withdraw the proof for the next submission', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockResolvedValue(context(false));
+      api.sendCreation.mockResolvedValue(NO_ANSWER);
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepCreationProof({
+        accountId: 'user-camille',
+        supported: true,
+        keyStatusSeen: false,
+      });
+
+      await expect(store.create(draft)).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+    });
+
+    it('does not take the proof of another account', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockResolvedValue(context(false));
+      api.sendCreation.mockResolvedValue(NO_ANSWER);
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepCreationProof({ accountId: 'user-hugo', supported: true, keyStatusSeen: true });
+
+      await expect(store.create(draft)).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+    });
+
+    it('loses the proof on a 201 without Idempotency-Key-Status, and still opens that organization', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(created(null));
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepCreationProof({
+        accountId: 'user-camille',
+        supported: true,
+        keyStatusSeen: true,
+      });
+
+      await expect(store.create(draft)).resolves.toMatchObject({ kind: 'opened' });
+      expect(storage().creationProof()).toEqual<CreationProof>({
+        accountId: 'user-camille',
+        supported: false,
+        keyStatusSeen: false,
+      });
+    });
+  });
+
+  describe('the answers that resolve a pending creation', () => {
+    it('ends on 422 idempotency.key-reused: an organization may already exist', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(NO_ANSWER)
+        .mockResolvedValueOnce(refusal(422, 'idempotency.key-reused', 'refused'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'key-reused' });
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('shows 422 idempotency.key-expired on a first sending, and ends unknown on a resend', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(refusal(422, 'idempotency.key-expired', 'refused'));
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toMatchObject({
+        kind: 'refused',
+        problem: { code: 'idempotency.key-expired' },
+      });
+
+      api.sendCreation
+        .mockResolvedValueOnce(NO_ANSWER)
+        .mockResolvedValueOnce(refusal(422, 'idempotency.key-expired', 'refused'));
+      const resent: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(resent).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('waits 5 seconds after 409 idempotency.request-in-progress, then sends the same key', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(409, 'idempotency.request-in-progress', 'refused'))
+        .mockResolvedValueOnce(created('replayed'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+      expect(new Set(sentKeys(api)).size).toBe(1);
+    });
+
+    it('treats the keyed creation limit as final on a first sending and temporary on a resend', async () => {
+      const limit: CreationAnswer = refusal(
+        429,
+        'organization.keyed-creation-limit-reached',
+        'refused',
+        90,
+      );
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(limit);
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toMatchObject({
+        kind: 'refused',
+        problem: { code: 'organization.keyed-creation-limit-reached' },
+      });
+      expect(storage().pendingCreations()).toEqual([]);
+
+      api.sendCreation
+        .mockResolvedValueOnce(NO_ANSWER)
+        .mockResolvedValueOnce(limit)
+        .mockResolvedValueOnce(created('replayed'));
+      const resent: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(api.sendCreation).toHaveBeenCalledTimes(3);
+      expect(storage().pendingCreations()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(90_000);
+
+      await expect(resent).resolves.toMatchObject({ kind: 'opened' });
+      expect(sentKeys(api)[3]).toBe(sentKeys(api)[1]);
+    });
+
+    it('handles a refusal recorded under the key as a first answer, replayed or not', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(NO_ANSWER)
+        .mockResolvedValueOnce(refusal(409, 'organization.slug-taken', 'replayed'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toEqual({
+        kind: 'refused',
+        problem: { status: 409, code: 'organization.slug-taken', remainingAttempts: null },
+      });
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('submits again after a second with a new key after 404 user.not-synchronized, once', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(404, 'user.not-synchronized', 'refused'))
+        .mockResolvedValueOnce(created('recorded'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(999);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+      const keys: string[] = sentKeys(api);
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).not.toBe(keys[0]);
+      expect(keys[1]).toMatch(KEY_PATTERN);
+      expect(api.sendCreation.mock.calls[1]?.[1]).toEqual(body);
+
+      api.sendCreation.mockResolvedValue(refusal(404, 'user.not-synchronized', 'refused'));
+      const refused: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(refused).resolves.toMatchObject({
+        kind: 'refused',
+        problem: { code: 'user.not-synchronized' },
+      });
+      expect(api.sendCreation).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  describe('the answers without Idempotency-Key-Status', () => {
+    it('waits for Retry-After after a 503, never sooner', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(503, 'upstream.unavailable', null, 7))
+        .mockResolvedValueOnce(created('recorded'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(6_999);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+    });
+
+    it('waits 30 seconds, then 60, after a 429 or a 503 without Retry-After', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(503, 'upstream.unavailable', null))
+        .mockResolvedValueOnce(refusal(429, 'rate-limit.exceeded', null))
+        .mockResolvedValueOnce(created('recorded'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(api.sendCreation).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(api.sendCreation).toHaveBeenCalledTimes(2);
+      expect(storage().pendingCreations()[0]?.fallbackPauseMs).toBe(120_000);
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(api.sendCreation).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+    });
+
+    it('stops with an unknown outcome on a 400 or a 403 answering a resend', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(NO_ANSWER)
+        .mockResolvedValueOnce(refusal(403, 'auth.csrf-failed', null));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('shows a 400 answering the first sending of a key, nothing else having been sent', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(refusal(400, 'request.invalid', null));
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toMatchObject({
+        kind: 'refused',
+        problem: { status: 400 },
+      });
+    });
+  });
+
+  describe('the account of the entry', () => {
+    it('waits after a 401 until the same account signs in again, then sends the same key', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(401, 'auth.unauthenticated', null))
+        .mockResolvedValueOnce(created('replayed'));
+      api.creationContext
+        .mockResolvedValueOnce(context())
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }))
+        .mockResolvedValueOnce(context());
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.pause()).toBe('sign-in');
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(store.pause()).toBe('sign-in');
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+      expect(new Set(sentKeys(api)).size).toBe(1);
+    });
+
+    it('holds the entry, sending nothing, while another account is signed in, and resumes for its own account', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(NO_ANSWER);
+      api.creationContext
+        .mockResolvedValueOnce(context())
+        .mockResolvedValueOnce(context(true, 'user-hugo'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(2_000);
+      await expect(result).resolves.toEqual({ kind: 'held' });
+      expect(store.held()).toBe(true);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(storage().pendingCreations()).toHaveLength(1);
+
+      api.creationContext.mockResolvedValue(context());
+      api.sendCreation.mockResolvedValue(created('replayed'));
+      const resumed: CreationResult | null = await setup(api).resume();
+      expect(resumed).toMatchObject({ kind: 'opened', logoFailed: true });
+      expect(new Set(sentKeys(api)).size).toBe(1);
+    });
+
+    it('lets another account resume nothing and create its own organization meanwhile', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockResolvedValue(context(true, 'user-hugo'));
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry());
+
+      await expect(store.resume()).resolves.toBeNull();
+      expect(store.pendingBody('user-hugo')).toBeNull();
+      await expect(store.create(draft)).resolves.toMatchObject({ kind: 'opened' });
+      expect(sentKeys(api)[0]).not.toBe(pendingEntry().key);
+      expect(storage().pendingCreations()).toEqual([pendingEntry()]);
+    });
+
+    it('sends nothing while the header sign-out runs, and stops once it closed the session', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(NO_ANSWER);
+      let close: ((result: StepResult) => void) | undefined;
+      api.signOut.mockReturnValue(
+        new Promise<StepResult>((resolve) => {
+          close = resolve;
+        }),
+      );
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      const closing: Promise<boolean> = store.signOut();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      close?.({ ok: true, value: undefined });
+
+      await expect(closing).resolves.toBe(true);
+      await expect(result).resolves.toEqual({ kind: 'stopped' });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+    });
+
+    it('refuses the header sign-out while a request is on its way', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockReturnValue(new Promise<CreationAnswer>(() => undefined));
+      const store: OrganizationCreateStore = setup(api);
+
+      void store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+
+      await expect(store.signOut()).resolves.toBe(false);
+      expect(api.signOut).not.toHaveBeenCalled();
+    });
+
+    it('resumes after a failed sign-out', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(NO_ANSWER).mockResolvedValueOnce(created('replayed'));
+      api.signOut.mockResolvedValue({
         ok: false,
-        problem: { status, code, remainingAttempts: null },
-        created: null,
+        problem: { status: 503, code: 'upstream.unavailable', remainingAttempts: null },
       });
-    }
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      await expect(store.signOut()).resolves.toBe(false);
+      expect(store.signOutFailed()).toBe(true);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+    });
   });
 
-  it('reports the created organization when the session could not move to it', async () => {
-    const store: OrganizationCreateStore = setup({
-      create: () => Promise.resolve(studio),
-      enterCreated: vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 404 })),
+  describe('a creation kept by the tab', () => {
+    it('resumes after a reload with the stored key and body, and reports the logo it no longer has', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ withLogo: true }));
+
+      expect(store.pendingBody('user-camille')).toEqual(body);
+      await expect(store.resume()).resolves.toEqual({
+        kind: 'opened',
+        destination: '/atelier-nord?onboarding=start',
+        logoFailed: true,
+      });
+      expect(api.sendCreation).toHaveBeenCalledWith(pendingEntry().key, body);
+      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', null);
+      expect(storage().pendingCreations()).toEqual([]);
     });
 
-    await expect(store.create(draft)).resolves.toMatchObject({ ok: false, created: studio });
+    it('resumes the pending entry of the account rather than creating a second organization', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry());
+
+      await expect(store.create({ ...draft, name: 'Studio Pivot' })).resolves.toMatchObject({
+        kind: 'opened',
+      });
+      expect(api.sendCreation).toHaveBeenCalledWith(pendingEntry().key, body);
+    });
+
+    it('waits for the stored Retry-After after a reload', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ notBefore: NOW + 10_000 }));
+
+      const result: Promise<CreationResult | null> = store.resume();
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+    });
+
+    it('stops with an unknown outcome once the automatic retry deadline has passed, sending nothing', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ submittedAt: NOW - 60 * 60 * 1000 }));
+
+      await expect(store.resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('stops at the deadline rather than wait past it', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(refusal(503, 'upstream.unavailable', null, 600));
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ submittedAt: NOW - 55 * 60 * 1000 }));
+
+      await expect(store.resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+    });
+
+    it('stops with an unknown outcome when a resent entry has no proven protection', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ protectedByReplay: false }));
+
+      await expect(store.resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+    });
+
+    it('resumes nothing when the tab keeps no creation', async () => {
+      const api: Fakes = fakes();
+
+      await expect(setup(api).resume()).resolves.toBeNull();
+      expect(api.creationContext).not.toHaveBeenCalled();
+    });
+
+    it('leaves the entry for the next page when the page closes during a pause', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(NO_ANSWER);
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.resetTestingModule();
+
+      await expect(result).resolves.toEqual({ kind: 'stopped' });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(
+        readPendingCreations(sessionStorage.getItem('cadenway-organization-creations')).map(
+          (entry: PendingCreation) => entry.sendings,
+        ),
+      ).toEqual([1]);
+    });
   });
 });
