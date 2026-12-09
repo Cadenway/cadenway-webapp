@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { PendingCreation } from '../../models/organization-creation/organization-creation.interface';
 import { CREATION_OUTCOMES_MAX } from '../../utils/created-organization/created-organization.util';
@@ -319,20 +319,141 @@ describe('AuthStorageService', () => {
 
       expect(storage.keepPendingCreation(pending('user-camille', 0))).toBe(true);
 
-      expect(storage.pendingCreations().map((entry: PendingCreation) => entry.key)).toEqual([
-        expired.key,
-        pending('user-camille', 0).key,
-      ]);
+      expect(
+        storage
+          .pendingCreations()
+          .map((entry: PendingCreation) => entry.key)
+          .sort(),
+      ).toEqual([expired.key, pending('user-camille', 0).key].sort());
     });
 
     it('reports an update of an entry that the tab did not keep, its pause included', () => {
       const storage: AuthStorageService = TestBed.inject(AuthStorageService);
       const entry: PendingCreation = pending('user-camille', 1);
       expect(storage.keepPendingCreation(entry)).toBe(true);
-      refuse('cadenway-organization-creations');
+      refuse(`cadenway-pending-creation:${entry.key}`);
 
       expect(storage.keepPendingCreation({ ...entry, notBefore: Date.now() + 30_000 })).toBe(false);
       expect(storage.pendingCreations()).toEqual([entry]);
+    });
+  });
+
+  describe('the pending creations, one key each', () => {
+    it('removes an entry without any write, even when the storage refuses every write', () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      const other: PendingCreation = pending('user-noah', 1);
+      const entry: PendingCreation = pending('user-camille', 1);
+      storage.keepPendingCreation(other);
+      storage.keepPendingCreation(entry);
+      const write: Mock = vi.spyOn(Storage.prototype, 'setItem').mockImplementation((): void => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      }) as Mock;
+
+      expect(storage.forgetPendingCreation(entry.key)).toBe(true);
+      expect(write).not.toHaveBeenCalled();
+      expect(storage.pendingCreations()).toEqual([other]);
+    });
+
+    it('leaves another account entry as it was through every failure of an entry update or removal', () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      const other: PendingCreation = pending('user-noah', 1);
+      const entry: PendingCreation = pending('user-camille', 1);
+      storage.keepPendingCreation(other);
+      storage.keepPendingCreation(entry);
+      const kept: string | null = sessionStorage.getItem(`cadenway-pending-creation:${other.key}`);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation((): void => {
+        throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+      });
+      vi.spyOn(Storage.prototype, 'removeItem').mockImplementation((): void => {
+        throw new DOMException('The storage is unavailable.', 'SecurityError');
+      });
+
+      expect(storage.keepPendingCreation({ ...entry, notBefore: Date.now() + 600_000 })).toBe(
+        false,
+      );
+      expect(storage.forgetPendingCreation(entry.key)).toBe(false);
+      vi.restoreAllMocks();
+
+      expect(sessionStorage.getItem(`cadenway-pending-creation:${other.key}`)).toBe(kept);
+      expect(
+        storage
+          .pendingCreations()
+          .map((stored: PendingCreation) => stored.key)
+          .sort(),
+      ).toEqual([entry.key, other.key].sort());
+    });
+
+    it('replaces the entry of the same account under a renewed key', () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      const refused: PendingCreation = pending('user-camille', 1);
+      const renewed: PendingCreation = {
+        ...refused,
+        key: '019afb2c-4d1e-7a3b-8c5d-00000000beef',
+        submittedAt: refused.submittedAt + 1,
+        sendings: 0,
+        renewed: true,
+      };
+      storage.keepPendingCreation(refused);
+
+      expect(storage.keepPendingCreation(renewed)).toBe(true);
+      expect(storage.pendingCreations()).toEqual([renewed]);
+      expect(sessionStorage.getItem(`cadenway-pending-creation:${refused.key}`)).toBeNull();
+    });
+
+    it('settles an entry whose key has an outcome record for its account: it reads as gone', () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      const entry: PendingCreation = pending('user-camille', 1);
+      storage.keepPendingCreation(entry);
+      storage.keepCreationOutcome({
+        key: entry.key,
+        accountId: 'user-camille',
+        name: 'Studio user-camille',
+        outcome: 'unknown',
+      });
+
+      expect(storage.pendingCreations()).toEqual([]);
+      expect(sessionStorage.getItem(`cadenway-pending-creation:${entry.key}`)).toBeNull();
+    });
+
+    it('moves the entries of the previous version list to their own keys, then removes the list', () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      const camille: PendingCreation = pending('user-camille', 1);
+      const noah: PendingCreation = pending('user-noah', 0);
+      sessionStorage.setItem(
+        'cadenway-organization-creations',
+        JSON.stringify([camille, { ...noah, key: '' }, noah]),
+      );
+
+      expect(
+        storage
+          .pendingCreations()
+          .map((entry: PendingCreation) => entry.key)
+          .sort(),
+      ).toEqual([camille.key, noah.key].sort());
+      expect(sessionStorage.getItem('cadenway-organization-creations')).toBeNull();
+      expect(sessionStorage.getItem(`cadenway-pending-creation:${camille.key}`)).not.toBeNull();
+      expect(sessionStorage.getItem(`cadenway-pending-creation:${noah.key}`)).not.toBeNull();
+    });
+
+    it('keeps the previous version list until every entry moved, reading the entries not moved from it', () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      const camille: PendingCreation = pending('user-camille', 1);
+      const noah: PendingCreation = pending('user-noah', 1);
+      const list: string = JSON.stringify([camille, noah]);
+      sessionStorage.setItem('cadenway-organization-creations', list);
+      refuse(`cadenway-pending-creation:${noah.key}`);
+
+      expect(
+        storage
+          .pendingCreations()
+          .map((entry: PendingCreation) => entry.key)
+          .sort(),
+      ).toEqual([camille.key, noah.key].sort());
+      expect(sessionStorage.getItem('cadenway-organization-creations')).toBe(list);
+
+      expect(storage.forgetPendingCreation(noah.key)).toBe(true);
+      expect(sessionStorage.getItem('cadenway-organization-creations')).toBeNull();
+      expect(storage.pendingCreations()).toEqual([camille]);
     });
   });
 });

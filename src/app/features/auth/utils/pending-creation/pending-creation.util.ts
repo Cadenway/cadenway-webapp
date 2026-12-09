@@ -135,11 +135,77 @@ function pendingCreation(value: unknown): PendingCreation | null {
 }
 
 /**
+ * Function readPendingCreation
+ *
+ * @description
+ * The entry stored under its own key, or null when missing, unreadable or incomplete.
+ *
+ * @param {string | null} text - The stored entry.
+ * @returns {PendingCreation | null} The entry, or null.
+ */
+export function readPendingCreation(text: string | null): PendingCreation | null {
+  if (text === null) return null;
+  try {
+    return pendingCreation(JSON.parse(text));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Function pendingCreationText
+ *
+ * @description
+ * The text to store for an entry under its own key, its fields in a fixed order, so that a stored
+ * entry read back compares equal to the one written.
+ *
+ * @param {PendingCreation} entry - The entry.
+ * @returns {string} The text.
+ */
+export function pendingCreationText(entry: PendingCreation): string {
+  return JSON.stringify({
+    key: entry.key,
+    body: entry.body,
+    submittedAt: entry.submittedAt,
+    accountId: entry.accountId,
+    sendings: entry.sendings,
+    protectedByReplay: entry.protectedByReplay,
+    notBefore: entry.notBefore,
+    fallbackPauseMs: entry.fallbackPauseMs,
+    withLogo: entry.withLogo,
+    renewed: entry.renewed,
+  });
+}
+
+/**
+ * Function currentPendingCreations
+ *
+ * @description
+ * One entry per account: when an account's superseded entry could not be removed, the most
+ * recently submitted one (then the greatest key, a time-ordered UUID) is its current one.
+ *
+ * @param {readonly PendingCreation[]} entries - The stored entries.
+ * @returns {PendingCreation[]} The current entries.
+ */
+export function currentPendingCreations(entries: readonly PendingCreation[]): PendingCreation[] {
+  return entries.filter(
+    (entry: PendingCreation) =>
+      !entries.some(
+        (other: PendingCreation) =>
+          other.accountId === entry.accountId &&
+          (other.submittedAt > entry.submittedAt ||
+            (other.submittedAt === entry.submittedAt && other.key > entry.key)),
+      ),
+  );
+}
+
+/**
  * Function readPendingCreations
  *
  * @description
- * The entries the tab keeps, at most one per account. A missing or unreadable record reads as
- * none, and an incomplete entry is left out.
+ * The entries of the shared list the previous version kept under one key, which the tab migrates
+ * to one key per entry. A missing or unreadable record reads as none, and an incomplete entry is
+ * left out.
  *
  * @param {string | null} text - The stored record.
  * @returns {PendingCreation[]} The entries.
@@ -155,19 +221,6 @@ export function readPendingCreations(text: string | null): PendingCreation[] {
   } catch {
     return [];
   }
-}
-
-/**
- * Function pendingCreationsText
- *
- * @description
- * The record to store for the entries, or null to remove it once none is left.
- *
- * @param {readonly PendingCreation[]} entries - The entries.
- * @returns {string | null} The record, or null.
- */
-export function pendingCreationsText(entries: readonly PendingCreation[]): string | null {
-  return entries.length === 0 ? null : JSON.stringify(entries);
 }
 
 /**
@@ -195,7 +248,7 @@ export const OTHER_PENDING_CREATIONS_MAX: number = 5;
  * Function keptPendingCreations
  *
  * @description
- * The entries to store once `entry` replaces the one of its account: entries older than
+ * The entries to keep once `entry` replaces the one of its account: entries older than
  * `PENDING_CREATION_KEEP_MS` are dropped, and at most `OTHER_PENDING_CREATIONS_MAX` entries of
  * other accounts are kept, the most recently submitted. An entry of another account is otherwise
  * kept, even past the automatic retry deadline, until its own account opens the creation page.

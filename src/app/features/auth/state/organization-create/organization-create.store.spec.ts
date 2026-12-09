@@ -17,7 +17,6 @@ import type {
 } from '../../models/organization/organization.interface';
 import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
 import type { UnresolvedCreation } from '../../utils/created-organization/created-organization.util';
-import { readPendingCreations } from '../../utils/pending-creation/pending-creation.util';
 import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
 import {
   type CreationResult,
@@ -525,23 +524,9 @@ describe('OrganizationCreateStore', () => {
     it('names to the page the entry it could not delete once the organization was recorded', async () => {
       const api: Fakes = fakes();
       const store: OrganizationCreateStore = setup(api);
-      const write: (key: string, value: string) => void =
-        Storage.prototype.setItem.bind(sessionStorage);
       const remove: (key: string) => void = Storage.prototype.removeItem.bind(sessionStorage);
-      let writes: number = 0;
-      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
-        (key: string, value: string): void => {
-          if (key === 'cadenway-organization-creations') {
-            writes += 1;
-            if (writes > 1) {
-              throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
-            }
-          }
-          write(key, value);
-        },
-      );
       vi.spyOn(Storage.prototype, 'removeItem').mockImplementation((key: string): void => {
-        if (key === 'cadenway-organization-creations') {
+        if (key.startsWith('cadenway-pending-creation:')) {
           throw new DOMException('The storage is unavailable.', 'SecurityError');
         }
         remove(key);
@@ -1672,7 +1657,11 @@ describe('OrganizationCreateStore', () => {
 
       await expect(result).resolves.toEqual({ kind: 'stopped' });
       expect(api.sendCreation).not.toHaveBeenCalled();
-      expect(sessionStorage.getItem('cadenway-organization-creations')).toBeNull();
+      expect(
+        Object.keys(sessionStorage).filter((key: string) =>
+          key.startsWith('cadenway-pending-creation:'),
+        ),
+      ).toEqual([]);
       expect(sessionStorage.getItem('cadenway-organization-creation-proof')).toBeNull();
     });
 
@@ -1688,9 +1677,9 @@ describe('OrganizationCreateStore', () => {
       await expect(result).resolves.toEqual({ kind: 'stopped' });
       expect(api.sendCreation).toHaveBeenCalledOnce();
       expect(
-        readPendingCreations(sessionStorage.getItem('cadenway-organization-creations')).map(
-          (entry: PendingCreation) => entry.sendings,
-        ),
+        storage()
+          .pendingCreations()
+          .map((entry: PendingCreation) => entry.sendings),
       ).toEqual([1]);
     });
   });
@@ -1860,7 +1849,7 @@ describe('OrganizationCreateStore', () => {
       ]);
     });
 
-    it('never resends a key the gateway did not honour when its organization cannot be recorded', async () => {
+    it('never resends a key the gateway did not honour when its organization cannot be recorded: its duplicate record settles it', async () => {
       const api: Fakes = fakes();
       api.sendCreation.mockResolvedValueOnce(NO_ANSWER).mockResolvedValueOnce(created(null));
       api.enterCreated.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
@@ -1883,16 +1872,12 @@ describe('OrganizationCreateStore', () => {
       } finally {
         vi.restoreAllMocks();
       }
-      expect(
-        storage()
-          .pendingCreations()
-          .map((entry: PendingCreation) => entry.protectedByReplay),
-      ).toEqual([false]);
+      expect(storage().creationOutcomes('user-camille')).toMatchObject([
+        { key: sentKeys(api)[0], outcome: 'duplicate' },
+      ]);
+      expect(storage().pendingCreations()).toEqual([]);
 
-      await expect(setup(api).resume()).resolves.toMatchObject({
-        kind: 'uncertain',
-        unresolved: { outcome: 'unknown' },
-      });
+      await expect(setup(api).resume()).resolves.toBeNull();
       expect(api.sendCreation).toHaveBeenCalledTimes(2);
     });
 
@@ -1923,7 +1908,7 @@ describe('OrganizationCreateStore', () => {
         let writes: number = 0;
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
           (key: string, value: string): void => {
-            if (key === 'cadenway-organization-creations') {
+            if (key.startsWith('cadenway-pending-creation:')) {
               writes += 1;
               if (writes === 2 || writes === 3) {
                 throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
@@ -1967,7 +1952,7 @@ describe('OrganizationCreateStore', () => {
       let writes: number = 0;
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
         (key: string, value: string): void => {
-          if (key === 'cadenway-organization-creations') {
+          if (key.startsWith('cadenway-pending-creation:')) {
             writes += 1;
             if (writes > 1) {
               throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
@@ -2002,9 +1987,9 @@ describe('OrganizationCreateStore', () => {
       let writes: number = 0;
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
         (key: string, value: string): void => {
-          if (key === 'cadenway-organization-creations') writes += 1;
+          if (key.startsWith('cadenway-pending-creation:')) writes += 1;
           if (
-            (key === 'cadenway-organization-creations' && writes > 1) ||
+            (key.startsWith('cadenway-pending-creation:') && writes > 1) ||
             key === 'cadenway-creation-outcomes'
           ) {
             throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
@@ -2029,6 +2014,103 @@ describe('OrganizationCreateStore', () => {
       expect(api.sendCreation).toHaveBeenCalledOnce();
     });
 
+    it('settles, never sent again after a reload, an entry it could not remove once its unknown outcome got stored, and leaves another account entry as it was', async () => {
+      const hugo: PendingCreation = pendingEntry({
+        key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c2e',
+        accountId: 'user-hugo',
+      });
+      storage().keepPendingCreation(hugo);
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(refusal(503, 'upstream.unavailable', null, 600));
+      const store: OrganizationCreateStore = setup(api);
+      const write: (key: string, value: string) => void =
+        Storage.prototype.setItem.bind(sessionStorage);
+      const remove: (key: string) => void = Storage.prototype.removeItem.bind(sessionStorage);
+      let writes: number = 0;
+      let outcomeWrites: number = 0;
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+        (key: string, value: string): void => {
+          if (key.startsWith('cadenway-pending-creation:')) writes += 1;
+          if (key === 'cadenway-creation-outcomes') outcomeWrites += 1;
+          if (
+            (key.startsWith('cadenway-pending-creation:') && writes > 1) ||
+            (key === 'cadenway-creation-outcomes' && outcomeWrites === 1)
+          ) {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          }
+          write(key, value);
+        },
+      );
+      vi.spyOn(Storage.prototype, 'removeItem').mockImplementation((key: string): void => {
+        if (key.startsWith('cadenway-pending-creation:')) {
+          throw new DOMException('The storage is unavailable.', 'SecurityError');
+        }
+        remove(key);
+      });
+
+      try {
+        await expect(store.create(draft)).resolves.toMatchObject({
+          kind: 'uncertain',
+          unresolved: { outcome: 'unknown', accountId: 'user-camille' },
+        });
+        expect(
+          sessionStorage.getItem(`cadenway-pending-creation:${sentKeys(api)[0]}`),
+        ).not.toBeNull();
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(outcomeWrites).toBe(2);
+      expect(storage().creationOutcomes('user-camille')).toMatchObject([
+        { key: sentKeys(api)[0], outcome: 'unknown' },
+      ]);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await expect(setup(api).resume()).resolves.toBeNull();
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(sessionStorage.getItem(`cadenway-pending-creation:${sentKeys(api)[0]}`)).toBeNull();
+      expect(storage().pendingCreations()).toEqual([hugo]);
+    });
+
+    it('never sends an entry its admission finds settled by an outcome record', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      const entry: PendingCreation = pendingEntry();
+      storage().keepPendingCreation(entry);
+      storage().keepCreationOutcome({
+        key: entry.key,
+        accountId: 'user-camille',
+        name: 'Atelier Nord',
+        outcome: 'unknown',
+      });
+
+      await expect(store.resume()).resolves.toBeNull();
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('ends, without sending it again, an entry whose outcome got recorded during its wait', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(NO_ANSWER);
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      storage().keepCreationOutcome({
+        key: sentKeys(api)[0] ?? '',
+        accountId: 'user-camille',
+        name: 'Atelier Nord',
+        outcome: 'unknown',
+      });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await expect(result).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { key: sentKeys(api)[0], outcome: 'unknown' },
+      });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
     it('records the unknown outcome in the space the removed entry freed', async () => {
       const api: Fakes = fakes();
       api.sendCreation.mockResolvedValue(refusal(503, 'upstream.unavailable', null, 600));
@@ -2039,10 +2121,10 @@ describe('OrganizationCreateStore', () => {
       let outcomeWrites: number = 0;
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
         (key: string, value: string): void => {
-          if (key === 'cadenway-organization-creations') writes += 1;
+          if (key.startsWith('cadenway-pending-creation:')) writes += 1;
           if (key === 'cadenway-creation-outcomes') outcomeWrites += 1;
           if (
-            (key === 'cadenway-organization-creations' && writes > 1) ||
+            (key.startsWith('cadenway-pending-creation:') && writes > 1) ||
             (key === 'cadenway-creation-outcomes' && outcomeWrites === 1)
           ) {
             throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
@@ -2072,7 +2154,7 @@ describe('OrganizationCreateStore', () => {
       let writes: number = 0;
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
         (key: string, value: string): void => {
-          if (key === 'cadenway-organization-creations') {
+          if (key.startsWith('cadenway-pending-creation:')) {
             writes += 1;
             if (writes === 2) {
               throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');

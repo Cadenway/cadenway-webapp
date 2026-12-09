@@ -256,19 +256,29 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organization-create.storage-unavailable`, a resend ends with the unknown outcome. The logo
   chosen on the page stays in the running store's memory for its key, so a resend on the same page
   still uploads it; only a creation resumed after a reload has no file. `OrganizationCreateStore` keeps one
-  pending entry per account in the tab's `sessionStorage` (`cadenway-organization-creations`,
-  `AuthStorageService`): the key, the body
+  pending entry per account in the tab's `sessionStorage`, each entry under its own key
+  (`cadenway-pending-creation:<Idempotency-Key>`, `AuthStorageService`): the key, the body
   exactly as sent, the first submission instant, the submitting account id, the number of
   sendings, whether replay protection was proven, the instant before which it is not sent again,
   the next fallback pause, whether a logo was chosen (never the file) and whether the key replaced
-  one refused with `user.not-synchronized`. The visit of another account never deletes an entry,
+  one refused with `user.not-synchronized`. Writing an entry rewrites no other one, and deleting it
+  removes its own key, which frees space and needs no write, so no failure of one entry's update or
+  removal touches another entry. Once a renewed key is kept, the refused entry of the same account
+  goes by its own key; while it cannot, the most recently submitted entry of the account is its
+  current one. The shared list the previous version kept (`cadenway-organization-creations`)
+  moves when read: each readable entry to its own key, read back (one already there keeps the newer
+  copy, an incomplete one is dropped), and the list is removed only once every entry moved; until
+  then the entries not moved keep reading from it. An entry whose key has an outcome record for its
+  account (`cadenway-creation-outcomes`) is settled: it reads as gone, its own key is removed, and
+  neither a resume nor the admission ever sends it again. The visit of another account never deletes an entry,
   even past its deadline: an entry is ended with the unknown outcome only once the read under the
   lock names its own account (a failed read is retried, another account holds it unsent), so its
   own account gets that outcome when it opens the page. The
-  record stays bounded (`keptPendingCreations`): entries older than 24 hours, past any replay
+  entries stay bounded (`keptPendingCreations`): entries older than 24 hours, past any replay
   record of the server, are dropped, and at most five entries of other accounts are kept, the
-  oldest going first; an evicted entry sent at least once is first recorded as an `unknown` outcome
-  for its account (`evictedPendingCreations`), and stays when that record cannot be kept. Once created, `OrganizationApi.enterCreated` reads `GET /v1/me` again under
+  oldest going first, each evicted entry removed by its own key; one sent at least once is first
+  recorded as an `unknown` outcome for its account (`evictedPendingCreations`), and stays when
+  that record cannot be kept. Once created, `OrganizationApi.enterCreated` reads `GET /v1/me` again under
   its own exclusive session lock before moving the session: when another account signed in
   meanwhile, the session is left as it is, nothing is shown to that account, and the organization
   is kept for the chooser of the creating account (`cadenway-created-organization:<accountId>`).
@@ -325,12 +335,14 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   reload or a later visit still shows it; another account never sees it. It is forgotten only when
   the person dismisses it (or the tab's bound drops the oldest record): an organization of the same
   name in the list resolves nothing, since it may be another one or the duplicate. It does not
-  expire. When the `duplicate` record cannot be kept, the entry, never proven honoured, stays even
+  expire. When the `duplicate` record is kept but the created organization's is not, the entry kept
+  beside it is settled by that record, never sent again. When the `duplicate` record cannot be kept, the entry, never proven honoured, stays even
   once the session moved to the organization; the chooser
   (`AuthStorageService.settleUnresolvedCreation`) and the creation page both end such an entry of
   the confirmed account with the `unknown` outcome, recorded and read back before the entry goes,
   without sending it again; when that record cannot be kept either, the chooser still warns from the
-  entry, and its dismissal drops the entry.
+  entry. Dismissing a warning removes the entry of its key first (a warning always ends it), then
+  its record; while the entry cannot be removed, the record stays, so the entry stays settled.
   `422 idempotency.key-expired` and `429 organization.keyed-creation-limit-reached` on the first
   sending show `auth.organization-create.clock-wrong` and `auth.organization-create.creation-limit`.
   Temporary conditions keep the entry and resend the same key and stored body, never a body
@@ -352,10 +364,12 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   then replaces it, read back. When that write fails, it is tried once more; if it still fails and
   the stored fallback pause is shorter than the pause asked for (a long `Retry-After`), the creation
   ends with the unknown outcome and is never sent again: an entry whose real deadline could not be
-  stored never stays resumable. Its outcome is recorded first (read back); when that fails, the entry
-  is removed (a removal frees space; read back), then the record is tried once more in the freed
-  space; when that still fails, only this tab knows, through the warning handed to the chooser in the
-  navigation's state. Otherwise this page
+  stored never stays resumable. Its outcome is recorded (read back), then its own key is removed
+  (read back); when the first record failed, it is tried once more after the removal, which frees
+  space. Either one is enough across a reload: a removed entry is gone, and one whose key has an
+  outcome record is settled. The warning always goes to the chooser in the navigation's state, so
+  this tab tells it even when nothing could be stored; a storage that refuses both the record and
+  the removal is practically disabled, and nothing is readable across a reload either. Otherwise this page
   keeps following the pause in its memory, and a page opened later (a reload) waits that fallback
   pause before its first resend: a resumed entry is resent at once only when its stored pause proves
   it is due. An explicit

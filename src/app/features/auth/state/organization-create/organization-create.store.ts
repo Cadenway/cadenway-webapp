@@ -740,10 +740,14 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         };
 
         // Ends an entry whose real deadline could not be stored: it never stays resumable with the
-        // shorter one. Its unknown outcome is recorded first (read back); when that fails, the
-        // entry is removed (a removal frees space), then the record is tried once more in the
-        // freed space. When that still fails, only this tab knows: the result hands the warning
-        // to the chooser in the navigation's state, never stored.
+        // shorter one. Its unknown outcome is recorded (read back), then its own key is removed
+        // (read back; a removal frees space and needs no write); when the first record failed, it
+        // is tried once more after the removal. Either one is enough across a reload: a removed
+        // entry is gone, and an entry whose key has an outcome record is settled, never sent
+        // again. The result always carries the warning, handed to the chooser in the navigation's
+        // state, so this tab tells it even when nothing could be stored. When the tab's storage
+        // refuses even the removal and the record, it is practically disabled: nothing is
+        // readable across a reload either.
         const endUndated: (entry: PendingCreation) => CreationResult = (
           entry: PendingCreation,
         ): CreationResult => {
@@ -753,10 +757,9 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             name: entry.body.name,
             outcome: 'unknown',
           };
-          if (!recordUnresolved(unresolved) && storage.forgetPendingCreation(entry.key)) {
-            recordUnresolved(unresolved);
-          }
+          const recorded: boolean = recordUnresolved(unresolved);
           storage.forgetPendingCreation(entry.key);
+          if (!recorded) recordUnresolved(unresolved);
           runtime.logos.delete(entry.key);
           return { kind: 'uncertain', unresolved };
         };
@@ -938,6 +941,24 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             } else {
               return { kind: 'hold', note: { kind: 'nothing' } };
             }
+          }
+          // An entry whose key has an outcome record ended already (its deletion may have failed):
+          // it is settled, removed by its own key, and never sent again.
+          const settled: UnresolvedCreation | undefined = storage
+            .creationOutcomes(entry.accountId)
+            .find((record: UnresolvedCreation) => record.key === entry.key);
+          if (settled !== undefined) {
+            const { key, accountId, name, outcome }: UnresolvedCreation = settled;
+            return {
+              kind: 'hold',
+              note: {
+                kind: 'ended',
+                result: end(entry, {
+                  kind: 'uncertain',
+                  unresolved: { key, accountId, name, outcome },
+                }),
+              },
+            };
           }
           if (exhausted(entry, now)) {
             return {

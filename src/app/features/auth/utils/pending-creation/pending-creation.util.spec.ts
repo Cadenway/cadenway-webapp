@@ -7,8 +7,10 @@ import {
   keptPendingCreations,
   OTHER_PENDING_CREATIONS_MAX,
   PENDING_CREATION_KEEP_MS,
-  pendingCreationsText,
+  currentPendingCreations,
+  pendingCreationText,
   readCreationProof,
+  readPendingCreation,
   readPendingCreations,
 } from './pending-creation.util';
 
@@ -39,9 +41,25 @@ const entry: PendingCreation = {
 };
 
 describe('pending creation storage', () => {
-  it('reads back what it stores, and removes the record once empty', () => {
-    expect(readPendingCreations(pendingCreationsText([entry]))).toEqual([entry]);
-    expect(pendingCreationsText([])).toBeNull();
+  it('reads back what it stores under the entry key, and the list of the previous version', () => {
+    expect(readPendingCreation(pendingCreationText(entry))).toEqual(entry);
+    expect(readPendingCreation(null)).toBeNull();
+    expect(readPendingCreation('{')).toBeNull();
+    expect(readPendingCreation(JSON.stringify({ ...entry, key: '' }))).toBeNull();
+    expect(readPendingCreations(JSON.stringify([entry]))).toEqual([entry]);
+  });
+
+  it('reads one entry per account, the most recently submitted', () => {
+    const renewed: PendingCreation = {
+      ...entry,
+      key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c2e',
+      submittedAt: entry.submittedAt + 1,
+    };
+    const other: PendingCreation = { ...entry, key: 'key-noah', accountId: 'user-noah' };
+    expect(currentPendingCreations([renewed, entry, other])).toEqual([renewed, other]);
+    expect(currentPendingCreations([entry, { ...entry, key: `${entry.key}0` }])).toEqual([
+      { ...entry, key: `${entry.key}0` },
+    ]);
   });
 
   it('keeps a body without invitations as it was sent', () => {
@@ -50,7 +68,7 @@ describe('pending creation storage', () => {
       teamSize: '1-5',
       primaryUse: 'other',
     };
-    expect(readPendingCreations(pendingCreationsText([{ ...entry, body }]))).toEqual([
+    expect(readPendingCreations(JSON.stringify([{ ...entry, body }]))).toEqual([
       { ...entry, body },
     ]);
   });

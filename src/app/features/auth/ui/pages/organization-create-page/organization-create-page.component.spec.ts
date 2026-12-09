@@ -903,10 +903,7 @@ describe('OrganizationCreatePage', () => {
   it('forgets the pending entry kept for an unrecorded organization only once the navigation happened', async () => {
     for (const navigated of [false, true]) {
       TestBed.resetTestingModule();
-      sessionStorage.setItem(
-        'cadenway-organization-creations',
-        JSON.stringify([{ key: 'key-unrecorded' }]),
-      );
+      sessionStorage.setItem('cadenway-pending-creation:key-unrecorded', '{}');
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
         {
           kind: 'opened',
