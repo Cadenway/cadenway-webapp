@@ -11,7 +11,6 @@ import {
   pendingCreationText,
   readCreationProof,
   readPendingCreation,
-  readPendingCreations,
 } from './pending-creation.util';
 
 /**
@@ -41,12 +40,8 @@ const entry: PendingCreation = {
 };
 
 describe('pending creation storage', () => {
-  it('reads back what it stores under the entry key, and the list of the previous version', () => {
+  it('reads back what it stores under the entry key', () => {
     expect(readPendingCreation(pendingCreationText(entry))).toEqual(entry);
-    expect(readPendingCreation(null)).toBeNull();
-    expect(readPendingCreation('{')).toBeNull();
-    expect(readPendingCreation(JSON.stringify({ ...entry, key: '' }))).toBeNull();
-    expect(readPendingCreations(JSON.stringify([entry]))).toEqual([entry]);
   });
 
   it('reads one entry per account, the most recently submitted', () => {
@@ -68,27 +63,25 @@ describe('pending creation storage', () => {
       teamSize: '1-5',
       primaryUse: 'other',
     };
-    expect(readPendingCreations(JSON.stringify([{ ...entry, body }]))).toEqual([
-      { ...entry, body },
-    ]);
+    expect(readPendingCreation(pendingCreationText({ ...entry, body }))).toEqual({
+      ...entry,
+      body,
+    });
   });
 
   it('leaves out unreadable records and incomplete entries', () => {
-    expect(readPendingCreations(null)).toEqual([]);
-    expect(readPendingCreations('{')).toEqual([]);
-    expect(readPendingCreations(JSON.stringify(entry))).toEqual([]);
-    expect(
-      readPendingCreations(
-        JSON.stringify([
-          { ...entry, key: '' },
-          { ...entry, body: { ...entry.body, teamSize: '7' } },
-          { ...entry, body: { ...entry.body, inviteEmails: [3] } },
-          { ...entry, submittedAt: -1 },
-          { ...entry, fallbackPauseMs: 'soon' },
-          entry,
-        ]),
-      ),
-    ).toEqual([entry]);
+    expect(readPendingCreation(null)).toBeNull();
+    expect(readPendingCreation('{')).toBeNull();
+    expect(readPendingCreation(JSON.stringify([entry]))).toBeNull();
+    for (const incomplete of [
+      { ...entry, key: '' },
+      { ...entry, body: { ...entry.body, teamSize: '7' } },
+      { ...entry, body: { ...entry.body, inviteEmails: [3] } },
+      { ...entry, submittedAt: -1 },
+      { ...entry, fallbackPauseMs: 'soon' },
+    ]) {
+      expect(readPendingCreation(JSON.stringify(incomplete))).toBeNull();
+    }
   });
 
   it('keeps the entries of other accounts, bounded in number and age', () => {

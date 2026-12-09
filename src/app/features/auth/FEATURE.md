@@ -263,14 +263,15 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   the next fallback pause, whether a logo was chosen (never the file) and whether the key replaced
   one refused with `user.not-synchronized`. Writing an entry rewrites no other one, and deleting it
   removes its own key, which frees space and needs no write, so no failure of one entry's update or
-  removal touches another entry. Once a renewed key is kept, the refused entry of the same account
-  goes by its own key; while it cannot, the most recently submitted entry of the account is its
-  current one. The shared list the previous version kept (`cadenway-organization-creations`)
-  moves when read: each readable entry to its own key, read back (one already there keeps the newer
-  copy, an incomplete one is dropped), and the list is removed only once every entry moved; until
-  then the entries not moved keep reading from it. An entry whose key has an outcome record for its
-  account (`cadenway-creation-outcomes`) is settled: it reads as gone, its own key is removed, and
-  neither a resume nor the admission ever sends it again. The visit of another account never deletes an entry,
+  removal touches another entry. A renewed key counts as kept only once every refused entry of its
+  account is removed by its own key and read back as gone: until then it is never sent, and the
+  creation ends with `auth.organization-create.storage-unavailable`, nothing sent, the draft kept
+  (the most recently submitted entry of an account is its current one meanwhile). The shared list
+  an unreleased development build kept (`cadenway-organization-creations`) is removed when read,
+  never migrated. An entry whose key has a settling outcome record for its account
+  (`cadenway-creation-outcomes`, `creationOutcomeSettles`) reads as gone, its own key is removed,
+  and neither a resume nor the admission ever sends it again: every outcome settles, but a
+  `duplicate` one only when it carries the created organization. The visit of another account never deletes an entry,
   even past its deadline: an entry is ended with the unknown outcome only once the read under the
   lock names its own account (a failed read is retried, another account holds it unsent), so its
   own account gets that outcome when it opens the page. The
@@ -322,7 +323,8 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organizations.creation-may-exist` or `auth.organizations.creation-unknown`, so the person
   checks the list before submitting again with a new key. The store first writes an unresolved
   outcome record (`cadenway-creation-outcomes`, one record per creation key: key, account id,
-  organization name, outcome, time; an account may have several; the tab keeps the 20 most recent
+  organization name, outcome, time, and for a `duplicate` the created organization's id, slug and
+  chooser row fields; an account may have several; the tab keeps the 20 most recent
   of every account together, `CREATION_OUTCOMES_MAX`, the oldest going first) and reads it back,
   and only then deletes the entry; when the record cannot be kept the entry stays, so the next
   visit of its account ends it again. A `201` without
@@ -335,8 +337,10 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   reload or a later visit still shows it; another account never sees it. It is forgotten only when
   the person dismisses it (or the tab's bound drops the oldest record): an organization of the same
   name in the list resolves nothing, since it may be another one or the duplicate. It does not
-  expire. When the `duplicate` record is kept but the created organization's is not, the entry kept
-  beside it is settled by that record, never sent again. When the `duplicate` record cannot be kept, the entry, never proven honoured, stays even
+  expire. When the `duplicate` record (with its organization, read back) is kept but the created
+  organization's record is not, the entry kept beside it is settled by that record, never sent
+  again, and the chooser offers that organization from it the way it offers a recovery record
+  (the most recent one within the recovery's 24 hours, while the list does not show it). When the `duplicate` record cannot be kept, the entry, never proven honoured, stays even
   once the session moved to the organization; the chooser
   (`AuthStorageService.settleUnresolvedCreation`) and the creation page both end such an entry of
   the confirmed account with the `unknown` outcome, recorded and read back before the entry goes,
@@ -360,19 +364,20 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   form stays pending and the read runs again while the page lives (after 2 s, shown as
   `auth.organization-create.retrying`, or every 30 s after a `401`, shown as the sign-in state).
   Every entry is stored before its sending with
-  the fallback pause already set (its next fallback pause, else 30 s); the pause an answer asks for
-  then replaces it, read back. When that write fails, it is tried once more; if it still fails and
-  the stored fallback pause is shorter than the pause asked for (a long `Retry-After`), the creation
-  ends with the unknown outcome and is never sent again: an entry whose real deadline could not be
-  stored never stays resumable. Its outcome is recorded (read back), then its own key is removed
-  (read back); when the first record failed, it is tried once more after the removal, which frees
-  space. Either one is enough across a reload: a removed entry is gone, and one whose key has an
-  outcome record is settled. The warning always goes to the chooser in the navigation's state, so
-  this tab tells it even when nothing could be stored; a storage that refuses both the record and
-  the removal is practically disabled, and nothing is readable across a reload either. Otherwise this page
-  keeps following the pause in its memory, and a page opened later (a reload) waits that fallback
-  pause before its first resend: a resumed entry is resent at once only when its stored pause proves
-  it is due. An explicit
+  the longest fallback pause already set (5 minutes from the sending, `FALLBACK_PAUSE_MAX_MS`, the
+  contract's ceiling); the pause an answer asks for then replaces it, read back, and a reload follows
+  that confirmed pause. When that write fails, it is tried once more; if it still fails and the
+  stored pause is shorter than the pause asked for (a long `Retry-After`), the creation ends with the
+  unknown outcome, never sent again, once that outcome is recorded (two attempts, read back): only
+  then its own key is removed, and when that removal fails the record settles it. Decision: when the
+  storage refuses both the longer pause and the outcome record, the entry stays, the last durable
+  evidence of its key, since preventing a silent duplicate takes priority over honouring a long
+  `Retry-After` across a reload; this page follows the pause in its memory, and a reload resends
+  the same key no earlier than 5 minutes after its sending, which the server replays or answers as in
+  progress, never as a second organization. Otherwise this page keeps following the pause in its
+  memory, and a page opened later (a reload) waits the stored pause (5 minutes from the sending,
+  unless an answer's shorter pause was stored since) before its first resend: a resumed entry is
+  resent at once only when its stored pause proves it is due. An explicit
   sign-out settles only the entry of the account whose session closed (see the chooser above); a
   creation paused during the header's sign-out sends nothing until it
   settles, and the sign-out waits for a sending under way to release the session lock. Rollout: this ships only after the gateway that honours the key

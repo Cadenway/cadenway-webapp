@@ -200,30 +200,6 @@ export function currentPendingCreations(entries: readonly PendingCreation[]): Pe
 }
 
 /**
- * Function readPendingCreations
- *
- * @description
- * The entries of the shared list the previous version kept under one key, which the tab migrates
- * to one key per entry. A missing or unreadable record reads as none, and an incomplete entry is
- * left out.
- *
- * @param {string | null} text - The stored record.
- * @returns {PendingCreation[]} The entries.
- */
-export function readPendingCreations(text: string | null): PendingCreation[] {
-  if (text === null) return [];
-  try {
-    const value: unknown = JSON.parse(text);
-    if (!Array.isArray(value)) return [];
-    return value
-      .map(pendingCreation)
-      .filter((entry: PendingCreation | null): entry is PendingCreation => entry !== null);
-  } catch {
-    return [];
-  }
-}
-
-/**
  * Constant PENDING_CREATION_KEEP_MS
  *
  * @description

@@ -6,6 +6,7 @@ import type {
   PendingCreation,
 } from '../../models/organization-creation/organization-creation.interface';
 import {
+  creationOutcomeSettles,
   creationOutcomesText,
   keptCreationOutcomes,
   keptLostLogosText,
@@ -22,7 +23,6 @@ import {
   pendingCreationText,
   readCreationProof,
   readPendingCreation,
-  readPendingCreations,
 } from '../../utils/pending-creation/pending-creation.util';
 
 /**
@@ -116,8 +116,8 @@ const PENDING_CREATION_KEY: string = 'cadenway-pending-creation';
  * Constant SHARED_PENDING_CREATIONS_KEY
  *
  * @description
- * `sessionStorage` key of the list in which the previous version kept every pending creation; each
- * of its entries moves to its own key when read (see `migratePendingCreations`).
+ * `sessionStorage` key of the shared list an unreleased development build kept every pending
+ * creation in; it is removed when read, never migrated.
  *
  * @type {string}
  */
@@ -355,7 +355,9 @@ export class AuthStorageService {
         stored.key === record.key &&
         stored.accountId === record.accountId &&
         stored.name === record.name &&
-        stored.outcome === record.outcome,
+        stored.outcome === record.outcome &&
+        stored.organization?.id === record.organization?.id &&
+        stored.organization?.slug === record.organization?.slug,
     );
   }
 
@@ -381,9 +383,9 @@ export class AuthStorageService {
    *
    * @description
    * The keyed organization creations of the tab whose outcome is not known yet, at most one per
-   * account (`currentPendingCreations`). Entries the previous version kept in one list move to their
-   * own keys first. An entry whose key has a durable outcome record is settled: it reads as gone, and
-   * its own key is removed (see `storedPendingCreations`), so it is never sent again.
+   * account (`currentPendingCreations`). An entry whose key has a settling outcome record
+   * (`creationOutcomeSettles`) reads as gone, and its own key is removed (see
+   * `storedPendingCreations`), so it is never sent again.
    *
    * @returns {PendingCreation[]} The entries.
    */
@@ -401,11 +403,13 @@ export class AuthStorageService {
    * (`keptPendingCreations`): entries of other accounts older than 24 hours, or beyond the five
    * most recent, are evicted first, each removed by its own key, and one sent at least once only
    * once an `unknown` outcome is recorded for its account (it stays otherwise). Once the entry is
-   * kept, an earlier entry of its account under another key (a key renewed after a refusal) is
-   * removed by its own key.
+   * kept, every earlier entry of its account under another key (a key renewed after a refusal) is
+   * removed by its own key, read back: the entry counts as kept only once it is its account's only
+   * one, so a renewed key is never sent while the refused one could still be resumed.
    *
    * @param {PendingCreation} entry - The entry.
-   * @returns {boolean} Whether the tab's storage now holds the entry as given.
+   * @returns {boolean} Whether the tab's storage now holds the entry as given, as its account's only
+   * entry.
    */
   public keepPendingCreation(entry: PendingCreation): boolean {
     const stored: PendingCreation[] = this.pendingCreations();
@@ -424,12 +428,13 @@ export class AuthStorageService {
     ) {
       return false;
     }
-    for (const superseded of this.storedPendingCreations()) {
-      if (superseded.accountId === entry.accountId && superseded.key !== entry.key) {
-        this.forgetPendingCreation(superseded.key);
-      }
-    }
-    return true;
+    return this.storedPendingCreations()
+      .filter(
+        (superseded: PendingCreation) =>
+          superseded.accountId === entry.accountId && superseded.key !== entry.key,
+      )
+      .map((superseded: PendingCreation): boolean => this.forgetPendingCreation(superseded.key))
+      .every((removed: boolean) => removed);
   }
 
   /**
@@ -437,22 +442,15 @@ export class AuthStorageService {
    *
    * @description
    * Deletes the entry of a key once its outcome is known or can no longer be learnt: its own key is
-   * removed, which frees space and needs no write, and no other entry is touched. An entry still in
-   * the previous version's shared list goes with that list, once every other entry of it has moved
-   * to its own key. The deletion is read back.
+   * removed, which frees space and needs no write, and no other entry is touched. The deletion is
+   * read back.
    *
    * @param {string} key - The entry's `Idempotency-Key`.
    * @returns {boolean} Whether the entry is gone.
    */
   public forgetPendingCreation(key: string): boolean {
     this.set(pendingCreationKey(key), null);
-    if (this.sharedPendingCreations().some((stored: PendingCreation) => stored.key === key)) {
-      this.migratePendingCreations(key);
-    }
-    return (
-      this.get(pendingCreationKey(key)) === null &&
-      !this.sharedPendingCreations().some((stored: PendingCreation) => stored.key === key)
-    );
+    return this.get(pendingCreationKey(key)) === null;
   }
 
   /**
@@ -563,20 +561,25 @@ export class AuthStorageService {
    * Method storedPendingCreations
    *
    * @description
-   * Every entry the tab keeps, several per account when a superseded one could not be removed:
-   * those under their own keys, then those of the previous version's shared list not moved yet. An
-   * entry whose key has an outcome record for its account is settled: its own key is removed and it
-   * is left out. An unreadable value, or one stored under another entry's key, is removed.
+   * Every entry the tab keeps under its own key, several per account when a superseded one could
+   * not be removed. An entry whose key has a settling outcome record for its account
+   * (`creationOutcomeSettles`) is removed by its own key and left out. An unreadable value, or one
+   * stored under another entry's key, is removed. The shared list of an unreleased development
+   * build is removed, unread.
    *
    * @returns {PendingCreation[]} The entries.
    */
   private storedPendingCreations(): PendingCreation[] {
-    this.migratePendingCreations(null);
+    if (this.get(SHARED_PENDING_CREATIONS_KEY) !== null) {
+      this.set(SHARED_PENDING_CREATIONS_KEY, null);
+    }
     const outcomes: StoredCreationOutcome[] = this.allCreationOutcomes();
     const resolved: (entry: PendingCreation) => boolean = (entry: PendingCreation): boolean =>
       outcomes.some(
         (record: StoredCreationOutcome) =>
-          record.key === entry.key && record.accountId === entry.accountId,
+          record.key === entry.key &&
+          record.accountId === entry.accountId &&
+          creationOutcomeSettles(record),
       );
     const entries: PendingCreation[] = [];
     for (const key of this.keys(`${PENDING_CREATION_KEY}:`)) {
@@ -587,47 +590,7 @@ export class AuthStorageService {
         entries.push(entry);
       }
     }
-    const unmoved: PendingCreation[] = this.sharedPendingCreations().filter(
-      (shared: PendingCreation) =>
-        !resolved(shared) && !entries.some((own: PendingCreation) => own.key === shared.key),
-    );
-    return [...entries, ...unmoved];
-  }
-
-  /**
-   * Method sharedPendingCreations
-   *
-   * @description
-   * The entries of the previous version's shared list still stored.
-   *
-   * @returns {PendingCreation[]} The entries.
-   */
-  private sharedPendingCreations(): PendingCreation[] {
-    return readPendingCreations(this.get(SHARED_PENDING_CREATIONS_KEY));
-  }
-
-  /**
-   * Method migratePendingCreations
-   *
-   * @description
-   * Moves each readable entry of the previous version's shared list to its own key, read back; an
-   * entry already under its own key keeps that newer copy, and an incomplete one is dropped. The
-   * list is removed only once every entry it holds (but `skipped`) has moved; otherwise it stays for
-   * the next read, and its entries not moved keep reading from it.
-   *
-   * @param {string | null} skipped - The key of an entry being deleted, never moved, or null.
-   */
-  private migratePendingCreations(skipped: string | null): void {
-    if (this.get(SHARED_PENDING_CREATIONS_KEY) === null) return;
-    const moved: boolean = this.sharedPendingCreations()
-      .filter((entry: PendingCreation) => entry.key !== skipped)
-      .every((entry: PendingCreation): boolean => {
-        const own: string = pendingCreationKey(entry.key);
-        if (readPendingCreation(this.get(own)) !== null) return true;
-        this.set(own, pendingCreationText(entry));
-        return this.get(own) === pendingCreationText(entry);
-      });
-    if (moved) this.set(SHARED_PENDING_CREATIONS_KEY, null);
+    return entries;
   }
 
   /**

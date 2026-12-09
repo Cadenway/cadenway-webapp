@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { PendingCreation } from '../../models/organization-creation/organization-creation.interface';
+import type { OrganizationChoice } from '../../models/organization/organization.interface';
 import { CREATION_OUTCOMES_MAX } from '../../utils/created-organization/created-organization.util';
 import { AuthStorageService } from './auth-storage.service';
 
@@ -314,7 +315,7 @@ describe('AuthStorageService', () => {
     it('keeps an evicted creation sent at least once when its outcome cannot be recorded', () => {
       const storage: AuthStorageService = TestBed.inject(AuthStorageService);
       const expired: PendingCreation = pending('user-expired', 1, 25 * 3_600_000);
-      sessionStorage.setItem('cadenway-organization-creations', JSON.stringify([expired]));
+      sessionStorage.setItem(`cadenway-pending-creation:${expired.key}`, JSON.stringify(expired));
       refuse('cadenway-creation-outcomes');
 
       expect(storage.keepPendingCreation(pending('user-camille', 0))).toBe(true);
@@ -415,45 +416,55 @@ describe('AuthStorageService', () => {
       expect(sessionStorage.getItem(`cadenway-pending-creation:${entry.key}`)).toBeNull();
     });
 
-    it('moves the entries of the previous version list to their own keys, then removes the list', () => {
+    it('removes, unread, the shared list of an unreleased development build', () => {
       const storage: AuthStorageService = TestBed.inject(AuthStorageService);
-      const camille: PendingCreation = pending('user-camille', 1);
-      const noah: PendingCreation = pending('user-noah', 0);
       sessionStorage.setItem(
         'cadenway-organization-creations',
-        JSON.stringify([camille, { ...noah, key: '' }, noah]),
+        JSON.stringify([pending('user-camille', 1)]),
       );
 
-      expect(
-        storage
-          .pendingCreations()
-          .map((entry: PendingCreation) => entry.key)
-          .sort(),
-      ).toEqual([camille.key, noah.key].sort());
+      expect(storage.pendingCreations()).toEqual([]);
       expect(sessionStorage.getItem('cadenway-organization-creations')).toBeNull();
-      expect(sessionStorage.getItem(`cadenway-pending-creation:${camille.key}`)).not.toBeNull();
-      expect(sessionStorage.getItem(`cadenway-pending-creation:${noah.key}`)).not.toBeNull();
     });
 
-    it('keeps the previous version list until every entry moved, reading the entries not moved from it', () => {
+    it('settles an entry beside a duplicate record only when that record carries the organization', () => {
       const storage: AuthStorageService = TestBed.inject(AuthStorageService);
-      const camille: PendingCreation = pending('user-camille', 1);
-      const noah: PendingCreation = pending('user-noah', 1);
-      const list: string = JSON.stringify([camille, noah]);
-      sessionStorage.setItem('cadenway-organization-creations', list);
-      refuse(`cadenway-pending-creation:${noah.key}`);
+      const entry: PendingCreation = pending('user-camille', 2);
+      storage.keepPendingCreation(entry);
+      sessionStorage.setItem(
+        'cadenway-creation-outcomes',
+        JSON.stringify([
+          {
+            key: entry.key,
+            accountId: 'user-camille',
+            name: 'Studio user-camille',
+            outcome: 'duplicate',
+            createdAt: Date.now(),
+          },
+        ]),
+      );
+      expect(storage.pendingCreations()).toEqual([entry]);
 
+      const organization: OrganizationChoice = {
+        id: 'org-studio',
+        name: 'Studio user-camille',
+        slug: 'studio',
+        role: 'owner',
+        memberCount: 1,
+        plan: 'free',
+        deletion: null,
+      };
       expect(
-        storage
-          .pendingCreations()
-          .map((entry: PendingCreation) => entry.key)
-          .sort(),
-      ).toEqual([camille.key, noah.key].sort());
-      expect(sessionStorage.getItem('cadenway-organization-creations')).toBe(list);
-
-      expect(storage.forgetPendingCreation(noah.key)).toBe(true);
-      expect(sessionStorage.getItem('cadenway-organization-creations')).toBeNull();
-      expect(storage.pendingCreations()).toEqual([camille]);
+        storage.keepCreationOutcome({
+          key: entry.key,
+          accountId: 'user-camille',
+          name: 'Studio user-camille',
+          outcome: 'duplicate',
+          organization,
+        }),
+      ).toBe(true);
+      expect(storage.creationOutcomes('user-camille')).toMatchObject([{ organization }]);
+      expect(storage.pendingCreations()).toEqual([]);
     });
   });
 });

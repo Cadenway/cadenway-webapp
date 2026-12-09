@@ -28,11 +28,14 @@ import type {
   ReceivedInvitation,
 } from '../../models/organization/organization.interface';
 import {
+  CREATED_ORGANIZATION_LIFETIME_MS,
   type CreatedOrganizationRecovery,
   type LostLogo,
   readStoredCreatedOrganization,
+  type StoredCreationOutcome,
   type StoredForAccount,
   type UnresolvedCreation,
+  unresolvedCreation,
 } from '../../utils/created-organization/created-organization.util';
 
 /**
@@ -621,14 +624,27 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           const lostLogos: LostLogo[] = store._storage.lostLogos(accountId);
           const settled: UnresolvedCreation | null =
             store._storage.settleUnresolvedCreation(accountId);
-          const outcomes: UnresolvedCreation[] = store._storage
-            .creationOutcomes(accountId)
-            .map(({ key, name, outcome }: UnresolvedCreation): UnresolvedCreation => ({
-              key,
-              accountId,
-              name,
-              outcome,
-            }));
+          const records: StoredCreationOutcome[] = store._storage.creationOutcomes(accountId);
+          const outcomes: UnresolvedCreation[] = records.map(unresolvedCreation);
+          // A `duplicate` record carries the organization its creation answered: when no recovery
+          // record names one (it could not be kept), the most recent such organization, within
+          // the recovery's lifetime, is offered the same way.
+          const now: number = Date.now();
+          const duplicated: OrganizationChoice | null =
+            [
+              ...(handedOutcome?.accountId === accountId ? [handedOutcome.organization] : []),
+              ...records
+                .filter(
+                  (record: StoredCreationOutcome) =>
+                    record.createdAt <= now &&
+                    now - record.createdAt < CREATED_ORGANIZATION_LIFETIME_MS,
+                )
+                .reverse()
+                .map((record: StoredCreationOutcome) => record.organization),
+            ].find(
+              (organization: OrganizationChoice | undefined): organization is OrganizationChoice =>
+                organization !== undefined,
+            ) ?? null;
           // What the navigation hands over says most (a possible duplicate rather than the
           // unknown outcome its kept entry ends with), so it stands for the record of its key.
           for (const extra of [settled, handedOutcome]) {
@@ -643,7 +659,7 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
             handedOver?.accountId === accountId ? handedOver : null;
           patchState(store, {
             _accountId: accountId,
-            _created: own?.organization ?? created,
+            _created: own?.organization ?? created ?? duplicated,
             _lostLogos:
               own?.logoLost === true &&
               !lostLogos.some((lost: LostLogo) => lost.organizationId === own.organization.id)

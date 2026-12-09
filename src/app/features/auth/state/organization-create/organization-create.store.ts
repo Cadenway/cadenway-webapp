@@ -12,15 +12,17 @@ import { isReservedSlug, workspacePath } from '@core/routing';
 
 import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import {
+  creationOutcomeSettles,
   readStoredCreatedOrganization,
   storedCreatedOrganization,
   storedLostLogo,
   type UnresolvedCreation,
+  unresolvedCreation,
 } from '../../utils/created-organization/created-organization.util';
 import {
   CREATION_RETRY_DEADLINE_MS,
   type CreationResolution,
-  FALLBACK_PAUSE_MS,
+  FALLBACK_PAUSE_MAX_MS,
   NO_ANSWER_DELAY_MS,
   resolveCreationAnswer,
 } from '../../utils/creation-resolution/creation-resolution.util';
@@ -739,27 +741,24 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           return { kind: 'uncertain', unresolved };
         };
 
-        // Ends an entry whose real deadline could not be stored: it never stays resumable with the
-        // shorter one. Its unknown outcome is recorded (read back), then its own key is removed
-        // (read back; a removal frees space and needs no write); when the first record failed, it
-        // is tried once more after the removal. Either one is enough across a reload: a removed
-        // entry is gone, and an entry whose key has an outcome record is settled, never sent
-        // again. The result always carries the warning, handed to the chooser in the navigation's
-        // state, so this tab tells it even when nothing could be stored. When the tab's storage
-        // refuses even the removal and the record, it is practically disabled: nothing is
-        // readable across a reload either.
-        const endUndated: (entry: PendingCreation) => CreationResult = (
+        // Ends an entry whose real deadline could not be stored, once its unknown outcome is
+        // recorded (two attempts, read back): only then its own key is removed, and when that
+        // removal fails the record settles the entry, never sent again. When the record cannot be
+        // kept either, the entry stays, the last durable evidence of its key: the creation goes on
+        // in this page's memory, and a reload resends the same key no earlier than the pause
+        // stored before its sending (five minutes, see `admit`), which the server replays or
+        // answers as in progress, never as a second organization. Returns null then.
+        const endUndated: (entry: PendingCreation) => CreationResult | null = (
           entry: PendingCreation,
-        ): CreationResult => {
+        ): CreationResult | null => {
           const unresolved: UnresolvedCreation = {
             key: entry.key,
             accountId: entry.accountId,
             name: entry.body.name,
             outcome: 'unknown',
           };
-          const recorded: boolean = recordUnresolved(unresolved);
+          if (!recordUnresolved(unresolved) && !recordUnresolved(unresolved)) return null;
           storage.forgetPendingCreation(entry.key);
-          if (!recorded) recordUnresolved(unresolved);
           runtime.logos.delete(entry.key);
           return { kind: 'uncertain', unresolved };
         };
@@ -784,6 +783,8 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           // next visit of its account resends its key, which replays the creation, or, when the
           // key was not honoured, ends it with the unknown outcome without sending it again.
           const now: number = Date.now();
+          // A `duplicate` record carries the organization, so that it alone lets the chooser offer
+          // it, and settles the entry kept beside it only then.
           const unresolved: UnresolvedCreation | null =
             !keyHonoured && entry.sendings > 1
               ? {
@@ -791,6 +792,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                   accountId: entry.accountId,
                   name: organization.name,
                   outcome: 'duplicate',
+                  organization,
                 }
               : null;
           const record: string = storedCreatedOrganization(organization, entry.accountId, now);
@@ -942,21 +944,20 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               return { kind: 'hold', note: { kind: 'nothing' } };
             }
           }
-          // An entry whose key has an outcome record ended already (its deletion may have failed):
-          // it is settled, removed by its own key, and never sent again.
+          // An entry whose key has a settling outcome record ended already (its deletion may have
+          // failed): it is removed by its own key and never sent again.
           const settled: UnresolvedCreation | undefined = storage
             .creationOutcomes(entry.accountId)
-            .find((record: UnresolvedCreation) => record.key === entry.key);
+            .find(
+              (record: UnresolvedCreation) =>
+                record.key === entry.key && creationOutcomeSettles(record),
+            );
           if (settled !== undefined) {
-            const { key, accountId, name, outcome }: UnresolvedCreation = settled;
             return {
               kind: 'hold',
               note: {
                 kind: 'ended',
-                result: end(entry, {
-                  kind: 'uncertain',
-                  unresolved: { key, accountId, name, outcome },
-                }),
+                result: end(entry, { kind: 'uncertain', unresolved: unresolvedCreation(settled) }),
               },
             };
           }
@@ -977,14 +978,15 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               return { kind: 'hold', note: { kind: 'ended', result: end(entry, recovery) } };
             }
           }
-          // The entry is stored before its sending with a pause already set, the fallback one: an
-          // answer then stores the pause it asks for, read back. When that later write fails, or the
-          // page reloads before the answer, a resumed page waits at least that fallback pause rather
-          // than resending at once; this page keeps following the pause in its memory.
+          // The entry is stored before its sending with the longest fallback pause already set
+          // (five minutes, the contract's ceiling): an answer then stores the pause it asks for,
+          // read back, which a reload follows. When that later write fails, or the page reloads
+          // before the answer, a resumed page waits those five minutes from the sending rather than
+          // resending at once; this page keeps following the pause in its memory.
           const sent: PendingCreation = {
             ...entry,
             sendings: entry.sendings + 1,
-            notBefore: now + (entry.fallbackPauseMs ?? FALLBACK_PAUSE_MS),
+            notBefore: now + FALLBACK_PAUSE_MAX_MS,
           };
           if (!storage.keepPendingCreation(sent)) {
             // Without a kept entry a reload would lose the key: the contract keeps every pending
@@ -1143,9 +1145,11 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                   fallbackPauseMs: resolution.fallbackPauseMs,
                 };
                 // The pause must be stored, or a reload could resend before it. The entry stored
-                // before the sending already waits the fallback pause: enough when the answer asks
-                // for no longer. Otherwise the write is tried once more, and when the tab still
-                // cannot keep it the creation ends with the unknown outcome, never sent again.
+                // before the sending already waits five minutes: enough when the answer asks for
+                // no longer. Otherwise the write is tried once more, and when the tab still cannot
+                // keep it the creation ends with the unknown outcome, never sent again, once that
+                // outcome is recorded; when it cannot be, the entry stays and this page follows
+                // the pause in its memory (`endUndated`).
                 const paused: PendingCreation = entry;
                 if (
                   !storage.keepPendingCreation(paused) &&
@@ -1157,7 +1161,8 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                         stored.key === paused.key && stored.notBefore >= paused.notBefore,
                     )
                 ) {
-                  return endUndated(paused);
+                  const ended: CreationResult | null = endUndated(paused);
+                  if (ended !== null) return ended;
                 }
                 break;
               }

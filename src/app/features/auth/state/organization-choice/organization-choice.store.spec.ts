@@ -368,6 +368,25 @@ describe('OrganizationChoiceStore', () => {
     expect(store.creationOutcomes()).toEqual([]);
     expect(storage.creationOutcomes('user-camille')).toEqual([]);
   });
+
+  it('offers the organization a duplicate record carries when no recovery record names one', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    const duplicate: UnresolvedCreation = {
+      key: 'key-duplicate',
+      accountId: 'user-camille',
+      name: lumen.name,
+      outcome: 'duplicate',
+      organization: lumen,
+    };
+    expect(storage.keepCreationOutcome(duplicate)).toBe(true);
+
+    store.restoreCreated('user-camille', null);
+
+    expect(store.recovery()).toEqual(lumen);
+    expect(store.creationOutcomes()).toEqual([duplicate]);
+  });
+
   it('ignores a handover while no session is confirmed', async () => {
     const store: OrganizationChoiceStore = await setup({});
 
