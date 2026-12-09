@@ -10,10 +10,10 @@ import { AuthStorageService } from '../auth-storage/auth-storage.service';
  * @description
  * `localStorage` key prefixes of what a signed-in person leaves on the device and a sign-out must
  * forget: the command palette's recent tasks of Search (`cadenway-recent-tasks:<user>:<org>`).
- * The tab's records of an organization created while the session could not move to it, of
- * its lost logo, and of the keyed creations still pending with the proof of replay protection, are
- * forgotten with them (`AuthStorageService`). The accounts remembered for the signed-out screen
- * are kept on purpose.
+ * What the tab keeps of the creations of the account whose session closed (its pending creation,
+ * proof of replay protection, created organization, lost logo and unresolved outcome) is forgotten
+ * with them (`AuthStorageService.forgetAccountCreations`); those of other accounts stay for their
+ * owner. The accounts remembered for the signed-out screen are kept on purpose.
  *
  * @type {readonly string[]}
  */
@@ -69,8 +69,7 @@ export class SignOut {
    * Property authStorage
    *
    * @description
-   * The tab storage holding the record of an organization created while the session could not
-   * move to it.
+   * The tab storage holding what each account keeps of its organization creations.
    *
    * @type {AuthStorageService}
    * @readonly
@@ -89,12 +88,13 @@ export class SignOut {
    * @returns {Promise<boolean>} Whether the session was closed.
    */
   public async run(): Promise<boolean> {
+    let closed: string | null;
     try {
-      await this.api.signOut();
+      closed = await this.api.signOut();
     } catch {
       return false;
     }
-    await this.leaveLocally();
+    await this.leaveLocally(closed);
     return true;
   }
 
@@ -103,13 +103,18 @@ export class SignOut {
    *
    * @description
    * Does on this device what `run()` does once the session is closed, without asking the gateway:
-   * forgets the person's device data listed in `PERSONAL_STORAGE_PREFIXES`, then opens the
-   * signed-out screen with a replacing navigation. For a caller whose session the gateway already
-   * ended (Account, once the account's deletion is scheduled and the sign-out request failed).
+   * forgets the person's device data listed in `PERSONAL_STORAGE_PREFIXES`, and what the tab keeps
+   * of the creations of `accountId` when it is known, then opens the signed-out screen with a
+   * replacing navigation. For a caller whose session the gateway already ended (Account, once the
+   * account's deletion is scheduled and the sign-out request failed) or that closed it itself
+   * (`AuthFlowStore.signOut`, which forgets that account's creations).
    *
+   * @param {string | null} [accountId] - The account whose session closed, or null when unknown:
+   * the creations of no account are then forgotten.
    * @returns {Promise<void>} Resolves once the navigation to the signed-out screen settled.
    */
-  public async leaveLocally(): Promise<void> {
+  public async leaveLocally(accountId: string | null = null): Promise<void> {
+    if (accountId !== null) this.authStorage.forgetAccountCreations(accountId);
     this.forgetPersonalData();
     await this.router.navigateByUrl('/logged-out?reason=signed-out', { replaceUrl: true });
   }
@@ -118,12 +123,9 @@ export class SignOut {
    * Method forgetPersonalData
    *
    * @description
-   * Removes the person's device data from `localStorage`, the tab's created organization
-   * record and its pending keyed creations, tolerating inaccessible storage.
+   * Removes the person's device data from `localStorage`, tolerating inaccessible storage.
    */
   private forgetPersonalData(): void {
-    this.authStorage.forgetCreatedOrganization();
-    this.authStorage.forgetPendingCreations();
     try {
       const storage: Storage | undefined = this.document.defaultView?.localStorage;
       if (!storage) return;

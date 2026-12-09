@@ -31,8 +31,10 @@ import {
   type CreatedOrganizationRecovery,
   type LostLogo,
   readStoredCreatedOrganization,
+  readStoredCreationOutcome,
   readStoredLostLogo,
   type StoredForAccount,
+  type UnresolvedCreation,
 } from '../../utils/created-organization/created-organization.util';
 
 /**
@@ -141,6 +143,29 @@ interface OrganizationChoiceState {
    * @readonly
    */
   readonly _lostLogo: LostLogo | null;
+
+  /**
+   * Property _outcome
+   *
+   * @description
+   * The creation of the confirmed account whose outcome stays unresolved, or null.
+   *
+   * @type {UnresolvedCreation | null}
+   * @readonly
+   */
+  readonly _outcome: UnresolvedCreation | null;
+
+  /**
+   * Property _accountId
+   *
+   * @description
+   * The account the session guard confirmed when the chooser opened, whose records of a creation
+   * the chooser reads and forgets, or null when none was confirmed.
+   *
+   * @type {string | null}
+   * @readonly
+   */
+  readonly _accountId: string | null;
   // #endregion
 }
 
@@ -209,6 +234,20 @@ interface OrganizationChoiceStoreInstance {
    * @readonly
    */
   readonly lostLogo: Signal<LostLogo | null>;
+
+  /**
+   * Property creationOutcome
+   *
+   * @description
+   * The creation of the confirmed account whose outcome stays unresolved (`restoreCreated`), or
+   * null: shown until the person dismisses it (`dismissCreationOutcome`). Once a successful
+   * organizations read lists an organization of its name, a creation that may or may not exist
+   * is resolved: its record is forgotten, and it stays on screen for this visit only.
+   *
+   * @type {Signal<UnresolvedCreation | null>}
+   * @readonly
+   */
+  readonly creationOutcome: Signal<UnresolvedCreation | null>;
 
   /**
    * Property pendingInvitations
@@ -335,7 +374,8 @@ interface OrganizationChoiceStoreInstance {
    * Offers, as the `recovery`, an organization the person has just created whose session switch
    * failed, and as `lostLogo` one whose chosen logo could not be uploaded: what the navigation
    * from the creation hands over, else the records the tab keeps for the signed-in account
-   * (`AuthStorageService`), which survive a reload or a later visit. A handover or a record of
+   * (`AuthStorageService`), which survive a reload or a later visit; likewise, as the
+   * `creationOutcome`, a creation whose outcome stays unresolved. A handover or a record of
    * another account, or any of them while no session is confirmed, is ignored and left for its
    * owner; an expired or unreadable record is forgotten. The recovery stays until a successful
    * organizations read lists it; choosing it retries the switch's `404` like a joined one. It
@@ -343,8 +383,14 @@ interface OrganizationChoiceStoreInstance {
    *
    * @param {string | null} accountId - The account of the session the guard confirmed, or null.
    * @param {CreatedOrganizationRecovery | null} handedOver - What the navigation handed over.
+   * @param {UnresolvedCreation | null} [handedOutcome] - The unresolved creation the navigation
+   * handed over, if any.
    */
-  restoreCreated(accountId: string | null, handedOver: CreatedOrganizationRecovery | null): void;
+  restoreCreated(
+    accountId: string | null,
+    handedOver: CreatedOrganizationRecovery | null,
+    handedOutcome?: UnresolvedCreation | null,
+  ): void;
 
   /**
    * Method acknowledgeLostLogo
@@ -354,6 +400,15 @@ interface OrganizationChoiceStoreInstance {
    * visit only.
    */
   acknowledgeLostLogo(): void;
+
+  /**
+   * Method dismissCreationOutcome
+   *
+   * @description
+   * Forgets the unresolved creation once the person dismissed its notice, its stored record
+   * included.
+   */
+  dismissCreationOutcome(): void;
 
   /**
    * Method refuse
@@ -392,6 +447,8 @@ const initialState: OrganizationChoiceState = {
   _answered: [],
   _created: null,
   _lostLogo: null,
+  _outcome: null,
+  _accountId: null,
 };
 
 /**
@@ -447,6 +504,7 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           : created;
       },
       lostLogo: (): LostLogo | null => store._lostLogo(),
+      creationOutcome: (): UnresolvedCreation | null => store._outcome(),
       invitationsProblem: (): AuthProblem | null => {
         const error: Error | undefined = store.invitations.error();
         return error === undefined ? null : authProblem(error.cause ?? error);
@@ -524,7 +582,17 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
         restoreCreated(
           accountId: string | null,
           handedOver: CreatedOrganizationRecovery | null,
+          handedOutcome: UnresolvedCreation | null = null,
         ): void {
+          if (accountId === null) {
+            patchState(store, {
+              _accountId: null,
+              _created: null,
+              _lostLogo: null,
+              _outcome: null,
+            });
+            return;
+          }
           const read: <T>(
             stored: string | null,
             parse: (stored: string, accountId: string, now: number) => StoredForAccount<T>,
@@ -534,47 +602,72 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
             parse: (stored: string, accountId: string, now: number) => StoredForAccount<T>,
             forget: () => void,
           ): T | null => {
-            if (stored === null || accountId === null) return null;
+            if (stored === null) return null;
             const kept: StoredForAccount<T> = parse(stored, accountId, Date.now());
             if (kept === 'stale') forget();
             return kept === 'stale' || kept === 'foreign' ? null : kept;
           };
           const created: OrganizationChoice | null = read(
-            store._storage.createdOrganization(),
+            store._storage.createdOrganization(accountId),
             readStoredCreatedOrganization,
             () => {
-              store._storage.keepCreatedOrganization(null);
+              store._storage.keepCreatedOrganization(accountId, null);
             },
           );
           const lostLogo: LostLogo | null = read(
-            store._storage.lostLogo(),
+            store._storage.lostLogo(accountId),
             readStoredLostLogo,
             () => {
-              store._storage.keepLostLogo(null);
+              store._storage.keepLostLogo(accountId, null);
+            },
+          );
+          const outcome: UnresolvedCreation | null = read(
+            store._storage.creationOutcome(accountId),
+            readStoredCreationOutcome,
+            () => {
+              store._storage.keepCreationOutcome(accountId, null);
             },
           );
           const own: CreatedOrganizationRecovery | null =
-            accountId !== null && handedOver?.accountId === accountId ? handedOver : null;
+            handedOver?.accountId === accountId ? handedOver : null;
           patchState(store, {
+            _accountId: accountId,
             _created: own?.organization ?? created,
             _lostLogo:
               own?.logoLost === true
                 ? { organizationId: own.organization.id, name: own.organization.name }
                 : lostLogo,
+            _outcome: handedOutcome?.accountId === accountId ? handedOutcome : outcome,
           });
         },
         acknowledgeLostLogo(): void {
-          store._storage.keepLostLogo(null);
+          const accountId: string | null = store._accountId();
+          if (accountId !== null) store._storage.keepLostLogo(accountId, null);
+        },
+        dismissCreationOutcome(): void {
+          const accountId: string | null = store._accountId();
+          if (accountId !== null) store._storage.keepCreationOutcome(accountId, null);
+          patchState(store, { _outcome: null });
         },
         _forgetListedCreated: signalMethod<readonly OrganizationChoice[] | null>(
           (listed: readonly OrganizationChoice[] | null): void => {
+            const accountId: string | null = store._accountId();
+            if (listed === null || accountId === null) return;
             const created: OrganizationChoice | null = store._created();
             if (
               created !== null &&
-              listed?.some((item: OrganizationChoice) => item.id === created.id) === true
+              listed.some((item: OrganizationChoice) => item.id === created.id)
             ) {
               patchState(store, { _created: null });
-              store._storage.keepCreatedOrganization(null);
+              store._storage.keepCreatedOrganization(accountId, null);
+            }
+            const outcome: UnresolvedCreation | null = store._outcome();
+            if (
+              outcome !== null &&
+              outcome.outcome !== 'duplicate' &&
+              listed.some((item: OrganizationChoice) => item.name === outcome.name)
+            ) {
+              store._storage.keepCreationOutcome(accountId, null);
             }
           },
         ),

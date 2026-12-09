@@ -784,7 +784,7 @@ export class OrganizationCreatePage {
    * @returns {boolean} Whether such a record is kept for it.
    */
   private createdNotOpened(accountId: string): boolean {
-    const stored: string | null = this.authStorage.createdOrganization();
+    const stored: string | null = this.authStorage.createdOrganization(accountId);
     return (
       stored !== null &&
       typeof readStoredCreatedOrganization(stored, accountId, Date.now()) !== 'string'
@@ -1055,24 +1055,30 @@ export class OrganizationCreatePage {
     switch (result.kind) {
       case 'opened': {
         const destination: UrlTree = this.router.parseUrl(result.destination);
-        await this.open(
-          result.logoFailed && result.destination !== '/organizations'
-            ? new UrlTree(
-                destination.root,
-                { ...destination.queryParams, notice: 'logo-upload-failed' },
-                destination.fragment,
-              )
-            : destination,
-        );
-        this.authStorage.forgetCreatedOrganization();
+        if (result.unresolved !== null) {
+          await this.open(result.destination, creationOutcomeState(result.unresolved));
+        } else {
+          await this.open(
+            result.logoFailed && result.destination !== '/organizations'
+              ? new UrlTree(
+                  destination.root,
+                  { ...destination.queryParams, notice: 'logo-upload-failed' },
+                  destination.fragment,
+                )
+              : destination,
+          );
+        }
+        this.authStorage.forgetCreatedOrganization(result.accountId);
         return undefined;
       }
       case 'created-not-opened': {
         const now: number = Date.now();
         this.authStorage.keepCreatedOrganization(
+          result.accountId,
           storedCreatedOrganization(result.created, result.accountId, now),
         );
         this.authStorage.keepLostLogo(
+          result.accountId,
           result.logoLost ? storedLostLogo(result.created, result.accountId, now) : null,
         );
         await this.open(
@@ -1084,9 +1090,11 @@ export class OrganizationCreatePage {
       case 'other-account': {
         const now: number = Date.now();
         this.authStorage.keepCreatedOrganization(
+          result.accountId,
           storedCreatedOrganization(result.created, result.accountId, now),
         );
         this.authStorage.keepLostLogo(
+          result.accountId,
           result.logoLost ? storedLostLogo(result.created, result.accountId, now) : null,
         );
         await this.open('/organizations');
@@ -1099,7 +1107,7 @@ export class OrganizationCreatePage {
         this.problem.set('storage');
         return undefined;
       case 'uncertain':
-        await this.open('/organizations', creationOutcomeState(result.reason));
+        await this.open('/organizations', creationOutcomeState(result.unresolved));
         return undefined;
       case 'held':
       case 'stopped':

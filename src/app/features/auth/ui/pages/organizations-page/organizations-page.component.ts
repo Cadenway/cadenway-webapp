@@ -55,8 +55,8 @@ import {
 import {
   type CreatedOrganizationRecovery,
   createdOrganizationOf,
-  type CreationOutcome,
   creationOutcomeOf,
+  type UnresolvedCreation,
   withoutCreatedOrganization,
 } from '../../../utils/created-organization/created-organization.util';
 
@@ -276,13 +276,15 @@ export class OrganizationsPage {
    * Property creationOutcome
    *
    * @description
-   * Why the creation page sent the person here without a known outcome, handed over once in the
-   * navigation state, or null. The history entry is then rewritten without it.
+   * The creation whose outcome stays unresolved, handed over once in the navigation state by the
+   * creation page, bound to the account that submitted it, or null. The history entry is then
+   * rewritten without it; the store takes it only for the confirmed account, else the record the
+   * tab keeps for that account.
    *
-   * @type {CreationOutcome | null}
+   * @type {UnresolvedCreation | null}
    * @readonly
    */
-  private readonly creationOutcome: CreationOutcome | null = creationOutcomeOf(
+  private readonly creationOutcome: UnresolvedCreation | null = creationOutcomeOf(
     this.router.currentNavigation()?.extras.state,
   );
 
@@ -290,19 +292,27 @@ export class OrganizationsPage {
    * Property creationOutcomeNotice
    *
    * @description
-   * Tells the person, above their organizations, that a creation may already have created the
-   * organization or that its outcome is unknown, so they check the list before submitting again
-   * (`organizations.yaml`, "Automatic sending"), or null.
+   * Tells the confirmed account, above its organizations, that a creation may already have
+   * created the organization, that its outcome is unknown, or that it may have been created twice,
+   * so they check the list before submitting again (`organizations.yaml`, "Automatic sending"), or
+   * null. It stays, across reloads, until dismissed.
    *
-   * @type {string | null}
+   * @type {Signal<string | null>}
    * @readonly
    */
-  protected readonly creationOutcomeNotice: string | null =
-    this.creationOutcome === 'key-reused'
-      ? $localize`:@@auth.organizations.creation-may-exist:An earlier attempt may already have created this organization. Check your organizations below before creating it again.`
-      : this.creationOutcome === 'unknown'
-        ? $localize`:@@auth.organizations.creation-unknown:The organization may or may not have been created. Check your organizations below before creating it again.`
-        : null;
+  protected readonly creationOutcomeNotice: Signal<string | null> = computed((): string | null => {
+    const unresolved: UnresolvedCreation | null = this.store.creationOutcome();
+    switch (unresolved?.outcome) {
+      case 'key-reused':
+        return $localize`:@@auth.organizations.creation-may-exist:An earlier attempt may already have created this organization. Check your organizations below before creating it again.`;
+      case 'unknown':
+        return $localize`:@@auth.organizations.creation-unknown:The organization may or may not have been created. Check your organizations below before creating it again.`;
+      case 'duplicate':
+        return $localize`:@@auth.organizations.creation-duplicate:${unresolved.name}:name: was created, but an earlier attempt may have created it too. Check your organizations below for a duplicate.`;
+      case undefined:
+        return null;
+    }
+  });
 
   /**
    * Property createdNotice
@@ -577,7 +587,11 @@ export class OrganizationsPage {
    * @constructor
    */
   public constructor() {
-    this.store.restoreCreated(this.flow.account()?.id ?? null, this.handedOver);
+    this.store.restoreCreated(
+      this.flow.account()?.id ?? null,
+      this.handedOver,
+      this.creationOutcome,
+    );
     afterNextRender(() => {
       if (this.handedOver !== null || this.creationOutcome !== null) {
         this.location.replaceState(

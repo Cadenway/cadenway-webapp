@@ -16,6 +16,7 @@ import type {
   OrganizationDraft,
 } from '../../models/organization/organization.interface';
 import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
+import type { UnresolvedCreation } from '../../utils/created-organization/created-organization.util';
 import { readPendingCreations } from '../../utils/pending-creation/pending-creation.util';
 import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
 import { type CreationResult, OrganizationCreateStore } from './organization-create.store';
@@ -341,6 +342,8 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         destination: '/atelier-nord?onboarding=start',
         logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
       });
       const call: [string, PendingCreation['body']] = api.sendCreation.mock.calls[0] as [
         string,
@@ -370,6 +373,8 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         destination: '/organizations',
         logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
       });
       expect(api.sendCreation.mock.calls[0]?.[1]).toEqual({
         name: 'Atelier Nord',
@@ -446,11 +451,11 @@ describe('OrganizationCreateStore', () => {
 
       expect(store.sending()).toBe(true);
       expect(storage().pendingCreations()).toEqual([]);
-      expect(JSON.parse(storage().createdOrganization() ?? 'null')).toMatchObject({
+      expect(JSON.parse(storage().createdOrganization('user-camille') ?? 'null')).toMatchObject({
         accountId: 'user-camille',
         organization: { id: 'org-atelier-nord' },
       });
-      expect(JSON.parse(storage().lostLogo() ?? 'null')).toMatchObject({
+      expect(JSON.parse(storage().lostLogo('user-camille') ?? 'null')).toMatchObject({
         accountId: 'user-camille',
         organizationId: 'org-atelier-nord',
       });
@@ -471,7 +476,7 @@ describe('OrganizationCreateStore', () => {
         Storage.prototype.setItem.bind(sessionStorage);
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
         (key: string, value: string): void => {
-          if (key === 'cadenway-created-organization') {
+          if (key === 'cadenway-created-organization:user-camille') {
             throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
           }
           write(key, value);
@@ -504,7 +509,7 @@ describe('OrganizationCreateStore', () => {
           Storage.prototype.setItem.bind(sessionStorage);
         vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
           (key: string, value: string): void => {
-            if (key === 'cadenway-created-organization') {
+            if (key === 'cadenway-created-organization:user-camille') {
               throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
             }
             write(key, value);
@@ -523,7 +528,7 @@ describe('OrganizationCreateStore', () => {
           kept.map((entry: PendingCreation) => entry.key),
           outcome,
         ).toEqual([sentKeys(api)[0]]);
-        expect(storage().createdOrganization()).toBeNull();
+        expect(storage().createdOrganization('user-camille')).toBeNull();
 
         api.sendCreation.mockResolvedValue(created('replayed'));
         await expect(setup(api).resume(), outcome).resolves.toMatchObject({ kind: 'opened' });
@@ -539,8 +544,8 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         logoFailed: false,
       });
-      expect(storage().lostLogo()).toBeNull();
-      expect(storage().createdOrganization()).not.toBeNull();
+      expect(storage().lostLogo('user-camille')).toBeNull();
+      expect(storage().createdOrganization('user-camille')).not.toBeNull();
 
       sessionStorage.clear();
       api.enterCreated.mockResolvedValue({ kind: 'entered', logoFailed: true });
@@ -548,7 +553,7 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         logoFailed: true,
       });
-      expect(storage().lostLogo()).not.toBeNull();
+      expect(storage().lostLogo('user-camille')).not.toBeNull();
     });
 
     it('keeps the chosen logo across a resend on the same page and uploads it on success', async () => {
@@ -565,6 +570,8 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         destination: '/atelier-nord?onboarding=start',
         logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
       });
       expect(api.sendCreation).toHaveBeenCalledTimes(2);
       expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', draft.logo);
@@ -598,7 +605,10 @@ describe('OrganizationCreateStore', () => {
       });
       try {
         await vi.advanceTimersByTimeAsync(2_000);
-        await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+        await expect(result).resolves.toMatchObject({
+          kind: 'uncertain',
+          unresolved: { outcome: 'unknown' },
+        });
       } finally {
         vi.restoreAllMocks();
       }
@@ -642,7 +652,10 @@ describe('OrganizationCreateStore', () => {
       api.sendCreation.mockResolvedValue(NO_ANSWER);
       const store: OrganizationCreateStore = setup(api);
 
-      await expect(store.create(draft)).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(store.create(draft)).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       await vi.advanceTimersByTimeAsync(60_000);
       expect(api.sendCreation).toHaveBeenCalledOnce();
       expect(storage().pendingCreations()).toEqual([]);
@@ -676,7 +689,10 @@ describe('OrganizationCreateStore', () => {
         keyStatusSeen: false,
       });
 
-      await expect(store.create(draft)).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(store.create(draft)).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.sendCreation).toHaveBeenCalledOnce();
     });
 
@@ -687,7 +703,10 @@ describe('OrganizationCreateStore', () => {
       const store: OrganizationCreateStore = setup(api);
       storage().keepCreationProof({ accountId: 'user-hugo', supported: true, keyStatusSeen: true });
 
-      await expect(store.create(draft)).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(store.create(draft)).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
     });
 
     it('loses the proof on a 201 without Idempotency-Key-Status, and still opens that organization', async () => {
@@ -720,7 +739,10 @@ describe('OrganizationCreateStore', () => {
       const result: Promise<CreationResult> = store.create(draft);
       await vi.advanceTimersByTimeAsync(2_000);
 
-      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'key-reused' });
+      await expect(result).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'key-reused' },
+      });
       expect(storage().pendingCreations()).toEqual([]);
     });
 
@@ -739,7 +761,10 @@ describe('OrganizationCreateStore', () => {
         .mockResolvedValueOnce(refusal(422, 'idempotency.key-expired', 'refused'));
       const resent: Promise<CreationResult> = store.create(draft);
       await vi.advanceTimersByTimeAsync(2_000);
-      await expect(resent).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(resent).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(storage().pendingCreations()).toEqual([]);
     });
 
@@ -884,7 +909,10 @@ describe('OrganizationCreateStore', () => {
       const result: Promise<CreationResult> = store.create(draft);
       await vi.advanceTimersByTimeAsync(2_000);
 
-      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(result).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(storage().pendingCreations()).toEqual([]);
     });
 
@@ -901,9 +929,9 @@ describe('OrganizationCreateStore', () => {
         api.sendCreation.mockResolvedValue(refusal(status, code, null));
         const store: OrganizationCreateStore = setup(api);
 
-        await expect(store.create(draft), String(status)).resolves.toEqual({
+        await expect(store.create(draft), String(status)).resolves.toMatchObject({
           kind: 'uncertain',
-          reason: 'unknown',
+          unresolved: { outcome: 'unknown' },
         });
         expect(api.sendCreation).toHaveBeenCalledOnce();
         expect(storage().pendingCreations()).toEqual([]);
@@ -995,10 +1023,12 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         destination: '/atelier-nord?onboarding=start',
         logoFailed: true,
+        accountId: 'user-camille',
+        unresolved: null,
       });
       expect(api.sendCreation).toHaveBeenCalledTimes(2);
       expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', null);
-      expect(JSON.parse(storage().lostLogo() ?? 'null')).toMatchObject({
+      expect(JSON.parse(storage().lostLogo('user-camille') ?? 'null')).toMatchObject({
         accountId: 'user-camille',
         organizationId: 'org-atelier-nord',
       });
@@ -1135,6 +1165,8 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         destination: '/atelier-nord?onboarding=start',
         logoFailed: true,
+        accountId: 'user-camille',
+        unresolved: null,
       });
       expect(api.sendCreation).toHaveBeenCalledWith(pendingEntry().key, body);
       expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', null);
@@ -1177,7 +1209,10 @@ describe('OrganizationCreateStore', () => {
       const store: OrganizationCreateStore = setup(api);
       storage().keepPendingCreation(pendingEntry({ submittedAt: NOW - 60 * 60 * 1000 }));
 
-      await expect(store.resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(store.resume()).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.sendCreation).not.toHaveBeenCalled();
       expect(storage().pendingCreations()).toEqual([]);
     });
@@ -1188,7 +1223,10 @@ describe('OrganizationCreateStore', () => {
       const store: OrganizationCreateStore = setup(api);
       storage().keepPendingCreation(pendingEntry({ submittedAt: NOW - 55 * 60 * 1000 }));
 
-      await expect(store.resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(store.resume()).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.sendCreation).toHaveBeenCalledOnce();
     });
 
@@ -1211,7 +1249,10 @@ describe('OrganizationCreateStore', () => {
       ).toEqual([['user-camille', 2]]);
 
       api.creationContext.mockResolvedValue(context());
-      await expect(setup(api).resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(setup(api).resume()).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.sendCreation).toHaveBeenCalledOnce();
       expect(storage().pendingCreations()).toEqual([]);
     });
@@ -1234,7 +1275,10 @@ describe('OrganizationCreateStore', () => {
       expect(api.creationContext).toHaveBeenCalledTimes(2);
       await vi.advanceTimersByTimeAsync(1);
 
-      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(result).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.creationContext).toHaveBeenCalledTimes(3);
       expect(api.sendCreation).toHaveBeenCalledOnce();
       expect(storage().pendingCreations()).toEqual([]);
@@ -1252,7 +1296,10 @@ describe('OrganizationCreateStore', () => {
       vi.setSystemTime(NOW + 10_000);
       await vi.advanceTimersByTimeAsync(4_000);
 
-      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(result).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.sendCreation).not.toHaveBeenCalled();
       expect(storage().pendingCreations()).toEqual([]);
     });
@@ -1273,7 +1320,10 @@ describe('OrganizationCreateStore', () => {
       const result: Promise<CreationResult | null> = store.resume();
       await vi.advanceTimersByTimeAsync(6_000);
 
-      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(result).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.sendCreation).not.toHaveBeenCalled();
     });
 
@@ -1289,7 +1339,10 @@ describe('OrganizationCreateStore', () => {
       expect(storage().pendingCreations()).toEqual([expired]);
 
       api.creationContext.mockResolvedValue(context());
-      await expect(setup(api).resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(setup(api).resume()).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.sendCreation).toHaveBeenCalledOnce();
       expect(storage().pendingCreations()).toEqual([]);
     });
@@ -1299,7 +1352,10 @@ describe('OrganizationCreateStore', () => {
       const store: OrganizationCreateStore = setup(api);
       storage().keepPendingCreation(pendingEntry({ protectedByReplay: false }));
 
-      await expect(store.resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      await expect(store.resume()).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
       expect(api.sendCreation).not.toHaveBeenCalled();
     });
 
@@ -1347,6 +1403,157 @@ describe('OrganizationCreateStore', () => {
           (entry: PendingCreation) => entry.sendings,
         ),
       ).toEqual([1]);
+    });
+  });
+  describe('a creation whose outcome stays unresolved', () => {
+    it('records the unknown outcome for its account before the pending key goes', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(refusal(500, null, null));
+      const store: OrganizationCreateStore = setup(api);
+
+      await expect(store.create(draft)).resolves.toEqual({
+        kind: 'uncertain',
+        unresolved: { accountId: 'user-camille', name: 'Atelier Nord', outcome: 'unknown' },
+      });
+      expect(storage().pendingCreations()).toEqual([]);
+      expect(JSON.parse(storage().creationOutcome('user-camille') ?? 'null')).toEqual({
+        accountId: 'user-camille',
+        createdAt: NOW,
+        name: 'Atelier Nord',
+        outcome: 'unknown',
+      });
+      expect(storage().creationOutcome('user-hugo')).toBeNull();
+    });
+
+    it('keeps the pending key when the unknown outcome cannot be recorded, so the next visit replays it and says it again', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(refusal(500, null, null));
+      const store: OrganizationCreateStore = setup(api);
+      const write: (key: string, value: string) => void =
+        Storage.prototype.setItem.bind(sessionStorage);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+        (key: string, value: string): void => {
+          if (key === 'cadenway-creation-outcome:user-camille') {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          }
+          write(key, value);
+        },
+      );
+
+      try {
+        await expect(store.create(draft)).resolves.toMatchObject({ kind: 'uncertain' });
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(storage().pendingCreations()).toHaveLength(1);
+
+      await expect(setup(api).resume()).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
+      const keys: string[] = sentKeys(api);
+      expect(keys).toHaveLength(2);
+      expect(keys[1]).toBe(keys[0]);
+      expect(storage().pendingCreations()).toEqual([]);
+      expect(storage().creationOutcome('user-camille')).not.toBeNull();
+    });
+
+    it('keeps the success of a resend answered without Idempotency-Key-Status and records the possible duplicate', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(NO_ANSWER).mockResolvedValueOnce(created(null));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      const duplicate: UnresolvedCreation = {
+        accountId: 'user-camille',
+        name: 'Atelier Nord',
+        outcome: 'duplicate',
+      };
+      await expect(result).resolves.toEqual({
+        kind: 'opened',
+        destination: '/organizations',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: duplicate,
+      });
+      expect(api.enterCreated).toHaveBeenCalledOnce();
+      expect(JSON.parse(storage().creationOutcome('user-camille') ?? 'null')).toMatchObject(
+        duplicate,
+      );
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('never resends a key the gateway did not honour when its organization cannot be recorded', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(NO_ANSWER).mockResolvedValueOnce(created(null));
+      api.enterCreated.mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }));
+      const store: OrganizationCreateStore = setup(api);
+      const write: (key: string, value: string) => void =
+        Storage.prototype.setItem.bind(sessionStorage);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+        (key: string, value: string): void => {
+          if (key === 'cadenway-created-organization:user-camille') {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          }
+          write(key, value);
+        },
+      );
+
+      try {
+        const result: Promise<CreationResult> = store.create(draft);
+        await vi.advanceTimersByTimeAsync(2_000);
+        await expect(result).resolves.toMatchObject({ kind: 'created-not-opened' });
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(
+        storage()
+          .pendingCreations()
+          .map((entry: PendingCreation) => entry.protectedByReplay),
+      ).toEqual([false]);
+
+      await expect(setup(api).resume()).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { outcome: 'unknown' },
+      });
+      expect(api.sendCreation).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the key of an account whose creation is pending while another account signs out, and resumes it', async () => {
+      const api: Fakes = fakes();
+      setup(api);
+      storage().keepPendingCreation(pendingEntry());
+      storage().keepPendingCreation(
+        pendingEntry({ key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c2e', accountId: 'user-hugo' }),
+      );
+
+      storage().forgetAccountCreations('user-hugo');
+
+      expect(storage().pendingCreations()).toEqual([pendingEntry()]);
+      await expect(setup(api).resume()).resolves.toMatchObject({ kind: 'opened' });
+      expect(sentKeys(api)).toEqual([pendingEntry().key]);
+    });
+
+    it('keeps the new key after 404 user.not-synchronized in the tab during its wait', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation
+        .mockResolvedValueOnce(refusal(404, 'user.not-synchronized', 'refused'))
+        .mockResolvedValueOnce(created('recorded'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      const kept: PendingCreation[] = storage().pendingCreations();
+      expect(kept.map((entry: PendingCreation) => [entry.sendings, entry.renewed])).toEqual([
+        [0, true],
+      ]);
+      expect(kept[0]?.key).not.toBe(sentKeys(api)[0]);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+      expect(sentKeys(api)[1]).toBe(kept[0]?.key);
     });
   });
 });

@@ -364,12 +364,29 @@ describe('AuthApi', () => {
       .flush({ methods: [{ type: 'password' }, { type: 'saml' }] });
     await expect(methods).resolves.toEqual(['password', 'saml']);
 
-    const signOut: Promise<void> = api.signOut();
+    const signOut: Promise<string | null> = api.signOut();
+    await settle();
+    http().expectNone('/v1/auth/sign-out');
+    http().expectOne('/v1/me').flush(user);
     await settle();
     const out: TestRequest = http().expectOne('/v1/auth/sign-out');
     expect(out.request.body).toEqual({});
     out.flush(null, { status: 204, statusText: 'No Content' });
-    await expect(signOut).resolves.toBeUndefined();
+    await expect(signOut).resolves.toBe('019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30');
+  });
+
+  it('signs out without naming an account when the session read before it tells nothing', async () => {
+    const api: AuthApi = TestBed.inject(AuthApi);
+
+    const signOut: Promise<string | null> = api.signOut();
+    await settle();
+    http()
+      .expectOne('/v1/me')
+      .flush({ code: 'upstream.unavailable' }, { status: 503, statusText: 'Unavailable' });
+    await settle();
+    http().expectOne('/v1/auth/sign-out').flush(null, { status: 204, statusText: 'No Content' });
+
+    await expect(signOut).resolves.toBeNull();
   });
 
   describe('in the French build', () => {
@@ -404,7 +421,9 @@ describe('AuthApi', () => {
       vi.useFakeTimers();
       const api: AuthApi = TestBed.inject(AuthApi);
 
-      const signOut: Promise<void> = api.signOut();
+      const signOut: Promise<string | null> = api.signOut();
+      await vi.advanceTimersByTimeAsync(0);
+      http().expectOne('/v1/me').flush(user);
       await vi.advanceTimersByTimeAsync(0);
       const out: TestRequest = http().expectOne('/v1/auth/sign-out');
       await vi.advanceTimersByTimeAsync(20_000);
@@ -414,7 +433,7 @@ describe('AuthApi', () => {
       http()
         .expectOne('/v1/me')
         .flush({ code: 'auth.session-expired' }, { status: 401, statusText: 'Unauthorized' });
-      await expect(signOut).resolves.toBeUndefined();
+      await expect(signOut).resolves.toBe('019a5f3c-8d2e-7c4a-9b1f-3e5d7a9c1b30');
       expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
     });
 
@@ -423,6 +442,8 @@ describe('AuthApi', () => {
       const api: AuthApi = TestBed.inject(AuthApi);
 
       const signOut: Promise<unknown> = api.signOut().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      http().expectOne('/v1/me').flush(user);
       await vi.advanceTimersByTimeAsync(0);
       http().expectOne('/v1/auth/sign-out');
       await vi.advanceTimersByTimeAsync(20_000);
@@ -436,6 +457,8 @@ describe('AuthApi', () => {
       const api: AuthApi = TestBed.inject(AuthApi);
 
       const signOut: Promise<unknown> = api.signOut().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      http().expectOne('/v1/me').flush(user);
       await vi.advanceTimersByTimeAsync(0);
       http().expectOne('/v1/auth/sign-out');
       await vi.advanceTimersByTimeAsync(20_000);
@@ -572,13 +595,13 @@ describe('AuthApi', () => {
     localStorage.setItem('cadenway-session-uncertain', String(Date.now() + 30_000));
     const api: AuthApi = TestBed.inject(AuthApi);
 
-    const signOut: Promise<void> = api.signOut();
+    const signOut: Promise<string | null> = api.signOut();
     await settle();
     http()
       .expectOne('/v1/me')
       .flush({ code: 'auth.session-expired' }, { status: 401, statusText: 'Unauthorized' });
 
-    await expect(signOut).resolves.toBeUndefined();
+    await expect(signOut).resolves.toBeNull();
     http().expectNone('/v1/auth/sign-out');
     expect(localStorage.getItem('cadenway-session-uncertain')).not.toBeNull();
   });

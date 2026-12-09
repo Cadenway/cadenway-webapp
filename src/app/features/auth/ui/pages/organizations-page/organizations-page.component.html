@@ -30,8 +30,13 @@
       }
     </div>
 
-    @if (creationOutcomeNotice; as outcomeNotice) {
-      <cw-alert role="status" data-testid="creation-outcome">
+    @if (creationOutcomeNotice(); as outcomeNotice) {
+      <cw-alert
+        role="status"
+        data-testid="creation-outcome"
+        dismissible
+        (dismissed)="store.dismissCreationOutcome()"
+      >
         <cw-alert-description>{{ outcomeNotice }}</cw-alert-description>
       </cw-alert>
     }

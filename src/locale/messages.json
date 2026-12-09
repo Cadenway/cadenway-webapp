@@ -994,6 +994,7 @@
     "auth.organizations.join-hint": " To join an existing organization, ask one of its administrators for an invitation. ",
     "auth.organizations.creation-may-exist": "An earlier attempt may already have created this organization. Check your organizations below before creating it again.",
     "auth.organizations.creation-unknown": "The organization may or may not have been created. Check your organizations below before creating it again.",
+    "auth.organizations.creation-duplicate": "{$name} was created, but an earlier attempt may have created it too. Check your organizations below for a duplicate.",
     "auth.organizations.created-not-opened": "{$name} was created but could not be opened yet. Open it below to continue.",
     "auth.organizations.created-logo-lost": "The logo of {$name} was not saved: you can add it later from the organization settings.",
     "auth.organizations.mfa-required": "This organization requires two-step verification.",

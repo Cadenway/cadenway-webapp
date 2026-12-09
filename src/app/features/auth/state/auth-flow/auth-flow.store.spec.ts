@@ -9,6 +9,8 @@ import type {
   SignInOutcome,
   TwoStepChallenge,
 } from '../../models/session/session.interface';
+import type { PendingCreation } from '../../models/organization-creation/organization-creation.interface';
+import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
 import { RememberedAccountsService } from '../../services/remembered-accounts/remembered-accounts.service';
 import { WriteOutcomeUnknownError } from '../../services/session-lock/write-outcome-unknown.error';
 import { AuthFlowStore, type SessionResult, type StepResult } from './auth-flow.store';
@@ -428,5 +430,33 @@ describe('AuthFlowStore', () => {
 
     await expect(store.signOut()).resolves.toEqual({ ok: true, value: undefined });
     expect(store.account()).toBeNull();
+  });
+
+  it('forgets the pending creation of the account that signed out, never the one of another account', async () => {
+    const store: AuthFlowStore = setup({ signOut: () => Promise.resolve('user-hugo') });
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    const entry: (accountId: string, key: string) => PendingCreation = (
+      accountId: string,
+      key: string,
+    ): PendingCreation => ({
+      key,
+      body: { name: 'Atelier Nord', teamSize: '6-20', primaryUse: 'other' },
+      submittedAt: Date.now() - 60_000,
+      accountId,
+      sendings: 1,
+      protectedByReplay: true,
+      notBefore: 0,
+      fallbackPauseMs: null,
+      withLogo: false,
+      renewed: false,
+    });
+    const camilles: PendingCreation = entry('user-camille', '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c1d');
+    storage.keepPendingCreation(camilles);
+    storage.keepPendingCreation(entry('user-hugo', '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c2e'));
+
+    await expect(store.signOut()).resolves.toEqual({ ok: true, value: undefined });
+
+    expect(storage.pendingCreations()).toEqual([camilles]);
+    sessionStorage.clear();
   });
 });

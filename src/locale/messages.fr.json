@@ -876,6 +876,7 @@
     "auth.organizations.created-not-opened": "{$name} a été créée, mais n’a pas encore pu être ouverte. Ouvrez-la ci-dessous pour continuer.",
     "auth.organizations.creation-may-exist": "Une tentative précédente a peut-être déjà créé cette organisation. Vérifiez vos organisations ci-dessous avant de la créer à nouveau.",
     "auth.organizations.creation-unknown": "L’organisation a peut-être été créée, ou non. Vérifiez vos organisations ci-dessous avant de la créer à nouveau.",
+    "auth.organizations.creation-duplicate": "{$name} a été créée, mais une tentative précédente l’a peut-être créée aussi. Vérifiez vos organisations ci-dessous pour repérer un doublon.",
     "auth.organizations.sign-out-failed": "Impossible de fermer la session. Réessayez.",
     "auth.organizations.signed-in-as": "Connecté en tant que {$START_TAG_SPAN}{$INTERPOLATION}{$CLOSE_TAG_SPAN}.",
     "auth.organizations.title": "Organisations",

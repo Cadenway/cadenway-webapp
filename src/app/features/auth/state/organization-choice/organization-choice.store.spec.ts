@@ -10,6 +10,7 @@ import type {
 import {
   CREATED_ORGANIZATION_LIFETIME_MS,
   storedCreatedOrganization,
+  storedCreationOutcome,
   storedLostLogo,
 } from '../../utils/created-organization/created-organization.util';
 import { OrganizationChoiceStore } from './organization-choice.store';
@@ -22,7 +23,7 @@ import { OrganizationChoiceStore } from './organization-choice.store';
  *
  * @type {string}
  */
-const CREATED_KEY: string = 'cadenway-created-organization';
+const CREATED_KEY: string = 'cadenway-created-organization:user-camille';
 
 /**
  * Constant LOGO_KEY
@@ -32,7 +33,7 @@ const CREATED_KEY: string = 'cadenway-created-organization';
  *
  * @type {string}
  */
-const LOGO_KEY: string = 'cadenway-created-logo-lost';
+const LOGO_KEY: string = 'cadenway-created-logo-lost:user-camille';
 
 /**
  * Constant NOW
@@ -311,6 +312,33 @@ describe('OrganizationChoiceStore', () => {
     expect(sessionStorage.getItem(LOGO_KEY)).toBe(logo);
   });
 
+  it('takes an unresolved creation handed over for the confirmed account only, and forgets it once dismissed', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const stored: string = storedCreationOutcome(
+      { accountId: 'user-camille', name: 'Lumen Cooperative', outcome: 'unknown' },
+      NOW - 60_000,
+    );
+    sessionStorage.setItem('cadenway-creation-outcome:user-camille', stored);
+
+    store.restoreCreated('user-noah', null, {
+      accountId: 'user-camille',
+      name: 'Lumen Cooperative',
+      outcome: 'duplicate',
+    });
+    expect(store.creationOutcome()).toBeNull();
+    expect(sessionStorage.getItem('cadenway-creation-outcome:user-camille')).toBe(stored);
+
+    store.restoreCreated('user-camille', null, null);
+    expect(store.creationOutcome()).toEqual({
+      accountId: 'user-camille',
+      name: 'Lumen Cooperative',
+      outcome: 'unknown',
+    });
+    store.dismissCreationOutcome();
+    expect(store.creationOutcome()).toBeNull();
+    expect(sessionStorage.getItem('cadenway-creation-outcome:user-camille')).toBeNull();
+  });
+
   it('ignores a handover while no session is confirmed', async () => {
     const store: OrganizationChoiceStore = await setup({});
 
@@ -323,11 +351,11 @@ describe('OrganizationChoiceStore', () => {
   it('ignores the record of another account and forgets an expired one', async () => {
     const store: OrganizationChoiceStore = await setup({});
     const foreign: string = storedCreatedOrganization(lumen, 'user-noah', NOW - 60_000);
-    sessionStorage.setItem(CREATED_KEY, foreign);
+    sessionStorage.setItem('cadenway-created-organization:user-noah', foreign);
 
     store.restoreCreated('user-camille', null);
     expect(store.recovery()).toBeNull();
-    expect(sessionStorage.getItem(CREATED_KEY)).toBe(foreign);
+    expect(sessionStorage.getItem('cadenway-created-organization:user-noah')).toBe(foreign);
 
     sessionStorage.setItem(
       CREATED_KEY,

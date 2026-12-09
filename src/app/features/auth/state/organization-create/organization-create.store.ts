@@ -13,7 +13,9 @@ import { isReservedSlug, workspacePath } from '@core/routing';
 import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import {
   storedCreatedOrganization,
+  storedCreationOutcome,
   storedLostLogo,
+  type UnresolvedCreation,
 } from '../../utils/created-organization/created-organization.util';
 import {
   CREATION_RETRY_DEADLINE_MS,
@@ -81,9 +83,10 @@ export type CreationPause = 'retrying' | 'sign-in';
  *
  * @description
  * How a creation ended for the page:
- * - `opened`: created, and the session moved to it; `destination` is the workspace address,
- *   which asks Onboarding's assistant to open (`/<slug>?onboarding=start`, or `/organizations`
- *   for a reserved slug); `logoFailed` when a chosen logo was not uploaded;
+ * - `opened`: created by `accountId`, and the session moved to it; `destination` is the workspace
+ *   address, which asks Onboarding's assistant to open (`/<slug>?onboarding=start`, or
+ *   `/organizations` for a reserved slug or when `unresolved` says an earlier unanswered sending
+ *   may have created it too); `logoFailed` when a chosen logo was not uploaded;
  * - `created-not-opened`: created, but the session could not move to it; the page keeps it for
  *   the chooser, bound to `accountId`;
  * - `other-account`: created, but another account was signed in by the time the session would
@@ -94,14 +97,21 @@ export type CreationPause = 'retrying' | 'sign-in';
  * - `unsaved`: the tab's storage could not keep the pending creation, so nothing was sent;
  * - `refused`: nothing was created; the refusal is shown as a first answer;
  * - `uncertain`: automatic sending stopped and an organization may exist (`key-reused`) or the
- *   outcome is unknown (`unknown`); the person checks their organizations before submitting again;
+ *   outcome is unknown (`unknown`), as `unresolved` says, recorded for its account before the
+ *   pending creation went; the person checks their organizations before submitting again;
  * - `held`: another account is signed in; the creation stays pending for its own account;
  * - `stopped`: the page closed, or the session was signed out, before the creation ended.
  *
- * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'pending'; readonly body: OrganizationCreationBody } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly reason: 'key-reused' | 'unknown' } | { readonly kind: 'held' } | { readonly kind: 'stopped' }}
+ * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean; readonly accountId: string; readonly unresolved: UnresolvedCreation | null } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'pending'; readonly body: OrganizationCreationBody } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly unresolved: UnresolvedCreation } | { readonly kind: 'held' } | { readonly kind: 'stopped' }}
  */
 export type CreationResult =
-  | { readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean }
+  | {
+      readonly kind: 'opened';
+      readonly destination: string;
+      readonly logoFailed: boolean;
+      readonly accountId: string;
+      readonly unresolved: UnresolvedCreation | null;
+    }
   | {
       readonly kind: 'created-not-opened';
       readonly created: OrganizationChoice;
@@ -117,7 +127,7 @@ export type CreationResult =
   | { readonly kind: 'pending'; readonly body: OrganizationCreationBody }
   | { readonly kind: 'unsaved' }
   | { readonly kind: 'refused'; readonly problem: AuthProblem }
-  | { readonly kind: 'uncertain'; readonly reason: 'key-reused' | 'unknown' }
+  | { readonly kind: 'uncertain'; readonly unresolved: UnresolvedCreation }
   | { readonly kind: 'held' }
   | { readonly kind: 'stopped' };
 
@@ -647,30 +657,78 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           return result;
         };
 
+        // Records, for the entry's account, why its outcome stays unresolved, so that the chooser
+        // tells that account across a reload until it is dismissed or resolves. Returns whether
+        // the tab's storage holds the record.
+        const recordUnresolved: (unresolved: UnresolvedCreation) => boolean = (
+          unresolved: UnresolvedCreation,
+        ): boolean =>
+          storage.keepCreationOutcome(
+            unresolved.accountId,
+            storedCreationOutcome(unresolved, Date.now()),
+          );
+
+        // Ends an entry whose outcome stays unresolved: its record is written and read back
+        // first, and only then the entry goes. When the record cannot be kept, the entry stays, so
+        // that the next visit of its account ends it again and says so.
+        const endUnresolved: (
+          entry: PendingCreation,
+          outcome: 'key-reused' | 'unknown',
+        ) => CreationResult = (
+          entry: PendingCreation,
+          outcome: 'key-reused' | 'unknown',
+        ): CreationResult => {
+          const unresolved: UnresolvedCreation = {
+            accountId: entry.accountId,
+            name: entry.body.name,
+            outcome,
+          };
+          if (recordUnresolved(unresolved)) storage.forgetPendingCreation(entry.key);
+          runtime.logos.delete(entry.key);
+          return { kind: 'uncertain', unresolved };
+        };
+
         const opened: (
           entry: PendingCreation,
           organization: OrganizationChoice,
           logo: File | null,
+          keyHonoured: boolean,
         ) => Promise<CreationResult> = async (
           entry: PendingCreation,
           organization: OrganizationChoice,
           logo: File | null,
+          keyHonoured: boolean,
         ): Promise<CreationResult> => {
           // The organization exists: it is recorded for its account, with the logo still to upload,
           // before the pending entry goes, so that a reload from here on lands on the chooser that
-          // offers it rather than on a form that could create it again. When the record cannot be
-          // kept, the entry stays, resendable at once, until the session has moved to the
-          // organization: a reload, or the next visit of its account, resends its key, which replays
-          // the creation.
+          // offers it rather than on a form that could create it again. A resend answered without
+          // `Idempotency-Key-Status` was not deduplicated by its key: an earlier unanswered sending
+          // may have created the organization too, which is recorded the same way. When a record
+          // cannot be kept, the entry stays until the session has moved to the organization: the
+          // next visit of its account resends its key, which replays the creation, or, when the
+          // key was not honoured, ends it with the unknown outcome without sending it again.
           const now: number = Date.now();
+          const unresolved: UnresolvedCreation | null =
+            !keyHonoured && entry.sendings > 1
+              ? { accountId: entry.accountId, name: organization.name, outcome: 'duplicate' }
+              : null;
           const record: string = storedCreatedOrganization(organization, entry.accountId, now);
-          storage.keepCreatedOrganization(record);
+          storage.keepCreatedOrganization(entry.accountId, record);
           storage.keepLostLogo(
+            entry.accountId,
             entry.withLogo ? storedLostLogo(organization, entry.accountId, now) : null,
           );
-          const recorded: boolean = storage.createdOrganization() === record;
+          const recorded: boolean =
+            storage.createdOrganization(entry.accountId) === record &&
+            (unresolved === null || recordUnresolved(unresolved));
           if (recorded) storage.forgetPendingCreation(entry.key);
-          else storage.keepPendingCreation({ ...entry, notBefore: 0 });
+          else {
+            storage.keepPendingCreation({
+              ...entry,
+              notBefore: 0,
+              protectedByReplay: entry.protectedByReplay && keyHonoured,
+            });
+          }
           runtime.logos.delete(entry.key);
           patchState(store, { sending: true });
           try {
@@ -688,11 +746,14 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               };
             }
             storage.forgetPendingCreation(entry.key);
-            if (logo !== null && !entered.logoFailed) storage.keepLostLogo(null);
+            if (logo !== null && !entered.logoFailed) storage.keepLostLogo(entry.accountId, null);
             return {
               kind: 'opened',
-              destination: creationDestination(organization.slug),
+              destination:
+                unresolved === null ? creationDestination(organization.slug) : '/organizations',
               logoFailed: (entry.withLogo && logo === null) || entered.logoFailed,
+              accountId: entry.accountId,
+              unresolved,
             };
           } catch {
             return {
@@ -752,7 +813,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           if (exhausted(entry, now)) {
             return {
               kind: 'hold',
-              note: { kind: 'ended', result: end(entry, { kind: 'uncertain', reason: 'unknown' }) },
+              note: { kind: 'ended', result: endUnresolved(entry, 'unknown') },
             };
           }
           if (entry.notBefore > now) return { kind: 'hold', note: { kind: 'waiting', entry } };
@@ -763,7 +824,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             const result: CreationResult =
               entry.sendings === 0
                 ? end(entry, { kind: 'unsaved' })
-                : end(entry, { kind: 'uncertain', reason: 'unknown' });
+                : endUnresolved(entry, 'unknown');
             return { kind: 'hold', note: { kind: 'ended', result } };
           }
           const logo: File | null = runtime.logos.get(sent.key) ?? null;
@@ -868,18 +929,23 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             switch (resolution.kind) {
               case 'created':
                 patchState(store, { pause: null });
-                return opened(entry, resolution.organization, note.logo);
+                return opened(
+                  entry,
+                  resolution.organization,
+                  note.logo,
+                  answer.kind !== 'no-answer' && answer.keyStatus !== null,
+                );
               case 'key-reused':
-                return end(entry, { kind: 'uncertain', reason: 'key-reused' });
+                return endUnresolved(entry, 'key-reused');
               case 'unknown':
-                return end(entry, { kind: 'uncertain', reason: 'unknown' });
+                return endUnresolved(entry, 'unknown');
               case 'refused':
                 if (resolution.problem.code !== 'user.not-synchronized' || entry.renewed) {
                   return end(entry, { kind: 'refused', problem: resolution.problem });
                 }
-                // A new key, bound to the same account and body: the admission holds it when another
-                // account signed in meanwhile.
-                storage.forgetPendingCreation(entry.key);
+                // A new key, bound to the same account and body, replaces the refused one in the
+                // tab at once, so that a reload during the wait resumes it: the admission holds it
+                // when another account signed in meanwhile.
                 runtime.logos.delete(entry.key);
                 entry = {
                   ...newEntry(
@@ -888,6 +954,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                   ),
                   withLogo: entry.withLogo,
                 };
+                storage.keepPendingCreation(entry);
                 if (note.logo !== null) runtime.logos.set(entry.key, note.logo);
                 await sleep(NOT_SYNCHRONIZED_DELAY_MS, signal);
                 break;

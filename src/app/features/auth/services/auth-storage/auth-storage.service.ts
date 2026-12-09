@@ -46,7 +46,8 @@ const LINK_TOKEN_KEY: string = 'cadenway-invitation-link-token';
  * Constant CREATED_ORGANIZATION_KEY
  *
  * @description
- * `sessionStorage` key of the organization created while the session could not move to it.
+ * `sessionStorage` key prefix of the organization an account created while the session could not
+ * move to it, one key per account (`<prefix>:<accountId>`).
  *
  * @type {string}
  */
@@ -56,11 +57,34 @@ const CREATED_ORGANIZATION_KEY: string = 'cadenway-created-organization';
  * Constant LOST_LOGO_KEY
  *
  * @description
- * `sessionStorage` key of the created organization whose chosen logo could not be uploaded.
+ * `sessionStorage` key prefix of the organization an account created whose chosen logo could not
+ * be uploaded, one key per account (`<prefix>:<accountId>`).
  *
  * @type {string}
  */
 const LOST_LOGO_KEY: string = 'cadenway-created-logo-lost';
+
+/**
+ * Constant CREATION_OUTCOME_KEY
+ *
+ * @description
+ * `sessionStorage` key prefix of the creation of an account whose outcome stays unresolved (it may
+ * or may not exist, or may exist twice), one key per account (`<prefix>:<accountId>`).
+ *
+ * @type {string}
+ */
+const CREATION_OUTCOME_KEY: string = 'cadenway-creation-outcome';
+
+/**
+ * Constant OTHER_ACCOUNT_RECORDS_MAX
+ *
+ * @description
+ * How many accounts other than the one being written keep a record of each kind in the tab: the
+ * most recent ones (by `createdAt`); unreadable records go first.
+ *
+ * @type {number}
+ */
+const OTHER_ACCOUNT_RECORDS_MAX: number = 5;
 
 /**
  * Constant PENDING_CREATIONS_KEY
@@ -92,9 +116,11 @@ const CREATION_PROOF_KEY: string = 'cadenway-organization-creation-proof';
  * the path to open once signed in. Both are cleared when the session opens or the person starts
  * over. It also keeps the organization created while the session could not move to it, until
  * the chooser lists it, it expires or the person signs out, and a logo lost by a creation, until
- * the chooser has said so once. It keeps the keyed organization creations whose outcome is not
- * known yet and the proof of replay protection, until they resolve or the person signs out.
- * Storage the browser refuses leaves nothing behind.
+ * the chooser has said so once, and a creation whose outcome stays unresolved, until the person
+ * dismisses it or it resolves. It keeps the keyed organization creations whose outcome is not
+ * known yet and the proof of replay protection, until they resolve or their account signs out.
+ * Every record of a creation belongs to one account and is read, written and forgotten for that
+ * account only. Storage the browser refuses leaves nothing behind.
  */
 @Service()
 export class AuthStorageService {
@@ -195,62 +221,100 @@ export class AuthStorageService {
    * Method createdOrganization
    *
    * @description
-   * The record of an organization created in this tab while the session could not move to it
-   * (see `storedCreatedOrganization`), kept so that a reload or a later visit of the chooser
+   * The record of an organization an account created in this tab while the session could not move
+   * to it (see `storedCreatedOrganization`), kept so that a reload or a later visit of the chooser
    * still offers it instead of the first organization form.
    *
+   * @param {string} accountId - The account.
    * @returns {string | null} The record, or null.
    */
-  public createdOrganization(): string | null {
-    return this.get(CREATED_ORGANIZATION_KEY);
+  public createdOrganization(accountId: string): string | null {
+    return this.get(accountKey(CREATED_ORGANIZATION_KEY, accountId));
   }
 
   /**
    * Method keepCreatedOrganization
    *
    * @description
-   * Keeps or forgets the record of the created organization; a sign-out forgets it.
+   * Keeps or forgets the record of an account's created organization, leaving the records of other
+   * accounts as they are (bounded, see `keepForAccount`).
    *
+   * @param {string} accountId - The account.
    * @param {string | null} record - The record, or null to forget it.
    */
-  public keepCreatedOrganization(record: string | null): void {
-    this.set(CREATED_ORGANIZATION_KEY, record);
+  public keepCreatedOrganization(accountId: string, record: string | null): void {
+    this.keepForAccount(CREATED_ORGANIZATION_KEY, accountId, record);
   }
 
   /**
    * Method lostLogo
    *
    * @description
-   * The record of an organization created in this tab whose chosen logo could not be uploaded
-   * (see `storedLostLogo`), kept until the chooser has said so once.
+   * The record of an organization an account created in this tab whose chosen logo could not be
+   * uploaded (see `storedLostLogo`), kept until the chooser has said so once.
    *
+   * @param {string} accountId - The account.
    * @returns {string | null} The record, or null.
    */
-  public lostLogo(): string | null {
-    return this.get(LOST_LOGO_KEY);
+  public lostLogo(accountId: string): string | null {
+    return this.get(accountKey(LOST_LOGO_KEY, accountId));
   }
 
   /**
    * Method keepLostLogo
    *
    * @description
-   * Keeps or forgets the record of a lost logo; a sign-out forgets it.
+   * Keeps or forgets the record of an account's lost logo.
    *
+   * @param {string} accountId - The account.
    * @param {string | null} record - The record, or null to forget it.
    */
-  public keepLostLogo(record: string | null): void {
-    this.set(LOST_LOGO_KEY, record);
+  public keepLostLogo(accountId: string, record: string | null): void {
+    this.keepForAccount(LOST_LOGO_KEY, accountId, record);
   }
 
   /**
    * Method forgetCreatedOrganization
    *
    * @description
-   * Forgets what the tab keeps of a creation: its recovery and its lost logo (a sign-out).
+   * Forgets what the tab keeps of an account's created organization: its recovery and its lost
+   * logo.
+   *
+   * @param {string} accountId - The account.
    */
-  public forgetCreatedOrganization(): void {
-    this.set(CREATED_ORGANIZATION_KEY, null);
-    this.set(LOST_LOGO_KEY, null);
+  public forgetCreatedOrganization(accountId: string): void {
+    this.set(accountKey(CREATED_ORGANIZATION_KEY, accountId), null);
+    this.set(accountKey(LOST_LOGO_KEY, accountId), null);
+  }
+
+  /**
+   * Method creationOutcome
+   *
+   * @description
+   * The record of an account's creation whose outcome stays unresolved (see
+   * `storedCreationOutcome`), kept until the person dismisses it or it resolves.
+   *
+   * @param {string} accountId - The account.
+   * @returns {string | null} The record, or null.
+   */
+  public creationOutcome(accountId: string): string | null {
+    return this.get(accountKey(CREATION_OUTCOME_KEY, accountId));
+  }
+
+  /**
+   * Method keepCreationOutcome
+   *
+   * @description
+   * Keeps or forgets the record of an account's unresolved creation outcome. The write is read
+   * back.
+   *
+   * @param {string} accountId - The account.
+   * @param {string | null} record - The record, or null to forget it.
+   * @returns {boolean} Whether the tab's storage now holds the record as given.
+   */
+  public keepCreationOutcome(accountId: string, record: string | null): boolean {
+    this.keepForAccount(CREATION_OUTCOME_KEY, accountId, record);
+    return this.creationOutcome(accountId) === record;
   }
 
   /**
@@ -332,15 +396,87 @@ export class AuthStorageService {
   }
 
   /**
-   * Method forgetPendingCreations
+   * Method forgetAccountCreations
    *
    * @description
-   * Forgets every pending creation and the proof (an explicit sign-out): their outcome stays
-   * unknown, and the person finds a created organization in their list at the next sign-in.
+   * Forgets what the tab keeps of an account's creations once that account signed out: its pending
+   * creation, its proof of replay protection, its created organization, lost logo and unresolved
+   * outcome. Those of every other account stay for their owner, who resumes or is told about them
+   * at their next visit.
+   *
+   * @param {string} accountId - The account that signed out.
    */
-  public forgetPendingCreations(): void {
-    this.set(PENDING_CREATIONS_KEY, null);
-    this.set(CREATION_PROOF_KEY, null);
+  public forgetAccountCreations(accountId: string): void {
+    const pending: PendingCreation[] = this.pendingCreations();
+    if (pending.some((entry: PendingCreation) => entry.accountId === accountId)) {
+      this.set(
+        PENDING_CREATIONS_KEY,
+        pendingCreationsText(
+          pending.filter((entry: PendingCreation) => entry.accountId !== accountId),
+        ),
+      );
+    }
+    if (this.creationProof()?.accountId === accountId) this.set(CREATION_PROOF_KEY, null);
+    this.forgetCreatedOrganization(accountId);
+    this.set(accountKey(CREATION_OUTCOME_KEY, accountId), null);
+  }
+
+  /**
+   * Method keepForAccount
+   *
+   * @description
+   * Writes or removes an account's record of a kind, then bounds the records of the other accounts
+   * of that kind: an unreadable record is removed, and only the `OTHER_ACCOUNT_RECORDS_MAX` most
+   * recent ones (by their `createdAt`) are kept.
+   *
+   * @param {string} prefix - The key prefix of the kind.
+   * @param {string} accountId - The account.
+   * @param {string | null} record - The record, or null to remove it.
+   */
+  private keepForAccount(prefix: string, accountId: string, record: string | null): void {
+    const own: string = accountKey(prefix, accountId);
+    this.set(own, record);
+    if (record === null) return;
+    const others: { readonly key: string; readonly createdAt: number }[] = [];
+    for (const key of this.keys(`${prefix}:`)) {
+      if (key === own) continue;
+      const createdAt: number | null = recordTime(this.get(key));
+      if (createdAt === null) this.set(key, null);
+      else others.push({ key, createdAt });
+    }
+    others
+      .sort(
+        (first: { readonly createdAt: number }, second: { readonly createdAt: number }): number =>
+          second.createdAt - first.createdAt,
+      )
+      .slice(OTHER_ACCOUNT_RECORDS_MAX)
+      .forEach((stale: { readonly key: string }): void => {
+        this.set(stale.key, null);
+      });
+  }
+
+  /**
+   * Method keys
+   *
+   * @description
+   * The keys of the tab's storage that start with a prefix, tolerating a refused storage.
+   *
+   * @param {string} prefix - The prefix.
+   * @returns {string[]} The keys.
+   */
+  private keys(prefix: string): string[] {
+    const keys: string[] = [];
+    try {
+      const storage: Storage | null = this.storage;
+      if (storage === null) return keys;
+      for (let index: number = 0; index < storage.length; index += 1) {
+        const key: string | null = storage.key(index);
+        if (key?.startsWith(prefix) === true) keys.push(key);
+      }
+    } catch {
+      return keys;
+    }
+    return keys;
   }
 
   /**
@@ -378,4 +514,39 @@ export class AuthStorageService {
     }
   }
   // #endregion
+}
+
+/**
+ * Function accountKey
+ *
+ * @description
+ * The storage key of an account's record of a kind.
+ *
+ * @param {string} prefix - The key prefix of the kind.
+ * @param {string} accountId - The account.
+ * @returns {string} `<prefix>:<accountId>`.
+ */
+function accountKey(prefix: string, accountId: string): string {
+  return `${prefix}:${accountId}`;
+}
+
+/**
+ * Function recordTime
+ *
+ * @description
+ * The `createdAt` of a stored record of a creation, or null when the record is unreadable.
+ *
+ * @param {string | null} stored - The stored record.
+ * @returns {number | null} The instant, in milliseconds since the epoch, or null.
+ */
+function recordTime(stored: string | null): number | null {
+  if (stored === null) return null;
+  try {
+    const value: unknown = JSON.parse(stored);
+    if (typeof value !== 'object' || value === null) return null;
+    const createdAt: unknown = (value as Record<string, unknown>)['createdAt'];
+    return typeof createdAt === 'number' ? createdAt : null;
+  } catch {
+    return null;
+  }
 }

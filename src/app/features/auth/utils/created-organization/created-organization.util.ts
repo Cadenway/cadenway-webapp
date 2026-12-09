@@ -40,8 +40,9 @@ export const CREATED_ACCOUNT_STATE: string = 'createdAccountId';
  * Constant CREATION_OUTCOME_STATE
  *
  * @description
- * Key of the navigation state that tells the chooser a creation ended without a known outcome
- * (`CreationOutcome`), so that it says so above the person's organizations.
+ * Key of the navigation state that tells the chooser a creation ended with an unresolved outcome
+ * (`UnresolvedCreation`), so that it says so above the person's organizations even when the tab
+ * could not keep its record.
  *
  * @type {string}
  */
@@ -51,13 +52,57 @@ export const CREATION_OUTCOME_STATE: string = 'creationOutcome';
  * Type CreationOutcome
  *
  * @description
- * Why the creation page sent the person to their organizations: `key-reused` when an earlier
- * submission of the key may already have created the organization, `unknown` when automatic
- * sending stopped without knowing whether it was created.
+ * Why a creation's outcome stays unresolved: `key-reused` when an earlier submission of the key
+ * may already have created the organization, `unknown` when automatic sending stopped without
+ * knowing whether it was created, `duplicate` when it was created by a resend whose key the
+ * gateway did not honour, so an earlier unanswered sending may have created it too.
  *
- * @type {'key-reused' | 'unknown'}
+ * @type {'key-reused' | 'unknown' | 'duplicate'}
  */
-export type CreationOutcome = 'key-reused' | 'unknown';
+export type CreationOutcome = 'key-reused' | 'unknown' | 'duplicate';
+
+/**
+ * Interface UnresolvedCreation
+ *
+ * @description
+ * A creation whose outcome the chooser tells its account about until it is dismissed or resolves.
+ */
+export interface UnresolvedCreation {
+  // #region Properties
+  /**
+   * Property accountId
+   *
+   * @description
+   * The account that submitted it, the only one it is shown to.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly accountId: string;
+
+  /**
+   * Property name
+   *
+   * @description
+   * The organization name it submitted.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly name: string;
+
+  /**
+   * Property outcome
+   *
+   * @description
+   * Why the outcome stays unresolved.
+   *
+   * @type {CreationOutcome}
+   * @readonly
+   */
+  readonly outcome: CreationOutcome;
+  // #endregion
+}
 
 /**
  * Interface CreatedOrganizationRecovery
@@ -130,29 +175,35 @@ export function createdOrganizationState(
  * Function creationOutcomeState
  *
  * @description
- * The navigation state that tells the chooser a creation ended without a known outcome.
+ * The navigation state that tells the chooser a creation's outcome stays unresolved, bound to the
+ * account that submitted it.
  *
- * @param {CreationOutcome} outcome - Why.
+ * @param {UnresolvedCreation} unresolved - The creation.
  * @returns {Record<string, unknown>} The state to pass with the navigation.
  */
-export function creationOutcomeState(outcome: CreationOutcome): Record<string, unknown> {
-  return { [CREATION_OUTCOME_STATE]: outcome };
+export function creationOutcomeState(unresolved: UnresolvedCreation): Record<string, unknown> {
+  return {
+    [CREATION_OUTCOME_STATE]: {
+      accountId: unresolved.accountId,
+      name: unresolved.name,
+      outcome: unresolved.outcome,
+    },
+  };
 }
 
 /**
  * Function creationOutcomeOf
  *
  * @description
- * Reads the outcome of a creation from a navigation state, or null when it holds none or an
- * unknown value.
+ * Reads an unresolved creation from a navigation state, or null when it holds none or an
+ * incomplete one (history state is checked like any other input).
  *
  * @param {unknown} state - The navigation's `extras.state`.
- * @returns {CreationOutcome | null} The outcome, or null.
+ * @returns {UnresolvedCreation | null} The creation, or null.
  */
-export function creationOutcomeOf(state: unknown): CreationOutcome | null {
+export function creationOutcomeOf(state: unknown): UnresolvedCreation | null {
   if (typeof state !== 'object' || state === null) return null;
-  const outcome: unknown = (state as Record<string, unknown>)[CREATION_OUTCOME_STATE];
-  return outcome === 'key-reused' || outcome === 'unknown' ? outcome : null;
+  return unresolvedCreationOf((state as Record<string, unknown>)[CREATION_OUTCOME_STATE]);
 }
 
 /**
@@ -360,23 +411,94 @@ export function readStoredLostLogo(
 }
 
 /**
- * Function readForAccount
+ * Function storedCreationOutcome
  *
  * @description
- * Parses a stored record of a creation for the signed-in account. Storage comes back from the
- * browser and is checked like any other input: an unreadable record, or one older than
- * `CREATED_ORGANIZATION_LIFETIME_MS` or dated in the future, is `stale`; a record of another
- * account is `foreign`.
+ * The record kept in the tab's `sessionStorage`, before the pending creation goes, for a creation
+ * whose outcome stays unresolved: the account it belongs to, when it was recorded, the submitted
+ * name and why. It lasts until the person dismisses it or it resolves.
+ *
+ * @param {UnresolvedCreation} unresolved - The creation.
+ * @param {number} createdAt - When it was recorded, in milliseconds since the epoch.
+ * @returns {string} The record to store.
+ */
+export function storedCreationOutcome(unresolved: UnresolvedCreation, createdAt: number): string {
+  return JSON.stringify({
+    accountId: unresolved.accountId,
+    createdAt,
+    name: unresolved.name,
+    outcome: unresolved.outcome,
+  });
+}
+
+/**
+ * Function readStoredCreationOutcome
+ *
+ * @description
+ * Reads a stored unresolved creation for the signed-in account (see `readForAccount`); it does not
+ * expire with time.
  *
  * @param {string} stored - The stored record.
  * @param {string} accountId - The signed-in account.
  * @param {number} now - Current time, in milliseconds since the epoch.
+ * @returns {StoredForAccount<UnresolvedCreation>} The creation, `foreign` or `stale`.
+ */
+export function readStoredCreationOutcome(
+  stored: string,
+  accountId: string,
+  now: number,
+): StoredForAccount<UnresolvedCreation> {
+  const record: StoredForAccount<Record<string, unknown>> = readForAccount(
+    stored,
+    accountId,
+    now,
+    Number.POSITIVE_INFINITY,
+  );
+  if (typeof record === 'string') return record;
+  return unresolvedCreationOf(record) ?? 'stale';
+}
+
+/**
+ * Function unresolvedCreationOf
+ *
+ * @description
+ * A complete unresolved creation read from an untrusted value, or null.
+ *
+ * @param {unknown} value - The value to check.
+ * @returns {UnresolvedCreation | null} The creation, or null.
+ */
+function unresolvedCreationOf(value: unknown): UnresolvedCreation | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const candidate: Record<string, unknown> = value as Record<string, unknown>;
+  const accountId: unknown = candidate['accountId'];
+  const name: unknown = candidate['name'];
+  const outcome: unknown = candidate['outcome'];
+  if (typeof accountId !== 'string' || accountId === '' || typeof name !== 'string') return null;
+  return outcome === 'key-reused' || outcome === 'unknown' || outcome === 'duplicate'
+    ? { accountId, name, outcome }
+    : null;
+}
+
+/**
+ * Function readForAccount
+ *
+ * @description
+ * Parses a stored record of a creation for the signed-in account. Storage comes back from the
+ * browser and is checked like any other input: an unreadable record, or one older than its
+ * lifetime or dated in the future, is `stale`; a record of another account is `foreign`.
+ *
+ * @param {string} stored - The stored record.
+ * @param {string} accountId - The signed-in account.
+ * @param {number} now - Current time, in milliseconds since the epoch.
+ * @param {number} [lifetimeMs] - How long the record is used, `CREATED_ORGANIZATION_LIFETIME_MS`
+ * by default.
  * @returns {StoredForAccount<Record<string, unknown>>} The record's fields, `foreign` or `stale`.
  */
 function readForAccount(
   stored: string,
   accountId: string,
   now: number,
+  lifetimeMs: number = CREATED_ORGANIZATION_LIFETIME_MS,
 ): StoredForAccount<Record<string, unknown>> {
   let value: unknown;
   try {
@@ -388,7 +510,7 @@ function readForAccount(
   const record: Record<string, unknown> = value as Record<string, unknown>;
   const createdAt: unknown = record['createdAt'];
   if (typeof record['accountId'] !== 'string' || typeof createdAt !== 'number') return 'stale';
-  if (createdAt > now || now - createdAt >= CREATED_ORGANIZATION_LIFETIME_MS) return 'stale';
+  if (createdAt > now || now - createdAt >= lifetimeMs) return 'stale';
   return record['accountId'] === accountId ? record : 'foreign';
 }
 

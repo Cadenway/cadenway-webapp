@@ -5,10 +5,15 @@ import {
   CREATED_ORGANIZATION_LIFETIME_MS,
   createdOrganizationOf,
   createdOrganizationState,
+  creationOutcomeOf,
+  creationOutcomeState,
   readStoredCreatedOrganization,
+  readStoredCreationOutcome,
   readStoredLostLogo,
   storedCreatedOrganization,
+  storedCreationOutcome,
   storedLostLogo,
+  type UnresolvedCreation,
   withoutCreatedOrganization,
 } from './created-organization.util';
 
@@ -141,5 +146,32 @@ describe('withoutCreatedOrganization', () => {
       }),
     ).toEqual({ navigationId: 4 });
     expect(withoutCreatedOrganization(null)).toEqual({});
+  });
+});
+
+describe('an unresolved creation', () => {
+  const unresolved: UnresolvedCreation = {
+    accountId: 'user-camille',
+    name: 'Studio Nord',
+    outcome: 'duplicate',
+  };
+
+  it('hands it over in the navigation state with its account, and ignores an incomplete one', () => {
+    expect(creationOutcomeOf({ navigationId: 3, ...creationOutcomeState(unresolved) })).toEqual(
+      unresolved,
+    );
+    expect(creationOutcomeOf({ creationOutcome: 'unknown' })).toBeNull();
+    expect(creationOutcomeOf({ creationOutcome: { ...unresolved, outcome: 'other' } })).toBeNull();
+    expect(withoutCreatedOrganization(creationOutcomeState(unresolved))).toEqual({});
+  });
+
+  it('reads back the stored record of its account however old, and tells apart another account', () => {
+    const stored: string = storedCreationOutcome(unresolved, 0);
+
+    expect(
+      readStoredCreationOutcome(stored, 'user-camille', CREATED_ORGANIZATION_LIFETIME_MS * 30),
+    ).toEqual(unresolved);
+    expect(readStoredCreationOutcome(stored, 'user-noah', 1)).toBe('foreign');
+    expect(readStoredCreationOutcome('{', 'user-camille', 1)).toBe('stale');
   });
 });
