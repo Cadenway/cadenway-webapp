@@ -112,7 +112,34 @@ export interface UnresolvedCreation {
    * @readonly
    */
   readonly outcome: CreationOutcome;
+
+  /**
+   * Property organization
+   *
+   * @description
+   * For a `duplicate` outcome, the organization the creation answered (its id, slug and the
+   * chooser row's fields), so that the record alone lets the chooser offer it; absent otherwise.
+   *
+   * @type {OrganizationChoice | undefined}
+   * @readonly
+   */
+  readonly organization?: OrganizationChoice;
   // #endregion
+}
+
+/**
+ * Function creationOutcomeSettles
+ *
+ * @description
+ * Whether an outcome record ends the pending entry of its key for good: every outcome does, but a
+ * `duplicate` one only when it carries the created organization, since the entry may otherwise
+ * hold the only evidence of it.
+ *
+ * @param {UnresolvedCreation} record - The record.
+ * @returns {boolean} Whether the entry of its key is settled.
+ */
+export function creationOutcomeSettles(record: UnresolvedCreation): boolean {
+  return record.outcome !== 'duplicate' || record.organization !== undefined;
 }
 
 /**
@@ -194,12 +221,7 @@ export function createdOrganizationState(
  */
 export function creationOutcomeState(unresolved: UnresolvedCreation): Record<string, unknown> {
   return {
-    [CREATION_OUTCOME_STATE]: {
-      key: unresolved.key,
-      accountId: unresolved.accountId,
-      name: unresolved.name,
-      outcome: unresolved.outcome,
-    },
+    [CREATION_OUTCOME_STATE]: outcomeFields(unresolved),
   };
 }
 
@@ -622,11 +644,8 @@ export function creationOutcomesText(records: readonly StoredCreationOutcome[]):
     ? null
     : JSON.stringify(
         records.map((record: StoredCreationOutcome) => ({
-          key: record.key,
-          accountId: record.accountId,
+          ...outcomeFields(record),
           createdAt: record.createdAt,
-          name: record.name,
-          outcome: record.outcome,
         })),
       );
 }
@@ -672,9 +691,50 @@ function unresolvedCreationOf(value: unknown): UnresolvedCreation | null {
   const outcome: unknown = candidate['outcome'];
   if (typeof key !== 'string' || key === '') return null;
   if (typeof accountId !== 'string' || accountId === '' || typeof name !== 'string') return null;
-  return outcome === 'key-reused' || outcome === 'unknown' || outcome === 'duplicate'
+  if (outcome !== 'key-reused' && outcome !== 'unknown' && outcome !== 'duplicate') return null;
+  const organization: OrganizationChoice | null =
+    outcome === 'duplicate' ? organizationChoiceOf(candidate['organization']) : null;
+  return organization === null
     ? { key, accountId, name, outcome }
-    : null;
+    : { key, accountId, name, outcome, organization };
+}
+
+/**
+ * Function unresolvedCreation
+ *
+ * @description
+ * An unresolved creation's own fields, without how the tab keeps it (its recording time).
+ *
+ * @param {UnresolvedCreation} record - The record.
+ * @returns {UnresolvedCreation} The creation.
+ */
+export function unresolvedCreation(record: UnresolvedCreation): UnresolvedCreation {
+  const { key, accountId, name, outcome, organization }: UnresolvedCreation = record;
+  return organization === undefined
+    ? { key, accountId, name, outcome }
+    : { key, accountId, name, outcome, organization };
+}
+
+/**
+ * Function outcomeFields
+ *
+ * @description
+ * The fields of an unresolved creation to store or hand over, its organization reduced to the
+ * chooser row's own fields (never a deletion).
+ *
+ * @param {UnresolvedCreation} unresolved - The creation.
+ * @returns {Record<string, unknown>} The fields.
+ */
+function outcomeFields(unresolved: UnresolvedCreation): Record<string, unknown> {
+  const fields: Record<string, unknown> = {
+    key: unresolved.key,
+    accountId: unresolved.accountId,
+    name: unresolved.name,
+    outcome: unresolved.outcome,
+  };
+  if (unresolved.organization === undefined) return fields;
+  const { id, name, slug, role, memberCount, plan }: OrganizationChoice = unresolved.organization;
+  return { ...fields, organization: { id, name, slug, role, memberCount, plan } };
 }
 
 /**

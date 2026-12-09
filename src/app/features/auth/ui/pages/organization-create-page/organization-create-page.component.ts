@@ -1111,9 +1111,11 @@ export class OrganizationCreatePage {
     switch (result.kind) {
       case 'opened': {
         const destination: UrlTree = this.router.parseUrl(result.destination);
-        // The recovery goes only once the navigation actually happened: a page left meanwhile, or
-        // a navigation refused, keeps it for the chooser. A lost logo stays until the person
-        // dismisses it on the chooser.
+        // The recovery goes only once the navigation actually landed on the organization (or the
+        // chooser), with the pending entry kept when the organization could not be recorded: a
+        // page left meanwhile, a navigation refused, or one a guard redirected elsewhere, keeps
+        // both, so the chooser offers it or the next visit replays its key. A lost logo stays
+        // until the person dismisses it on the chooser.
         let opened: boolean;
         if (result.unresolved !== null) {
           opened = await this.open(result.destination, creationOutcomeState(result.unresolved));
@@ -1128,7 +1130,10 @@ export class OrganizationCreatePage {
               : destination,
           );
         }
-        if (opened) this.authStorage.keepCreatedOrganization(result.accountId, null);
+        if (opened && this.landedOn(destination)) {
+          this.authStorage.keepCreatedOrganization(result.accountId, null);
+          if (result.pendingKey !== null) this.authStorage.forgetPendingCreation(result.pendingKey);
+        }
         return undefined;
       }
       case 'created-not-opened': {
@@ -1378,6 +1383,22 @@ export class OrganizationCreatePage {
       state ? { replaceUrl: true, state } : { replaceUrl: true },
     );
     return navigated;
+  }
+
+  /**
+   * Method landedOn
+   *
+   * @description
+   * Whether the router's current address has the path of a destination, its query and fragment
+   * aside: a navigation that resolves true may have been redirected elsewhere by a guard.
+   *
+   * @param {UrlTree} destination - The requested address.
+   * @returns {boolean} Whether the current address is on that path.
+   */
+  private landedOn(destination: UrlTree): boolean {
+    const path: (tree: UrlTree) => string = (tree: UrlTree): string =>
+      this.router.serializeUrl(new UrlTree(tree.root));
+    return path(this.router.parseUrl(this.router.url)) === path(destination);
   }
 
   /**

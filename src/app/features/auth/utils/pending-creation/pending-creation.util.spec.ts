@@ -7,9 +7,10 @@ import {
   keptPendingCreations,
   OTHER_PENDING_CREATIONS_MAX,
   PENDING_CREATION_KEEP_MS,
-  pendingCreationsText,
+  currentPendingCreations,
+  pendingCreationText,
   readCreationProof,
-  readPendingCreations,
+  readPendingCreation,
 } from './pending-creation.util';
 
 /**
@@ -39,9 +40,21 @@ const entry: PendingCreation = {
 };
 
 describe('pending creation storage', () => {
-  it('reads back what it stores, and removes the record once empty', () => {
-    expect(readPendingCreations(pendingCreationsText([entry]))).toEqual([entry]);
-    expect(pendingCreationsText([])).toBeNull();
+  it('reads back what it stores under the entry key', () => {
+    expect(readPendingCreation(pendingCreationText(entry))).toEqual(entry);
+  });
+
+  it('reads one entry per account, the most recently submitted', () => {
+    const renewed: PendingCreation = {
+      ...entry,
+      key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c2e',
+      submittedAt: entry.submittedAt + 1,
+    };
+    const other: PendingCreation = { ...entry, key: 'key-noah', accountId: 'user-noah' };
+    expect(currentPendingCreations([renewed, entry, other])).toEqual([renewed, other]);
+    expect(currentPendingCreations([entry, { ...entry, key: `${entry.key}0` }])).toEqual([
+      { ...entry, key: `${entry.key}0` },
+    ]);
   });
 
   it('keeps a body without invitations as it was sent', () => {
@@ -50,27 +63,25 @@ describe('pending creation storage', () => {
       teamSize: '1-5',
       primaryUse: 'other',
     };
-    expect(readPendingCreations(pendingCreationsText([{ ...entry, body }]))).toEqual([
-      { ...entry, body },
-    ]);
+    expect(readPendingCreation(pendingCreationText({ ...entry, body }))).toEqual({
+      ...entry,
+      body,
+    });
   });
 
   it('leaves out unreadable records and incomplete entries', () => {
-    expect(readPendingCreations(null)).toEqual([]);
-    expect(readPendingCreations('{')).toEqual([]);
-    expect(readPendingCreations(JSON.stringify(entry))).toEqual([]);
-    expect(
-      readPendingCreations(
-        JSON.stringify([
-          { ...entry, key: '' },
-          { ...entry, body: { ...entry.body, teamSize: '7' } },
-          { ...entry, body: { ...entry.body, inviteEmails: [3] } },
-          { ...entry, submittedAt: -1 },
-          { ...entry, fallbackPauseMs: 'soon' },
-          entry,
-        ]),
-      ),
-    ).toEqual([entry]);
+    expect(readPendingCreation(null)).toBeNull();
+    expect(readPendingCreation('{')).toBeNull();
+    expect(readPendingCreation(JSON.stringify([entry]))).toBeNull();
+    for (const incomplete of [
+      { ...entry, key: '' },
+      { ...entry, body: { ...entry.body, teamSize: '7' } },
+      { ...entry, body: { ...entry.body, inviteEmails: [3] } },
+      { ...entry, submittedAt: -1 },
+      { ...entry, fallbackPauseMs: 'soon' },
+    ]) {
+      expect(readPendingCreation(JSON.stringify(incomplete))).toBeNull();
+    }
   });
 
   it('keeps the entries of other accounts, bounded in number and age', () => {

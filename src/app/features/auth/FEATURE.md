@@ -256,19 +256,30 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organization-create.storage-unavailable`, a resend ends with the unknown outcome. The logo
   chosen on the page stays in the running store's memory for its key, so a resend on the same page
   still uploads it; only a creation resumed after a reload has no file. `OrganizationCreateStore` keeps one
-  pending entry per account in the tab's `sessionStorage` (`cadenway-organization-creations`,
-  `AuthStorageService`): the key, the body
+  pending entry per account in the tab's `sessionStorage`, each entry under its own key
+  (`cadenway-pending-creation:<Idempotency-Key>`, `AuthStorageService`): the key, the body
   exactly as sent, the first submission instant, the submitting account id, the number of
   sendings, whether replay protection was proven, the instant before which it is not sent again,
   the next fallback pause, whether a logo was chosen (never the file) and whether the key replaced
-  one refused with `user.not-synchronized`. The visit of another account never deletes an entry,
+  one refused with `user.not-synchronized`. Writing an entry rewrites no other one, and deleting it
+  removes its own key, which frees space and needs no write, so no failure of one entry's update or
+  removal touches another entry. A renewed key counts as kept only once every refused entry of its
+  account is removed by its own key and read back as gone: until then it is never sent, and the
+  creation ends with `auth.organization-create.storage-unavailable`, nothing sent, the draft kept
+  (the most recently submitted entry of an account is its current one meanwhile). The shared list
+  an unreleased development build kept (`cadenway-organization-creations`) is removed when read,
+  never migrated. An entry whose key has a settling outcome record for its account
+  (`cadenway-creation-outcomes`, `creationOutcomeSettles`) reads as gone, its own key is removed,
+  and neither a resume nor the admission ever sends it again: every outcome settles, but a
+  `duplicate` one only when it carries the created organization. The visit of another account never deletes an entry,
   even past its deadline: an entry is ended with the unknown outcome only once the read under the
   lock names its own account (a failed read is retried, another account holds it unsent), so its
   own account gets that outcome when it opens the page. The
-  record stays bounded (`keptPendingCreations`): entries older than 24 hours, past any replay
+  entries stay bounded (`keptPendingCreations`): entries older than 24 hours, past any replay
   record of the server, are dropped, and at most five entries of other accounts are kept, the
-  oldest going first; an evicted entry sent at least once is first recorded as an `unknown` outcome
-  for its account (`evictedPendingCreations`), and stays when that record cannot be kept. Once created, `OrganizationApi.enterCreated` reads `GET /v1/me` again under
+  oldest going first, each evicted entry removed by its own key; one sent at least once is first
+  recorded as an `unknown` outcome for its account (`evictedPendingCreations`), and stays when
+  that record cannot be kept. Once created, `OrganizationApi.enterCreated` reads `GET /v1/me` again under
   its own exclusive session lock before moving the session: when another account signed in
   meanwhile, the session is left as it is, nothing is shown to that account, and the organization
   is kept for the chooser of the creating account (`cadenway-created-organization:<accountId>`).
@@ -278,8 +289,12 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   opens nothing. The recovery record stays in both cases.
   On a `201` the store first writes that account-bound record (and `cadenway-created-logo-lost:<accountId>`
   while a chosen logo is still to upload) and reads it back, and only then deletes the pending
-  entry; when the record cannot be kept, the entry stays, resendable at once, until the session
-  has actually moved to the organization (a failed switch, or another account signed in, keeps it),
+  entry; when the record cannot be kept, the entry stays, resendable at once, until the page's
+  navigation actually landed on the organization (or the chooser) once the session moved (the
+  result's `pendingKey`, which the page forgets then, as it does an entry whose deletion after the
+  record could not be read back); a failed switch, another account signed in, a page left, a
+  cancelled navigation or one a guard redirected elsewhere (the router's address after it is not the
+  requested path) keeps it, and the recovery record too,
   so a reload or the next visit of its account resends its key, which replays the creation. When
   the `201` did not carry `Idempotency-Key-Status`, the kept entry loses its replay protection, so
   that visit ends it with the unknown outcome instead of resending a key the gateway ignored. The
@@ -308,7 +323,8 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organizations.creation-may-exist` or `auth.organizations.creation-unknown`, so the person
   checks the list before submitting again with a new key. The store first writes an unresolved
   outcome record (`cadenway-creation-outcomes`, one record per creation key: key, account id,
-  organization name, outcome, time; an account may have several; the tab keeps the 20 most recent
+  organization name, outcome, time, and for a `duplicate` the created organization's id, slug and
+  chooser row fields; an account may have several; the tab keeps the 20 most recent
   of every account together, `CREATION_OUTCOMES_MAX`, the oldest going first) and reads it back,
   and only then deletes the entry; when the record cannot be kept the entry stays, so the next
   visit of its account ends it again. A `201` without
@@ -321,12 +337,20 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   reload or a later visit still shows it; another account never sees it. It is forgotten only when
   the person dismisses it (or the tab's bound drops the oldest record): an organization of the same
   name in the list resolves nothing, since it may be another one or the duplicate. It does not
-  expire. When the `duplicate` record cannot be kept, the entry, never proven honoured, stays even
+  expire. When the `duplicate` record (with its organization, read back) is kept but the created
+  organization's record is not, the entry kept beside it is settled by that record, never sent
+  again, and the chooser offers that organization from it the way it offers a recovery record
+  (the most recent one within the recovery's 24 hours, while the list does not show it). When the `duplicate` record cannot be kept, the entry, never proven honoured, stays even
   once the session moved to the organization; the chooser
   (`AuthStorageService.settleUnresolvedCreation`) and the creation page both end such an entry of
   the confirmed account with the `unknown` outcome, recorded and read back before the entry goes,
   without sending it again; when that record cannot be kept either, the chooser still warns from the
-  entry, and its dismissal drops the entry.
+  entry. Dismissing a warning removes the entry of its key first (a warning always ends it), then
+  its record; while the entry cannot be removed, the record stays, so the entry stays settled.
+  Dismissing a `duplicate` warning whose organization the list does not show yet first keeps that
+  organization as the account's recovery record (read back, never in place of another
+  organization's), so the chooser still offers it after a reload; when that cannot be kept, the
+  warning is hidden in memory only and its record stays.
   `422 idempotency.key-expired` and `429 organization.keyed-creation-limit-reached` on the first
   sending show `auth.organization-create.clock-wrong` and `auth.organization-create.creation-limit`.
   Temporary conditions keep the entry and resend the same key and stored body, never a body
@@ -344,10 +368,20 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   form stays pending and the read runs again while the page lives (after 2 s, shown as
   `auth.organization-create.retrying`, or every 30 s after a `401`, shown as the sign-in state).
   Every entry is stored before its sending with
-  the fallback pause already set (its next fallback pause, else 30 s); the pause an answer asks for
-  then replaces it, read back. When that write fails, this page keeps following the pause in its
-  memory, and a page opened later (a reload) waits that fallback pause before its first resend: a
-  resumed entry is resent at once only when its stored pause proves it is due. An explicit
+  the longest fallback pause already set (5 minutes from the sending, `FALLBACK_PAUSE_MAX_MS`, the
+  contract's ceiling); the pause an answer asks for then replaces it, read back, and a reload follows
+  that confirmed pause. When that write fails, it is tried once more; if it still fails and the
+  stored pause is shorter than the pause asked for (a long `Retry-After`), the creation ends with the
+  unknown outcome, never sent again, once that outcome is recorded (two attempts, read back): only
+  then its own key is removed, and when that removal fails the record settles it. Decision: when the
+  storage refuses both the longer pause and the outcome record, the entry stays, the last durable
+  evidence of its key, since preventing a silent duplicate takes priority over honouring a long
+  `Retry-After` across a reload; this page follows the pause in its memory, and a reload resends
+  the same key no earlier than 5 minutes after its sending, which the server replays or answers as in
+  progress, never as a second organization. Otherwise this page keeps following the pause in its
+  memory, and a page opened later (a reload) waits the stored pause (5 minutes from the sending,
+  unless an answer's shorter pause was stored since) before its first resend: a resumed entry is
+  resent at once only when its stored pause proves it is due. An explicit
   sign-out settles only the entry of the account whose session closed (see the chooser above); a
   creation paused during the header's sign-out sends nothing until it
   settles, and the sign-out waits for a sending under way to release the session lock. Rollout: this ships only after the gateway that honours the key

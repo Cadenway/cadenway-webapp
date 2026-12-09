@@ -1,11 +1,12 @@
 import { signal, type WritableSignal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, type UrlTree } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { OrganizationChoice } from '../../../models/organization/organization.interface';
 
+import { AuthStorageService } from '../../../services/auth-storage/auth-storage.service';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationCreateStore } from '../../../state/organization-create/organization-create.store';
 import { OrganizationCreatePage } from './organization-create-page.component';
@@ -67,9 +68,15 @@ async function render(
       },
     ],
   });
+  const router: Router = TestBed.inject(Router);
+  let current: string = '/';
   const navigate: Mock = vi
-    .spyOn(TestBed.inject(Router), 'navigateByUrl')
-    .mockResolvedValue(true) as Mock;
+    .spyOn(router, 'navigateByUrl')
+    .mockImplementation((url: string | UrlTree): Promise<boolean> => {
+      current = typeof url === 'string' ? url : router.serializeUrl(url);
+      return Promise.resolve(true);
+    }) as Mock;
+  vi.spyOn(router, 'url', 'get').mockImplementation((): string => current);
   const fixture: ComponentFixture<OrganizationCreatePage> =
     TestBed.createComponent(OrganizationCreatePage);
   await fixture.whenStable();
@@ -840,6 +847,7 @@ describe('OrganizationCreatePage', () => {
       kept.push(sessionStorage.getItem('cadenway-created-organization:user-camille'));
       return Promise.resolve(true);
     });
+    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/studio-nord?onboarding=start');
     await openInvitations(host, fixture);
     await submit(host, fixture);
 
@@ -890,6 +898,67 @@ describe('OrganizationCreatePage', () => {
       accountId: 'user-hugo',
       outcomeKeys: ['key-hugo'],
     });
+  });
+
+  it('forgets the pending entry kept for an unrecorded organization only once the navigation happened', async () => {
+    for (const navigated of [false, true]) {
+      TestBed.resetTestingModule();
+      sessionStorage.setItem('cadenway-pending-creation:key-unrecorded', '{}');
+      const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+        {
+          kind: 'opened',
+          destination: '/studio-nord?onboarding=start',
+          logoFailed: false,
+          accountId: 'user-camille',
+          unresolved: null,
+          pendingKey: 'key-unrecorded',
+        },
+        'Studio Nord',
+      );
+      const forget: Mock = vi.spyOn(
+        TestBed.inject(AuthStorageService),
+        'forgetPendingCreation',
+      ) as Mock;
+      navigate.mockResolvedValue(navigated);
+      vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue(
+        navigated ? '/studio-nord?onboarding=start' : '/organizations/new',
+      );
+      await openInvitations(host, fixture);
+      await submit(host, fixture);
+
+      expect(navigate, String(navigated)).toHaveBeenCalledOnce();
+      if (navigated) expect(forget).toHaveBeenCalledExactlyOnceWith('key-unrecorded');
+      else expect(forget).not.toHaveBeenCalled();
+      sessionStorage.clear();
+    }
+  });
+
+  it('keeps the recovery and the pending entry when a guard redirects the workspace navigation elsewhere', async () => {
+    sessionStorage.setItem('cadenway-created-organization:user-camille', '{}');
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        kind: 'opened',
+        destination: '/studio-nord?onboarding=start',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+        pendingKey: 'key-unrecorded',
+      },
+      'Studio Nord',
+    );
+    const forget: Mock = vi.spyOn(
+      TestBed.inject(AuthStorageService),
+      'forgetPendingCreation',
+    ) as Mock;
+    navigate.mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/organizations');
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(forget).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBe('{}');
+    sessionStorage.clear();
   });
 
   it('keeps the recovery of the created organization when the workspace navigation does not happen', async () => {
