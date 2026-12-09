@@ -50,6 +50,7 @@ narrowest check that covers the change first, then widen:
 | Browser flows                   | `pnpm e2e <spec>`                                                            |
 | Copy                            | `pnpm i18n:extract`, the French texts in `src/locale/messages.fr.json`, then |
 |                                 | `pnpm i18n:check` and `cw-web-copy-reviewer` against the mockup              |
+| Deploy workflow, its gate       | `pnpm test:deploy`                                                           |
 | Docs or agent instructions only | Scoped formatting and link review                                            |
 
 Report the commands you actually ran and their results; a check you did not run is reported as not
@@ -66,6 +67,7 @@ pnpm test:lint
 pnpm lint
 pnpm typecheck
 pnpm test:architecture
+pnpm test:deploy
 pnpm i18n:check
 pnpm test:coverage
 pnpm build
@@ -121,5 +123,17 @@ a BuildKit secret with `docker build --secret id=npmrc,src=/path/to/user/.npmrc 
   lowercase subject, no trailing period, at most 100 characters; `!` only for a breaking change.
 - Pull requests target `main` and are squash-merged after review and green CI. release-please opens the release pull request; its merge tags, publishes the image and lets the deploy workflow write the version into cadenway-ops.
 - Stage only the files of your task; preserve other people's changes in the working tree.
+- **Webapp floor of the website.** The website needs a minimum webapp in its environment: its sign-in
+  links open `<app>/<locale>/login`, routes of webapp 0.2.0 and later. It declares the floor in its
+  own `deploy/compose.yaml` with a line `# cadenway.requires-webapp: 0.2.0`, and its deploy workflow
+  copies the file into cadenway-ops as `environments/<env>/services/website.yaml`. Before writing
+  `WEBAPP_VERSION`, the deploy workflow (release, or a manual rollback) runs
+  `.github/workflows/deploy-website-gate.mjs` on the snapshot of cadenway-ops it is about to commit,
+  after each fetch of the retry loop, and refuses a version below the floor of the website copied
+  there. No website file or no such line means no requirement. The script is dependency-free, takes
+  semver order (a prerelease is older than its release), prints versions only and is read from the
+  workflow's own commit, so a rollback to a version that predates it is gated too. To roll back
+  below the floor, deploy a website release that does not need it first. `pnpm test:deploy` runs its
+  tests (`tests/deploy/`); `pnpm quality` and the CI quality gate run them.
 
 Keep credentials, private keys, decrypted environment files and Terraform state out of documentation and logs. Follow the hard limits in [AGENTS.md](../AGENTS.md); setup instructions do not authorize deployments or changes to real infrastructure.
