@@ -1111,8 +1111,9 @@ export class OrganizationCreatePage {
     switch (result.kind) {
       case 'opened': {
         const destination: UrlTree = this.router.parseUrl(result.destination);
-        // The recovery goes only once the navigation actually happened: a page left meanwhile, or
-        // a navigation refused, keeps it for the chooser. A lost logo stays until the person
+        // The recovery goes only once the navigation actually happened, with the pending entry
+        // kept when the organization could not be recorded: a page left meanwhile, or a navigation
+        // refused, keeps both, so the chooser offers it or the next visit replays its key. A lost logo stays until the person
         // dismisses it on the chooser.
         let opened: boolean;
         if (result.unresolved !== null) {
@@ -1128,7 +1129,10 @@ export class OrganizationCreatePage {
               : destination,
           );
         }
-        if (opened) this.authStorage.keepCreatedOrganization(result.accountId, null);
+        if (opened) {
+          this.authStorage.keepCreatedOrganization(result.accountId, null);
+          if (result.pendingKey !== null) this.authStorage.forgetPendingCreation(result.pendingKey);
+        }
         return undefined;
       }
       case 'created-not-opened': {

@@ -87,7 +87,9 @@ export type CreationPause = 'retrying' | 'sign-in';
  * - `opened`: created by `accountId`, and the session moved to it; `destination` is the workspace
  *   address, which asks Onboarding's assistant to open (`/<slug>?onboarding=start`, or
  *   `/organizations` for a reserved slug or when `unresolved` says an earlier unanswered sending
- *   may have created it too); `logoFailed` when a chosen logo was not uploaded;
+ *   may have created it too); `logoFailed` when a chosen logo was not uploaded; `pendingKey` names
+ *   the pending entry the tab still keeps because the organization could not be recorded, which
+ *   the page forgets once its navigation actually happened;
  * - `created-not-opened`: created, but the session could not move to it; the page keeps it for
  *   the chooser, bound to `accountId`;
  * - `other-account`: created, but another account was signed in by the time the session would
@@ -106,7 +108,7 @@ export type CreationPause = 'retrying' | 'sign-in';
  *   for it: an organization created but not opened (`created`, offered by the chooser) or
  *   unresolved creations (`outcomes`, warned about above the form); no new key was sent.
  *
- * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean; readonly accountId: string; readonly unresolved: UnresolvedCreation | null } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'pending'; readonly body: OrganizationCreationBody } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly unresolved: UnresolvedCreation } | { readonly kind: 'held' } | { readonly kind: 'stopped' } | { readonly kind: 'recovery'; readonly accountId: string; readonly created: boolean; readonly outcomes: readonly UnresolvedCreation[] }}
+ * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean; readonly accountId: string; readonly unresolved: UnresolvedCreation | null; readonly pendingKey: string | null } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'pending'; readonly body: OrganizationCreationBody } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly unresolved: UnresolvedCreation } | { readonly kind: 'held' } | { readonly kind: 'stopped' } | { readonly kind: 'recovery'; readonly accountId: string; readonly created: boolean; readonly outcomes: readonly UnresolvedCreation[] }}
  */
 export type CreationResult =
   | {
@@ -115,6 +117,7 @@ export type CreationResult =
       readonly logoFailed: boolean;
       readonly accountId: string;
       readonly unresolved: UnresolvedCreation | null;
+      readonly pendingKey: string | null;
     }
   | {
       readonly kind: 'created-not-opened';
@@ -806,13 +809,15 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                 logoLost: entry.withLogo,
               };
             }
-            // A possible duplicate whose warning the tab could not keep leaves its entry, never
-            // proven honoured: the next visit ends it with the unknown outcome, durable then,
-            // without sending it again.
-            if (duplicateRecorded) storage.forgetPendingCreation(entry.key);
             if (logo !== null && !entered.logoFailed) {
               storage.keepLostLogo(entry.accountId, organization.id, null);
             }
+            // An entry kept because the created organization could not be recorded stays until
+            // the page's navigation to the organization (or the chooser) actually happens, which
+            // forgets it (`pendingKey`): a page left or a navigation cancelled meanwhile keeps it,
+            // so the next visit replays its key. A possible duplicate whose warning the tab could
+            // not keep leaves its entry for good, never proven honoured: the next visit ends it
+            // with the unknown outcome, durable then, without sending it again.
             return {
               kind: 'opened',
               destination:
@@ -820,6 +825,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               logoFailed: (entry.withLogo && logo === null) || entered.logoFailed,
               accountId: entry.accountId,
               unresolved,
+              pendingKey: !recorded && duplicateRecorded ? entry.key : null,
             };
           } catch {
             if (signal.aborted) return { kind: 'stopped' };
@@ -1084,15 +1090,32 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                 if (note.logo !== null) runtime.logos.set(entry.key, note.logo);
                 await sleep(NOT_SYNCHRONIZED_DELAY_MS, signal);
                 break;
-              case 'pause':
+              case 'pause': {
                 patchState(store, { pause: 'retrying' });
                 entry = {
                   ...entry,
                   notBefore: Date.now() + resolution.delayMs,
                   fallbackPauseMs: resolution.fallbackPauseMs,
                 };
-                storage.keepPendingCreation(entry);
+                // The pause must be stored, or a reload could resend before it. The entry stored
+                // before the sending already waits the fallback pause: enough when the answer asks
+                // for no longer. Otherwise the write is tried once more, and when the tab still
+                // cannot keep it the creation ends with the unknown outcome, never sent again.
+                const paused: PendingCreation = entry;
+                if (
+                  !storage.keepPendingCreation(paused) &&
+                  !storage.keepPendingCreation(paused) &&
+                  !storage
+                    .pendingCreations()
+                    .some(
+                      (stored: PendingCreation) =>
+                        stored.key === paused.key && stored.notBefore >= paused.notBefore,
+                    )
+                ) {
+                  return endUnresolved(paused, 'unknown');
+                }
                 break;
+              }
               case 'sign-in':
                 patchState(store, { pause: 'sign-in' });
                 entry = { ...entry, notBefore: Date.now() + SIGN_IN_CHECK_MS };

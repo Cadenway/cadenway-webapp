@@ -278,8 +278,10 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   opens nothing. The recovery record stays in both cases.
   On a `201` the store first writes that account-bound record (and `cadenway-created-logo-lost:<accountId>`
   while a chosen logo is still to upload) and reads it back, and only then deletes the pending
-  entry; when the record cannot be kept, the entry stays, resendable at once, until the session
-  has actually moved to the organization (a failed switch, or another account signed in, keeps it),
+  entry; when the record cannot be kept, the entry stays, resendable at once, until the page's
+  navigation to the organization (or the chooser) actually happened once the session moved (the
+  result's `pendingKey`, which the page forgets then); a failed switch, another account signed in,
+  a page left or a cancelled navigation keeps it,
   so a reload or the next visit of its account resends its key, which replays the creation. When
   the `201` did not carry `Idempotency-Key-Status`, the kept entry loses its replay protection, so
   that visit ends it with the unknown outcome instead of resending a key the gateway ignored. The
@@ -345,9 +347,13 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organization-create.retrying`, or every 30 s after a `401`, shown as the sign-in state).
   Every entry is stored before its sending with
   the fallback pause already set (its next fallback pause, else 30 s); the pause an answer asks for
-  then replaces it, read back. When that write fails, this page keeps following the pause in its
-  memory, and a page opened later (a reload) waits that fallback pause before its first resend: a
-  resumed entry is resent at once only when its stored pause proves it is due. An explicit
+  then replaces it, read back. When that write fails, it is tried once more; if it still fails and
+  the stored fallback pause is shorter than the pause asked for (a long `Retry-After`), the creation
+  ends with the unknown outcome, recorded before the entry goes, and is never sent again (when even
+  that record cannot be kept, the entry stays with its stored fallback pause). Otherwise this page
+  keeps following the pause in its memory, and a page opened later (a reload) waits that fallback
+  pause before its first resend: a resumed entry is resent at once only when its stored pause proves
+  it is due. An explicit
   sign-out settles only the entry of the account whose session closed (see the chooser above); a
   creation paused during the header's sign-out sends nothing until it
   settles, and the sign-out waits for a sending under way to release the session lock. Rollout: this ships only after the gateway that honours the key
