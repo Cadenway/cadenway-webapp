@@ -179,8 +179,11 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   keeps, in the tab's `sessionStorage` through `AuthStorageService`, a recovery record
   (`cadenway-created-organization:<accountId>`, one per account: the signed-in account's id, the creation time and the
   organization fields its chooser row needs) and, when a chosen logo could not be uploaded, a lost
-  logo record (`cadenway-created-logo-lost:<accountId>`: account id, creation time, organization id and name;
-  never the file). Records the previous version kept under the unsuffixed keys
+  logo record (`cadenway-created-logo-lost:<accountId>`: a list with one record per creation,
+  each with the account id, creation time, organization id and name, at most `LOST_LOGOS_MAX` (20)
+  per account, the oldest going first; never the file). A new creation adds or replaces only its
+  own record, and a successful upload clears only its own; a single record an earlier version kept
+  is read as a list of one. Records the previous version kept under the unsuffixed keys
   (`cadenway-created-organization`, `cadenway-created-logo-lost`) move, when first read, to the key
   of the account they name (read back; a record already kept for that account wins), and one naming
   no account is dropped. It then opens `/organizations` with the organization, the creating account's id
@@ -199,9 +202,9 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   from another session) shows as that scheduled row, with `Cancel deletion` and no way to open
   it, and is left out of the deletions shown after the list. Opening the card retries the switch's `404` like a joined organization. The mockup has
   no dismissal for it, so there is none.
-- The lost logo (`OrganizationChoiceStore.lostLogo`) does not depend on the recovery nor the reads:
-  `auth.organizations.created-logo-lost` names the organization even when the first read already
-  lists it. It is a dismissible alert: it stays, across reloads and once the workspace opened, until
+- The lost logos (`OrganizationChoiceStore.lostLogos`, one per creation) do not depend on the
+  recovery nor the reads: `auth.organizations.created-logo-lost` names each organization even when
+  the first read already lists it. Each is a dismissible alert, dismissed on its own: it stays, across reloads and once the workspace opened, until
   the person dismisses it, which forgets its record (it does not expire; the recovery record still
   does after 24 hours, and the page clears only the recovery once the workspace opened). Each
   per-account record kind keeps, besides the signed-in account's own, at most the five most recent
@@ -215,7 +218,8 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `AuthApi.signOut` reads `GET /v1/me` under the sign-out's lock to name that account; when that
   read fails, no creation is touched. Another account's pending creation survives, so it resumes and
   replays its key when that account signs in again.
-- The creation page shows, above the form, each unresolved outcome of the signed-in account
+- The creation page shows, above the form, each unresolved outcome of the signed-in account (then of
+  the account a submission's read confirmed, `recovery`)
   (`auth.organization-create.unresolved`, naming the organization) with a link to the chooser
   (`auth.organization-create.unresolved-check`); another account's never shows. It is dismissed on
   the chooser only.
@@ -237,7 +241,14 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   and the 1-hour deadline has not passed, all checked after the read; it writes neither the proof
   nor an entry otherwise. A submission whose read names an account the tab keeps a creation pending
   for (the page could not read the account when it opened) sends neither the draft nor that
-  creation: the page shows the pending body on the last step instead of the draft and resumes it. A submission gets a new UUIDv7 (`uuidV7`) as `Idempotency-Key`, and its
+  creation: the page shows the pending body on the last step instead of the draft and resumes it.
+  Every new key (a submission, the renewal after `user.not-synchronized`, an entry never sent) is
+  admitted, under the lock and for the account the read confirmed, only once the page has shown that
+  account's recovery state: an organization it created but has not opened (the result `recovery`
+  opens the chooser, which offers it) or unresolved outcome records the page does not show for that
+  account yet (they appear above the form, which counts as seen: the next submission sends). Nothing
+  is sent meanwhile, and an entry never sent goes, its body still in the form. An entry already sent
+  keeps its key, which never creates a second organization, and resumes whatever that state. A submission gets a new UUIDv7 (`uuidV7`) as `Idempotency-Key`, and its
   entry is written only then, right before its first sending. Every write of an entry before a
   sending is read back (`AuthStorageService.keepPendingCreation`): when the tab's storage cannot
   keep it (unavailable, full, refused), nothing is sent, since the contract keeps every pending

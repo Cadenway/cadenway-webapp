@@ -176,7 +176,7 @@ function chooser(): FakeChooser {
       refuse: vi.fn(),
       undoRefuse: vi.fn(),
       recovery: signal(null),
-      lostLogo: signal(null),
+      lostLogos: signal([]),
       creationOutcomes: signal([]),
       restoreCreated: vi.fn(),
       dismissLostLogo: vi.fn(),
@@ -479,7 +479,7 @@ describe('OrganizationsPage', () => {
      *
      * @description
      * Builds a faked chooser whose `restoreCreated` offers the handed-over organization as its
-     * `recovery` and its lost logo as `lostLogo`, with no organization listed and nothing to
+     * `recovery` and its lost logo in `lostLogos`, with no organization listed and nothing to
      * answer.
      *
      * @returns {FakeChooser} The fake.
@@ -487,18 +487,18 @@ describe('OrganizationsPage', () => {
     function recovering(): FakeChooser {
       const fake: FakeChooser = chooser();
       const recovery: WritableSignal<OrganizationChoice | null> = signal(null);
-      const lostLogo: WritableSignal<LostLogo | null> = signal(null);
+      const lostLogos: WritableSignal<readonly LostLogo[]> = signal([]);
       fake.store['choices'] = signal([]);
       fake.store['pendingInvitations'] = signal([]);
       fake.store['recovery'] = recovery;
-      fake.store['lostLogo'] = lostLogo;
+      fake.store['lostLogos'] = lostLogos;
       fake.store['restoreCreated'] = vi.fn(
         (_accountId: string | null, handedOver: CreatedOrganizationRecovery | null): void => {
           recovery.set(handedOver?.organization ?? null);
-          lostLogo.set(
+          lostLogos.set(
             handedOver?.logoLost === true
-              ? { organizationId: handedOver.organization.id, name: handedOver.organization.name }
-              : null,
+              ? [{ organizationId: handedOver.organization.id, name: handedOver.organization.name }]
+              : [],
           );
         },
       );
@@ -782,7 +782,39 @@ describe('OrganizationsPage', () => {
         'The logo of Studio Nord was not saved: you can add it later from the organization settings.',
       );
       host.querySelector<HTMLButtonElement>('[data-testid="created-logo-lost"] button')?.click();
-      expect(fake.store['dismissLostLogo']).toHaveBeenCalledOnce();
+      expect(fake.store['dismissLostLogo']).toHaveBeenCalledExactlyOnceWith(studioNord.id);
+    });
+
+    it('says, per creation, which logos were not saved, and dismisses one notice only', async () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      const pivot: OrganizationChoice = { ...studioNord, id: 'org-pivot', name: 'Studio Pivot' };
+      storage.keepLostLogo(
+        'user-camille',
+        studioNord.id,
+        storedLostLogo(studioNord, 'user-camille', Date.now() - 120_000),
+      );
+      storage.keepLostLogo(
+        'user-camille',
+        pivot.id,
+        storedLostLogo(pivot, 'user-camille', Date.now() - 60_000),
+      );
+      TestBed.resetTestingModule();
+      const { host, fixture, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+      await answer([studioNord]);
+
+      const notices: HTMLElement[] = [
+        ...host.querySelectorAll<HTMLElement>('[data-testid="created-logo-lost"]'),
+      ];
+      expect(notices.map((notice: HTMLElement) => notice.textContent.trim())).toEqual([
+        'The logo of Studio Nord was not saved: you can add it later from the organization settings.',
+        'The logo of Studio Pivot was not saved: you can add it later from the organization settings.',
+      ]);
+      notices.at(1)?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(host.querySelectorAll('[data-testid="created-logo-lost"]')).toHaveLength(1);
+      expect(TestBed.inject(AuthStorageService).lostLogos('user-camille')).toEqual([
+        { organizationId: studioNord.id, name: 'Studio Nord' },
+      ]);
     });
 
     it('still says the logo was lost when the list already holds the organization, across reloads, until dismissed', async () => {

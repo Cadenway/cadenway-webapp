@@ -257,7 +257,7 @@ describe('OrganizationChoiceStore', () => {
     store.restoreCreated('user-camille', null);
     TestBed.tick();
     expect(store.recovery()).toEqual(lumen);
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogos()).toEqual([{ organizationId: 'org-lumen', name: 'Lumen Cooperative' }]);
     expect(store.choices()).toEqual([atelierNord]);
     expect(store.joined()).toEqual([]);
     await expect(store.choose(lumen)).resolves.toBe('/lumen');
@@ -269,18 +269,18 @@ describe('OrganizationChoiceStore', () => {
     expect(store.recovery()).toBeNull();
     expect(store.choices()).toEqual([scheduledLumen, atelierNord]);
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogos()).toEqual([{ organizationId: 'org-lumen', name: 'Lumen Cooperative' }]);
     expect(sessionStorage.getItem(LOGO_KEY)).not.toBeNull();
-    store.dismissLostLogo();
+    store.dismissLostLogo('org-lumen');
     expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
-    expect(store.lostLogo()).toBeNull();
+    expect(store.lostLogos()).toEqual([]);
 
     await settle();
     expect(store.loadProblem()).toMatchObject({ status: 503 });
     expect(store.recovery()).toBeNull();
   });
 
-  it('prefers the organization and the lost logo handed over by the creation', async () => {
+  it('prefers the organization handed over by the creation, and adds its lost logo to the other creations', async () => {
     const store: OrganizationChoiceStore = await setup({});
 
     sessionStorage.setItem(LOGO_KEY, storedLostLogo(atelierNord, 'user-camille', NOW - 60_000));
@@ -291,7 +291,33 @@ describe('OrganizationChoiceStore', () => {
     });
 
     expect(store.recovery()).toEqual(lumen);
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogos()).toEqual([
+      { organizationId: atelierNord.id, name: atelierNord.name },
+      { organizationId: 'org-lumen', name: 'Lumen Cooperative' },
+    ]);
+  });
+
+  it('dismisses one lost logo notice only, the other creations keeping theirs', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    storage.keepLostLogo(
+      'user-camille',
+      atelierNord.id,
+      storedLostLogo(atelierNord, 'user-camille', NOW - 120_000),
+    );
+    storage.keepLostLogo(
+      'user-camille',
+      lumen.id,
+      storedLostLogo(lumen, 'user-camille', NOW - 60_000),
+    );
+    store.restoreCreated('user-camille', null);
+
+    store.dismissLostLogo(lumen.id);
+
+    expect(store.lostLogos()).toEqual([{ organizationId: atelierNord.id, name: atelierNord.name }]);
+    expect(storage.lostLogos('user-camille')).toEqual([
+      { organizationId: atelierNord.id, name: atelierNord.name },
+    ]);
   });
 
   it('ignores a handover of another account and leaves its records for it', async () => {
@@ -308,7 +334,7 @@ describe('OrganizationChoiceStore', () => {
     });
 
     expect(store.recovery()).toBeNull();
-    expect(store.lostLogo()).toBeNull();
+    expect(store.lostLogos()).toEqual([]);
     expect(sessionStorage.getItem(CREATED_KEY)).toBe(created);
     expect(sessionStorage.getItem(LOGO_KEY)).toBe(logo);
   });
@@ -348,7 +374,7 @@ describe('OrganizationChoiceStore', () => {
     store.restoreCreated(null, { organization: lumen, accountId: 'user-camille', logoLost: true });
 
     expect(store.recovery()).toBeNull();
-    expect(store.lostLogo()).toBeNull();
+    expect(store.lostLogos()).toEqual([]);
   });
 
   it('ignores the record of another account and forgets an expired recovery, never a lost logo', async () => {
@@ -370,7 +396,7 @@ describe('OrganizationChoiceStore', () => {
     );
     store.restoreCreated('user-camille', null);
     expect(store.recovery()).toBeNull();
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogos()).toEqual([{ organizationId: 'org-lumen', name: 'Lumen Cooperative' }]);
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
     expect(sessionStorage.getItem(LOGO_KEY)).not.toBeNull();
   });

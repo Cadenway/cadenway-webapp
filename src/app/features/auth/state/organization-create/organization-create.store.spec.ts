@@ -19,7 +19,11 @@ import { AuthStorageService } from '../../services/auth-storage/auth-storage.ser
 import type { UnresolvedCreation } from '../../utils/created-organization/created-organization.util';
 import { readPendingCreations } from '../../utils/pending-creation/pending-creation.util';
 import { AuthFlowStore, type StepResult } from '../auth-flow/auth-flow.store';
-import { type CreationResult, OrganizationCreateStore } from './organization-create.store';
+import {
+  type CreationResult,
+  OrganizationCreateStore,
+  type ShownRecovery,
+} from './organization-create.store';
 
 /**
  * Constant NOW
@@ -460,10 +464,10 @@ describe('OrganizationCreateStore', () => {
         accountId: 'user-camille',
         organization: { id: 'org-atelier-nord' },
       });
-      expect(JSON.parse(storage().lostLogo('user-camille') ?? 'null')).toMatchObject({
-        accountId: 'user-camille',
-        organizationId: 'org-atelier-nord',
-      });
+      expect(storage().lostLogos('user-camille')).toEqual([
+        { organizationId: 'org-atelier-nord', name: 'Atelier Nord' },
+      ]);
+
       entered({ kind: 'entered', logoFailed: false });
       await expect(result).resolves.toMatchObject({ kind: 'opened', logoFailed: false });
     });
@@ -549,7 +553,7 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         logoFailed: false,
       });
-      expect(storage().lostLogo('user-camille')).toBeNull();
+      expect(storage().lostLogos('user-camille')).toEqual([]);
       expect(storage().createdOrganization('user-camille')).not.toBeNull();
 
       sessionStorage.clear();
@@ -558,7 +562,37 @@ describe('OrganizationCreateStore', () => {
         kind: 'opened',
         logoFailed: true,
       });
-      expect(storage().lostLogo('user-camille')).not.toBeNull();
+      expect(storage().lostLogos('user-camille')).toHaveLength(1);
+    });
+
+    it('never touches the lost logo notice of another creation, writing or clearing its own', async () => {
+      const api: Fakes = fakes();
+      sessionStorage.setItem(
+        'cadenway-created-logo-lost:user-camille',
+        JSON.stringify([
+          {
+            accountId: 'user-camille',
+            createdAt: NOW - 60_000,
+            organizationId: 'org-studio',
+            name: 'Studio',
+          },
+        ]),
+      );
+
+      await expect(
+        setup(api).create(draft, { accountId: 'user-camille', outcomeKeys: [] }),
+      ).resolves.toMatchObject({ kind: 'opened', logoFailed: false });
+      expect(storage().lostLogos('user-camille')).toEqual([
+        { organizationId: 'org-studio', name: 'Studio' },
+      ]);
+
+      storage().keepCreatedOrganization('user-camille', null);
+      api.enterCreated.mockResolvedValue({ kind: 'entered', logoFailed: true });
+      await expect(setup(api).create(draft)).resolves.toMatchObject({ logoFailed: true });
+      expect(storage().lostLogos('user-camille')).toEqual([
+        { organizationId: 'org-studio', name: 'Studio' },
+        { organizationId: 'org-atelier-nord', name: 'Atelier Nord' },
+      ]);
     });
 
     it('keeps the chosen logo across a resend on the same page and uploads it on success', async () => {
@@ -862,6 +896,7 @@ describe('OrganizationCreateStore', () => {
       expect(api.sendCreation.mock.calls[1]?.[1]).toEqual(body);
 
       api.sendCreation.mockResolvedValue(refusal(404, 'user.not-synchronized', 'refused'));
+      storage().keepCreatedOrganization('user-camille', null);
       const refused: Promise<CreationResult> = store.create(draft);
       await vi.advanceTimersByTimeAsync(1_000);
       await expect(refused).resolves.toMatchObject({
@@ -869,6 +904,139 @@ describe('OrganizationCreateStore', () => {
         problem: { code: 'user.not-synchronized' },
       });
       expect(api.sendCreation).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  describe('the recovery state of the confirmed account', () => {
+    /**
+     * Function unknownOutcome
+     *
+     * @description
+     * Records, for an account, an earlier creation whose outcome stays unknown.
+     *
+     * @param {string} accountId - The account.
+     * @param {string} key - The earlier creation's key.
+     */
+    function unknownOutcome(accountId: string, key: string): void {
+      storage().keepCreationOutcome({ key, accountId, name: 'Studio Nord', outcome: 'unknown' });
+    }
+
+    it('opens the chooser, sending nothing, when the account the session read confirmed keeps an organization not opened', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepCreatedOrganization(
+        'user-camille',
+        JSON.stringify({
+          accountId: 'user-camille',
+          createdAt: NOW - 60_000,
+          organization: { ...atelierNord, id: 'org-earlier' },
+        }),
+      );
+
+      await expect(store.create(draft)).resolves.toEqual({
+        kind: 'recovery',
+        accountId: 'user-camille',
+        created: true,
+        outcomes: [],
+      });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('warns about an unresolved creation not shown yet, sending nothing, then sends once it was shown for that account', async () => {
+      const api: Fakes = fakes();
+      const store: OrganizationCreateStore = setup(api);
+      unknownOutcome('user-camille', 'key-earlier');
+
+      await expect(store.create(draft)).resolves.toEqual({
+        kind: 'recovery',
+        accountId: 'user-camille',
+        created: false,
+        outcomes: [
+          {
+            key: 'key-earlier',
+            accountId: 'user-camille',
+            name: 'Studio Nord',
+            outcome: 'unknown',
+          },
+        ],
+      });
+      await expect(
+        store.create(draft, { accountId: 'user-noah', outcomeKeys: ['key-earlier'] }),
+      ).resolves.toMatchObject({ kind: 'recovery', accountId: 'user-camille' });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+
+      await expect(
+        store.create(draft, { accountId: 'user-camille', outcomeKeys: ['key-earlier'] }),
+      ).resolves.toMatchObject({ kind: 'opened' });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+    });
+
+    it('checks the account another tab signed in after the page opened the same way', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockResolvedValue(context(true, 'user-hugo'));
+      const store: OrganizationCreateStore = setup(api);
+      unknownOutcome('user-camille', 'key-camille');
+      unknownOutcome('user-hugo', 'key-hugo');
+      const shown: ShownRecovery = { accountId: 'user-camille', outcomeKeys: ['key-camille'] };
+
+      await expect(store.create(draft, shown)).resolves.toMatchObject({
+        kind: 'recovery',
+        accountId: 'user-hugo',
+        created: false,
+        outcomes: [{ key: 'key-hugo' }],
+      });
+      storage().forgetCreationOutcome('key-hugo');
+      storage().keepCreatedOrganization(
+        'user-hugo',
+        JSON.stringify({
+          accountId: 'user-hugo',
+          createdAt: NOW - 60_000,
+          organization: atelierNord,
+        }),
+      );
+      await expect(store.create(draft, shown)).resolves.toMatchObject({
+        kind: 'recovery',
+        accountId: 'user-hugo',
+        created: true,
+      });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+    });
+
+    it('drops, unsent, the new key of a renewal when an unresolved creation appeared meanwhile', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(refusal(404, 'user.not-synchronized', 'refused'));
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft, {
+        accountId: 'user-camille',
+        outcomeKeys: [],
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      unknownOutcome('user-camille', 'key-other-tab');
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(result).resolves.toMatchObject({
+        kind: 'recovery',
+        outcomes: [{ key: 'key-other-tab' }],
+      });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('resumes an entry already sent whatever the recovery state, never one not sent yet', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(created('replayed'));
+      unknownOutcome('user-camille', 'key-earlier');
+      storage().keepPendingCreation(pendingEntry({ sendings: 0 }));
+
+      await expect(setup(api).resume()).resolves.toMatchObject({ kind: 'recovery' });
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(storage().pendingCreations()).toEqual([]);
+
+      storage().keepPendingCreation(pendingEntry());
+      await expect(setup(api).resume()).resolves.toMatchObject({ kind: 'opened' });
+      expect(sentKeys(api)).toEqual([pendingEntry().key]);
     });
   });
 
@@ -1043,10 +1211,9 @@ describe('OrganizationCreateStore', () => {
         null,
         expect.any(AbortSignal),
       );
-      expect(JSON.parse(storage().lostLogo('user-camille') ?? 'null')).toMatchObject({
-        accountId: 'user-camille',
-        organizationId: 'org-atelier-nord',
-      });
+      expect(storage().lostLogos('user-camille')).toEqual([
+        { organizationId: 'org-atelier-nord', name: 'Atelier Nord' },
+      ]);
     });
 
     it('binds the new key after 404 user.not-synchronized to the same account, and holds it for another one', async () => {

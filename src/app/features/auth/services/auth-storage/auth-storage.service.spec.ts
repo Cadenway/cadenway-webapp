@@ -49,6 +49,20 @@ function refuse(refused: string): void {
     write(key, value);
   });
 }
+/**
+ * Function lostLogo
+ *
+ * @description
+ * A lost logo record (`storedLostLogo`) of an account's created organization.
+ *
+ * @param {string} accountId - The account.
+ * @param {string} organizationId - The created organization.
+ * @param {number} createdAt - When it was created.
+ * @returns {string} The record.
+ */
+function lostLogo(accountId: string, organizationId: string, createdAt: number): string {
+  return JSON.stringify({ accountId, createdAt, organizationId, name: `Studio ${organizationId}` });
+}
 describe('AuthStorageService', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -70,25 +84,45 @@ describe('AuthStorageService', () => {
     expect(storage.returnUrl()).toBeNull();
   });
 
-  it('keeps one lost logo record per account, the five most recent of other accounts, and drops unreadable ones', () => {
+  it('keeps the lost logo records of the five most recent other accounts, and drops unreadable ones', () => {
     const storage: AuthStorageService = TestBed.inject(AuthStorageService);
-    const record: (accountId: string, createdAt: number) => string = (
-      accountId: string,
-      createdAt: number,
-    ): string => JSON.stringify({ accountId, createdAt });
     for (let index: number = 1; index <= 6; index += 1) {
-      storage.keepLostLogo(`user-${String(index)}`, record(`user-${String(index)}`, index));
+      const accountId: string = `user-${String(index)}`;
+      storage.keepLostLogo(accountId, 'org-studio', lostLogo(accountId, 'org-studio', index));
     }
     sessionStorage.setItem('cadenway-created-logo-lost:user-broken', 'not json');
 
-    storage.keepLostLogo('user-camille', record('user-camille', 100));
+    storage.keepLostLogo('user-camille', 'org-studio', lostLogo('user-camille', 'org-studio', 100));
 
-    expect(storage.lostLogo('user-camille')).toBe(record('user-camille', 100));
-    expect(storage.lostLogo('user-1')).toBeNull();
+    expect(storage.lostLogos('user-camille')).toEqual([
+      { organizationId: 'org-studio', name: 'Studio org-studio' },
+    ]);
+    expect(storage.lostLogos('user-1')).toEqual([]);
     expect(sessionStorage.getItem('cadenway-created-logo-lost:user-broken')).toBeNull();
     for (let index: number = 2; index <= 6; index += 1) {
-      expect(storage.lostLogo(`user-${String(index)}`)).not.toBeNull();
+      expect(storage.lostLogos(`user-${String(index)}`)).toHaveLength(1);
     }
+  });
+
+  it('keeps one lost logo notice per creation: a new creation, or a successful upload, touches only its own', () => {
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    sessionStorage.setItem(
+      'cadenway-created-logo-lost:user-camille',
+      lostLogo('user-camille', 'org-nord', 1),
+    );
+
+    storage.keepLostLogo('user-camille', 'org-studio', lostLogo('user-camille', 'org-studio', 2));
+    expect(storage.lostLogos('user-camille')).toEqual([
+      { organizationId: 'org-nord', name: 'Studio org-nord' },
+      { organizationId: 'org-studio', name: 'Studio org-studio' },
+    ]);
+
+    storage.keepLostLogo('user-camille', 'org-pivot', null);
+    storage.keepLostLogo('user-camille', 'org-nord', null);
+    expect(storage.lostLogos('user-camille')).toEqual([
+      { organizationId: 'org-studio', name: 'Studio org-studio' },
+    ]);
+    expect(storage.lostLogos('user-noah')).toEqual([]);
   });
 
   it('keeps several unresolved creations per account, read back, the most recent of the tab only', () => {
@@ -151,7 +185,9 @@ describe('AuthStorageService', () => {
     expect(storage.createdOrganization('user-noah')).toBeNull();
     expect(storage.createdOrganization('user-camille')).toBe(created);
     expect(sessionStorage.getItem('cadenway-created-organization')).toBeNull();
-    expect(storage.lostLogo('user-noah')).toBe(logo);
+    expect(storage.lostLogos('user-noah')).toEqual([
+      { organizationId: 'org-studio', name: 'Studio' },
+    ]);
     expect(sessionStorage.getItem('cadenway-created-logo-lost')).toBeNull();
 
     const newer: string = JSON.stringify({ accountId: 'user-camille', createdAt: Date.now() + 1 });
@@ -164,7 +200,7 @@ describe('AuthStorageService', () => {
   it('drops a record of the previous version that names no account, and keeps one whose move fails', () => {
     const storage: AuthStorageService = TestBed.inject(AuthStorageService);
     sessionStorage.setItem('cadenway-created-logo-lost', JSON.stringify({ createdAt: 1 }));
-    expect(storage.lostLogo('user-camille')).toBeNull();
+    expect(storage.lostLogos('user-camille')).toEqual([]);
     expect(sessionStorage.getItem('cadenway-created-logo-lost')).toBeNull();
 
     const created: string = JSON.stringify({ accountId: 'user-camille', createdAt: Date.now() });
@@ -213,7 +249,8 @@ describe('AuthStorageService', () => {
       });
       const record: string = JSON.stringify({ accountId: 'user-camille', createdAt: Date.now() });
       storage.keepCreatedOrganization('user-camille', record);
-      storage.keepLostLogo('user-camille', record);
+      const logo: string = lostLogo('user-camille', 'org-studio', Date.now());
+      storage.keepLostLogo('user-camille', 'org-studio', logo);
 
       storage.settleSignedOutCreations('user-camille');
 
@@ -223,7 +260,7 @@ describe('AuthStorageService', () => {
       ]);
       expect(storage.creationProof()).toBeNull();
       expect(storage.createdOrganization('user-camille')).toBe(record);
-      expect(storage.lostLogo('user-camille')).toBe(record);
+      expect(storage.lostLogos('user-camille')).toHaveLength(1);
       expect(storage.creationOutcomes('user-noah')).toEqual([]);
     });
 

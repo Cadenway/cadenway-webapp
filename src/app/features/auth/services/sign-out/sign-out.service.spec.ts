@@ -75,7 +75,16 @@ describe('SignOut', () => {
     for (const accountId of ['user-camille', 'user-hugo']) {
       const record: string = JSON.stringify({ accountId, createdAt: Date.now() });
       storage.keepCreatedOrganization(accountId, record);
-      storage.keepLostLogo(accountId, record);
+      storage.keepLostLogo(
+        accountId,
+        'org-studio',
+        JSON.stringify({
+          accountId,
+          createdAt: Date.now(),
+          organizationId: 'org-studio',
+          name: 'Studio',
+        }),
+      );
     }
     sessionStorage.setItem('cadenway-sign-in-return', '/atelier-nord');
 
@@ -89,7 +98,7 @@ describe('SignOut', () => {
     expect(storage.creationOutcomes('user-camille')).toEqual([]);
     for (const accountId of ['user-camille', 'user-hugo']) {
       expect(storage.createdOrganization(accountId)).not.toBeNull();
-      expect(storage.lostLogo(accountId)).not.toBeNull();
+      expect(storage.lostLogos(accountId)).toHaveLength(1);
     }
     expect(sessionStorage.getItem('cadenway-sign-in-return')).toBe('/atelier-nord');
     sessionStorage.clear();

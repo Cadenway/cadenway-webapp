@@ -206,13 +206,16 @@ describe('OrganizationCreatePage', () => {
     expect(create).not.toHaveBeenCalled();
     await submit(host, fixture);
 
-    expect(create).toHaveBeenCalledWith({
-      name: 'Studio N\u00f6rd',
-      teamSize: '6-20',
-      primaryUse: 'product-engineering',
-      inviteEmails: [],
-      logo: null,
-    });
+    expect(create).toHaveBeenCalledWith(
+      {
+        name: 'Studio N\u00f6rd',
+        teamSize: '6-20',
+        primaryUse: 'product-engineering',
+        inviteEmails: [],
+        logo: null,
+      },
+      { accountId: 'user-camille', outcomeKeys: [] },
+    );
     expect(opened(navigate)).toEqual(['/studio-nord', { replaceUrl: true }]);
   });
 
@@ -404,12 +407,14 @@ describe('OrganizationCreatePage', () => {
         JSON.parse(sessionStorage.getItem('cadenway-created-logo-lost:user-camille') ?? 'null'),
       ).toEqual(
         withLogo
-          ? {
-              accountId: 'user-camille',
-              createdAt: Date.UTC(2026, 11, 8, 9, 0),
-              organizationId: 'org-studio',
-              name: 'Studio Nord',
-            }
+          ? [
+              {
+                accountId: 'user-camille',
+                createdAt: Date.UTC(2026, 11, 8, 9, 0),
+                organizationId: 'org-studio',
+                name: 'Studio Nord',
+              },
+            ]
           : null,
       );
     }
@@ -502,6 +507,7 @@ describe('OrganizationCreatePage', () => {
     expect(create).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ inviteEmails: ['team@example.com'] }),
+      { accountId: 'user-camille', outcomeKeys: [] },
     );
   });
 
@@ -840,6 +846,50 @@ describe('OrganizationCreatePage', () => {
     expect(kept).toEqual(['{}']);
     expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBeNull();
     expect(sessionStorage.getItem('cadenway-created-logo-lost:user-camille')).toBe('{}');
+  });
+
+  it('opens the chooser when the confirmed account keeps an organization created but not opened', async () => {
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'recovery', accountId: 'user-hugo', created: true, outcomes: [] },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(opened(navigate)).toEqual(['/organizations', { replaceUrl: true }]);
+  });
+
+  it('warns above the form about the unresolved creations of the confirmed account, then submits them as seen', async () => {
+    const create: Mock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: 'recovery',
+        accountId: 'user-hugo',
+        created: false,
+        outcomes: [
+          { key: 'key-hugo', accountId: 'user-hugo', name: 'Studio Hugo', outcome: 'unknown' },
+        ],
+      })
+      .mockResolvedValue({ kind: 'stopped' });
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      null,
+      'Studio Nord',
+      false,
+      { create },
+    );
+    expect(host.querySelector('[data-testid="creation-unresolved"]')).toBeNull();
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(host.querySelector('[data-testid="creation-unresolved"]')?.textContent).toContain(
+      'An earlier attempt to create Studio Hugo may already have created it.',
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    await submit(host, fixture);
+    expect(create).toHaveBeenLastCalledWith(expect.anything(), {
+      accountId: 'user-hugo',
+      outcomeKeys: ['key-hugo'],
+    });
   });
 
   it('keeps the recovery of the created organization when the workspace navigation does not happen', async () => {

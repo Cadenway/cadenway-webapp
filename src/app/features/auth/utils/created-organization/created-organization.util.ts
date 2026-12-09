@@ -377,7 +377,8 @@ export function readStoredCreatedOrganization(
  * The record kept in the tab's `sessionStorage` when a logo chosen for a created organization
  * could not be uploaded: the account it belongs to, when it was created and the organization's id
  * and name. Kept apart from the recovery, so that the notice outlives the recovery row, and the
- * opened workspace, until the person dismisses it on the chooser. Never the logo file.
+ * opened workspace, until the person dismisses it on the chooser; one per created organization
+ * (keptLostLogosText). Never the logo file.
  *
  * @param {OrganizationChoice} organization - The created organization.
  * @param {string} accountId - The signed-in account that created it.
@@ -398,36 +399,153 @@ export function storedLostLogo(
 }
 
 /**
- * Function readStoredLostLogo
+ * Constant LOST_LOGOS_MAX
  *
  * @description
- * Reads a stored lost logo record for the signed-in account (see `readForAccount`); it does not
- * expire with time, and lasts until the person dismisses its notice.
+ * How many lost logo notices the tab keeps for one account: the most recent ones (by `createdAt`).
+ * Each lasts until the person dismisses it; this bound only keeps the record from growing without
+ * end.
  *
- * @param {string} stored - The stored record.
- * @param {string} accountId - The signed-in account.
- * @param {number} now - Current time, in milliseconds since the epoch.
- * @returns {StoredForAccount<LostLogo>} The organization whose logo was lost, `foreign` or `stale`.
+ * @type {number}
  */
-export function readStoredLostLogo(
-  stored: string,
-  accountId: string,
-  now: number,
-): StoredForAccount<LostLogo> {
-  const record: StoredForAccount<Record<string, unknown>> = readForAccount(
-    stored,
-    accountId,
-    now,
-    Number.POSITIVE_INFINITY,
-  );
-  if (typeof record === 'string') return record;
-  const organizationId: unknown = record['organizationId'];
-  const name: unknown = record['name'];
-  return typeof organizationId === 'string' && organizationId !== '' && typeof name === 'string'
-    ? { organizationId, name }
-    : 'stale';
+export const LOST_LOGOS_MAX: number = 20;
+
+/**
+ * Interface StoredLostLogo
+ *
+ * @description
+ * A lost logo record as the tab keeps it: the notice, bound to its account and creation time.
+ */
+interface StoredLostLogo extends LostLogo {
+  // #region Properties
+  /**
+   * Property accountId
+   *
+   * @description
+   * The account that created the organization.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly accountId: string;
+
+  /**
+   * Property createdAt
+   *
+   * @description
+   * When the organization was created, in milliseconds since the epoch.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly createdAt: number;
+  // #endregion
 }
 
+/**
+ * Function storedLostLogoOf
+ *
+ * @description
+ * Reads one lost logo record of an account, or null when it is incomplete or belongs to another
+ * account.
+ *
+ * @param {unknown} value - The parsed record.
+ * @param {string} accountId - The account.
+ * @returns {StoredLostLogo | null} The record, or null.
+ */
+function storedLostLogoOf(value: unknown, accountId: string): StoredLostLogo | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const record: Record<string, unknown> = value as Record<string, unknown>;
+  const { organizationId, name, createdAt }: Record<string, unknown> = record;
+  return record['accountId'] === accountId &&
+    typeof organizationId === 'string' &&
+    organizationId !== '' &&
+    typeof name === 'string' &&
+    typeof createdAt === 'number'
+    ? { accountId, createdAt, organizationId, name }
+    : null;
+}
+
+/**
+ * Function readStoredLostLogos
+ *
+ * @description
+ * Reads the lost logo records an account keeps, oldest first: a list, one per created
+ * organization, or the single record an earlier version kept (one per account, or the unsuffixed
+ * key of `main`), read as a list of one. Incomplete records, and records of another account, are
+ * left out; they do not expire with time.
+ *
+ * @param {string | null} stored - The stored records, or null.
+ * @param {string} accountId - The account.
+ * @returns {StoredLostLogo[]} The records.
+ */
+function readStoredLostLogos(stored: string | null, accountId: string): StoredLostLogo[] {
+  if (stored === null) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(stored);
+  } catch {
+    return [];
+  }
+  const items: readonly unknown[] = Array.isArray(value) ? value : [value];
+  return items
+    .map((item: unknown): StoredLostLogo | null => storedLostLogoOf(item, accountId))
+    .filter((item: StoredLostLogo | null): item is StoredLostLogo => item !== null)
+    .sort(
+      (first: StoredLostLogo, second: StoredLostLogo): number => first.createdAt - second.createdAt,
+    );
+}
+
+/**
+ * Function lostLogosOf
+ *
+ * @description
+ * The lost logo notices an account keeps, oldest first (see `readStoredLostLogos`).
+ *
+ * @param {string | null} stored - The stored records, or null.
+ * @param {string} accountId - The account.
+ * @returns {LostLogo[]} The notices.
+ */
+export function lostLogosOf(stored: string | null, accountId: string): LostLogo[] {
+  return readStoredLostLogos(stored, accountId).map(
+    ({ organizationId, name }: StoredLostLogo): LostLogo => ({ organizationId, name }),
+  );
+}
+
+/**
+ * Function keptLostLogosText
+ *
+ * @description
+ * The records of an account once one creation's notice is kept or forgotten: the notice of
+ * `organizationId` is replaced by `record` (a `storedLostLogo`), or removed when it is null; every
+ * other creation's notice stays as it is. At most `LOST_LOGOS_MAX`, the oldest going first.
+ *
+ * @param {string | null} stored - The stored records, or null.
+ * @param {string} accountId - The account.
+ * @param {string} organizationId - The created organization the notice is about.
+ * @param {string | null} record - Its record, or null to forget it.
+ * @returns {string | null} The text to store, or null when none is left.
+ */
+export function keptLostLogosText(
+  stored: string | null,
+  accountId: string,
+  organizationId: string,
+  record: string | null,
+): string | null {
+  const kept: StoredLostLogo[] = readStoredLostLogos(stored, accountId).filter(
+    (item: StoredLostLogo) => item.organizationId !== organizationId,
+  );
+  if (record !== null) {
+    const added: StoredLostLogo | null = readStoredLostLogos(record, accountId).at(0) ?? null;
+    if (added?.organizationId === organizationId) kept.push(added);
+  }
+  const bounded: StoredLostLogo[] = kept
+    .sort(
+      (first: StoredLostLogo, second: StoredLostLogo): number => first.createdAt - second.createdAt,
+    )
+    .slice(-LOST_LOGOS_MAX);
+  return bounded.length === 0 ? null : JSON.stringify(bounded);
+}
 /**
  * Constant CREATION_OUTCOMES_MAX
  *

@@ -51,14 +51,15 @@ import type { OrganizationCreationBody } from '../../../models/organization-crea
 import {
   type CreationResult,
   OrganizationCreateStore,
+  type ShownRecovery,
 } from '../../../state/organization-create/organization-create.store';
 import {
   createdOrganizationState,
   readStoredCreatedOrganization,
   creationOutcomeState,
   storedCreatedOrganization,
-  type StoredCreationOutcome,
   storedLostLogo,
+  type UnresolvedCreation,
 } from '../../../utils/created-organization/created-organization.util';
 import { serverError } from '../../../utils/form-focus/form-focus.util';
 import { slugFromName } from '../../../utils/slug/slug.util';
@@ -715,30 +716,54 @@ export class OrganizationCreatePage {
   ];
 
   /**
+   * Property shownOutcomes
+   *
+   * @description
+   * The unresolved creations the page warns about, and the account they belong to: at first those
+   * of the signed-in account, then those a submission's admission found for the account the
+   * session read confirmed (`recovery`). Shown above the form, they count as seen: the next
+   * submission for that account sends its new key.
+   *
+   * @type {WritableSignal<{ readonly accountId: string | null; readonly outcomes: readonly UnresolvedCreation[] }>}
+   * @readonly
+   */
+  private readonly shownOutcomes: WritableSignal<{
+    readonly accountId: string | null;
+    readonly outcomes: readonly UnresolvedCreation[];
+  }> = signal(
+    ((): {
+      readonly accountId: string | null;
+      readonly outcomes: readonly UnresolvedCreation[];
+    } => {
+      const accountId: string | null = this.flow.account()?.id ?? null;
+      return {
+        accountId,
+        outcomes: accountId === null ? [] : this.authStorage.creationOutcomes(accountId),
+      };
+    })(),
+  );
+
+  /**
    * Property unresolvedNotices
    *
    * @description
-   * For each creation of the signed-in account whose outcome stays unresolved (an unanswered
-   * creation ended unknown, a sign-out during it, or a possible duplicate), a warning above the form
-   * that links to the chooser, so the person checks their organizations before creating it again.
-   * It stays until they dismiss it on the chooser.
+   * For each unresolved creation the page shows (`shownOutcomes`: an unanswered creation ended
+   * unknown, a sign-out during it, or a possible duplicate), a warning above the form that links to
+   * the chooser, so the person checks their organizations before creating it again. It stays until
+   * they dismiss it on the chooser.
    *
-   * @type {readonly { key: string; text: string }[]}
+   * @type {Signal<readonly { key: string; text: string }[]>}
    * @readonly
    */
-  protected readonly unresolvedNotices: readonly { key: string; text: string }[] = ((): readonly {
-    key: string;
-    text: string;
-  }[] => {
-    const accountId: string | null = this.flow.account()?.id ?? null;
-    if (accountId === null) return [];
-    return this.authStorage
-      .creationOutcomes(accountId)
-      .map(({ key, name }: StoredCreationOutcome): { key: string; text: string } => ({
-        key,
-        text: $localize`:@@auth.organization-create.unresolved:An earlier attempt to create ${name}:name: may already have created it. Check your organizations before creating it again.`,
-      }));
-  })();
+  protected readonly unresolvedNotices: Signal<readonly { key: string; text: string }[]> = computed(
+    (): readonly { key: string; text: string }[] =>
+      this.shownOutcomes().outcomes.map(
+        ({ key, name }: UnresolvedCreation): { key: string; text: string } => ({
+          key,
+          text: $localize`:@@auth.organization-create.unresolved:An earlier attempt to create ${name}:name: may already have created it. Check your organizations before creating it again.`,
+        }),
+      ),
+  );
   // #endregion
 
   // #region Constructor
@@ -1027,13 +1052,16 @@ export class OrganizationCreatePage {
     await submit(this.createForm, {
       action: async (fields: FieldTree<CreateModel>) => {
         const value: CreateModel = this.model();
-        const result: CreationResult = await this.store.create({
-          name: value.name.trim(),
-          teamSize: value.teamSize,
-          primaryUse: value.primaryUse,
-          inviteEmails: this.inviteEmails(),
-          logo: this.logo()?.file ?? null,
-        });
+        const result: CreationResult = await this.store.create(
+          {
+            name: value.name.trim(),
+            teamSize: value.teamSize,
+            primaryUse: value.primaryUse,
+            inviteEmails: this.inviteEmails(),
+            logo: this.logo()?.file ?? null,
+          },
+          this.shownRecovery(),
+        );
         return this.settle(result, fields);
       },
       onInvalid: (): void => {
@@ -1054,7 +1082,7 @@ export class OrganizationCreatePage {
   private async resume(): Promise<void> {
     await submit(this.createForm, {
       action: async (fields: FieldTree<CreateModel>) => {
-        const result: CreationResult | null = await this.store.resume();
+        const result: CreationResult | null = await this.store.resume(this.shownRecovery());
         return result === null ? undefined : this.settle(result, fields);
       },
     });
@@ -1069,7 +1097,8 @@ export class OrganizationCreatePage {
    * kept pending for the account instead of the draft, keeps one created while another account
    * signed in for its own account (the chooser shows it to that account only) and opens the
    * chooser without a word about it, opens the chooser with a notice when the outcome is not
-   * known, or shows a refusal on its field or above the form.
+   * known, opens the chooser or warns above the form when the confirmed account keeps recovery
+   * state not shown yet, or shows a refusal on its field or above the form.
    *
    * @param {CreationResult} result - How the creation ended.
    * @param {FieldTree<CreateModel>} fields - The submitted form.
@@ -1108,10 +1137,13 @@ export class OrganizationCreatePage {
           result.accountId,
           storedCreatedOrganization(result.created, result.accountId, now),
         );
-        this.authStorage.keepLostLogo(
-          result.accountId,
-          result.logoLost ? storedLostLogo(result.created, result.accountId, now) : null,
-        );
+        if (result.logoLost) {
+          this.authStorage.keepLostLogo(
+            result.accountId,
+            result.created.id,
+            storedLostLogo(result.created, result.accountId, now),
+          );
+        }
         await this.open(
           '/organizations',
           createdOrganizationState(result.created, result.accountId, result.logoLost),
@@ -1124,10 +1156,13 @@ export class OrganizationCreatePage {
           result.accountId,
           storedCreatedOrganization(result.created, result.accountId, now),
         );
-        this.authStorage.keepLostLogo(
-          result.accountId,
-          result.logoLost ? storedLostLogo(result.created, result.accountId, now) : null,
-        );
+        if (result.logoLost) {
+          this.authStorage.keepLostLogo(
+            result.accountId,
+            result.created.id,
+            storedLostLogo(result.created, result.accountId, now),
+          );
+        }
         await this.open('/organizations');
         return undefined;
       }
@@ -1140,12 +1175,44 @@ export class OrganizationCreatePage {
       case 'uncertain':
         await this.open('/organizations', creationOutcomeState(result.unresolved));
         return undefined;
+      case 'recovery':
+        // An organization created but not opened is offered by the chooser only; unresolved
+        // creations are warned about above the form, which then counts as seen.
+        if (result.created) {
+          await this.open('/organizations');
+          return undefined;
+        }
+        this.shownOutcomes.set({ accountId: result.accountId, outcomes: result.outcomes });
+        return undefined;
       case 'held':
       case 'stopped':
         return undefined;
       case 'refused':
         return this.refuse(result.problem.code, fields);
     }
+  }
+
+  /**
+   * Method shownRecovery
+   *
+   * @description
+   * What the page shows of an account's recovery state, for the admission of a new key.
+   *
+   * @returns {ShownRecovery | null} The shown unresolved creations, or null before any account is
+   * known.
+   */
+  private shownRecovery(): ShownRecovery | null {
+    const {
+      accountId,
+      outcomes,
+    }: { readonly accountId: string | null; readonly outcomes: readonly UnresolvedCreation[] } =
+      this.shownOutcomes();
+    return accountId === null
+      ? null
+      : {
+          accountId,
+          outcomeKeys: outcomes.map((outcome: UnresolvedCreation): string => outcome.key),
+        };
   }
 
   /**

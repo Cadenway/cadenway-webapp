@@ -56,6 +56,7 @@ import {
   type CreatedOrganizationRecovery,
   createdOrganizationOf,
   creationOutcomeOf,
+  type LostLogo,
   type UnresolvedCreation,
   withoutCreatedOrganization,
 } from '../../../utils/created-organization/created-organization.util';
@@ -346,22 +347,26 @@ export class OrganizationsPage {
   });
 
   /**
-   * Property createdLogoNotice
+   * Property createdLogoNotices
    *
    * @description
-   * Says that the logo chosen for a created organization was not saved, or null. It does not
-   * depend on the recovery: it shows even when the organization is already listed, across reloads,
-   * until the person dismisses it.
+   * Says, for each created organization whose chosen logo was not saved, that it was not, one
+   * notice per creation. They do not depend on the recovery: each shows even when its organization
+   * is already listed, across reloads, until the person dismisses it.
    *
-   * @type {Signal<string | null>}
+   * @type {Signal<readonly { organizationId: string; text: string }[]>}
    * @readonly
    */
-  protected readonly createdLogoNotice: Signal<string | null> = computed((): string | null => {
-    const name: string | undefined = this.store.lostLogo()?.name;
-    return name === undefined
-      ? null
-      : $localize`:@@auth.organizations.created-logo-lost:The logo of ${name}:name: was not saved: you can add it later from the organization settings.`;
-  });
+  protected readonly createdLogoNotices: Signal<
+    readonly { organizationId: string; text: string }[]
+  > = computed((): readonly { organizationId: string; text: string }[] =>
+    this.store
+      .lostLogos()
+      .map(({ organizationId, name }: LostLogo): { organizationId: string; text: string } => ({
+        organizationId,
+        text: $localize`:@@auth.organizations.created-logo-lost:The logo of ${name}:name: was not saved: you can add it later from the organization settings.`,
+      })),
+  );
 
   /**
    * Property noOrganization

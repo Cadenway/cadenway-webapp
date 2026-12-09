@@ -12,7 +12,10 @@ import {
   CREATION_OUTCOMES_MAX,
   keptCreationOutcomes,
   readCreationOutcomes,
-  readStoredLostLogo,
+  keptLostLogosText,
+  LOST_LOGOS_MAX,
+  type LostLogo,
+  lostLogosOf,
   storedCreatedOrganization,
   type StoredCreationOutcome,
   storedLostLogo,
@@ -118,27 +121,54 @@ describe('readStoredCreatedOrganization', () => {
   });
 });
 
-describe('readStoredLostLogo', () => {
+describe('lost logo records', () => {
   const createdAt: number = Date.UTC(2026, 11, 8, 9, 0);
   const stored: string = storedLostLogo(studioNord, 'user-camille', createdAt);
 
-  it('reads back the organization whose logo was lost, for its account, however old', () => {
-    expect(readStoredLostLogo(stored, 'user-camille', createdAt + 60_000)).toEqual({
-      organizationId: 'org-studio-nord',
-      name: 'Studio Nord',
-    });
-    expect(readStoredLostLogo(stored, 'user-noah', createdAt + 60_000)).toBe('foreign');
+  it('reads the single record of an earlier version as a list of one, for its account only', () => {
+    expect(lostLogosOf(stored, 'user-camille')).toEqual([
+      { organizationId: 'org-studio-nord', name: 'Studio Nord' },
+    ]);
+    expect(lostLogosOf(stored, 'user-noah')).toEqual([]);
+    expect(lostLogosOf('not json', 'user-camille')).toEqual([]);
     expect(
-      readStoredLostLogo(stored, 'user-camille', createdAt + CREATED_ORGANIZATION_LIFETIME_MS),
-    ).toEqual({ organizationId: 'org-studio-nord', name: 'Studio Nord' });
-    expect(readStoredLostLogo(stored, 'user-camille', createdAt - 1)).toBe('stale');
-    expect(
-      readStoredLostLogo(
+      lostLogosOf(
         JSON.stringify({ accountId: 'user-camille', createdAt, name: 'Studio Nord' }),
         'user-camille',
-        createdAt,
       ),
-    ).toBe('stale');
+    ).toEqual([]);
+  });
+
+  it('keeps or forgets the notice of one creation only, bounded to the most recent ones', () => {
+    const pivot: OrganizationChoice = { ...studioNord, id: 'org-pivot', name: 'Pivot' };
+    const both: string | null = keptLostLogosText(
+      stored,
+      'user-camille',
+      'org-pivot',
+      storedLostLogo(pivot, 'user-camille', createdAt + 1),
+    );
+    expect(lostLogosOf(both, 'user-camille')).toEqual([
+      { organizationId: 'org-studio-nord', name: 'Studio Nord' },
+      { organizationId: 'org-pivot', name: 'Pivot' },
+    ]);
+    expect(
+      lostLogosOf(keptLostLogosText(both, 'user-camille', 'org-studio-nord', null), 'user-camille'),
+    ).toEqual([{ organizationId: 'org-pivot', name: 'Pivot' }]);
+    expect(keptLostLogosText(stored, 'user-camille', 'org-studio-nord', null)).toBeNull();
+
+    let many: string | null = null;
+    for (let index: number = 0; index <= LOST_LOGOS_MAX; index += 1) {
+      const id: string = `org-${String(index)}`;
+      many = keptLostLogosText(
+        many,
+        'user-camille',
+        id,
+        storedLostLogo({ ...studioNord, id }, 'user-camille', createdAt + index),
+      );
+    }
+    const kept: LostLogo[] = lostLogosOf(many, 'user-camille');
+    expect(kept).toHaveLength(LOST_LOGOS_MAX);
+    expect(kept.at(0)?.organizationId).toBe('org-1');
   });
 });
 describe('withoutCreatedOrganization', () => {

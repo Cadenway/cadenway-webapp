@@ -12,6 +12,7 @@ import { isReservedSlug, workspacePath } from '@core/routing';
 
 import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import {
+  readStoredCreatedOrganization,
   storedCreatedOrganization,
   storedLostLogo,
   type UnresolvedCreation,
@@ -100,9 +101,12 @@ export type CreationPause = 'retrying' | 'sign-in';
  *   outcome is unknown (`unknown`), as `unresolved` says, recorded for its account before the
  *   pending creation went; the person checks their organizations before submitting again;
  * - `held`: another account is signed in; the creation stays pending for its own account;
- * - `stopped`: the page closed, or the session was signed out, before the creation ended.
+ * - `stopped`: the page closed, or the session was signed out, before the creation ended;
+ * - `recovery`: the confirmed account (`accountId`) keeps recovery state the page has not shown
+ *   for it: an organization created but not opened (`created`, offered by the chooser) or
+ *   unresolved creations (`outcomes`, warned about above the form); no new key was sent.
  *
- * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean; readonly accountId: string; readonly unresolved: UnresolvedCreation | null } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'pending'; readonly body: OrganizationCreationBody } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly unresolved: UnresolvedCreation } | { readonly kind: 'held' } | { readonly kind: 'stopped' }}
+ * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean; readonly accountId: string; readonly unresolved: UnresolvedCreation | null } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'pending'; readonly body: OrganizationCreationBody } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly unresolved: UnresolvedCreation } | { readonly kind: 'held' } | { readonly kind: 'stopped' } | { readonly kind: 'recovery'; readonly accountId: string; readonly created: boolean; readonly outcomes: readonly UnresolvedCreation[] }}
  */
 export type CreationResult =
   | {
@@ -129,7 +133,47 @@ export type CreationResult =
   | { readonly kind: 'refused'; readonly problem: AuthProblem }
   | { readonly kind: 'uncertain'; readonly unresolved: UnresolvedCreation }
   | { readonly kind: 'held' }
-  | { readonly kind: 'stopped' };
+  | { readonly kind: 'stopped' }
+  | {
+      readonly kind: 'recovery';
+      readonly accountId: string;
+      readonly created: boolean;
+      readonly outcomes: readonly UnresolvedCreation[];
+    };
+
+/**
+ * Interface ShownRecovery
+ *
+ * @description
+ * What the page has shown, above the form, of an account's recovery state: the unresolved
+ * creations it warns about. A new key is sent for that account only once every unresolved
+ * creation it keeps has been shown.
+ */
+export interface ShownRecovery {
+  // #region Properties
+  /**
+   * Property accountId
+   *
+   * @description
+   * The account the warnings are about.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly accountId: string;
+
+  /**
+   * Property outcomeKeys
+   *
+   * @description
+   * The keys of the unresolved creations shown.
+   *
+   * @type {readonly string[]}
+   * @readonly
+   */
+  readonly outcomeKeys: readonly string[];
+  // #endregion
+}
 
 /**
  * Function creationDestination
@@ -506,25 +550,31 @@ interface OrganizationCreateStoreInstance {
    * an account the tab keeps a creation pending for, the draft is not sent: the result `pending`
    * hands that creation's body to the page, which shows it and resumes it. Once created, the session
    * moves to the organization and the logo is uploaded under one exclusive session lock
-   * (`OrganizationApi.enterCreated`); a failed upload does not undo the creation.
+   * (`OrganizationApi.enterCreated`); a failed upload does not undo the creation. When the read
+   * names an account whose recovery state the page has not shown for it (an organization created
+   * but not opened, or an unresolved creation), nothing is sent: the result `recovery` hands it to
+   * the page.
    *
    * @param {OrganizationDraft} draft - The submitted form.
+   * @param {ShownRecovery | null} [shown] - What the page shows of an account's recovery state.
    * @returns {Promise<CreationResult>} How the creation ended.
    */
-  create(draft: OrganizationDraft): Promise<CreationResult>;
+  create(draft: OrganizationDraft, shown?: ShownRecovery | null): Promise<CreationResult>;
 
   /**
    * Method resume
    *
    * @description
    * Resumes, with its own key and body, the creation the tab keeps pending for the signed-in
-   * account (after a reload, or on coming back to the page).
+   * account (after a reload, or on coming back to the page). An entry never sent is sent, like a
+   * submission, only once the page has shown the account's recovery state (`recovery`).
    *
+   * @param {ShownRecovery | null} [shown] - What the page shows of an account's recovery state.
    * @returns {Promise<CreationResult | null>} How it ended, or null when nothing is pending for the
    * signed-in account. While the session cannot be read it reads again (`pause` says why), until
    * it can or the store is destroyed.
    */
-  resume(): Promise<CreationResult | null>;
+  resume(shown?: ShownRecovery | null): Promise<CreationResult | null>;
 
   /**
    * Method signOut
@@ -717,10 +767,14 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               : null;
           const record: string = storedCreatedOrganization(organization, entry.accountId, now);
           storage.keepCreatedOrganization(entry.accountId, record);
-          storage.keepLostLogo(
-            entry.accountId,
-            entry.withLogo ? storedLostLogo(organization, entry.accountId, now) : null,
-          );
+          // The notice of this creation only: another creation's lost logo stays as it is.
+          if (entry.withLogo) {
+            storage.keepLostLogo(
+              entry.accountId,
+              organization.id,
+              storedLostLogo(organization, entry.accountId, now),
+            );
+          }
           const duplicateRecorded: boolean = unresolved === null || recordUnresolved(unresolved);
           const recorded: boolean =
             storage.createdOrganization(entry.accountId) === record && duplicateRecorded;
@@ -756,7 +810,9 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             // proven honoured: the next visit ends it with the unknown outcome, durable then,
             // without sending it again.
             if (duplicateRecorded) storage.forgetPendingCreation(entry.key);
-            if (logo !== null && !entered.logoFailed) storage.keepLostLogo(entry.accountId, null);
+            if (logo !== null && !entered.logoFailed) {
+              storage.keepLostLogo(entry.accountId, organization.id, null);
+            }
             return {
               kind: 'opened',
               destination:
@@ -776,6 +832,36 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           }
         };
 
+        // The recovery state of the confirmed account that the page has not shown for it: an
+        // organization it created but has not opened (only the chooser offers it) and the
+        // unresolved creations it keeps (each warned about above the form). Null when there is
+        // none, or all of it was shown.
+        const unseenRecovery: (
+          accountId: string,
+          shown: ShownRecovery | null,
+        ) => CreationResult | null = (
+          accountId: string,
+          shown: ShownRecovery | null,
+        ): CreationResult | null => {
+          const stored: string | null = storage.createdOrganization(accountId);
+          const created: boolean =
+            stored !== null &&
+            typeof readStoredCreatedOrganization(stored, accountId, Date.now()) !== 'string';
+          const outcomes: UnresolvedCreation[] = storage
+            .creationOutcomes(accountId)
+            .map(({ key, name, outcome }: UnresolvedCreation): UnresolvedCreation => ({
+              key,
+              accountId,
+              name,
+              outcome,
+            }));
+          const seen: readonly string[] = shown?.accountId === accountId ? shown.outcomeKeys : [];
+          const unseen: boolean = outcomes.some(
+            (outcome: UnresolvedCreation) => !seen.includes(outcome.key),
+          );
+          return created || unseen ? { kind: 'recovery', accountId, created, outcomes } : null;
+        };
+
         // Runs under the exclusive session lock, right after the fresh session read, and decides
         // synchronously: nothing else changes the session or the tab's storage meanwhile. It
         // writes nothing once the page closed or a sign-out started. A fresh submission gets its
@@ -784,10 +870,12 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           context: CreationContext,
           current: PendingCreation | null,
           fresh: FreshCreation | null,
+          shown: ShownRecovery | null,
         ) => CreationAdmission<Admission> = (
           context: CreationContext,
           current: PendingCreation | null,
           fresh: FreshCreation | null,
+          shown: ShownRecovery | null,
         ): CreationAdmission<Admission> => {
           if (halted() || runtime.signOut !== null) {
             return { kind: 'hold', note: { kind: 'stopped' } };
@@ -828,6 +916,16 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             };
           }
           if (entry.notBefore > now) return { kind: 'hold', note: { kind: 'waiting', entry } };
+          // A new key (a submission, a renewal after `user.not-synchronized`, an entry never sent)
+          // may create one more organization: it is sent only once the page has shown the
+          // confirmed account's recovery state. An entry already sent keeps its key, which never
+          // creates a second organization. One never sent goes: the form still holds its body.
+          if (entry.sendings === 0) {
+            const recovery: CreationResult | null = unseenRecovery(context.accountId, shown);
+            if (recovery !== null) {
+              return { kind: 'hold', note: { kind: 'ended', result: end(entry, recovery) } };
+            }
+          }
           // The entry is stored before its sending with a pause already set, the fallback one: an
           // answer then stores the pause it asks for, read back. When that later write fails, or the
           // page reloads before the answer, a resumed page waits at least that fallback pause rather
@@ -865,9 +963,11 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         const drive: (
           initial: PendingCreation | null,
           submitted: FreshCreation | null,
+          shown: ShownRecovery | null,
         ) => Promise<CreationResult | null> = async (
           initial: PendingCreation | null,
           submitted: FreshCreation | null,
+          shown: ShownRecovery | null,
         ): Promise<CreationResult | null> => {
           let entry: PendingCreation | null = initial;
           let fresh: FreshCreation | null = submitted;
@@ -892,7 +992,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             const plan: FreshCreation | null = fresh;
             const outcome: CheckedCreation<Admission> = await api.sendCreationChecked(
               (context: CreationContext): CreationAdmission<Admission> =>
-                admit(context, current, plan),
+                admit(context, current, plan, shown),
               signal,
             );
             patchState(store, { sending: false });
@@ -1024,19 +1124,22 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                 .find((entry: PendingCreation) => entry.accountId === accountId)?.body ?? null
             );
           },
-          async create(draft: OrganizationDraft): Promise<CreationResult> {
+          async create(
+            draft: OrganizationDraft,
+            shown: ShownRecovery | null = null,
+          ): Promise<CreationResult> {
             if (store.creating() || store.signingOut()) {
               return { kind: 'refused', problem: authProblem(null) };
             }
             const result: CreationResult | null = await run(() =>
-              drive(null, { body: creationBody(draft), logo: draft.logo, renewed: false }),
+              drive(null, { body: creationBody(draft), logo: draft.logo, renewed: false }, shown),
             );
             return result ?? { kind: 'stopped' };
           },
-          async resume(): Promise<CreationResult | null> {
+          async resume(shown: ShownRecovery | null = null): Promise<CreationResult | null> {
             if (store.creating() || store.signingOut()) return null;
             if (storage.pendingCreations().length === 0) return null;
-            return run(() => drive(null, null));
+            return run(() => drive(null, null, shown));
           },
           async signOut(): Promise<boolean> {
             if (store.sending() || store.signingOut()) return false;

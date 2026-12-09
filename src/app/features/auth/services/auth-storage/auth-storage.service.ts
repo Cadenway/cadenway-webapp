@@ -8,6 +8,9 @@ import type {
 import {
   creationOutcomesText,
   keptCreationOutcomes,
+  keptLostLogosText,
+  type LostLogo,
+  lostLogosOf,
   readCreationOutcomes,
   type StoredCreationOutcome,
   type UnresolvedCreation,
@@ -65,8 +68,8 @@ const CREATED_ORGANIZATION_KEY: string = 'cadenway-created-organization';
  * Constant LOST_LOGO_KEY
  *
  * @description
- * `sessionStorage` key prefix of the organization an account created whose chosen logo could not
- * be uploaded, one key per account (`<prefix>:<accountId>`).
+ * `sessionStorage` key prefix of the organizations an account created whose chosen logo could not
+ * be uploaded, one key per account (`<prefix>:<accountId>`) holding one record per creation.
  *
  * @type {string}
  */
@@ -260,32 +263,45 @@ export class AuthStorageService {
   }
 
   /**
-   * Method lostLogo
+   * Method lostLogos
    *
    * @description
-   * The record of an organization an account created in this tab whose chosen logo could not be
-   * uploaded (see `storedLostLogo`), kept until the person dismisses its notice on the chooser.
+   * The organizations an account created in this tab whose chosen logo could not be uploaded, one
+   * notice per creation, oldest first (see `storedLostLogo`), each kept until the person dismisses
+   * it on the chooser. A record an earlier version kept alone is read as a list of one.
    *
    * @param {string} accountId - The account.
-   * @returns {string | null} The record, or null.
+   * @returns {LostLogo[]} The notices.
    */
-  public lostLogo(accountId: string): string | null {
+  public lostLogos(accountId: string): LostLogo[] {
     this.migrateUnsuffixed(LOST_LOGO_KEY);
-    return this.get(accountKey(LOST_LOGO_KEY, accountId));
+    return lostLogosOf(this.get(accountKey(LOST_LOGO_KEY, accountId)), accountId);
   }
 
   /**
    * Method keepLostLogo
    *
    * @description
-   * Keeps or forgets the record of an account's lost logo.
+   * Keeps or forgets the lost logo notice of one created organization of an account; the notices
+   * of its other creations stay as they are (see `keptLostLogosText`), and the records of other
+   * accounts are bounded (see `keepForAccount`).
    *
    * @param {string} accountId - The account.
-   * @param {string | null} record - The record, or null to forget it.
+   * @param {string} organizationId - The created organization.
+   * @param {string | null} record - Its record (`storedLostLogo`), or null to forget it.
    */
-  public keepLostLogo(accountId: string, record: string | null): void {
+  public keepLostLogo(accountId: string, organizationId: string, record: string | null): void {
     this.migrateUnsuffixed(LOST_LOGO_KEY);
-    this.keepForAccount(LOST_LOGO_KEY, accountId, record);
+    this.keepForAccount(
+      LOST_LOGO_KEY,
+      accountId,
+      keptLostLogosText(
+        this.get(accountKey(LOST_LOGO_KEY, accountId)),
+        accountId,
+        organizationId,
+        record,
+      ),
+    );
   }
 
   /**
@@ -691,7 +707,8 @@ function recordAccount(stored: string): string | null {
  * Function recordTime
  *
  * @description
- * The `createdAt` of a stored record of a creation, or null when the record is unreadable.
+ * The `createdAt` of a stored record of a creation, the latest one for a list of records, or null
+ * when the record is unreadable.
  *
  * @param {string | null} stored - The stored record.
  * @returns {number | null} The instant, in milliseconds since the epoch, or null.
@@ -700,9 +717,15 @@ function recordTime(stored: string | null): number | null {
   if (stored === null) return null;
   try {
     const value: unknown = JSON.parse(stored);
-    if (typeof value !== 'object' || value === null) return null;
-    const createdAt: unknown = (value as Record<string, unknown>)['createdAt'];
-    return typeof createdAt === 'number' ? createdAt : null;
+    const items: readonly unknown[] = Array.isArray(value) ? value : [value];
+    const times: number[] = items
+      .map((item: unknown): unknown =>
+        typeof item === 'object' && item !== null
+          ? (item as Record<string, unknown>)['createdAt']
+          : null,
+      )
+      .filter((createdAt: unknown): createdAt is number => typeof createdAt === 'number');
+    return times.length === 0 ? null : Math.max(...times);
   } catch {
     return null;
   }

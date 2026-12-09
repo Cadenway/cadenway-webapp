@@ -45,14 +45,14 @@
         <cw-alert-description>{{ notice }}</cw-alert-description>
       </cw-alert>
     }
-    @if (createdLogoNotice(); as logoNotice) {
+    @for (logoNotice of createdLogoNotices(); track logoNotice.organizationId) {
       <cw-alert
         role="status"
         data-testid="created-logo-lost"
         dismissible
-        (dismissed)="store.dismissLostLogo()"
+        (dismissed)="store.dismissLostLogo(logoNotice.organizationId)"
       >
-        <cw-alert-description>{{ logoNotice }}</cw-alert-description>
+        <cw-alert-description>{{ logoNotice.text }}</cw-alert-description>
       </cw-alert>
     }
     @if (signOutFailed()) {

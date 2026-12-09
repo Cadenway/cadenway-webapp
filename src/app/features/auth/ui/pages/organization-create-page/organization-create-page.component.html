@@ -25,7 +25,7 @@
       </div>
     </div>
 
-    @for (unresolved of unresolvedNotices; track unresolved.key) {
+    @for (unresolved of unresolvedNotices(); track unresolved.key) {
       <cw-alert role="status" data-testid="creation-unresolved">
         <cw-alert-description>
           {{ unresolved.text }}
