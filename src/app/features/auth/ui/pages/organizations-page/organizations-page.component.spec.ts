@@ -13,6 +13,7 @@ import type {
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
 } from '../../../models/organization/organization.interface';
+import { AuthStorageService } from '../../../services/auth-storage/auth-storage.service';
 import { AuthFlowStore, type StepResult } from '../../../state/auth-flow/auth-flow.store';
 import { OrganizationChoiceStore } from '../../../state/organization-choice/organization-choice.store';
 import {
@@ -23,9 +24,12 @@ import { ReceivedTransfersStore } from '../../../state/received-transfers/receiv
 import {
   CREATED_ORGANIZATION_LIFETIME_MS,
   type CreatedOrganizationRecovery,
+  creationOutcomeState,
   type LostLogo,
   storedCreatedOrganization,
+  creationOutcomesText,
   storedLostLogo,
+  type UnresolvedCreation,
 } from '../../../utils/created-organization/created-organization.util';
 import { OrganizationsPage } from './organizations-page.component';
 
@@ -33,21 +37,32 @@ import { OrganizationsPage } from './organizations-page.component';
  * Constant CREATED_KEY
  *
  * @description
- * The tab storage key of a created organization the session could not move to.
+ * The tab storage key of a created organization the session could not move to, for the signed-in
+ * account `user-camille`.
  *
  * @type {string}
  */
-const CREATED_KEY: string = 'cadenway-created-organization';
+const CREATED_KEY: string = 'cadenway-created-organization:user-camille';
 
 /**
  * Constant LOGO_KEY
  *
  * @description
- * The tab storage key of a created organization whose chosen logo was lost.
+ * The tab storage key of a created organization whose chosen logo was lost, for `user-camille`.
  *
  * @type {string}
  */
-const LOGO_KEY: string = 'cadenway-created-logo-lost';
+const LOGO_KEY: string = 'cadenway-created-logo-lost:user-camille';
+
+/**
+ * Constant OUTCOME_KEY
+ *
+ * @description
+ * The tab storage key of the unresolved creation outcomes, every account together.
+ *
+ * @type {string}
+ */
+const OUTCOME_KEY: string = 'cadenway-creation-outcomes';
 
 /**
  * Constant atelierNord
@@ -161,9 +176,11 @@ function chooser(): FakeChooser {
       refuse: vi.fn(),
       undoRefuse: vi.fn(),
       recovery: signal(null),
-      lostLogo: signal(null),
+      lostLogos: signal([]),
+      creationOutcomes: signal([]),
       restoreCreated: vi.fn(),
-      acknowledgeLostLogo: vi.fn(),
+      dismissLostLogo: vi.fn(),
+      dismissCreationOutcome: vi.fn(),
     },
   };
 }
@@ -281,6 +298,65 @@ async function render(
 }
 
 describe('OrganizationsPage', () => {
+  it('says above the organizations that a creation may have created one, or two, and hands the dismissal to the store', async () => {
+    for (const [outcome, message] of [
+      [
+        'key-reused',
+        'An earlier attempt may already have created this organization. Check your organizations below before creating it again.',
+      ],
+      [
+        'unknown',
+        'The organization may or may not have been created. Check your organizations below before creating it again.',
+      ],
+      [
+        'duplicate',
+        'Atelier Nord was created, but an earlier attempt may have created it too. Check your organizations below for a duplicate.',
+      ],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const fake: FakeChooser = chooser();
+      const shown: WritableSignal<readonly UnresolvedCreation[]> = signal([]);
+      fake.store['creationOutcomes'] = shown;
+      fake.store['restoreCreated'] = vi.fn(
+        (
+          _accountId: string | null,
+          _handedOver: CreatedOrganizationRecovery | null,
+          handedOutcome: UnresolvedCreation | null,
+        ): void => {
+          shown.set(handedOutcome === null ? [] : [handedOutcome]);
+        },
+      );
+      const unresolved: UnresolvedCreation = {
+        key: 'key-atelier',
+        accountId: 'user-camille',
+        name: 'Atelier Nord',
+        outcome,
+      };
+      const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+        fake,
+        undefined,
+        undefined,
+        undefined,
+        creationOutcomeState(unresolved),
+      );
+
+      expect(fake.store['restoreCreated']).toHaveBeenCalledWith('user-camille', null, unresolved);
+      expect(host.querySelector('[data-testid="creation-outcome"]')?.textContent).toContain(
+        message,
+      );
+      expect(TestBed.inject(Location).getState()).toEqual({ navigationId: 2 });
+      host.querySelector<HTMLButtonElement>('[data-testid="creation-outcome"] button')?.click();
+      await fixture.whenStable();
+      expect(fake.store['dismissCreationOutcome']).toHaveBeenCalledExactlyOnceWith('key-atelier');
+    }
+  });
+
+  it('says nothing of a creation outcome the navigation does not carry', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render(chooser());
+
+    expect(host.querySelector('[data-testid="creation-outcome"]')).toBeNull();
+  });
+
   it('says there is no organization yet after an empty read, with Create, and never opens creation itself', async () => {
     const fake: FakeChooser = chooser();
     fake.store['choices'] = signal([]);
@@ -403,7 +479,7 @@ describe('OrganizationsPage', () => {
      *
      * @description
      * Builds a faked chooser whose `restoreCreated` offers the handed-over organization as its
-     * `recovery` and its lost logo as `lostLogo`, with no organization listed and nothing to
+     * `recovery` and its lost logo in `lostLogos`, with no organization listed and nothing to
      * answer.
      *
      * @returns {FakeChooser} The fake.
@@ -411,18 +487,18 @@ describe('OrganizationsPage', () => {
     function recovering(): FakeChooser {
       const fake: FakeChooser = chooser();
       const recovery: WritableSignal<OrganizationChoice | null> = signal(null);
-      const lostLogo: WritableSignal<LostLogo | null> = signal(null);
+      const lostLogos: WritableSignal<readonly LostLogo[]> = signal([]);
       fake.store['choices'] = signal([]);
       fake.store['pendingInvitations'] = signal([]);
       fake.store['recovery'] = recovery;
-      fake.store['lostLogo'] = lostLogo;
+      fake.store['lostLogos'] = lostLogos;
       fake.store['restoreCreated'] = vi.fn(
         (_accountId: string | null, handedOver: CreatedOrganizationRecovery | null): void => {
           recovery.set(handedOver?.organization ?? null);
-          lostLogo.set(
+          lostLogos.set(
             handedOver?.logoLost === true
-              ? { organizationId: handedOver.organization.id, name: handedOver.organization.name }
-              : null,
+              ? [{ organizationId: handedOver.organization.id, name: handedOver.organization.name }]
+              : [],
           );
         },
       );
@@ -530,11 +606,37 @@ describe('OrganizationsPage', () => {
     function keep(accountId: string, age: number, recovering: boolean = true): void {
       if (recovering) {
         sessionStorage.setItem(
-          CREATED_KEY,
+          `cadenway-created-organization:${accountId}`,
           storedCreatedOrganization(studioNord, accountId, Date.now() - age),
         );
       }
-      sessionStorage.setItem(LOGO_KEY, storedLostLogo(studioNord, accountId, Date.now() - age));
+      sessionStorage.setItem(
+        `cadenway-created-logo-lost:${accountId}`,
+        storedLostLogo(studioNord, accountId, Date.now() - age),
+      );
+    }
+
+    /**
+     * Function keepOutcome
+     *
+     * @description
+     * Stores, for an account, a creation of Studio Nord whose outcome stays unknown.
+     *
+     * @param {string} accountId - The account that submitted it.
+     */
+    function keepOutcome(accountId: string): void {
+      sessionStorage.setItem(
+        OUTCOME_KEY,
+        creationOutcomesText([
+          {
+            key: `key-${accountId}`,
+            accountId,
+            name: 'Studio Nord',
+            outcome: 'unknown',
+            createdAt: Date.now() - 60_000,
+          },
+        ]) ?? '',
+      );
     }
 
     beforeEach(() => {
@@ -570,15 +672,20 @@ describe('OrganizationsPage', () => {
         undefined,
         undefined,
         undefined,
-        { createdOrganization: studioNord, createdLogoLost: false },
+        {
+          createdOrganization: studioNord,
+          createdAccountId: 'user-camille',
+          createdLogoLost: false,
+        },
       );
       fake.loading.set(false);
       await fixture.whenStable();
 
-      expect(fake.store['restoreCreated']).toHaveBeenCalledWith('user-camille', {
-        organization: studioNord,
-        logoLost: false,
-      });
+      expect(fake.store['restoreCreated']).toHaveBeenCalledWith(
+        'user-camille',
+        { organization: studioNord, accountId: 'user-camille', logoLost: false },
+        null,
+      );
       expect(TestBed.inject(Location).getState()).toEqual({ navigationId: 2 });
       expect(navigate).not.toHaveBeenCalled();
       const notice: string | undefined = host.querySelector(
@@ -613,7 +720,7 @@ describe('OrganizationsPage', () => {
         undefined,
         undefined,
         deletions,
-        { createdOrganization: studioNord },
+        { createdOrganization: studioNord, createdAccountId: 'user-camille' },
       );
 
       const card: Element | null = host.querySelector('[data-testid="created-recovery"]');
@@ -638,7 +745,7 @@ describe('OrganizationsPage', () => {
         undefined,
         undefined,
         undefined,
-        { createdOrganization: studioNord },
+        { createdOrganization: studioNord, createdAccountId: 'user-camille' },
       );
 
       const card: HTMLButtonElement | null = recoveryButton(host);
@@ -664,17 +771,54 @@ describe('OrganizationsPage', () => {
         undefined,
         undefined,
         undefined,
-        { createdOrganization: studioNord, createdLogoLost: true },
+        {
+          createdOrganization: studioNord,
+          createdAccountId: 'user-camille',
+          createdLogoLost: true,
+        },
       );
 
       expect(host.querySelector('[data-testid="created-logo-lost"]')?.textContent).toContain(
         'The logo of Studio Nord was not saved: you can add it later from the organization settings.',
       );
-      expect(fake.store['acknowledgeLostLogo']).toHaveBeenCalledOnce();
+      host.querySelector<HTMLButtonElement>('[data-testid="created-logo-lost"] button')?.click();
+      expect(fake.store['dismissLostLogo']).toHaveBeenCalledExactlyOnceWith(studioNord.id);
     });
 
-    it('still says the logo was lost when the list already holds the organization on first load, once', async () => {
-      keep('user-camille', 60_000);
+    it('says, per creation, which logos were not saved, and dismisses one notice only', async () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      const pivot: OrganizationChoice = { ...studioNord, id: 'org-pivot', name: 'Studio Pivot' };
+      storage.keepLostLogo(
+        'user-camille',
+        studioNord.id,
+        storedLostLogo(studioNord, 'user-camille', Date.now() - 120_000),
+      );
+      storage.keepLostLogo(
+        'user-camille',
+        pivot.id,
+        storedLostLogo(pivot, 'user-camille', Date.now() - 60_000),
+      );
+      TestBed.resetTestingModule();
+      const { host, fixture, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+      await answer([studioNord]);
+
+      const notices: HTMLElement[] = [
+        ...host.querySelectorAll<HTMLElement>('[data-testid="created-logo-lost"]'),
+      ];
+      expect(notices.map((notice: HTMLElement) => notice.textContent.trim())).toEqual([
+        'The logo of Studio Nord was not saved: you can add it later from the organization settings.',
+        'The logo of Studio Pivot was not saved: you can add it later from the organization settings.',
+      ]);
+      notices.at(1)?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(host.querySelectorAll('[data-testid="created-logo-lost"]')).toHaveLength(1);
+      expect(TestBed.inject(AuthStorageService).lostLogos('user-camille')).toEqual([
+        { organizationId: studioNord.id, name: 'Studio Nord' },
+      ]);
+    });
+
+    it('still says the logo was lost when the list already holds the organization, across reloads, until dismissed', async () => {
+      keep('user-camille', CREATED_ORGANIZATION_LIFETIME_MS + 60_000);
       const first: ReturnType<typeof renderWithStore> = renderWithStore();
 
       await first.answer([studioNord]);
@@ -684,13 +828,22 @@ describe('OrganizationsPage', () => {
       expect(first.host.querySelector('[data-testid="created-logo-lost"]')?.textContent).toContain(
         'The logo of Studio Nord was not saved',
       );
-      expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
+      expect(sessionStorage.getItem(LOGO_KEY)).not.toBeNull();
       expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
+      first.fixture.destroy();
 
       TestBed.resetTestingModule();
       const again: ReturnType<typeof renderWithStore> = renderWithStore();
       await again.answer([studioNord]);
+      const notice: HTMLElement | null = again.host.querySelector(
+        '[data-testid="created-logo-lost"]',
+      );
+      expect(notice?.textContent).toContain('The logo of Studio Nord was not saved');
+
+      notice?.querySelector('button')?.click();
+      await again.fixture.whenStable();
       expect(again.host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
+      expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
     });
 
     it('shows the listed record with its scheduled deletion once read, and forgets the recovery', async () => {
@@ -703,7 +856,10 @@ describe('OrganizationsPage', () => {
       deletions['failed'] = signal(true);
       keep('user-camille', 60_000);
       const { host, fixture, navigate, answer }: ReturnType<typeof renderWithStore> =
-        renderWithStore(deletions, { createdOrganization: studioNord });
+        renderWithStore(deletions, {
+          createdOrganization: studioNord,
+          createdAccountId: 'user-camille',
+        });
       await new Promise<void>((resolve: () => void) => setTimeout(resolve));
       fixture.detectChanges();
       expect(recoveryButton(host)?.textContent).toContain('Studio Nord');
@@ -719,6 +875,20 @@ describe('OrganizationsPage', () => {
       ).toContain('Studio Nord');
       expect(host.querySelector('[data-testid="cancel-deletion-deletion-studio"]')).not.toBeNull();
       expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('does not show a handover of another account to the signed-in one', async () => {
+      const { host, fixture, answer }: ReturnType<typeof renderWithStore> = renderWithStore(
+        ownedDeletions(),
+        { createdOrganization: studioNord, createdAccountId: 'user-noah', createdLogoLost: true },
+      );
+      await answer([]);
+      fixture.detectChanges();
+
+      expect(recoveryButton(host)).toBeNull();
+      expect(host.querySelector('[data-testid="created-not-opened"]')).toBeNull();
+      expect(host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
+      expect(host.textContent).not.toContain('Studio Nord');
     });
 
     it('still offers it after a reload before it is listed, instead of the empty chooser', async () => {
@@ -746,16 +916,118 @@ describe('OrganizationsPage', () => {
       expect(navigate).not.toHaveBeenCalled();
     });
 
-    it('ignores and forgets expired records', async () => {
+    it('still says, after a reload, that a creation may or may not exist, until dismissed', async () => {
+      keepOutcome('user-camille');
+      const first: ReturnType<typeof renderWithStore> = renderWithStore();
+      await first.answer([]);
+
+      expect(first.host.querySelector('[data-testid="creation-outcome"]')?.textContent).toContain(
+        'The organization may or may not have been created.',
+      );
+      expect(sessionStorage.getItem(OUTCOME_KEY)).not.toBeNull();
+      first.fixture.destroy();
+
+      TestBed.resetTestingModule();
+      const again: ReturnType<typeof renderWithStore> = renderWithStore();
+      await again.answer([]);
+      const notice: HTMLElement | null = again.host.querySelector(
+        '[data-testid="creation-outcome"]',
+      );
+      expect(notice?.textContent).toContain('The organization may or may not have been created.');
+
+      notice?.querySelector('button')?.click();
+      await again.fixture.whenStable();
+      expect(again.host.querySelector('[data-testid="creation-outcome"]')).toBeNull();
+      expect(sessionStorage.getItem(OUTCOME_KEY)).toBeNull();
+    });
+
+    it('tells the account that signed out during a sent creation, once signed in again, before it creates again', async () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      storage.keepPendingCreation({
+        key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c1d',
+        body: { name: 'Studio Nord', teamSize: '6-20', primaryUse: 'other' },
+        submittedAt: Date.now() - 60_000,
+        accountId: 'user-camille',
+        sendings: 1,
+        protectedByReplay: true,
+        notBefore: 0,
+        fallbackPauseMs: null,
+        withLogo: false,
+        renewed: false,
+      });
+      storage.settleSignedOutCreations('user-camille');
+      TestBed.resetTestingModule();
+
+      const { host, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+      await answer([]);
+
+      expect(host.querySelector('[data-testid="creation-outcome"]')?.textContent).toContain(
+        'The organization may or may not have been created.',
+      );
+      expect(storage.pendingCreations()).toEqual([]);
+    });
+
+    it('does not tell the signed-in account about the unresolved creation of another one', async () => {
+      keepOutcome('user-noah');
+      const { host, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+      await answer([]);
+
+      expect(host.querySelector('[data-testid="creation-outcome"]')).toBeNull();
+      expect(sessionStorage.getItem(OUTCOME_KEY)).toContain('user-noah');
+    });
+
+    it('keeps warning about an unresolved creation, across reloads, when the list shows an organization of its name', async () => {
+      keepOutcome('user-camille');
+      const first: ReturnType<typeof renderWithStore> = renderWithStore();
+      await first.answer([studioNord]);
+
+      expect(first.host.querySelector('[data-testid="creation-outcome"]')).not.toBeNull();
+      expect(sessionStorage.getItem(OUTCOME_KEY)).not.toBeNull();
+      first.fixture.destroy();
+
+      TestBed.resetTestingModule();
+      const again: ReturnType<typeof renderWithStore> = renderWithStore();
+      await again.answer([studioNord]);
+      expect(again.host.querySelector('[data-testid="creation-outcome"]')).not.toBeNull();
+    });
+
+    it('warns about a creation sent but never proven honoured that the tab still keeps, and forgets it once dismissed', async () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      storage.keepPendingCreation({
+        key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c1d',
+        body: { name: 'Studio Nord', teamSize: '6-20', primaryUse: 'other' },
+        submittedAt: Date.now() - 60_000,
+        accountId: 'user-camille',
+        sendings: 2,
+        protectedByReplay: false,
+        notBefore: 0,
+        fallbackPauseMs: null,
+        withLogo: false,
+        renewed: false,
+      });
+      TestBed.resetTestingModule();
+
+      const { host, fixture, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+      await answer([studioNord]);
+      const notice: HTMLElement | null = host.querySelector('[data-testid="creation-outcome"]');
+
+      expect(notice?.textContent).toContain('The organization may or may not have been created.');
+      expect(storage.pendingCreations()).toEqual([]);
+      expect(storage.creationOutcomes('user-camille')).toHaveLength(1);
+      notice?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(storage.creationOutcomes('user-camille')).toEqual([]);
+    });
+
+    it('ignores and forgets an expired recovery', async () => {
       keep('user-camille', CREATED_ORGANIZATION_LIFETIME_MS + 60_000);
+      sessionStorage.removeItem(LOGO_KEY);
       const { host, navigate, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
 
       await answer([]);
 
       expect(recoveryButton(host)).toBeNull();
-      expect(host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
       expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
-      expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
       expect(host.querySelector('[data-testid="no-organization"]')).not.toBeNull();
       expect(navigate).not.toHaveBeenCalled();
     });

@@ -19,6 +19,7 @@ import { OrganizationCreatePage } from './organization-create-page.component';
  * @param {unknown} result - What the creation resolves to.
  * @param {string} name - The typed name.
  * @param {boolean} [signOutFailed] - Whether the header's last sign-out failed.
+ * @param {Record<string, unknown>} [store] - Other members of the faked store.
  * @returns {Promise<{ host: HTMLElement; fixture: ComponentFixture<OrganizationCreatePage>; navigate: Mock; create: Mock }>}
  * The page and its fakes.
  */
@@ -26,6 +27,7 @@ async function render(
   result: unknown,
   name: string,
   signOutFailed: boolean = false,
+  store: Record<string, unknown> = {},
 ): Promise<{
   host: HTMLElement;
   fixture: ComponentFixture<OrganizationCreatePage>;
@@ -52,9 +54,15 @@ async function render(
         provide: OrganizationCreateStore,
         useValue: {
           creating: signal(false),
+          sending: signal(false),
+          pause: signal(null),
+          held: signal(false),
           signingOut: signal(false),
           signOutFailed: signal(signOutFailed),
+          pendingBody: (): null => null,
+          resume: vi.fn(() => Promise.resolve(null)),
           create,
+          ...store,
         },
       },
     ],
@@ -67,10 +75,13 @@ async function render(
   await fixture.whenStable();
   const host: HTMLElement = fixture.nativeElement as HTMLElement;
   const input: HTMLInputElement | null = host.querySelector('#org-name');
-  if (input === null) throw new Error('Expected the name.');
-  input.value = name;
-  input.dispatchEvent(new Event('input'));
-  await fixture.whenStable();
+  if (input !== null) {
+    input.value = name;
+    input.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  } else if (name !== '') {
+    throw new Error('Expected the name.');
+  }
   return { host, fixture, navigate, create };
 }
 
@@ -152,7 +163,11 @@ async function typeInvite(
 
 describe('OrganizationCreatePage', () => {
   it('shows a failed sign-out of the header above the steps', async () => {
-    const { host }: Awaited<ReturnType<typeof render>> = await render({ ok: true }, '', true);
+    const { host }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      '',
+      true,
+    );
 
     expect(host.querySelector('[role="alert"]')?.textContent.trim()).toBe(
       'The session could not be closed. Try again.',
@@ -161,7 +176,7 @@ describe('OrganizationCreatePage', () => {
 
   it('offers the four team sizes of the mockup on the team step', async () => {
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true },
+      { kind: 'stopped' },
       'Studio Nord',
     );
 
@@ -176,7 +191,13 @@ describe('OrganizationCreatePage', () => {
 
   it('previews the address and opens the new workspace', async () => {
     const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true, destination: '/studio-nord', logoFailed: false },
+      {
+        kind: 'opened',
+        destination: '/studio-nord',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+      },
       'Studio N\u00f6rd',
     );
 
@@ -185,13 +206,16 @@ describe('OrganizationCreatePage', () => {
     expect(create).not.toHaveBeenCalled();
     await submit(host, fixture);
 
-    expect(create).toHaveBeenCalledWith({
-      name: 'Studio N\u00f6rd',
-      teamSize: '6-20',
-      primaryUse: 'product-engineering',
-      inviteEmails: [],
-      logo: null,
-    });
+    expect(create).toHaveBeenCalledWith(
+      {
+        name: 'Studio N\u00f6rd',
+        teamSize: '6-20',
+        primaryUse: 'product-engineering',
+        inviteEmails: [],
+        logo: null,
+      },
+      { accountId: 'user-camille', outcomeKeys: [] },
+    );
     expect(opened(navigate)).toEqual(['/studio-nord', { replaceUrl: true }]);
   });
 
@@ -203,7 +227,13 @@ describe('OrganizationCreatePage', () => {
     ] as const) {
       TestBed.resetTestingModule();
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-        { ok: true, destination, logoFailed: true },
+        {
+          kind: 'opened',
+          destination,
+          logoFailed: true,
+          accountId: 'user-camille',
+          unresolved: null,
+        },
         'Studio Nord',
       );
 
@@ -218,7 +248,7 @@ describe('OrganizationCreatePage', () => {
     const createObjectURL: Mock = vi.fn(() => 'blob:logo');
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }));
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true },
+      { kind: 'stopped' },
       'Studio Nord',
     );
 
@@ -241,7 +271,7 @@ describe('OrganizationCreatePage', () => {
 
   it('refuses a name without an address before sending', async () => {
     const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true },
+      { kind: 'stopped' },
       '***',
     );
 
@@ -263,7 +293,7 @@ describe('OrganizationCreatePage', () => {
     ] as const) {
       TestBed.resetTestingModule();
       const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
-        { ok: true },
+        { kind: 'stopped' },
         name,
       );
 
@@ -278,7 +308,7 @@ describe('OrganizationCreatePage', () => {
 
   it('accepts a name at the limit after trimming surrounding whitespace', async () => {
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true },
+      { kind: 'stopped' },
       ` ${'a'.repeat(120)} `,
     );
 
@@ -298,7 +328,7 @@ describe('OrganizationCreatePage', () => {
     ] as const) {
       TestBed.resetTestingModule();
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
-        { ok: false, problem: { status: 422, code, remainingAttempts: null }, created: null },
+        { kind: 'refused', problem: { status: 422, code, remainingAttempts: null } },
         'Settings',
       );
       await openInvitations(host, fixture);
@@ -330,9 +360,10 @@ describe('OrganizationCreatePage', () => {
       sessionStorage.clear();
       const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
         {
-          ok: false,
-          problem: { status: 404, code: 'organization.not-found', remainingAttempts: null },
+          kind: 'created-not-opened',
           created: studioNord,
+          accountId: 'user-camille',
+          logoLost: withLogo,
         },
         'Studio Nord',
       );
@@ -351,31 +382,39 @@ describe('OrganizationCreatePage', () => {
         '/organizations',
         {
           replaceUrl: true,
-          state: { createdOrganization: studioNord, createdLogoLost: withLogo },
-        },
-      );
-      expect(JSON.parse(sessionStorage.getItem('cadenway-created-organization') ?? 'null')).toEqual(
-        {
-          accountId: 'user-camille',
-          createdAt: Date.UTC(2026, 11, 8, 9, 0),
-          organization: {
-            id: 'org-studio',
-            name: 'Studio Nord',
-            slug: 'studio-nord',
-            role: 'owner',
-            memberCount: 1,
-            plan: 'free',
+          state: {
+            createdOrganization: studioNord,
+            createdAccountId: 'user-camille',
+            createdLogoLost: withLogo,
           },
         },
       );
-      expect(JSON.parse(sessionStorage.getItem('cadenway-created-logo-lost') ?? 'null')).toEqual(
+      expect(
+        JSON.parse(sessionStorage.getItem('cadenway-created-organization:user-camille') ?? 'null'),
+      ).toEqual({
+        accountId: 'user-camille',
+        createdAt: Date.UTC(2026, 11, 8, 9, 0),
+        organization: {
+          id: 'org-studio',
+          name: 'Studio Nord',
+          slug: 'studio-nord',
+          role: 'owner',
+          memberCount: 1,
+          plan: 'free',
+        },
+      });
+      expect(
+        JSON.parse(sessionStorage.getItem('cadenway-created-logo-lost:user-camille') ?? 'null'),
+      ).toEqual(
         withLogo
-          ? {
-              accountId: 'user-camille',
-              createdAt: Date.UTC(2026, 11, 8, 9, 0),
-              organizationId: 'org-studio',
-              name: 'Studio Nord',
-            }
+          ? [
+              {
+                accountId: 'user-camille',
+                createdAt: Date.UTC(2026, 11, 8, 9, 0),
+                organizationId: 'org-studio',
+                name: 'Studio Nord',
+              },
+            ]
           : null,
       );
     }
@@ -386,7 +425,13 @@ describe('OrganizationCreatePage', () => {
 
   it('disables My organizations while the creation request or the sign-out runs', async () => {
     const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true, destination: '/studio-nord', logoFailed: false },
+      {
+        kind: 'opened',
+        destination: '/studio-nord',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+      },
       'Studio Nord',
     );
     const back: HTMLAnchorElement | null = host.querySelector('[data-testid="creation-back"]');
@@ -416,7 +461,13 @@ describe('OrganizationCreatePage', () => {
 
   it('adds and removes invitations and completes a domain from the current list', async () => {
     const { host, fixture, create }: Awaited<ReturnType<typeof render>> = await render(
-      { ok: true, destination: '/studio-nord', logoFailed: false },
+      {
+        kind: 'opened',
+        destination: '/studio-nord',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+      },
       'Studio Nord',
     );
     await openInvitations(host, fixture);
@@ -456,15 +507,15 @@ describe('OrganizationCreatePage', () => {
     expect(create).toHaveBeenCalledOnce();
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({ inviteEmails: ['team@example.com'] }),
+      { accountId: 'user-camille', outcomeKeys: [] },
     );
   });
 
   it('blocks an invalid draft and keeps the invitations step on a server limit', async () => {
     const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
       {
-        ok: false,
+        kind: 'refused',
         problem: { status: 429, code: 'invitation.daily-limit-reached', remainingAttempts: null },
-        created: null,
       },
       'Studio Nord',
     );
@@ -480,5 +531,441 @@ describe('OrganizationCreatePage', () => {
     expect(host.querySelector('h2')?.textContent.trim()).toBe('Invitations');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Too many invitations');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says why a creation waits to be sent again, and how to finish it after the session ended', async () => {
+    const pause: WritableSignal<string | null> = signal('retrying');
+    const { host, fixture }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      'Studio Nord',
+      false,
+      { pause },
+    );
+
+    expect(host.querySelector('[data-testid="creation-retrying"]')?.textContent).toContain(
+      'The connection was interrupted: the creation is being sent again. Your organization will not be created twice.',
+    );
+
+    pause.set('sign-in');
+    await fixture.whenStable();
+    const waiting: Element | null = host.querySelector('[data-testid="creation-sign-in"]');
+    expect(waiting?.textContent).toContain(
+      'Your session has ended. Sign in again with the same account to finish creating the organization.',
+    );
+    expect(
+      Array.from(waiting?.querySelectorAll('a') ?? [])
+        .find((link: HTMLAnchorElement) => link.textContent.trim() === 'Sign in again')
+        ?.getAttribute('href'),
+    ).toBe('/login?next=%2Forganizations%2Fnew');
+  });
+
+  it('says that a creation is on hold while another account is signed in', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      'Studio Nord',
+      false,
+      { held: signal(true) },
+    );
+
+    expect(host.querySelector('[data-testid="creation-held"]')?.textContent).toContain(
+      'Another account is signed in: the creation started with the previous account is on hold until it signs in again.',
+    );
+  });
+
+  it('shows the refusals of the key above the form', async () => {
+    for (const [code, message] of [
+      [
+        'idempotency.key-expired',
+        'The date or time of this device seems wrong. Correct it, then create the organization again.',
+      ],
+      [
+        'organization.keyed-creation-limit-reached',
+        'Too many organizations were created recently. Try again later.',
+      ],
+      ['user.not-synchronized', 'The action is unavailable. Try again in a moment.'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+        { kind: 'refused', problem: { status: 422, code, remainingAttempts: null } },
+        'Studio Nord',
+      );
+      await openInvitations(host, fixture);
+      await submit(host, fixture);
+
+      expect(host.querySelector('cw-alert[role="alert"]')?.textContent).toContain(message);
+      expect(navigate).not.toHaveBeenCalled();
+    }
+  });
+
+  it('says that nothing was sent when the tab storage cannot keep the creation', async () => {
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'unsaved' },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(host.querySelector('cw-alert[role="alert"]')?.textContent).toContain(
+      'This browser does not let Cadenway keep the creation in this tab, so it was not sent.',
+    );
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps an organization created for another account for that account, showing it to nobody else', async () => {
+    vi.useFakeTimers({ now: Date.UTC(2026, 11, 8, 9, 0), toFake: ['Date'] });
+    sessionStorage.clear();
+    const studioNord: OrganizationChoice = {
+      id: 'org-studio',
+      name: 'Studio Nord',
+      slug: 'studio-nord',
+      role: 'owner',
+      memberCount: 1,
+      plan: 'free',
+      deletion: null,
+    };
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'other-account', created: studioNord, accountId: 'user-camille', logoLost: false },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(navigate).toHaveBeenCalledWith('/organizations', { replaceUrl: true });
+    expect(
+      JSON.parse(sessionStorage.getItem('cadenway-created-organization:user-camille') ?? 'null'),
+    ).toMatchObject({ accountId: 'user-camille', organization: { id: 'org-studio' } });
+    expect(sessionStorage.getItem('cadenway-created-logo-lost:user-camille')).toBeNull();
+    vi.useRealTimers();
+    sessionStorage.clear();
+  });
+
+  it('opens the organizations with a notice, bound to the account, when the outcome is not known', async () => {
+    for (const outcome of ['key-reused', 'unknown'] as const) {
+      TestBed.resetTestingModule();
+      const unresolved: Record<string, string> = {
+        accountId: 'user-camille',
+        name: 'Studio Nord',
+        outcome,
+      };
+      const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+        { kind: 'uncertain', unresolved },
+        'Studio Nord',
+      );
+      await openInvitations(host, fixture);
+      await submit(host, fixture);
+
+      expect(navigate).toHaveBeenCalledWith('/organizations', {
+        replaceUrl: true,
+        state: { creationOutcome: unresolved },
+      });
+    }
+  });
+
+  it('opens the organizations with the duplicate notice once a resend created it without honouring its key', async () => {
+    const unresolved: Record<string, string> = {
+      accountId: 'user-camille',
+      name: 'Studio Nord',
+      outcome: 'duplicate',
+    };
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        kind: 'opened',
+        destination: '/organizations',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved,
+      },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(navigate).toHaveBeenCalledWith('/organizations', {
+      replaceUrl: true,
+      state: { creationOutcome: unresolved },
+    });
+  });
+
+  it('shows a creation the tab keeps pending on the last step and resumes it', async () => {
+    const resume: Mock = vi.fn(() =>
+      Promise.resolve({
+        kind: 'opened',
+        destination: '/atelier-nord',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+      }),
+    );
+    const { host, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      '',
+      false,
+      {
+        pendingBody: (accountId: string | null) =>
+          accountId === 'user-camille'
+            ? {
+                name: 'Atelier Nord',
+                teamSize: '21-100',
+                primaryUse: 'other',
+                inviteEmails: ['ines.robert@ateliernord.fr'],
+              }
+            : null,
+        resume,
+      },
+    );
+
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Invitations');
+    expect(host.textContent).toContain('ines.robert@ateliernord.fr');
+    expect(resume).toHaveBeenCalledOnce();
+    expect(create).not.toHaveBeenCalled();
+    expect(opened(navigate)[0]).toBe('/atelier-nord');
+  });
+
+  it('shows and resumes the pending creation a submission finds, instead of the draft, when the account was not known', async () => {
+    const resume: Mock = vi.fn(() =>
+      Promise.resolve({
+        kind: 'opened',
+        destination: '/atelier-nord',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+      }),
+    );
+    const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        kind: 'pending',
+        body: {
+          name: 'Atelier Nord',
+          teamSize: '21-100',
+          primaryUse: 'other',
+          inviteEmails: ['ines.robert@ateliernord.fr'],
+        },
+      },
+      'Studio Nord',
+      false,
+      { resume },
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+    await fixture.whenStable();
+
+    expect(create).toHaveBeenCalledOnce();
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Invitations');
+    expect(host.textContent).toContain('ines.robert@ateliernord.fr');
+    expect(resume).toHaveBeenCalledOnce();
+    expect(opened(navigate)[0]).toBe('/atelier-nord');
+  });
+
+  it('opens the chooser, which offers it, after a reload once the organization was created but not opened', async () => {
+    sessionStorage.setItem(
+      'cadenway-created-organization:user-camille',
+      JSON.stringify({
+        accountId: 'user-camille',
+        createdAt: Date.now(),
+        organization: {
+          id: 'org-atelier-nord',
+          name: 'Atelier Nord',
+          slug: 'atelier-nord',
+          role: 'owner',
+          memberCount: 1,
+          plan: 'free',
+        },
+      }),
+    );
+    const resume: Mock = vi.fn();
+    const { navigate, create }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      '',
+      false,
+      {
+        pendingBody: () => ({ name: 'Atelier Nord', teamSize: '6-20', primaryUse: 'other' }),
+        resume,
+      },
+    );
+
+    expect(navigate).toHaveBeenCalledWith('/organizations', { replaceUrl: true });
+    expect(resume).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    sessionStorage.clear();
+  });
+
+  it('warns, with a link to the chooser, of a creation of the signed-in account whose outcome stays unresolved, never of another account', async () => {
+    sessionStorage.setItem(
+      'cadenway-creation-outcomes',
+      JSON.stringify([
+        {
+          key: 'key-camille',
+          accountId: 'user-camille',
+          createdAt: Date.now(),
+          name: 'Atelier Nord',
+          outcome: 'unknown',
+        },
+        {
+          key: 'key-noah',
+          accountId: 'user-noah',
+          createdAt: Date.now(),
+          name: 'Studio Noah',
+          outcome: 'unknown',
+        },
+      ]),
+    );
+    const { host }: Awaited<ReturnType<typeof render>> = await render({ kind: 'stopped' }, '');
+
+    const notices: Element[] = [...host.querySelectorAll('[data-testid="creation-unresolved"]')];
+    expect(notices).toHaveLength(1);
+    const notice: Element | undefined = notices.at(0);
+    expect(notice?.textContent).toContain(
+      'An earlier attempt to create Atelier Nord may already have created it. Check your organizations before creating it again.',
+    );
+    expect(notice?.querySelector('a')?.getAttribute('href')).toBe('/organizations');
+    expect(notice?.querySelector('a')?.textContent).toContain('Check my organizations');
+    sessionStorage.clear();
+  });
+
+  it('forgets the recovery of the created organization once it opened, and keeps its lost logo for the chooser', async () => {
+    sessionStorage.setItem('cadenway-created-organization:user-camille', '{}');
+    sessionStorage.setItem('cadenway-created-logo-lost:user-camille', '{}');
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        kind: 'opened',
+        destination: '/studio-nord?onboarding=start',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+      },
+      'Studio Nord',
+    );
+    const kept: (string | null)[] = [];
+    navigate.mockImplementation(() => {
+      kept.push(sessionStorage.getItem('cadenway-created-organization:user-camille'));
+      return Promise.resolve(true);
+    });
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(kept).toEqual(['{}']);
+    expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-created-logo-lost:user-camille')).toBe('{}');
+  });
+
+  it('opens the chooser when the confirmed account keeps an organization created but not opened', async () => {
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'recovery', accountId: 'user-hugo', created: true, outcomes: [] },
+      'Studio Nord',
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(opened(navigate)).toEqual(['/organizations', { replaceUrl: true }]);
+  });
+
+  it('warns above the form about the unresolved creations of the confirmed account, then submits them as seen', async () => {
+    const create: Mock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: 'recovery',
+        accountId: 'user-hugo',
+        created: false,
+        outcomes: [
+          { key: 'key-hugo', accountId: 'user-hugo', name: 'Studio Hugo', outcome: 'unknown' },
+        ],
+      })
+      .mockResolvedValue({ kind: 'stopped' });
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      null,
+      'Studio Nord',
+      false,
+      { create },
+    );
+    expect(host.querySelector('[data-testid="creation-unresolved"]')).toBeNull();
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(host.querySelector('[data-testid="creation-unresolved"]')?.textContent).toContain(
+      'An earlier attempt to create Studio Hugo may already have created it.',
+    );
+    expect(navigate).not.toHaveBeenCalled();
+    await submit(host, fixture);
+    expect(create).toHaveBeenLastCalledWith(expect.anything(), {
+      accountId: 'user-hugo',
+      outcomeKeys: ['key-hugo'],
+    });
+  });
+
+  it('keeps the recovery of the created organization when the workspace navigation does not happen', async () => {
+    sessionStorage.setItem('cadenway-created-organization:user-camille', '{}');
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        kind: 'opened',
+        destination: '/studio-nord?onboarding=start',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+      },
+      'Studio Nord',
+    );
+    navigate.mockResolvedValue(false);
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBe('{}');
+    sessionStorage.clear();
+  });
+
+  it('opens nothing and keeps the recovery of the created organization when the page is left before the switch ends', async () => {
+    sessionStorage.setItem('cadenway-created-organization:user-camille', '{}');
+    let answer: (result: unknown) => void = (): void => undefined;
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      null,
+      'Studio Nord',
+      false,
+      {
+        create: vi.fn(
+          () =>
+            new Promise<unknown>((resolve: (result: unknown) => void) => {
+              answer = resolve;
+            }),
+        ),
+      },
+    );
+    await openInvitations(host, fixture);
+    host.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.destroy();
+    answer({
+      kind: 'opened',
+      destination: '/studio-nord?onboarding=start',
+      logoFailed: false,
+      accountId: 'user-camille',
+      unresolved: null,
+    });
+    await new Promise<void>((resolve: () => void) => {
+      setTimeout(resolve);
+    });
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBe('{}');
+    sessionStorage.clear();
+  });
+
+  it('shows a refusal of a resumed creation on the name', async () => {
+    const { host }: Awaited<ReturnType<typeof render>> = await render(
+      { kind: 'stopped' },
+      'Atelier Nord',
+      false,
+      {
+        pendingBody: () => ({ name: 'Atelier Nord', teamSize: '6-20', primaryUse: 'other' }),
+        resume: () =>
+          Promise.resolve({
+            kind: 'refused',
+            problem: { status: 409, code: 'organization.slug-taken', remainingAttempts: null },
+          }),
+      },
+    );
+
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Organization');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+      'This address is already used: choose another name.',
+    );
   });
 });

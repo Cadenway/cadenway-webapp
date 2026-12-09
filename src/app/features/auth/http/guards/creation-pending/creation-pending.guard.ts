@@ -7,15 +7,16 @@ import { OrganizationCreateStore } from '../../../state/organization-create/orga
  *
  * @description
  * `canDeactivate` guard of the creation page: refuses to leave `/organizations/new` (the logo,
- * Back, a typed address) while the creation request or the header's sign-out runs. Leaving would
- * drop the route's `OrganizationCreateStore`, so coming back would let a second creation start
- * while the first may still move the session, or a creation start in the middle of the sign-out.
- * Leaving is allowed again once the request settled, before the page or the sign-out opens what
- * follows.
+ * Back, a typed address) while a request of the creation (its sending, then the move of the
+ * session to the new organization and the logo upload) or the header's sign-out runs. Leaving
+ * would drop the route's `OrganizationCreateStore` while the first request may still move the
+ * session, or in the middle of the sign-out. While a creation only waits to be sent again
+ * (`Sign in again` included), leaving is allowed: its entry stays in the tab's storage, and the
+ * page resumes it, with the same key and body, when it opens again.
  *
  * @returns {boolean} Whether the page can be left.
  */
 export function leaveWhenCreationSettled(): boolean {
   const creation: OrganizationCreateStore = inject(OrganizationCreateStore);
-  return !creation.creating() && !creation.signingOut();
+  return !creation.sending() && !creation.signingOut();
 }

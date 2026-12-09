@@ -61,9 +61,12 @@ describe('requireSession', () => {
     );
   });
 
-  it('lets the screen show its own error for another failure', async () => {
+  it('lets the screen show its own error for another failure, with no account confirmed', async () => {
+    const setAccount: Mock = vi.fn();
+
     await expect(
-      run(vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 503 }))),
+      run(vi.fn().mockRejectedValue(new HttpErrorResponse({ status: 503 })), setAccount),
     ).resolves.toBe(true);
+    expect(setAccount).toHaveBeenCalledWith(null);
   });
 });

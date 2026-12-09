@@ -51,8 +51,8 @@ short; `SessionMutation`, which runs a session mutation under that lock behind t
 fence, and `SessionUnconfirmedError`, the fence's refusal; and `SignOut`, which closes the session under that lock and opens
 `/logged-out?reason=signed-out` with a replacing navigation (the account menu and the command
 palette use it; a refusal resolves `false` and leaves the page as it was). `SignOut.leaveLocally()`
-does the same on the device without the request: it forgets the person's device data (the tab's
-record of a created organization not yet opened included) and opens the
+does the same on the device without the request: it forgets the person's device data and, given the
+account whose session closed, that account's creation records in the tab, and opens the
 signed-out screen; Account calls it when the sign-out request fails after the account's deletion
 was scheduled, whose session the gateway already ended.
 
@@ -63,7 +63,11 @@ was scheduled, whose session the gateway already ended.
   (`listReceivedOwnershipTransfers`, `acceptOwnershipTransfer`, `declineOwnershipTransfer`),
   `OrganizationDeletionService` (`listOwnedOrganizationDeletions`, `cancelOrganizationDeletion`),
   `ProfileMediaService`, `SignInProvidersService.listEnabledSignInProviders`)
-  through `data-access/`; `@simplewebauthn/browser` for the security key.
+  through `data-access/`; `@simplewebauthn/browser` for the security key. From api-client 1.26.0
+  (contracts 0.68.0), `OrganizationApi.sendCreationChecked` reads `getCurrentUser` with its
+  response headers (`Idempotency-Key-Support`), then calls `createOrganization` with an
+  `Idempotency-Key` and reads `Idempotency-Key-Status` and `Retry-After`, both under the
+  exclusive session lock.
 - `@layouts/auth-layout` and `@layouts/auth-layout/providers` (`auth.routes` only), `@core/theme`,
   `@core/config` (`siteUrl`), `@core/api` (`readProblem`), `@core/locale`
   (`LocaleService.remember()` before the login and SSO pages hand the browser to a
@@ -173,14 +177,22 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `cw-empty` brick, without a second action.
 - When a creation succeeds but the session cannot move to the new organization, the creation page
   keeps, in the tab's `sessionStorage` through `AuthStorageService`, a recovery record
-  (`cadenway-created-organization`: the signed-in account's id, the creation time and the
+  (`cadenway-created-organization:<accountId>`, one per account: the signed-in account's id, the creation time and the
   organization fields its chooser row needs) and, when a chosen logo could not be uploaded, a lost
-  logo record (`cadenway-created-logo-lost`: account id, creation time, organization id and name;
-  never the file). It then opens `/organizations` with the organization and the logo flag in the
-  router navigation state, never in the address. The chooser takes what is handed over, else the
-  stored records when they belong to the signed-in account and are less than 24 hours old (another
-  account's records are ignored, expired or unreadable ones forgotten), so a reload or a later
-  visit still offers the organization. It rewrites the history entry without the navigation state
+  logo record (`cadenway-created-logo-lost:<accountId>`: a list with one record per creation,
+  each with the account id, creation time, organization id and name, at most `LOST_LOGOS_MAX` (20)
+  per account, the oldest going first; never the file). A new creation adds or replaces only its
+  own record, and a successful upload clears only its own; a single record an earlier version kept
+  is read as a list of one. Records the previous version kept under the unsuffixed keys
+  (`cadenway-created-organization`, `cadenway-created-logo-lost`) move, when first read, to the key
+  of the account they name (read back; a record already kept for that account wins), and one naming
+  no account is dropped. It then opens `/organizations` with the organization, the creating account's id
+  and the logo flag in the router navigation state, never in the address. The chooser takes what is
+  handed over only when `requireSession` confirmed, on that navigation, that the session is the
+  creating account, else the stored records when they belong to that confirmed account and are
+  less than 24 hours old (another account's handover and records are ignored and left for it,
+  expired or unreadable records forgotten; nothing is shown while the session read failed, since
+  the guard then records no account), so a reload or a later visit still offers the organization. It rewrites the history entry without the navigation state
   (back and forward cannot replay it).
 - The organization is a transient `OrganizationChoiceStore.recovery`, never merged into `joined`,
   shown with `auth.organizations.created-not-opened`: its card shows above the list, also above a
@@ -190,15 +202,157 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   from another session) shows as that scheduled row, with `Cancel deletion` and no way to open
   it, and is left out of the deletions shown after the list. Opening the card retries the switch's `404` like a joined organization. The mockup has
   no dismissal for it, so there is none.
-- The lost logo (`OrganizationChoiceStore.lostLogo`) does not depend on the recovery nor the reads:
-  `auth.organizations.created-logo-lost` names the organization even when the first read already
-  lists it. It counts as seen once the chooser has rendered it: its record is then forgotten, and it
-  stays on screen for that visit only. A sign-out (`SignOut.leaveLocally()`) forgets both records.
-- While the creation request or the header's `Sign out` runs, `My organizations` is disabled and
+- The lost logos (`OrganizationChoiceStore.lostLogos`, one per creation) do not depend on the
+  recovery nor the reads: `auth.organizations.created-logo-lost` names each organization even when
+  the first read already lists it. Each is a dismissible alert, dismissed on its own: it stays, across reloads and once the workspace opened, until
+  the person dismisses it, which forgets its record (it does not expire; the recovery record still
+  does after 24 hours, and the page clears only the recovery once the workspace opened). Each
+  per-account record kind keeps, besides the signed-in account's own, at most the five most recent
+  records of other accounts (unreadable ones dropped).
+- A sign-out never drops a creation that may exist silently
+  (`AuthStorageService.settleSignedOutCreations`, for the account whose session closed only): its
+  pending entry goes at once when it was never sent; one sent at least once is first recorded as an
+  `unknown` outcome (read back) and stays when that record cannot be kept. Its proof of replay
+  protection goes; its created organization, lost logo and unresolved outcome records stay, bound to
+  it, so the chooser and the creation page warn it when it signs in again, before it creates again.
+  `AuthApi.signOut` reads `GET /v1/me` under the sign-out's lock to name that account; when that
+  read fails, no creation is touched. Another account's pending creation survives, so it resumes and
+  replays its key when that account signs in again.
+- The creation page shows, above the form, each unresolved outcome of the signed-in account (then of
+  the account a submission's read confirmed, `recovery`)
+  (`auth.organization-create.unresolved`, naming the organization) with a link to the chooser
+  (`auth.organization-create.unresolved-check`); another account's never shows. It is dismissed on
+  the chooser only.
+- While a creation runs (its pauses included) or the header's `Sign out` runs, `My organizations`
+  is disabled. While a request of the creation is on its way (`OrganizationCreateStore.sending`:
+  the creation itself, then the move of the session and the logo upload) or the sign-out runs,
   the route's `leaveWhenCreationSettled` (`canDeactivate`) refuses any navigation away from the
-  form (the logo, Back, a typed address). Leaving would drop the route's `OrganizationCreateStore`:
-  coming back could then start a second creation while the first may still move the session, or a
-  creation in the middle of the sign-out. Leaving works again once the request settled.
+  form (the logo, Back, a typed address), and the store refuses the sign-out. Leaving would drop
+  the route's `OrganizationCreateStore` while the first request may still move the session. A
+  creation that only waits to be sent again can be left: its entry stays in the tab, and the page
+  resumes it when it opens again.
+- Keyed creation (contracts 0.68.0, `organizations.yaml` `POST /v1/organizations`, "Retries" to
+  "Deployment barrier"): every sending, the first and each resend, runs under the exclusive
+  session lock (`OrganizationApi.sendCreationChecked`, `withSessionLock`, at most 29 s): it reads
+  `GET /v1/me` (bounded to 8 s), then the store decides synchronously, under the lock, and sends
+  (bounded to 20 s); the lock is released once the creation settles, so no sign-in, sign-out or
+  organization switch of any tab runs between the read and the creation. The store sends only
+  while the page is open, no sign-out of the page has started, the read names the entry's account
+  and the 1-hour deadline has not passed, all checked after the read; it writes neither the proof
+  nor an entry otherwise. A submission whose read names an account the tab keeps a creation pending
+  for (the page could not read the account when it opened) sends neither the draft nor that
+  creation: the page shows the pending body on the last step instead of the draft and resumes it.
+  Every new key (a submission, the renewal after `user.not-synchronized`, an entry never sent) is
+  admitted, under the lock and for the account the read confirmed, only once the page has shown that
+  account's recovery state: an organization it created but has not opened (the result `recovery`
+  opens the chooser, which offers it) or unresolved outcome records the page does not show for that
+  account yet (they appear above the form, which counts as seen: the next submission sends). Nothing
+  is sent meanwhile, and an entry never sent goes, its body still in the form. An entry already sent
+  keeps its key, which never creates a second organization, and resumes whatever that state. A submission gets a new UUIDv7 (`uuidV7`) as `Idempotency-Key`, and its
+  entry is written only then, right before its first sending. Every write of an entry before a
+  sending is read back (`AuthStorageService.keepPendingCreation`): when the tab's storage cannot
+  keep it (unavailable, full, refused), nothing is sent, since the contract keeps every pending
+  creation there so that a reload does not lose it; a first sending then shows
+  `auth.organization-create.storage-unavailable`, a resend ends with the unknown outcome. The logo
+  chosen on the page stays in the running store's memory for its key, so a resend on the same page
+  still uploads it; only a creation resumed after a reload has no file. `OrganizationCreateStore` keeps one
+  pending entry per account in the tab's `sessionStorage` (`cadenway-organization-creations`,
+  `AuthStorageService`): the key, the body
+  exactly as sent, the first submission instant, the submitting account id, the number of
+  sendings, whether replay protection was proven, the instant before which it is not sent again,
+  the next fallback pause, whether a logo was chosen (never the file) and whether the key replaced
+  one refused with `user.not-synchronized`. The visit of another account never deletes an entry,
+  even past its deadline: an entry is ended with the unknown outcome only once the read under the
+  lock names its own account (a failed read is retried, another account holds it unsent), so its
+  own account gets that outcome when it opens the page. The
+  record stays bounded (`keptPendingCreations`): entries older than 24 hours, past any replay
+  record of the server, are dropped, and at most five entries of other accounts are kept, the
+  oldest going first; an evicted entry sent at least once is first recorded as an `unknown` outcome
+  for its account (`evictedPendingCreations`), and stays when that record cannot be kept. Once created, `OrganizationApi.enterCreated` reads `GET /v1/me` again under
+  its own exclusive session lock before moving the session: when another account signed in
+  meanwhile, the session is left as it is, nothing is shown to that account, and the organization
+  is kept for the chooser of the creating account (`cadenway-created-organization:<accountId>`).
+  The handover is bound to the page's lifetime (the store's destroy signal): a page left before the
+  switch is sent (still waiting for the lock, or during that read) withdraws it and leaves the
+  shared session as it is; a switch already sent completes, logo included, and the page, gone,
+  opens nothing. The recovery record stays in both cases.
+  On a `201` the store first writes that account-bound record (and `cadenway-created-logo-lost:<accountId>`
+  while a chosen logo is still to upload) and reads it back, and only then deletes the pending
+  entry; when the record cannot be kept, the entry stays, resendable at once, until the session
+  has actually moved to the organization (a failed switch, or another account signed in, keeps it),
+  so a reload or the next visit of its account resends its key, which replays the creation. When
+  the `201` did not carry `Idempotency-Key-Status`, the kept entry loses its replay protection, so
+  that visit ends it with the unknown outcome instead of resending a key the gateway ignored. The
+  logo-pending record goes once the logo uploaded; the page clears the recovery record only once
+  its navigation to the workspace (or the chooser) actually happened, and a lost logo stays for the chooser until dismissed. A reload of `/organizations/new` while the tab records an organization the signed-in
+  account created but has not opened opens `/organizations`, which offers it (and says when its
+  logo was not uploaded), never a form that could create it again.
+  The proof of replay protection
+  (`cadenway-organization-creation-proof`: account id, `supported`, `keyStatusSeen`) holds when
+  the latest `GET /v1/me` of the account listed `organization-creation` in
+  `Idempotency-Key-Support`, or an answer to a keyed creation carried `Idempotency-Key-Status`;
+  a `201` without the header clears both. An entry records whether the proof held at its
+  submission (or since, from a keyed answer); a later `GET /v1/me` without the signal changes
+  only later submissions.
+- Resolution (`resolveCreationAnswer`): `201` (any status header) deletes the entry and opens the
+  workspace; `refused` or `replayed` final refusals delete it and show as a first answer
+  (`user.not-synchronized` submits once more after 1 s with a new key, bound to the same account,
+  body and chosen logo flag, written to the tab at once in place of the refused one so a reload
+  during the wait resumes it, and which the admission holds, kept unsent, when another account
+  signed in meanwhile);
+  `422 idempotency.key-reused`
+  and every terminal condition whose outcome stays unknown (the 1-hour client deadline, a resend
+  without proven protection, `422 idempotency.key-expired` on a resend, a `400`, `403`, `5xx` or
+  other status without the header, on the first sending as on a resend, since only an answer
+  carrying the header resolves a key) open `/organizations` with
+  `auth.organizations.creation-may-exist` or `auth.organizations.creation-unknown`, so the person
+  checks the list before submitting again with a new key. The store first writes an unresolved
+  outcome record (`cadenway-creation-outcomes`, one record per creation key: key, account id,
+  organization name, outcome, time; an account may have several; the tab keeps the 20 most recent
+  of every account together, `CREATION_OUTCOMES_MAX`, the oldest going first) and reads it back,
+  and only then deletes the entry; when the record cannot be kept the entry stays, so the next
+  visit of its account ends it again. A `201` without
+  `Idempotency-Key-Status` to a resend means the key was ignored and an earlier unanswered sending
+  may have created the organization too: the success stands, but the store records the
+  `duplicate` outcome the same way and opens `/organizations` (not the workspace) with
+  `auth.organizations.creation-duplicate`. The outcome is handed over in the navigation state with
+  its account and key, and the chooser shows each, as a dismissible alert above the list, only for the
+  account `requireSession` confirmed, from the handover or else from that account's record, so a
+  reload or a later visit still shows it; another account never sees it. It is forgotten only when
+  the person dismisses it (or the tab's bound drops the oldest record): an organization of the same
+  name in the list resolves nothing, since it may be another one or the duplicate. It does not
+  expire. When the `duplicate` record cannot be kept, the entry, never proven honoured, stays even
+  once the session moved to the organization; the chooser
+  (`AuthStorageService.settleUnresolvedCreation`) and the creation page both end such an entry of
+  the confirmed account with the `unknown` outcome, recorded and read back before the entry goes,
+  without sending it again; when that record cannot be kept either, the chooser still warns from the
+  entry, and its dismissal drops the entry.
+  `422 idempotency.key-expired` and `429 organization.keyed-creation-limit-reached` on the first
+  sending show `auth.organization-create.clock-wrong` and `auth.organization-create.creation-limit`.
+  Temporary conditions keep the entry and resend the same key and stored body, never a body
+  rebuilt from the form, only while the proof holds, the deadline has not passed and `GET /v1/me`,
+  read again under the lock after every wait, names the entry's account: no answer (20 s,
+  `CREATION_ANSWER_BOUND_MS`) waits 2 s; `409 idempotency.request-in-progress` waits `Retry-After`
+  or 5 s; `429`/`503` without the header and the keyed limit on a resend wait `Retry-After`, or
+  30 s doubling up to 5 minutes; a `401` waits for the same account to sign in again (the session
+  is read every 30 s, and `Sign in again` returns to the page), shown as
+  `auth.organization-create.sign-in-again-text`; the other pauses show
+  `auth.organization-create.retrying`. No pause runs past the deadline. Another account signed in
+  holds the entry unsent (`auth.organization-create.held`) and lets that account create its own;
+  its own account resumes it. A reload, or coming back to the page, shows the pending body again on
+  the last step and resumes it within the deadline; when the session read of that resume fails, the
+  form stays pending and the read runs again while the page lives (after 2 s, shown as
+  `auth.organization-create.retrying`, or every 30 s after a `401`, shown as the sign-in state).
+  Every entry is stored before its sending with
+  the fallback pause already set (its next fallback pause, else 30 s); the pause an answer asks for
+  then replaces it, read back. When that write fails, this page keeps following the pause in its
+  memory, and a page opened later (a reload) waits that fallback pause before its first resend: a
+  resumed entry is resent at once only when its stored pause proves it is due. An explicit
+  sign-out settles only the entry of the account whose session closed (see the chooser above); a
+  creation paused during the header's sign-out sends nothing until it
+  settles, and the sign-out waits for a sending under way to release the session lock. Rollout: this ships only after the gateway that honours the key
+  (Cadenway/cadenway-api-gateway#89) and organization-service (Cadenway/cadenway-organization-service#67)
+  are deployed, and after the contract's integration check of the deployment barrier.
 - `Sign out` (`auth.organizations.sign-out`), which `Organisations.dc.html` draws in the header before
   the theme button, is a header action of `/organizations/new`: that route binds its own layout
   slots and provides `OrganizationCreateStore`, which the page and `Sign out` share. The store
@@ -308,28 +462,30 @@ cancelled.`), the organizations and the deletions are read again. An ambiguous a
 
 These units have no mockup wording, or adapt it to the contract.
 
-| Unit                                                                                                                                                                                                                                                     | Reason                                                                                                                                                          |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth.login.unverified`, `auth.login.unavailable`, `auth.login.password-required`                                                                                                                                                                        | States the mockup does not draw: unverified address, unavailable gateway, empty password.                                                                       |
-| `auth.federated.refused`, `auth.federated.unconfirmed`, `auth.federated.title`, `auth.federated.heading`, `auth.federated.pending`                                                                                                                       | The provider return screen is not in the mockup.                                                                                                                |
-| `auth.two-step.code-invalid`, `auth.two-step.key-refused`, `auth.two-step.locked`, `auth.two-step.expired`                                                                                                                                               | `Mfa.dc.html` draws no refused answer.                                                                                                                          |
-| `auth.two-step.key-one`, `auth.two-step.backup-left-one`, `auth.reset.device-one`, `auth.reset.done-closed-one`, `auth.login.invalid-attempt-one`                                                                                                        | Singular forms of mockup sentences written for several.                                                                                                         |
-| `auth.signup.name-required`, `auth.signup.password-short`, `auth.signup.password-compromised`, `auth.signup.replaced`                                                                                                                                    | Sign-up refusals of the contract the mockup does not draw.                                                                                                      |
-| `auth.forgot.unavailable`, `auth.reset.unavailable`, `auth.reset.loading`                                                                                                                                                                                | Failure and loading states the mockup does not draw.                                                                                                            |
-| `auth.forgot.once`                                                                                                                                                                                                                                       | The mockup says the link works from this browser only; the contract lets any browser use it.                                                                    |
-| `auth.reset.devices`, `auth.reset.done-closed`                                                                                                                                                                                                           | The mockup's "except this one" does not apply: the reset runs without a session.                                                                                |
-| `auth.organization-create.slug-invalid`, `auth.organization-create.slug-reserved`, `auth.organization-create.slug-taken`, `auth.organization-create.invites-invalid`, `auth.organization-create.invites-limit`, `auth.organization-create.name-required` | Creation refusals the mockup does not draw.                                                                                                                     |
-| `auth.organization-create.logo-error`                                                                                                                                                                                                                    | The contract accepts PNG and SVG only; the mockup also names JPEG.                                                                                              |
-| `auth.organizations.mfa-required`, `auth.organizations.gone`, `auth.organizations.action-failed`, `auth.organizations.sign-out-failed`, `auth.organizations.loading`                                                                                     | Chooser failures and loading the mockup does not draw.                                                                                                          |
-| `auth.organizations.invitations-failed`                                                                                                                                                                                                                  | Wording of the section error of `Organisation.dc.html`.                                                                                                         |
-| `auth.logged-out.expired-body`, `auth.logged-out.all-body`                                                                                                                                                                                               | The mockup names the organization, its inactivity policy and the session count, which the signed-out screen does not know.                                      |
-| `auth.logged-out.route-title`, `auth.two-step.sign-in-again`                                                                                                                                                                                             | `Signed out` and `Sign in again` reuse mockup words in new places.                                                                                              |
-| `auth.code.help`, `auth.code.help-plain`                                                                                                                                                                                                                 | The mockup names the sender `no-reply@cadenway.example`, an address the runtime configuration does not provide.                                                 |
-| `auth.signup-verify.unavailable`                                                                                                                                                                                                                         | A verification failure the mockup does not draw; the sign-in wording does not fit sign-up.                                                                      |
-| `auth.signup.email-invalid`                                                                                                                                                                                                                              | `Inscription.dc.html` draws no invalid address; the sign-in wording names "your account".                                                                       |
-| `auth.sso.email-hint`                                                                                                                                                                                                                                    | The mockup lists the recognized domains, which the contract does not expose; email fields propose no example address.                                           |
-| `auth.organizations.transfer*`                                                                                                                                                                                                                           | The mockup has no screen for the proposed owner; the line follows the contract's description of `ReceivedOwnershipTransfer`.                                    |
-| `auth.organizations.deletion-*`, `auth.organizations.deletions-*`                                                                                                                                                                                        | The mockup draws no picker state for a scheduled deletion; `Suppression programmée le`, `Annuler la suppression` and the not-found wording follow the contract. |
-| `auth.join-link.*`                                                                                                                                                                                                                                       | The mockup draws no join page for an invitation link; `Join <organization>` is the invitation e-mail's button.                                                  |
-| `auth.login.providers-failed`                                                                                                                                                                                                                            | The mockup draws no failed read of the configured providers.                                                                                                    |
-| `auth.two-step.key-recognized-generic`                                                                                                                                                                                                                   | The key name is known only when the account has a single key.                                                                                                   |
+| Unit                                                                                                                                                                                                                                                                                             | Reason                                                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.login.unverified`, `auth.login.unavailable`, `auth.login.password-required`                                                                                                                                                                                                                | States the mockup does not draw: unverified address, unavailable gateway, empty password.                                                                       |
+| `auth.federated.refused`, `auth.federated.unconfirmed`, `auth.federated.title`, `auth.federated.heading`, `auth.federated.pending`                                                                                                                                                               | The provider return screen is not in the mockup.                                                                                                                |
+| `auth.two-step.code-invalid`, `auth.two-step.key-refused`, `auth.two-step.locked`, `auth.two-step.expired`                                                                                                                                                                                       | `Mfa.dc.html` draws no refused answer.                                                                                                                          |
+| `auth.two-step.key-one`, `auth.two-step.backup-left-one`, `auth.reset.device-one`, `auth.reset.done-closed-one`, `auth.login.invalid-attempt-one`                                                                                                                                                | Singular forms of mockup sentences written for several.                                                                                                         |
+| `auth.signup.name-required`, `auth.signup.password-short`, `auth.signup.password-compromised`, `auth.signup.replaced`                                                                                                                                                                            | Sign-up refusals of the contract the mockup does not draw.                                                                                                      |
+| `auth.forgot.unavailable`, `auth.reset.unavailable`, `auth.reset.loading`                                                                                                                                                                                                                        | Failure and loading states the mockup does not draw.                                                                                                            |
+| `auth.forgot.once`                                                                                                                                                                                                                                                                               | The mockup says the link works from this browser only; the contract lets any browser use it.                                                                    |
+| `auth.reset.devices`, `auth.reset.done-closed`                                                                                                                                                                                                                                                   | The mockup's "except this one" does not apply: the reset runs without a session.                                                                                |
+| `auth.organization-create.slug-invalid`, `auth.organization-create.slug-reserved`, `auth.organization-create.slug-taken`, `auth.organization-create.invites-invalid`, `auth.organization-create.invites-limit`, `auth.organization-create.name-required`                                         | Creation refusals the mockup does not draw.                                                                                                                     |
+| `auth.organization-create.logo-error`                                                                                                                                                                                                                                                            | The contract accepts PNG and SVG only; the mockup also names JPEG.                                                                                              |
+| `auth.organizations.mfa-required`, `auth.organizations.gone`, `auth.organizations.action-failed`, `auth.organizations.sign-out-failed`, `auth.organizations.loading`                                                                                                                             | Chooser failures and loading the mockup does not draw.                                                                                                          |
+| `auth.organizations.invitations-failed`                                                                                                                                                                                                                                                          | Wording of the section error of `Organisation.dc.html`.                                                                                                         |
+| `auth.logged-out.expired-body`, `auth.logged-out.all-body`                                                                                                                                                                                                                                       | The mockup names the organization, its inactivity policy and the session count, which the signed-out screen does not know.                                      |
+| `auth.logged-out.route-title`, `auth.two-step.sign-in-again`                                                                                                                                                                                                                                     | `Signed out` and `Sign in again` reuse mockup words in new places.                                                                                              |
+| `auth.code.help`, `auth.code.help-plain`                                                                                                                                                                                                                                                         | The mockup names the sender `no-reply@cadenway.example`, an address the runtime configuration does not provide.                                                 |
+| `auth.signup-verify.unavailable`                                                                                                                                                                                                                                                                 | A verification failure the mockup does not draw; the sign-in wording does not fit sign-up.                                                                      |
+| `auth.signup.email-invalid`                                                                                                                                                                                                                                                                      | `Inscription.dc.html` draws no invalid address; the sign-in wording names "your account".                                                                       |
+| `auth.sso.email-hint`                                                                                                                                                                                                                                                                            | The mockup lists the recognized domains, which the contract does not expose; email fields propose no example address.                                           |
+| `auth.organizations.transfer*`                                                                                                                                                                                                                                                                   | The mockup has no screen for the proposed owner; the line follows the contract's description of `ReceivedOwnershipTransfer`.                                    |
+| `auth.organizations.deletion-*`, `auth.organizations.deletions-*`                                                                                                                                                                                                                                | The mockup draws no picker state for a scheduled deletion; `Suppression programmée le`, `Annuler la suppression` and the not-found wording follow the contract. |
+| `auth.join-link.*`                                                                                                                                                                                                                                                                               | The mockup draws no join page for an invitation link; `Join <organization>` is the invitation e-mail's button.                                                  |
+| `auth.login.providers-failed`                                                                                                                                                                                                                                                                    | The mockup draws no failed read of the configured providers.                                                                                                    |
+| `auth.two-step.key-recognized-generic`                                                                                                                                                                                                                                                           | The key name is known only when the account has a single key.                                                                                                   |
+| `auth.organization-create.clock-wrong`, `auth.organization-create.creation-limit`, `auth.organization-create.retrying`, `auth.organization-create.sign-in-again-text`, `auth.organization-create.sign-in-again`, `auth.organization-create.held`, `auth.organization-create.storage-unavailable` | States of the keyed creation (contracts 0.68.0) the mockup does not draw.                                                                                       |
+| `auth.organizations.creation-may-exist`, `auth.organizations.creation-unknown`, `auth.organizations.creation-duplicate`, `auth.organization-create.unresolved`, `auth.organization-create.unresolved-check`                                                                                      | A creation whose outcome stays unknown, or that may have a duplicate; the mockup does not draw it.                                                              |

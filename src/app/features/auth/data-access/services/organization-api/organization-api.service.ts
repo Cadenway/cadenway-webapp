@@ -1,6 +1,8 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, type HttpResponse } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 import {
+  AuthService,
+  type CurrentUser,
   InvitationLinkService,
   InvitationsService,
   type JoinedOrganization,
@@ -18,20 +20,29 @@ import {
   type ReceivedOwnershipTransferPage,
 } from '@cadenway/api-client';
 import {
+  defer,
   firstValueFrom,
   from,
   Observable,
   type Subscriber,
   type Subscription,
   timeout,
+  TimeoutError,
 } from 'rxjs';
 
 import { readProblem } from '@core/api';
 
 import type {
+  CheckedCreation,
+  CreationAdmission,
+  CreationAnswer,
+  CreationContext,
+  EnteredCreation,
+  OrganizationCreationBody,
+} from '../../../models/organization-creation/organization-creation.interface';
+import type {
   InvitationLinkPreview,
   OrganizationChoice,
-  OrganizationDraft,
   OwnedOrganizationDeletion,
   ReceivedInvitation,
   ReceivedOwnershipTransfer,
@@ -40,6 +51,7 @@ import {
   SESSION_READ_BOUND_MS,
   SESSION_WRITE_BOUND_MS,
   underLock,
+  withSessionLock,
 } from '../../../services/session-lock/session-lock.service';
 import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
 import {
@@ -49,6 +61,11 @@ import {
   receivedInvitation,
   receivedOwnershipTransfer,
 } from '../../adapters/organization/organization.adapter';
+import {
+  creationRefusal,
+  creationRequest,
+  keyedCreationSupported,
+} from '../../adapters/organization-creation/organization-creation.adapter';
 import { SessionMutation } from '../session-mutation/session-mutation.service';
 
 /**
@@ -86,6 +103,32 @@ const LOGO_ENTRY_BOUND_MS: number = 60_000;
 const RETRY_DELAY_MS: number = 1_000;
 
 /**
+ * Constant CREATION_ANSWER_BOUND_MS
+ *
+ * @description
+ * How long a keyed creation waits for its answer, in milliseconds, before it counts as not
+ * answered: twice the 10 s budget the gateway and the services give a public request. The
+ * request is then cancelled; the creation may still commit, which only a resend of the same key
+ * can tell.
+ *
+ * @type {number}
+ */
+const CREATION_ANSWER_BOUND_MS: number = 20_000;
+
+/**
+ * Constant CREATION_LOCK_BOUND_MS
+ *
+ * @description
+ * How long a checked creation may hold the exclusive session lock, in milliseconds: the session
+ * read (`SESSION_READ_BOUND_MS`), then the creation (`CREATION_ANSWER_BOUND_MS`), with one second
+ * to spare so that the creation's own bound, not the lock's, ends a request left unanswered.
+ * Sign-in, sign-out and the other tabs' session writes wait at most this long.
+ *
+ * @type {number}
+ */
+const CREATION_LOCK_BOUND_MS: number = SESSION_READ_BOUND_MS + CREATION_ANSWER_BOUND_MS + 1_000;
+
+/**
  * Function delay
  *
  * @description
@@ -105,14 +148,21 @@ function delay(milliseconds: number): Promise<void> {
  *
  * @description
  * Mirrors an observable until a signal aborts, then fails with the signal's reason and
- * unsubscribes, which, for `withSessionLock`, withdraws a lock request still waiting.
+ * unsubscribes, which, for `withSessionLock`, withdraws a lock request still waiting. Once
+ * `abandonable` answers false, a later abort leaves the source to complete.
  *
  * @template T
  * @param {Observable<T>} source - The observable.
  * @param {AbortSignal} [signal] - The signal; none mirrors the source as it is.
+ * @param {() => boolean} [abandonable] - Whether an abort may still abandon the source; always,
+ * by default.
  * @returns {Observable<T>} The observable, abandoned on abort.
  */
-function untilAborted<T>(source: Observable<T>, signal?: AbortSignal): Observable<T> {
+function untilAborted<T>(
+  source: Observable<T>,
+  signal?: AbortSignal,
+  abandonable: () => boolean = (): boolean => true,
+): Observable<T> {
   if (signal === undefined) return source;
   return new Observable<T>((subscriber: Subscriber<T>) => {
     if (signal.aborted) {
@@ -120,7 +170,7 @@ function untilAborted<T>(source: Observable<T>, signal?: AbortSignal): Observabl
       return undefined;
     }
     const abort: () => void = (): void => {
-      subscriber.error(signal.reason);
+      if (abandonable()) subscriber.error(signal.reason);
     };
     signal.addEventListener('abort', abort, { once: true });
     const subscription: Subscription = source.subscribe(subscriber);
@@ -172,7 +222,8 @@ async function retryOn<T>(
  * @description
  * The organization chooser's access to the gateway: the caller's organizations and received
  * invitations, the transfers of ownership and the pending deletions of the organizations they
- * own, the session's current organization, the creation and its logo upload. A session
+ * own, the session's current organization, the keyed creation (with the session read that tells
+ * whether the gateway protects it against replays) and its logo upload. A session
  * switch runs under the exclusive session lock and its uncertainty fence (`SessionMutation`).
  */
 @Service()
@@ -188,6 +239,17 @@ export class OrganizationApi {
    * @readonly
    */
   private readonly organizations: OrganizationsService = inject(OrganizationsService);
+
+  /**
+   * Property auth
+   *
+   * @description
+   * Generated current user operation, read before a keyed creation.
+   *
+   * @type {AuthService}
+   * @readonly
+   */
+  private readonly auth: AuthService = inject(AuthService);
 
   /**
    * Property invitations
@@ -560,31 +622,133 @@ export class OrganizationApi {
   }
 
   /**
-   * Method create
+   * Method sendCreationChecked
    *
    * @description
-   * Creates an organization owned by the caller, its address derived from the name by the
-   * gateway, and invites the given addresses as members. A `404 user.not-synchronized` is retried
-   * once after a second, as the contract asks.
+   * Sends one keyed creation of an organization owned by the caller, under the exclusive session
+   * lock (`withSessionLock`, bounded to `CREATION_LOCK_BOUND_MS`), so that no sign-in, sign-out
+   * or organization switch of any tab runs between the session read and the creation. Under the
+   * lock it reads `GET /v1/me` (the account the key is scoped to, and whether
+   * `Idempotency-Key-Support` lists `organization-creation`), within `SESSION_READ_BOUND_MS`,
+   * then hands that context to `admit`, which decides synchronously whether to send and with
+   * which key and body; it may write the tab's storage, since nothing else changes the session
+   * meanwhile. An admitted creation is sent with its `Idempotency-Key` and the body exactly as
+   * given, and the answer is read with its `Idempotency-Key-Status` and `Retry-After`, which the
+   * gateway exposes to the web origins. It never retries: the caller applies the contract's rules
+   * (`OrganizationCreateStore`). An answer not received within `CREATION_ANSWER_BOUND_MS`, a
+   * network failure or a `201` without a body reads as `no-answer`. The lock is released once the
+   * creation settles.
    *
-   * @param {OrganizationDraft} draft - The submitted form.
-   * @returns {Promise<OrganizationChoice>} The created organization.
+   * @template T
+   * @param {(context: CreationContext) => CreationAdmission<T>} admit - Decides, under the lock,
+   * whether to send.
+   * @param {AbortSignal} [signal] - Abandons the sending: aborted while it waits for the lock, the
+   * request is withdrawn; aborted later, the read and `admit` still run (which can hold it back),
+   * and a creation already sent is not undone.
+   * @returns {Promise<CheckedCreation<T>>} The outcome; never rejects. A session that cannot be
+   * read, browser coordination that is unavailable or an abandoned sending reads as `unread`.
    */
-  public async create(draft: OrganizationDraft): Promise<OrganizationChoice> {
-    const created: OrganizationCreated = await retryOn(
-      () =>
-        firstValueFrom(
-          this.organizations.createOrganization({
-            name: draft.name,
-            teamSize: draft.teamSize,
-            primaryUse: draft.primaryUse,
-            ...(draft.inviteEmails.length > 0 ? { inviteEmails: [...draft.inviteEmails] } : {}),
-          }),
-        ),
-      (status: number, code: string | null) => status === 404 && code === 'user.not-synchronized',
-      2,
+  public async sendCreationChecked<T>(
+    admit: (context: CreationContext) => CreationAdmission<T>,
+    signal?: AbortSignal,
+  ): Promise<CheckedCreation<T>> {
+    const sending: { admitted: { readonly note: T } | null } = { admitted: null };
+    const checked: Observable<CheckedCreation<T>> = withSessionLock(
+      (lockSignal: AbortSignal) =>
+        defer(async (): Promise<CheckedCreation<T>> => {
+          let context: CreationContext;
+          try {
+            context = await this.readCreationContext(lockSignal);
+          } catch (error: unknown) {
+            lockSignal.throwIfAborted();
+            return { kind: 'unread', error };
+          }
+          const admission: CreationAdmission<T> = admit(context);
+          if (admission.kind === 'hold') return { kind: 'held', note: admission.note };
+          sending.admitted = { note: admission.note };
+          const answer: CreationAnswer = await this.postCreation(
+            admission.key,
+            admission.body,
+            lockSignal,
+          );
+          return { kind: 'sent', note: admission.note, answer };
+        }),
+      'exclusive',
+      CREATION_LOCK_BOUND_MS,
     );
-    return organizationChoice(created.organization);
+    try {
+      return await firstValueFrom(untilAborted(checked, signal));
+    } catch (error: unknown) {
+      const sent: { readonly note: T } | null = sending.admitted;
+      return sent === null
+        ? { kind: 'unread', error }
+        : { kind: 'sent', note: sent.note, answer: { kind: 'no-answer' } };
+    }
+  }
+
+  /**
+   * Method readCreationContext
+   *
+   * @description
+   * Reads `GET /v1/me` under the session lock, within `SESSION_READ_BOUND_MS`.
+   *
+   * @param {AbortSignal} signal - The lock's signal.
+   * @returns {Promise<CreationContext>} The account and the support signal; rejects with the read's
+   * failure (`401` without a session).
+   */
+  private async readCreationContext(signal: AbortSignal): Promise<CreationContext> {
+    const response: HttpResponse<CurrentUser> = await underLock(
+      this.auth
+        .getCurrentUser({ cache: 'no-store', observe: 'response' })
+        .pipe(timeout({ first: SESSION_READ_BOUND_MS })),
+      signal,
+    );
+    if (response.body === null) throw new TypeError('The current user answer has no body.');
+    return {
+      accountId: response.body.id,
+      keyedCreationSupported: keyedCreationSupported(response.headers),
+    };
+  }
+
+  /**
+   * Method postCreation
+   *
+   * @description
+   * Sends the creation with its key under the session lock and reads its answer.
+   *
+   * @param {string} key - The UUIDv7 key of the submission.
+   * @param {OrganizationCreationBody} body - The body as first sent.
+   * @param {AbortSignal} signal - The lock's signal.
+   * @returns {Promise<CreationAnswer>} The answer; rejects only once the lock is released.
+   */
+  private async postCreation(
+    key: string,
+    body: OrganizationCreationBody,
+    signal: AbortSignal,
+  ): Promise<CreationAnswer> {
+    let response: HttpResponse<OrganizationCreated>;
+    try {
+      response = await underLock(
+        this.organizations
+          .createOrganization(creationRequest(body), {
+            observe: 'response',
+            headers: { 'Idempotency-Key': key },
+          })
+          .pipe(timeout({ first: CREATION_ANSWER_BOUND_MS })),
+        signal,
+      );
+    } catch (error: unknown) {
+      signal.throwIfAborted();
+      if (error instanceof HttpErrorResponse) return creationRefusal(error);
+      if (error instanceof TimeoutError) return { kind: 'no-answer' };
+      throw error;
+    }
+    if (response.body === null) return { kind: 'no-answer' };
+    return {
+      kind: 'created',
+      organization: organizationChoice(response.body.organization),
+      keyStatus: response.headers.get('Idempotency-Key-Status'),
+    };
   }
 
   /**
@@ -593,7 +757,10 @@ export class OrganizationApi {
    * @description
    * Moves the session to an organization the caller has just created and uploads its logo, all
    * under one exclusive session lock, so no other tab can switch the session in between and send
-   * the logo to another organization. The switch retries its `404` for a few seconds while the
+   * the logo to another organization. Under that lock it first reads `GET /v1/me` (within
+   * `SESSION_READ_BOUND_MS`): when another account than the creating one is signed in by then (a
+   * sign-in of another tab since the creation released the lock), it leaves the session as it is
+   * and answers `other-account`. The switch retries its `404` for a few seconds while the
    * membership propagates. Before uploading, the session's current organization is read again and
    * must be the created one; a logo that cannot be uploaded never undoes the creation.
    *
@@ -602,19 +769,37 @@ export class OrganizationApi {
    * `WriteOutcomeUnknownError`.
    *
    * @param {string} organizationId - The created organization.
+   * @param {string} accountId - The account that created it.
    * @param {File | null} logo - A PNG or SVG image of at most 5 MiB, or null.
-   * @returns {Promise<{ readonly logoFailed: boolean }>} Whether a chosen logo was not uploaded;
-   * rejects when the session could not move to the organization, or may not have.
+   * @param {AbortSignal} [abandon] - The caller's lifetime: aborted before the switch is sent
+   * (waiting for the lock, or during the session read), the handover is withdrawn and the session
+   * stays as it is; aborted once the switch is sent, the handover completes, logo included.
+   * @returns {Promise<EnteredCreation>} Whether the session moved, and whether a chosen logo was
+   * not uploaded; rejects when the session could not be read or could not move to the
+   * organization, or may not have, and with the signal's reason once withdrawn.
    */
   public async enterCreated(
     organizationId: string,
+    accountId: string,
     logo: File | null,
-  ): Promise<{ readonly logoFailed: boolean }> {
+    abandon?: AbortSignal,
+  ): Promise<EnteredCreation> {
+    const handover: { switching: boolean } = { switching: false };
     return firstValueFrom(
-      this.mutations.run(
-        (signal: AbortSignal) => from(this.enterCreatedUnlocked(organizationId, logo, signal)),
-        'signed-in',
-        logo === null ? SESSION_WRITE_BOUND_MS : LOGO_ENTRY_BOUND_MS,
+      untilAborted(
+        this.mutations.run(
+          (signal: AbortSignal) =>
+            from(
+              this.enterCreatedUnlocked(organizationId, accountId, logo, signal, () => {
+                abandon?.throwIfAborted();
+                handover.switching = true;
+              }),
+            ),
+          'signed-in',
+          logo === null ? SESSION_WRITE_BOUND_MS : LOGO_ENTRY_BOUND_MS,
+        ),
+        abandon,
+        (): boolean => !handover.switching,
       ),
     );
   }
@@ -627,32 +812,45 @@ export class OrganizationApi {
    * request goes through `underLock`, so none runs once the lock is released.
    *
    * @param {string} organizationId - The created organization.
+   * @param {string} accountId - The account that created it.
    * @param {File | null} logo - The logo, or null.
    * @param {AbortSignal} signal - The lock's signal.
-   * @returns {Promise<{ readonly logoFailed: boolean }>} Whether a chosen logo was not uploaded.
+   * @param {() => void} switching - Called right before the switch is sent; throws to withdraw it.
+   * @returns {Promise<EnteredCreation>} Whether the session moved, and whether a chosen logo was
+   * not uploaded.
    */
   private async enterCreatedUnlocked(
     organizationId: string,
+    accountId: string,
     logo: File | null,
     signal: AbortSignal,
-  ): Promise<{ readonly logoFailed: boolean }> {
+    switching: () => void,
+  ): Promise<EnteredCreation> {
+    const user: CurrentUser = await underLock(
+      this.auth
+        .getCurrentUser({ cache: 'no-store' })
+        .pipe(timeout({ first: SESSION_READ_BOUND_MS })),
+      signal,
+    );
+    if (user.id !== accountId) return { kind: 'other-account' };
+    switching();
     await retryOn(
       () => underLock(this.organizations.switchOrganization({ organizationId }), signal),
       (status: number) => status === 404,
       MEMBERSHIP_ATTEMPTS,
       signal,
     );
-    if (logo === null) return { logoFailed: false };
+    if (logo === null) return { kind: 'entered', logoFailed: false };
     try {
       const current: Organization = await underLock(
         this.organizations.getCurrentOrganization({ cache: 'no-store' }),
         signal,
       );
-      if (current.id !== organizationId) return { logoFailed: true };
+      if (current.id !== organizationId) return { kind: 'entered', logoFailed: true };
       await this.uploadLogo(logo, signal);
-      return { logoFailed: false };
+      return { kind: 'entered', logoFailed: false };
     } catch {
-      return { logoFailed: true };
+      return { kind: 'entered', logoFailed: true };
     }
   }
 

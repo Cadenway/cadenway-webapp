@@ -25,16 +25,88 @@
       </div>
     </div>
 
+    @for (unresolved of unresolvedNotices(); track unresolved.key) {
+      <cw-alert role="status" data-testid="creation-unresolved">
+        <cw-alert-description>
+          {{ unresolved.text }}
+          <a
+            class="font-medium underline underline-offset-4"
+            routerLink="/organizations"
+            i18n="@@auth.organization-create.unresolved-check"
+            >Check my organizations</a
+          >
+        </cw-alert-description>
+      </cw-alert>
+    }
+
     @if (store.signOutFailed()) {
       <cw-alert variant="destructive" role="alert">
         <cw-alert-description i18n="@@auth.organizations.sign-out-failed"
           >The session could not be closed. Try again.</cw-alert-description
         >
       </cw-alert>
-    } @else if (unavailable()) {
+    } @else if (problem() === 'unavailable') {
       <cw-alert variant="destructive" role="alert">
         <cw-alert-description i18n="@@auth.organizations.action-failed"
           >The action is unavailable. Try again in a moment.</cw-alert-description
+        >
+      </cw-alert>
+    } @else if (problem() === 'clock') {
+      <cw-alert variant="destructive" role="alert">
+        <cw-alert-description i18n="@@auth.organization-create.clock-wrong"
+          >The date or time of this device seems wrong. Correct it, then create the organization
+          again.</cw-alert-description
+        >
+      </cw-alert>
+    } @else if (problem() === 'creation-limit') {
+      <cw-alert variant="destructive" role="alert">
+        <cw-alert-description i18n="@@auth.organization-create.creation-limit"
+          >Too many organizations were created recently. Try again later.</cw-alert-description
+        >
+      </cw-alert>
+    } @else if (problem() === 'storage') {
+      <cw-alert variant="destructive" role="alert">
+        <cw-alert-description i18n="@@auth.organization-create.storage-unavailable"
+          >This browser does not let Cadenway keep the creation in this tab, so it was not sent.
+          Allow site data for Cadenway, then try again.</cw-alert-description
+        >
+      </cw-alert>
+    }
+    @if (store.pause() === 'retrying') {
+      <cw-alert
+        variant="info"
+        icon="phosphorInfoBold"
+        role="status"
+        data-testid="creation-retrying"
+      >
+        <cw-alert-description i18n="@@auth.organization-create.retrying"
+          >The connection was interrupted: the creation is being sent again. Your organization will
+          not be created twice.</cw-alert-description
+        >
+      </cw-alert>
+    } @else if (store.pause() === 'sign-in') {
+      <cw-alert variant="info" icon="phosphorInfoBold" role="status" data-testid="creation-sign-in">
+        <cw-alert-description class="flex flex-col items-start gap-2">
+          <span i18n="@@auth.organization-create.sign-in-again-text"
+            >Your session has ended. Sign in again with the same account to finish creating the
+            organization.</span
+          >
+          <a
+            cwButton
+            variant="outline"
+            size="sm"
+            routerLink="/login"
+            [queryParams]="signInAgain"
+            i18n="@@auth.organization-create.sign-in-again"
+            >Sign in again</a
+          >
+        </cw-alert-description>
+      </cw-alert>
+    } @else if (store.held()) {
+      <cw-alert variant="info" icon="phosphorInfoBold" role="status" data-testid="creation-held">
+        <cw-alert-description i18n="@@auth.organization-create.held"
+          >Another account is signed in: the creation started with the previous account is on hold
+          until it signs in again.</cw-alert-description
         >
       </cw-alert>
     }

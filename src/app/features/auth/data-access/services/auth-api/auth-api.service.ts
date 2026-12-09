@@ -41,7 +41,7 @@ import {
   signInOutcome,
   twoStepChallenge,
 } from '../../adapters/session/session.adapter';
-import { type SessionBelief, SessionMutation } from '../session-mutation/session-mutation.service';
+import { SessionMutation } from '../session-mutation/session-mutation.service';
 
 /**
  * Constant FEDERATED_PROVIDERS
@@ -684,24 +684,34 @@ export class AuthApi {
    *
    * @description
    * Closes the session of this browser; signing out twice is not an error, and a sign-out the
-   * uncertainty fence finds already signed out sends nothing and resolves. A sign-out not answered
+   * uncertainty fence finds already signed out sends nothing and resolves. Under the same
+   * exclusive lock and right before the sign-out is sent, it reads which account the session holds
+   * (`sessionBefore`), so the caller forgets that account's data only. A sign-out not answered
    * within the session lock's bound is cancelled and the session read again (`checkSession`): a
    * `401` shows the gateway closed it.
    *
-   * @returns {Promise<void>} Resolves once the gateway cleared the cookie, or once the session
-   * reads as closed.
+   * @returns {Promise<string | null>} The id of the account whose session closed, or null when it
+   * could not be read; resolves once the gateway cleared the cookie, or once the session reads as
+   * closed.
    * @throws {WriteOutcomeUnknownError} When an unanswered sign-out left a session that still
    * reads, or that could not be read in time.
    * @throws {SessionUnconfirmedError} When the fence could not read the session.
    */
-  public async signOut(): Promise<void> {
+  public async signOut(): Promise<string | null> {
+    const before: { account: SignedInAccount | null | undefined } = { account: undefined };
     try {
-      await this.locked(
-        (): Observable<HttpResponse<void>> => this.auth.signOut({}, { observe: 'response' }),
-        'signed-in',
+      await firstValueFrom(
+        this.mutations.run(
+          (signal: AbortSignal) =>
+            defer(async (): Promise<HttpResponse<void>> => {
+              before.account = await this.sessionBefore(signal);
+              return underLock(this.auth.signOut({}, { observe: 'response' }), signal);
+            }),
+          'signed-in',
+        ),
       );
     } catch (error: unknown) {
-      if (error instanceof SessionUnconfirmedError && error.state === 'signed-out') return;
+      if (error instanceof SessionUnconfirmedError && error.state === 'signed-out') return null;
       if (!(error instanceof WriteOutcomeUnknownError)) throw error;
       let account: SignedInAccount | null;
       try {
@@ -711,25 +721,7 @@ export class AuthApi {
       }
       if (account !== null) throw error;
     }
-  }
-
-  /**
-   * Method locked
-   *
-   * @description
-   * Runs a request that changes the session cookie under the exclusive cross-tab session lock and
-   * its uncertainty fence (`SessionMutation`), and waits for its single answer within the lock's
-   * bound.
-   *
-   * @template T
-   * @param {() => Observable<T>} operation - The generated client call.
-   * @param {SessionBelief} belief - What the page believes the session holds.
-   * @returns {Promise<T>} The answer.
-   * @throws {WriteOutcomeUnknownError} When the request was not answered within the bound.
-   * @throws {SessionUnconfirmedError} When the fence refused the request.
-   */
-  private locked<T>(operation: () => Observable<T>, belief: SessionBelief): Promise<T> {
-    return firstValueFrom(this.mutations.run(operation, belief));
+    return before.account?.id ?? null;
   }
 
   /**
@@ -784,7 +776,7 @@ export class AuthApi {
    *
    * @description
    * Reads, under the lock and within `SESSION_READ_BOUND_MS`, which account the session holds
-   * before a sign-in step is sent.
+   * before a sign-in step or a sign-out is sent.
    *
    * @param {AbortSignal} signal - The lock's signal.
    * @returns {Promise<SignedInAccount | null | undefined>} The account, null without a session

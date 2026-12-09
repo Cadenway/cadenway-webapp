@@ -47,15 +47,19 @@ import { initialsOf } from '@shared/initials';
 import type { PrimaryUse, TeamSize } from '../../../models/organization/organization.interface';
 import { AuthStorageService } from '../../../services/auth-storage/auth-storage.service';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
+import type { OrganizationCreationBody } from '../../../models/organization-creation/organization-creation.interface';
 import {
   type CreationResult,
   OrganizationCreateStore,
+  type ShownRecovery,
 } from '../../../state/organization-create/organization-create.store';
 import {
-  type CreatedOrganizationRecovery,
   createdOrganizationState,
+  readStoredCreatedOrganization,
+  creationOutcomeState,
   storedCreatedOrganization,
   storedLostLogo,
+  type UnresolvedCreation,
 } from '../../../utils/created-organization/created-organization.util';
 import { serverError } from '../../../utils/form-focus/form-focus.util';
 import { slugFromName } from '../../../utils/slug/slug.util';
@@ -89,6 +93,20 @@ const LOGO_TYPES: readonly string[] = ['image/png', 'image/svg+xml'];
  * @type {0 | 1 | 2}
  */
 type CreationStep = 0 | 1 | 2;
+
+/**
+ * Type FormProblem
+ *
+ * @description
+ * A refusal shown above the form rather than on a field: `unavailable` for any failure without
+ * its own wording, `clock` for `422 idempotency.key-expired` on the first sending of a key (the
+ * device clock is wrong, nothing was created), `creation-limit` for
+ * `429 organization.keyed-creation-limit-reached` on a first sending (nothing was created),
+ * `storage` when the tab's storage could not keep the pending creation, which was then not sent.
+ *
+ * @type {'unavailable' | 'clock' | 'creation-limit' | 'storage'}
+ */
+type FormProblem = 'unavailable' | 'clock' | 'creation-limit' | 'storage';
 
 /**
  * Function isInviteAddress
@@ -192,8 +210,13 @@ interface CreateModel {
  * `/organizations` opens with the created organization in the navigation state, so the chooser
  * offers it instead of sending the person back here; the tab also keeps it, and its lost logo,
  * for the signed-in account (`AuthStorageService`), so a reload or a later visit of the chooser
- * still offers it. While the creation request or the header's sign-out runs, `My organizations`
- * is disabled and the route's `canDeactivate` guard refuses to leave the page.
+ * still offers it. A creation is keyed (`OrganizationCreateStore`): while it waits to be sent
+ * again the page says why, and a creation the tab keeps pending for the signed-in account is
+ * shown again on the last step and resumed when the page opens. A creation whose outcome cannot
+ * be known opens `/organizations` with a notice, so the person checks their organizations before
+ * submitting again. While a creation runs, `My organizations` is disabled; while a request is on
+ * its way or the header's sign-out runs, the route's `canDeactivate` guard refuses to leave the
+ * page.
  */
 @Component({
   selector: 'cw-organization-create-page',
@@ -268,7 +291,7 @@ export class OrganizationCreatePage {
    * Property flow
    *
    * @description
-   * Flow state with the session's account, which a kept created organization belongs to.
+   * Flow state with the session's account, whose pending creation the page shows again.
    *
    * @type {AuthFlowStore}
    * @readonly
@@ -600,15 +623,27 @@ export class OrganizationCreatePage {
   protected readonly logoError: WritableSignal<boolean> = signal(false);
 
   /**
-   * Property unavailable
+   * Property problem
    *
    * @description
-   * Whether the last creation failed for another reason than a field.
+   * The last creation's refusal shown above the form, or null.
    *
-   * @type {WritableSignal<boolean>}
+   * @type {WritableSignal<FormProblem | null>}
    * @readonly
    */
-  protected readonly unavailable: WritableSignal<boolean> = signal(false);
+  protected readonly problem: WritableSignal<FormProblem | null> = signal(null);
+
+  /**
+   * Property signInAgain
+   *
+   * @description
+   * Query of the sign-in link shown while a creation waits for its account: the page to come back
+   * to, which resumes it.
+   *
+   * @type {{ readonly next: string }}
+   * @readonly
+   */
+  protected readonly signInAgain: { readonly next: string } = { next: '/organizations/new' };
 
   /**
    * Property sizes
@@ -679,6 +714,56 @@ export class OrganizationCreatePage {
     },
     { value: 'other', label: $localize`:@@auth.organization-create.use-other:Other` },
   ];
+
+  /**
+   * Property shownOutcomes
+   *
+   * @description
+   * The unresolved creations the page warns about, and the account they belong to: at first those
+   * of the signed-in account, then those a submission's admission found for the account the
+   * session read confirmed (`recovery`). Shown above the form, they count as seen: the next
+   * submission for that account sends its new key.
+   *
+   * @type {WritableSignal<{ readonly accountId: string | null; readonly outcomes: readonly UnresolvedCreation[] }>}
+   * @readonly
+   */
+  private readonly shownOutcomes: WritableSignal<{
+    readonly accountId: string | null;
+    readonly outcomes: readonly UnresolvedCreation[];
+  }> = signal(
+    ((): {
+      readonly accountId: string | null;
+      readonly outcomes: readonly UnresolvedCreation[];
+    } => {
+      const accountId: string | null = this.flow.account()?.id ?? null;
+      return {
+        accountId,
+        outcomes: accountId === null ? [] : this.authStorage.creationOutcomes(accountId),
+      };
+    })(),
+  );
+
+  /**
+   * Property unresolvedNotices
+   *
+   * @description
+   * For each unresolved creation the page shows (`shownOutcomes`: an unanswered creation ended
+   * unknown, a sign-out during it, or a possible duplicate), a warning above the form that links to
+   * the chooser, so the person checks their organizations before creating it again. It stays until
+   * they dismiss it on the chooser.
+   *
+   * @type {Signal<readonly { key: string; text: string }[]>}
+   * @readonly
+   */
+  protected readonly unresolvedNotices: Signal<readonly { key: string; text: string }[]> = computed(
+    (): readonly { key: string; text: string }[] =>
+      this.shownOutcomes().outcomes.map(
+        ({ key, name }: UnresolvedCreation): { key: string; text: string } => ({
+          key,
+          text: $localize`:@@auth.organization-create.unresolved:An earlier attempt to create ${name}:name: may already have created it. Check your organizations before creating it again.`,
+        }),
+      ),
+  );
   // #endregion
 
   // #region Constructor
@@ -686,7 +771,13 @@ export class OrganizationCreatePage {
    * Constructor
    *
    * @description
-   * Revokes the logo preview with the page.
+   * Revokes the logo preview with the page. When the tab records an organization the signed-in
+   * account created but has not opened yet (a reload after the creation, before the session moved
+   * to it), opens the chooser, which offers it, rather than a form that could create it again.
+   * Otherwise shows again, on the last step, a creation the tab keeps pending for the signed-in
+   * account, then resumes it with its own key and body. When the session could not be read, a
+   * submission whose read then names an account with a pending creation shows and resumes that
+   * creation rather than sending the draft.
    *
    * @constructor
    */
@@ -694,10 +785,64 @@ export class OrganizationCreatePage {
     this.destroyRef.onDestroy(() => {
       this.revokeLogo();
     });
+    const accountId: string | null = this.flow.account()?.id ?? null;
+    if (accountId !== null && this.createdNotOpened(accountId)) {
+      afterNextRender(
+        (): void => {
+          void this.open('/organizations');
+        },
+        { injector: this.injector },
+      );
+      return;
+    }
+    const pending: OrganizationCreationBody | null = this.store.pendingBody(accountId);
+    if (pending !== null) this.showPending(pending);
   }
   // #endregion
 
   // #region Methods
+  /**
+   * Method showPending
+   *
+   * @description
+   * Shows a creation the tab keeps pending on the last step, in place of any draft, then resumes
+   * it with its own key and body once rendered.
+   *
+   * @param {OrganizationCreationBody} body - The pending creation's body.
+   */
+  private showPending(body: OrganizationCreationBody): void {
+    this.model.set({
+      name: body.name,
+      teamSize: body.teamSize,
+      primaryUse: body.primaryUse,
+    });
+    this.inviteEmails.set(body.inviteEmails ?? []);
+    this.step.set(2);
+    afterNextRender(
+      (): void => {
+        void this.resume();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /**
+   * Method createdNotOpened
+   *
+   * @description
+   * Whether the tab records an organization the account created and has not opened yet.
+   *
+   * @param {string} accountId - The signed-in account.
+   * @returns {boolean} Whether such a record is kept for it.
+   */
+  private createdNotOpened(accountId: string): boolean {
+    const stored: string | null = this.authStorage.createdOrganization(accountId);
+    return (
+      stored !== null &&
+      typeof readStoredCreatedOrganization(stored, accountId, Date.now()) !== 'string'
+    );
+  }
+
   /**
    * Method pickLogo
    *
@@ -888,7 +1033,7 @@ export class OrganizationCreatePage {
   protected async create(event: Event): Promise<void> {
     event.preventDefault();
     if (this.store.signingOut() || this.store.creating()) return;
-    this.unavailable.set(false);
+    this.problem.set(null);
     const step: CreationStep = this.step();
     if (step === 0) {
       const name: ReturnType<FieldTree<string>> = this.createForm.name();
@@ -907,16 +1052,73 @@ export class OrganizationCreatePage {
     await submit(this.createForm, {
       action: async (fields: FieldTree<CreateModel>) => {
         const value: CreateModel = this.model();
-        const result: CreationResult = await this.store.create({
-          name: value.name.trim(),
-          teamSize: value.teamSize,
-          primaryUse: value.primaryUse,
-          inviteEmails: this.inviteEmails(),
-          logo: this.logo()?.file ?? null,
-        });
-        if (result.ok) {
-          const destination: UrlTree = this.router.parseUrl(result.destination);
-          await this.open(
+        const result: CreationResult = await this.store.create(
+          {
+            name: value.name.trim(),
+            teamSize: value.teamSize,
+            primaryUse: value.primaryUse,
+            inviteEmails: this.inviteEmails(),
+            logo: this.logo()?.file ?? null,
+          },
+          this.shownRecovery(),
+        );
+        return this.settle(result, fields);
+      },
+      onInvalid: (): void => {
+        this.showStep(0, true);
+      },
+    });
+  }
+
+  /**
+   * Method resume
+   *
+   * @description
+   * Resumes the creation the tab keeps pending, shown again in the form, and settles it like a
+   * submission, so that a refusal lands on its field.
+   *
+   * @returns {Promise<void>} Resolves once handled.
+   */
+  private async resume(): Promise<void> {
+    await submit(this.createForm, {
+      action: async (fields: FieldTree<CreateModel>) => {
+        const result: CreationResult | null = await this.store.resume(this.shownRecovery());
+        return result === null ? undefined : this.settle(result, fields);
+      },
+    });
+  }
+
+  /**
+   * Method settle
+   *
+   * @description
+   * Shows how a creation ended: opens the workspace, hands a created organization the session
+   * could not move to over to the chooser for its account, shows and resumes a creation the tab
+   * kept pending for the account instead of the draft, keeps one created while another account
+   * signed in for its own account (the chooser shows it to that account only) and opens the
+   * chooser without a word about it, opens the chooser with a notice when the outcome is not
+   * known, opens the chooser or warns above the form when the confirmed account keeps recovery
+   * state not shown yet, or shows a refusal on its field or above the form.
+   *
+   * @param {CreationResult} result - How the creation ended.
+   * @param {FieldTree<CreateModel>} fields - The submitted form.
+   * @returns {Promise<ValidationError.WithOptionalFieldTree | undefined>} A field error, if any.
+   */
+  private async settle(
+    result: CreationResult,
+    fields: FieldTree<CreateModel>,
+  ): Promise<ValidationError.WithOptionalFieldTree | undefined> {
+    switch (result.kind) {
+      case 'opened': {
+        const destination: UrlTree = this.router.parseUrl(result.destination);
+        // The recovery goes only once the navigation actually happened: a page left meanwhile, or
+        // a navigation refused, keeps it for the chooser. A lost logo stays until the person
+        // dismisses it on the chooser.
+        let opened: boolean;
+        if (result.unresolved !== null) {
+          opened = await this.open(result.destination, creationOutcomeState(result.unresolved));
+        } else {
+          opened = await this.open(
             result.logoFailed && result.destination !== '/organizations'
               ? new UrlTree(
                   destination.root,
@@ -925,57 +1127,138 @@ export class OrganizationCreatePage {
                 )
               : destination,
           );
-          return undefined;
         }
-        if (result.created !== null) {
-          const recovery: CreatedOrganizationRecovery = {
-            organization: result.created,
-            logoLost: this.logo() !== null,
-          };
-          const accountId: string | undefined = this.flow.account()?.id;
-          if (accountId !== undefined) {
-            const now: number = Date.now();
-            this.authStorage.keepCreatedOrganization(
-              storedCreatedOrganization(recovery.organization, accountId, now),
-            );
-            this.authStorage.keepLostLogo(
-              recovery.logoLost ? storedLostLogo(recovery.organization, accountId, now) : null,
-            );
-          }
-          await this.open(
-            '/organizations',
-            createdOrganizationState(recovery.organization, recovery.logoLost),
+        if (opened) this.authStorage.keepCreatedOrganization(result.accountId, null);
+        return undefined;
+      }
+      case 'created-not-opened': {
+        const now: number = Date.now();
+        this.authStorage.keepCreatedOrganization(
+          result.accountId,
+          storedCreatedOrganization(result.created, result.accountId, now),
+        );
+        if (result.logoLost) {
+          this.authStorage.keepLostLogo(
+            result.accountId,
+            result.created.id,
+            storedLostLogo(result.created, result.accountId, now),
           );
+        }
+        await this.open(
+          '/organizations',
+          createdOrganizationState(result.created, result.accountId, result.logoLost),
+        );
+        return undefined;
+      }
+      case 'other-account': {
+        const now: number = Date.now();
+        this.authStorage.keepCreatedOrganization(
+          result.accountId,
+          storedCreatedOrganization(result.created, result.accountId, now),
+        );
+        if (result.logoLost) {
+          this.authStorage.keepLostLogo(
+            result.accountId,
+            result.created.id,
+            storedLostLogo(result.created, result.accountId, now),
+          );
+        }
+        await this.open('/organizations');
+        return undefined;
+      }
+      case 'pending':
+        this.showPending(result.body);
+        return undefined;
+      case 'unsaved':
+        this.problem.set('storage');
+        return undefined;
+      case 'uncertain':
+        await this.open('/organizations', creationOutcomeState(result.unresolved));
+        return undefined;
+      case 'recovery':
+        // An organization created but not opened is offered by the chooser only; unresolved
+        // creations are warned about above the form, which then counts as seen.
+        if (result.created) {
+          await this.open('/organizations');
           return undefined;
         }
-        switch (result.problem.code) {
-          case 'organization.slug-invalid':
-            return this.showNameError(fields.name, this.slugInvalidMessage);
-          case 'organization.slug-reserved':
-            return this.showNameError(
-              fields.name,
-              $localize`:@@auth.organization-create.slug-reserved:This address is reserved: choose another name.`,
-            );
-          case 'organization.slug-taken':
-            return this.showNameError(
-              fields.name,
-              $localize`:@@auth.organization-create.slug-taken:This address is already used: choose another name.`,
-            );
-          case 'invitation.daily-limit-reached':
-            this.inviteProblem.set(
-              $localize`:@@auth.organization-create.invites-limit:Too many invitations today: invite fewer people, or invite them later from the settings.`,
-            );
-            this.inviteForm.email().focusBoundControl();
-            return undefined;
-          default:
-            this.unavailable.set(true);
-            return undefined;
-        }
-      },
-      onInvalid: (): void => {
-        this.showStep(0, true);
-      },
-    });
+        this.shownOutcomes.set({ accountId: result.accountId, outcomes: result.outcomes });
+        return undefined;
+      case 'held':
+      case 'stopped':
+        return undefined;
+      case 'refused':
+        return this.refuse(result.problem.code, fields);
+    }
+  }
+
+  /**
+   * Method shownRecovery
+   *
+   * @description
+   * What the page shows of an account's recovery state, for the admission of a new key.
+   *
+   * @returns {ShownRecovery | null} The shown unresolved creations, or null before any account is
+   * known.
+   */
+  private shownRecovery(): ShownRecovery | null {
+    const {
+      accountId,
+      outcomes,
+    }: { readonly accountId: string | null; readonly outcomes: readonly UnresolvedCreation[] } =
+      this.shownOutcomes();
+    return accountId === null
+      ? null
+      : {
+          accountId,
+          outcomeKeys: outcomes.map((outcome: UnresolvedCreation): string => outcome.key),
+        };
+  }
+
+  /**
+   * Method refuse
+   *
+   * @description
+   * Shows a refusal of the creation: the address refusals on the name, the invitation allowance on
+   * the invitations, the others above the form.
+   *
+   * @param {string | null} code - The problem code.
+   * @param {FieldTree<CreateModel>} fields - The submitted form.
+   * @returns {ValidationError.WithOptionalFieldTree | undefined} A field error, if any.
+   */
+  private refuse(
+    code: string | null,
+    fields: FieldTree<CreateModel>,
+  ): ValidationError.WithOptionalFieldTree | undefined {
+    switch (code) {
+      case 'organization.slug-invalid':
+        return this.showNameError(fields.name, this.slugInvalidMessage);
+      case 'organization.slug-reserved':
+        return this.showNameError(
+          fields.name,
+          $localize`:@@auth.organization-create.slug-reserved:This address is reserved: choose another name.`,
+        );
+      case 'organization.slug-taken':
+        return this.showNameError(
+          fields.name,
+          $localize`:@@auth.organization-create.slug-taken:This address is already used: choose another name.`,
+        );
+      case 'invitation.daily-limit-reached':
+        this.inviteProblem.set(
+          $localize`:@@auth.organization-create.invites-limit:Too many invitations today: invite fewer people, or invite them later from the settings.`,
+        );
+        this.inviteForm.email().focusBoundControl();
+        return undefined;
+      case 'idempotency.key-expired':
+        this.problem.set('clock');
+        return undefined;
+      case 'organization.keyed-creation-limit-reached':
+        this.problem.set('creation-limit');
+        return undefined;
+      default:
+        this.problem.set('unavailable');
+        return undefined;
+    }
   }
 
   /**
@@ -1085,14 +1368,16 @@ export class OrganizationCreatePage {
    *
    * @param {string | UrlTree} path - The application path.
    * @param {Record<string, unknown>} [state] - Navigation state handed to the opened page.
-   * @returns {Promise<void>} Resolves once navigated.
+   * @returns {Promise<boolean>} Whether the navigation happened: false when the page closed first,
+   * or the router refused or cancelled it; rejects when the navigation failed.
    */
-  private async open(path: string | UrlTree, state?: Record<string, unknown>): Promise<void> {
-    if (this.destroyRef.destroyed) return;
-    await this.router.navigateByUrl(
+  private async open(path: string | UrlTree, state?: Record<string, unknown>): Promise<boolean> {
+    if (this.destroyRef.destroyed) return false;
+    const navigated: boolean = await this.router.navigateByUrl(
       path,
       state ? { replaceUrl: true, state } : { replaceUrl: true },
     );
+    return navigated;
   }
 
   /**

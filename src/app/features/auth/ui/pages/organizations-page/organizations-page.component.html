@@ -30,14 +30,29 @@
       }
     </div>
 
+    @for (outcomeNotice of creationOutcomeNotices(); track outcomeNotice.key) {
+      <cw-alert
+        role="status"
+        data-testid="creation-outcome"
+        dismissible
+        (dismissed)="store.dismissCreationOutcome(outcomeNotice.key)"
+      >
+        <cw-alert-description>{{ outcomeNotice.text }}</cw-alert-description>
+      </cw-alert>
+    }
     @if (createdNotice(); as notice) {
       <cw-alert role="status" data-testid="created-not-opened">
         <cw-alert-description>{{ notice }}</cw-alert-description>
       </cw-alert>
     }
-    @if (createdLogoNotice(); as logoNotice) {
-      <cw-alert role="status" data-testid="created-logo-lost">
-        <cw-alert-description>{{ logoNotice }}</cw-alert-description>
+    @for (logoNotice of createdLogoNotices(); track logoNotice.organizationId) {
+      <cw-alert
+        role="status"
+        data-testid="created-logo-lost"
+        dismissible
+        (dismissed)="store.dismissLostLogo(logoNotice.organizationId)"
+      >
+        <cw-alert-description>{{ logoNotice.text }}</cw-alert-description>
       </cw-alert>
     }
     @if (signOutFailed()) {

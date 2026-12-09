@@ -7,10 +7,12 @@ import type {
   OrganizationChoice,
   ReceivedInvitation,
 } from '../../models/organization/organization.interface';
+import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
 import {
   CREATED_ORGANIZATION_LIFETIME_MS,
   storedCreatedOrganization,
   storedLostLogo,
+  type UnresolvedCreation,
 } from '../../utils/created-organization/created-organization.util';
 import { OrganizationChoiceStore } from './organization-choice.store';
 
@@ -22,7 +24,7 @@ import { OrganizationChoiceStore } from './organization-choice.store';
  *
  * @type {string}
  */
-const CREATED_KEY: string = 'cadenway-created-organization';
+const CREATED_KEY: string = 'cadenway-created-organization:user-camille';
 
 /**
  * Constant LOGO_KEY
@@ -32,7 +34,7 @@ const CREATED_KEY: string = 'cadenway-created-organization';
  *
  * @type {string}
  */
-const LOGO_KEY: string = 'cadenway-created-logo-lost';
+const LOGO_KEY: string = 'cadenway-created-logo-lost:user-camille';
 
 /**
  * Constant NOW
@@ -255,7 +257,7 @@ describe('OrganizationChoiceStore', () => {
     store.restoreCreated('user-camille', null);
     TestBed.tick();
     expect(store.recovery()).toEqual(lumen);
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogos()).toEqual([{ organizationId: 'org-lumen', name: 'Lumen Cooperative' }]);
     expect(store.choices()).toEqual([atelierNord]);
     expect(store.joined()).toEqual([]);
     await expect(store.choose(lumen)).resolves.toBe('/lumen');
@@ -267,35 +269,122 @@ describe('OrganizationChoiceStore', () => {
     expect(store.recovery()).toBeNull();
     expect(store.choices()).toEqual([scheduledLumen, atelierNord]);
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogos()).toEqual([{ organizationId: 'org-lumen', name: 'Lumen Cooperative' }]);
     expect(sessionStorage.getItem(LOGO_KEY)).not.toBeNull();
-    store.acknowledgeLostLogo();
+    store.dismissLostLogo('org-lumen');
     expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogos()).toEqual([]);
 
     await settle();
     expect(store.loadProblem()).toMatchObject({ status: 503 });
     expect(store.recovery()).toBeNull();
   });
 
-  it('prefers the organization and the lost logo handed over by the creation', async () => {
+  it('prefers the organization handed over by the creation, and adds its lost logo to the other creations', async () => {
     const store: OrganizationChoiceStore = await setup({});
 
     sessionStorage.setItem(LOGO_KEY, storedLostLogo(atelierNord, 'user-camille', NOW - 60_000));
-    store.restoreCreated('user-camille', { organization: lumen, logoLost: true });
+    store.restoreCreated('user-camille', {
+      organization: lumen,
+      accountId: 'user-camille',
+      logoLost: true,
+    });
 
     expect(store.recovery()).toEqual(lumen);
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogos()).toEqual([
+      { organizationId: atelierNord.id, name: atelierNord.name },
+      { organizationId: 'org-lumen', name: 'Lumen Cooperative' },
+    ]);
   });
 
-  it('ignores the record of another account and forgets an expired one', async () => {
+  it('dismisses one lost logo notice only, the other creations keeping theirs', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    storage.keepLostLogo(
+      'user-camille',
+      atelierNord.id,
+      storedLostLogo(atelierNord, 'user-camille', NOW - 120_000),
+    );
+    storage.keepLostLogo(
+      'user-camille',
+      lumen.id,
+      storedLostLogo(lumen, 'user-camille', NOW - 60_000),
+    );
+    store.restoreCreated('user-camille', null);
+
+    store.dismissLostLogo(lumen.id);
+
+    expect(store.lostLogos()).toEqual([{ organizationId: atelierNord.id, name: atelierNord.name }]);
+    expect(storage.lostLogos('user-camille')).toEqual([
+      { organizationId: atelierNord.id, name: atelierNord.name },
+    ]);
+  });
+
+  it('ignores a handover of another account and leaves its records for it', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const created: string = storedCreatedOrganization(lumen, 'user-camille', NOW - 60_000);
+    const logo: string = storedLostLogo(lumen, 'user-camille', NOW - 60_000);
+    sessionStorage.setItem(CREATED_KEY, created);
+    sessionStorage.setItem(LOGO_KEY, logo);
+
+    store.restoreCreated('user-noah', {
+      organization: lumen,
+      accountId: 'user-camille',
+      logoLost: true,
+    });
+
+    expect(store.recovery()).toBeNull();
+    expect(store.lostLogos()).toEqual([]);
+    expect(sessionStorage.getItem(CREATED_KEY)).toBe(created);
+    expect(sessionStorage.getItem(LOGO_KEY)).toBe(logo);
+  });
+
+  it('takes the unresolved creations of the confirmed account only, the handed one included, and forgets each once dismissed', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    const stored: UnresolvedCreation = {
+      key: 'key-stored',
+      accountId: 'user-camille',
+      name: 'Lumen Cooperative',
+      outcome: 'unknown',
+    };
+    storage.keepCreationOutcome(stored);
+    const handed: UnresolvedCreation = {
+      key: 'key-handed',
+      accountId: 'user-camille',
+      name: 'Atelier Nord',
+      outcome: 'duplicate',
+    };
+
+    store.restoreCreated('user-noah', null, handed);
+    expect(store.creationOutcomes()).toEqual([]);
+
+    store.restoreCreated('user-camille', null, handed);
+    expect(store.creationOutcomes()).toEqual([stored, handed]);
+    store.restoreCreated('user-camille', null, stored);
+    expect(store.creationOutcomes()).toEqual([stored]);
+
+    store.dismissCreationOutcome('key-stored');
+    expect(store.creationOutcomes()).toEqual([]);
+    expect(storage.creationOutcomes('user-camille')).toEqual([]);
+  });
+  it('ignores a handover while no session is confirmed', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+
+    store.restoreCreated(null, { organization: lumen, accountId: 'user-camille', logoLost: true });
+
+    expect(store.recovery()).toBeNull();
+    expect(store.lostLogos()).toEqual([]);
+  });
+
+  it('ignores the record of another account and forgets an expired recovery, never a lost logo', async () => {
     const store: OrganizationChoiceStore = await setup({});
     const foreign: string = storedCreatedOrganization(lumen, 'user-noah', NOW - 60_000);
-    sessionStorage.setItem(CREATED_KEY, foreign);
+    sessionStorage.setItem('cadenway-created-organization:user-noah', foreign);
 
     store.restoreCreated('user-camille', null);
     expect(store.recovery()).toBeNull();
-    expect(sessionStorage.getItem(CREATED_KEY)).toBe(foreign);
+    expect(sessionStorage.getItem('cadenway-created-organization:user-noah')).toBe(foreign);
 
     sessionStorage.setItem(
       CREATED_KEY,
@@ -307,9 +396,9 @@ describe('OrganizationChoiceStore', () => {
     );
     store.restoreCreated('user-camille', null);
     expect(store.recovery()).toBeNull();
-    expect(store.lostLogo()).toBeNull();
+    expect(store.lostLogos()).toEqual([{ organizationId: 'org-lumen', name: 'Lumen Cooperative' }]);
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
-    expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
+    expect(sessionStorage.getItem(LOGO_KEY)).not.toBeNull();
   });
 
   it('refuses an invitation after 6 seconds unless undone', async () => {

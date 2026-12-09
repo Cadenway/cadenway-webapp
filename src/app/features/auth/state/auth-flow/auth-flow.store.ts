@@ -298,11 +298,12 @@ interface AuthFlowStoreInstance {
    * Method setAccount
    *
    * @description
-   * Records the account of the session the guard confirmed.
+   * Records the account of the session the guard confirmed, or null when its read failed: an
+   * account confirmed by an earlier navigation is never taken for the current session.
    *
-   * @param {SignedInAccount} account - The account.
+   * @param {SignedInAccount | null} account - The account, or null.
    */
-  setAccount(account: SignedInAccount): void;
+  setAccount(account: SignedInAccount | null): void;
 
   /**
    * Method setReturnUrl
@@ -542,7 +543,10 @@ interface AuthFlowStoreInstance {
    * Method signOut
    *
    * @description
-   * Closes the session of this browser and forgets the flow.
+   * Closes the session of this browser and forgets the flow, and settles the pending creation of the
+   * account whose session closed (`AuthStorageService.settleSignedOutCreations`: never dropped
+   * silently once sent); other accounts' creations stay for them. When that account could not be
+   * read, no creation is touched.
    *
    * @returns {Promise<StepResult>} Whether the gateway closed the session.
    */
@@ -699,7 +703,7 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           setRememberMe(rememberMe: boolean): void {
             patchState(store, { rememberMe });
           },
-          setAccount(account: SignedInAccount): void {
+          setAccount(account: SignedInAccount | null): void {
             patchState(store, { account });
           },
           setReturnUrl(next: unknown): void {
@@ -849,19 +853,19 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
             return step(() => api.confirmPasswordReset(token, password, closeOtherSessions));
           },
           async signOut(): Promise<StepResult> {
-            const result: StepResult = await step(() => api.signOut());
-            if (result.ok) {
-              finishing = null;
-              storage.keepChallengeToken(null);
-              storage.keepReturnUrl(null);
-              patchState(store, {
-                account: null,
-                challenge: null,
-                _challengeToken: null,
-                _signUp: null,
-              });
-            }
-            return result;
+            const closed: StepResult<string | null> = await step(() => api.signOut());
+            if (!closed.ok) return closed;
+            if (closed.value !== null) storage.settleSignedOutCreations(closed.value);
+            finishing = null;
+            storage.keepChallengeToken(null);
+            storage.keepReturnUrl(null);
+            patchState(store, {
+              account: null,
+              challenge: null,
+              _challengeToken: null,
+              _signUp: null,
+            });
+            return { ok: true, value: undefined };
           },
         };
       },
