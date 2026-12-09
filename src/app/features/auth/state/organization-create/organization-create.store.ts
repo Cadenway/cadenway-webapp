@@ -739,6 +739,28 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           return { kind: 'uncertain', unresolved };
         };
 
+        // Ends an entry whose real deadline could not be stored: it never stays resumable with the
+        // shorter one. Its unknown outcome is recorded first (read back); when that fails, the
+        // entry is removed (a removal frees space), then the record is tried once more in the
+        // freed space. When that still fails, only this tab knows: the result hands the warning
+        // to the chooser in the navigation's state, never stored.
+        const endUndated: (entry: PendingCreation) => CreationResult = (
+          entry: PendingCreation,
+        ): CreationResult => {
+          const unresolved: UnresolvedCreation = {
+            key: entry.key,
+            accountId: entry.accountId,
+            name: entry.body.name,
+            outcome: 'unknown',
+          };
+          if (!recordUnresolved(unresolved) && storage.forgetPendingCreation(entry.key)) {
+            recordUnresolved(unresolved);
+          }
+          storage.forgetPendingCreation(entry.key);
+          runtime.logos.delete(entry.key);
+          return { kind: 'uncertain', unresolved };
+        };
+
         const opened: (
           entry: PendingCreation,
           organization: OrganizationChoice,
@@ -781,8 +803,10 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           const duplicateRecorded: boolean = unresolved === null || recordUnresolved(unresolved);
           const recorded: boolean =
             storage.createdOrganization(entry.accountId) === record && duplicateRecorded;
-          if (recorded) storage.forgetPendingCreation(entry.key);
-          else {
+          // The deletion is read back: an entry the tab could not delete is named to the page
+          // (`pendingKey`), which deletes it once its navigation happened.
+          const released: boolean = recorded && storage.forgetPendingCreation(entry.key);
+          if (!recorded) {
             storage.keepPendingCreation({
               ...entry,
               notBefore: 0,
@@ -825,7 +849,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               logoFailed: (entry.withLogo && logo === null) || entered.logoFailed,
               accountId: entry.accountId,
               unresolved,
-              pendingKey: !recorded && duplicateRecorded ? entry.key : null,
+              pendingKey: duplicateRecorded && !released ? entry.key : null,
             };
           } catch {
             if (signal.aborted) return { kind: 'stopped' };
@@ -1112,7 +1136,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                         stored.key === paused.key && stored.notBefore >= paused.notBefore,
                     )
                 ) {
-                  return endUnresolved(paused, 'unknown');
+                  return endUndated(paused);
                 }
                 break;
               }

@@ -279,9 +279,11 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   On a `201` the store first writes that account-bound record (and `cadenway-created-logo-lost:<accountId>`
   while a chosen logo is still to upload) and reads it back, and only then deletes the pending
   entry; when the record cannot be kept, the entry stays, resendable at once, until the page's
-  navigation to the organization (or the chooser) actually happened once the session moved (the
-  result's `pendingKey`, which the page forgets then); a failed switch, another account signed in,
-  a page left or a cancelled navigation keeps it,
+  navigation actually landed on the organization (or the chooser) once the session moved (the
+  result's `pendingKey`, which the page forgets then, as it does an entry whose deletion after the
+  record could not be read back); a failed switch, another account signed in, a page left, a
+  cancelled navigation or one a guard redirected elsewhere (the router's address after it is not the
+  requested path) keeps it, and the recovery record too,
   so a reload or the next visit of its account resends its key, which replays the creation. When
   the `201` did not carry `Idempotency-Key-Status`, the kept entry loses its replay protection, so
   that visit ends it with the unknown outcome instead of resending a key the gateway ignored. The
@@ -349,8 +351,11 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   the fallback pause already set (its next fallback pause, else 30 s); the pause an answer asks for
   then replaces it, read back. When that write fails, it is tried once more; if it still fails and
   the stored fallback pause is shorter than the pause asked for (a long `Retry-After`), the creation
-  ends with the unknown outcome, recorded before the entry goes, and is never sent again (when even
-  that record cannot be kept, the entry stays with its stored fallback pause). Otherwise this page
+  ends with the unknown outcome and is never sent again: an entry whose real deadline could not be
+  stored never stays resumable. Its outcome is recorded first (read back); when that fails, the entry
+  is removed (a removal frees space; read back), then the record is tried once more in the freed
+  space; when that still fails, only this tab knows, through the warning handed to the chooser in the
+  navigation's state. Otherwise this page
   keeps following the pause in its memory, and a page opened later (a reload) waits that fallback
   pause before its first resend: a resumed entry is resent at once only when its stored pause proves
   it is due. An explicit

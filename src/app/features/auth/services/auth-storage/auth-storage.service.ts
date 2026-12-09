@@ -411,17 +411,24 @@ export class AuthStorageService {
    * Method forgetPendingCreation
    *
    * @description
-   * Deletes the entry of a key once its outcome is known or can no longer be learnt.
+   * Deletes the entry of a key once its outcome is known or can no longer be learnt, and reads
+   * back that it is gone. When the browser refuses the smaller list, the whole record is removed
+   * first (a removal frees space rather than taking it), then the other entries are written back.
    *
    * @param {string} key - The entry's `Idempotency-Key`.
+   * @returns {boolean} Whether the entry is gone.
    */
-  public forgetPendingCreation(key: string): void {
-    this.set(
-      PENDING_CREATIONS_KEY,
-      pendingCreationsText(
-        this.pendingCreations().filter((stored: PendingCreation) => stored.key !== key),
-      ),
+  public forgetPendingCreation(key: string): boolean {
+    const others: PendingCreation[] = this.pendingCreations().filter(
+      (stored: PendingCreation) => stored.key !== key,
     );
+    const gone: () => boolean = (): boolean =>
+      !this.pendingCreations().some((stored: PendingCreation) => stored.key === key);
+    this.set(PENDING_CREATIONS_KEY, pendingCreationsText(others));
+    if (gone()) return true;
+    this.set(PENDING_CREATIONS_KEY, null);
+    this.set(PENDING_CREATIONS_KEY, pendingCreationsText(others));
+    return gone();
   }
 
   /**
