@@ -8,7 +8,7 @@ import { provideCwToastLabels } from '@cadenway/ui/components/toast';
  * The application's texts for the toasts: the Undo action that `CwToastService` creates, and the
  * close button, region name and older count of every `cw-toaster`. `CwToastService` is provided
  * in the root injector and reads its labels there, so these labels belong to the root providers:
- * a shell or route provision never reaches the service, whose Undo kept the brick's French
+ * a shell or route provision never reaches the service, whose Undo kept the brick's
  * default. The English sources carry `@@core.ui-labels.toast.*` ids; the French catalog gives
  * them back the mockup's words.
  *

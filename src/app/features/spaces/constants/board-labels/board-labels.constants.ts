@@ -80,7 +80,7 @@ const TOTAL: string = '{total}';
  * defaults. Their `fr` translations are those defaults, except the mockup's wording of the empty
  * column (`spaces.board.empty-text`, `App.dc.html` line 764). The braces stay literal so that the
  * brick fills them in; the swimlane texts are unused (the board has no swimlanes) but given, so
- * that no French default shows.
+ * that no untranslated default shows.
  *
  * @type {Provider}
  */

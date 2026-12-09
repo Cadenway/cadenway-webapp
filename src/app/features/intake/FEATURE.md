@@ -12,8 +12,9 @@ request creates belongs to the task service and is read through Task.
 organization slug (`RESERVED_SLUGS`).
 
 - `:publicKey` loads `IntakePage` (title `Request form`) with the icons and Core's brick
-  labels (`provideCadenwayUiLabels`). It needs no session and renders without a shell, on the
-  canvas. A failed read renders the default error boundary: the
+  labels (`provideCadenwayUiLabels`), and gives the bricks the build's locale with
+  `provideCwLocale(() => inject(LOCALE_ID))`, as the layouts do. It needs no session and renders
+  without a shell, on the canvas. A failed read renders the default error boundary: the
   gateway's `404` (unknown, disabled, archived or removed form alike) and a malformed key (`400`)
   are not found; anything else is unavailable with `Retry`.
 
