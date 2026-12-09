@@ -1411,18 +1411,27 @@ describe('OrganizationCreateStore', () => {
       api.sendCreation.mockResolvedValue(refusal(500, null, null));
       const store: OrganizationCreateStore = setup(api);
 
-      await expect(store.create(draft)).resolves.toEqual({
+      const result: CreationResult = await store.create(draft);
+      expect(result).toEqual({
         kind: 'uncertain',
-        unresolved: { accountId: 'user-camille', name: 'Atelier Nord', outcome: 'unknown' },
+        unresolved: {
+          key: sentKeys(api)[0],
+          accountId: 'user-camille',
+          name: 'Atelier Nord',
+          outcome: 'unknown',
+        },
       });
       expect(storage().pendingCreations()).toEqual([]);
-      expect(JSON.parse(storage().creationOutcome('user-camille') ?? 'null')).toEqual({
-        accountId: 'user-camille',
-        createdAt: NOW,
-        name: 'Atelier Nord',
-        outcome: 'unknown',
-      });
-      expect(storage().creationOutcome('user-hugo')).toBeNull();
+      expect(storage().creationOutcomes('user-camille')).toEqual([
+        {
+          key: sentKeys(api)[0],
+          accountId: 'user-camille',
+          createdAt: NOW,
+          name: 'Atelier Nord',
+          outcome: 'unknown',
+        },
+      ]);
+      expect(storage().creationOutcomes('user-hugo')).toEqual([]);
     });
 
     it('keeps the pending key when the unknown outcome cannot be recorded, so the next visit replays it and says it again', async () => {
@@ -1433,7 +1442,7 @@ describe('OrganizationCreateStore', () => {
         Storage.prototype.setItem.bind(sessionStorage);
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
         (key: string, value: string): void => {
-          if (key === 'cadenway-creation-outcome:user-camille') {
+          if (key === 'cadenway-creation-outcomes') {
             throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
           }
           write(key, value);
@@ -1445,9 +1454,15 @@ describe('OrganizationCreateStore', () => {
       } finally {
         vi.restoreAllMocks();
       }
-      expect(storage().pendingCreations()).toHaveLength(1);
+      const kept: PendingCreation[] = storage().pendingCreations();
+      expect(kept).toHaveLength(1);
+      expect(kept[0]?.notBefore).toBe(NOW + 30_000);
 
-      await expect(setup(api).resume()).resolves.toMatchObject({
+      const resumed: Promise<CreationResult | null> = setup(api).resume();
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(resumed).resolves.toMatchObject({
         kind: 'uncertain',
         unresolved: { outcome: 'unknown' },
       });
@@ -1455,7 +1470,7 @@ describe('OrganizationCreateStore', () => {
       expect(keys).toHaveLength(2);
       expect(keys[1]).toBe(keys[0]);
       expect(storage().pendingCreations()).toEqual([]);
-      expect(storage().creationOutcome('user-camille')).not.toBeNull();
+      expect(storage().creationOutcomes('user-camille')).toHaveLength(1);
     });
 
     it('keeps the success of a resend answered without Idempotency-Key-Status and records the possible duplicate', async () => {
@@ -1467,6 +1482,7 @@ describe('OrganizationCreateStore', () => {
       await vi.advanceTimersByTimeAsync(2_000);
 
       const duplicate: UnresolvedCreation = {
+        key: sentKeys(api)[0] ?? '',
         accountId: 'user-camille',
         name: 'Atelier Nord',
         outcome: 'duplicate',
@@ -1479,9 +1495,7 @@ describe('OrganizationCreateStore', () => {
         unresolved: duplicate,
       });
       expect(api.enterCreated).toHaveBeenCalledOnce();
-      expect(JSON.parse(storage().creationOutcome('user-camille') ?? 'null')).toMatchObject(
-        duplicate,
-      );
+      expect(storage().creationOutcomes('user-camille')).toMatchObject([duplicate]);
       expect(storage().pendingCreations()).toEqual([]);
     });
 
@@ -1529,11 +1543,58 @@ describe('OrganizationCreateStore', () => {
         pendingEntry({ key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c2e', accountId: 'user-hugo' }),
       );
 
-      storage().forgetAccountCreations('user-hugo');
+      storage().settleSignedOutCreations('user-hugo');
 
       expect(storage().pendingCreations()).toEqual([pendingEntry()]);
       await expect(setup(api).resume()).resolves.toMatchObject({ kind: 'opened' });
       expect(sentKeys(api)).toEqual([pendingEntry().key]);
+    });
+
+    it('follows its pause in memory when the tab cannot store it, and a page opened later waits the fallback pause', async () => {
+      for (const reload of [false, true]) {
+        sessionStorage.clear();
+        const start: number = Date.now();
+        const api: Fakes = fakes();
+        api.sendCreation.mockResolvedValueOnce(NO_ANSWER).mockResolvedValue(created('replayed'));
+        const store: OrganizationCreateStore = setup(api);
+        const write: (key: string, value: string) => void =
+          Storage.prototype.setItem.bind(sessionStorage);
+        let writes: number = 0;
+        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+          (key: string, value: string): void => {
+            if (key === 'cadenway-organization-creations') {
+              writes += 1;
+              if (writes === 2) {
+                throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+              }
+            }
+            write(key, value);
+          },
+        );
+
+        try {
+          const result: Promise<CreationResult> = store.create(draft);
+          await vi.advanceTimersByTimeAsync(0);
+          expect(storage().pendingCreations()[0]?.notBefore, String(reload)).toBe(start + 30_000);
+          if (reload) {
+            TestBed.resetTestingModule();
+            await expect(result).resolves.toEqual({ kind: 'stopped' });
+            const resumed: Promise<CreationResult | null> = setup(api).resume();
+            await vi.advanceTimersByTimeAsync(29_999);
+            expect(api.sendCreation).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(1);
+            await expect(resumed).resolves.toMatchObject({ kind: 'opened' });
+          } else {
+            await vi.advanceTimersByTimeAsync(1_999);
+            expect(api.sendCreation).toHaveBeenCalledOnce();
+            await vi.advanceTimersByTimeAsync(1);
+            await expect(result).resolves.toMatchObject({ kind: 'opened' });
+          }
+        } finally {
+          vi.restoreAllMocks();
+        }
+        expect(sentKeys(api), String(reload)).toEqual([sentKeys(api)[0], sentKeys(api)[0]]);
+      }
     });
 
     it('keeps the new key after 404 user.not-synchronized in the tab during its wait', async () => {

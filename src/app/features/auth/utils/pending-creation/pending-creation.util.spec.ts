@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { PendingCreation } from '../../models/organization-creation/organization-creation.interface';
 import {
+  evictedPendingCreations,
   isReplayProtected,
   keptPendingCreations,
   OTHER_PENDING_CREATIONS_MAX,
@@ -85,6 +86,7 @@ describe('pending creation storage', () => {
     );
     const stale: PendingCreation = {
       ...entry,
+      key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0cff',
       accountId: 'user-stale',
       submittedAt: now - PENDING_CREATION_KEEP_MS,
     };
@@ -99,6 +101,10 @@ describe('pending creation storage', () => {
       `user-${String(OTHER_PENDING_CREATIONS_MAX)}`,
     );
     expect(kept.slice(0, -1)).toEqual(others.slice(0, OTHER_PENDING_CREATIONS_MAX));
+    expect(evictedPendingCreations([replaced, stale, ...others], kept, entry)).toEqual([
+      stale,
+      others[OTHER_PENDING_CREATIONS_MAX],
+    ]);
   });
 
   it('proves replay protection for the account of the proof only', () => {

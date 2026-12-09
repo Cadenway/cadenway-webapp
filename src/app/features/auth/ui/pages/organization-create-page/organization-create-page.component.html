@@ -25,6 +25,20 @@
       </div>
     </div>
 
+    @for (unresolved of unresolvedNotices; track unresolved.key) {
+      <cw-alert role="status" data-testid="creation-unresolved">
+        <cw-alert-description>
+          {{ unresolved.text }}
+          <a
+            class="font-medium underline underline-offset-4"
+            routerLink="/organizations"
+            i18n="@@auth.organization-create.unresolved-check"
+            >Check my organizations</a
+          >
+        </cw-alert-description>
+      </cw-alert>
+    }
+
     @if (store.signOutFailed()) {
       <cw-alert variant="destructive" role="alert">
         <cw-alert-description i18n="@@auth.organizations.sign-out-failed"

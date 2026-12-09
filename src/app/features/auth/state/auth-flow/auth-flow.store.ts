@@ -543,10 +543,10 @@ interface AuthFlowStoreInstance {
    * Method signOut
    *
    * @description
-   * Closes the session of this browser and forgets the flow, with what the tab keeps of the
-   * creations of the account whose session closed (`AuthStorageService.forgetAccountCreations`);
-   * those of other accounts stay for them. When that account could not be read, nothing of them is
-   * forgotten.
+   * Closes the session of this browser and forgets the flow, and settles the pending creation of the
+   * account whose session closed (`AuthStorageService.settleSignedOutCreations`: never dropped
+   * silently once sent); other accounts' creations stay for them. When that account could not be
+   * read, no creation is touched.
    *
    * @returns {Promise<StepResult>} Whether the gateway closed the session.
    */
@@ -855,7 +855,7 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           async signOut(): Promise<StepResult> {
             const closed: StepResult<string | null> = await step(() => api.signOut());
             if (!closed.ok) return closed;
-            if (closed.value !== null) storage.forgetAccountCreations(closed.value);
+            if (closed.value !== null) storage.settleSignedOutCreations(closed.value);
             finishing = null;
             storage.keepChallengeToken(null);
             storage.keepReturnUrl(null);

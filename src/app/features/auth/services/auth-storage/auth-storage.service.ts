@@ -6,6 +6,14 @@ import type {
   PendingCreation,
 } from '../../models/organization-creation/organization-creation.interface';
 import {
+  creationOutcomesText,
+  keptCreationOutcomes,
+  readCreationOutcomes,
+  type StoredCreationOutcome,
+  type UnresolvedCreation,
+} from '../../utils/created-organization/created-organization.util';
+import {
+  evictedPendingCreations,
   keptPendingCreations,
   pendingCreationsText,
   readCreationProof,
@@ -65,15 +73,16 @@ const CREATED_ORGANIZATION_KEY: string = 'cadenway-created-organization';
 const LOST_LOGO_KEY: string = 'cadenway-created-logo-lost';
 
 /**
- * Constant CREATION_OUTCOME_KEY
+ * Constant CREATION_OUTCOMES_KEY
  *
  * @description
- * `sessionStorage` key prefix of the creation of an account whose outcome stays unresolved (it may
- * or may not exist, or may exist twice), one key per account (`<prefix>:<accountId>`).
+ * `sessionStorage` key of the creations whose outcome stays unresolved (they may or may not exist,
+ * or may exist twice), one record per creation key, each bound to its account and bounded to
+ * `CREATION_OUTCOMES_MAX` in the tab.
  *
  * @type {string}
  */
-const CREATION_OUTCOME_KEY: string = 'cadenway-creation-outcome';
+const CREATION_OUTCOMES_KEY: string = 'cadenway-creation-outcomes';
 
 /**
  * Constant OTHER_ACCOUNT_RECORDS_MAX
@@ -115,12 +124,13 @@ const CREATION_PROOF_KEY: string = 'cadenway-organization-creation-proof';
  * (`sessionStorage`, never a URL): the two-step challenge token, as the contract recommends, and
  * the path to open once signed in. Both are cleared when the session opens or the person starts
  * over. It also keeps the organization created while the session could not move to it, until
- * the chooser lists it, it expires or the person signs out, and a logo lost by a creation, until
- * the chooser has said so once, and a creation whose outcome stays unresolved, until the person
- * dismisses it or it resolves. It keeps the keyed organization creations whose outcome is not
- * known yet and the proof of replay protection, until they resolve or their account signs out.
+ * the chooser lists it or it expires, a logo lost by a creation, until the person dismisses its
+ * notice, and the creations whose outcome stays unresolved, until the person dismisses them or they
+ * resolve. It keeps the keyed organization creations whose outcome is not known yet and the proof
+ * of replay protection, until they resolve or their account signs out.
  * Every record of a creation belongs to one account and is read, written and forgotten for that
- * account only. Storage the browser refuses leaves nothing behind.
+ * account only; a sign-out never drops a creation that may exist without recording it. Storage the
+ * browser refuses leaves nothing behind.
  */
 @Service()
 export class AuthStorageService {
@@ -251,7 +261,7 @@ export class AuthStorageService {
    *
    * @description
    * The record of an organization an account created in this tab whose chosen logo could not be
-   * uploaded (see `storedLostLogo`), kept until the chooser has said so once.
+   * uploaded (see `storedLostLogo`), kept until the person dismisses its notice on the chooser.
    *
    * @param {string} accountId - The account.
    * @returns {string | null} The record, or null.
@@ -274,47 +284,61 @@ export class AuthStorageService {
   }
 
   /**
-   * Method forgetCreatedOrganization
+   * Method creationOutcomes
    *
    * @description
-   * Forgets what the tab keeps of an account's created organization: its recovery and its lost
-   * logo.
+   * The creations of an account whose outcome stays unresolved (see `readCreationOutcomes`), kept
+   * until the person dismisses them or they resolve, oldest first.
    *
    * @param {string} accountId - The account.
+   * @returns {StoredCreationOutcome[]} Its records.
    */
-  public forgetCreatedOrganization(accountId: string): void {
-    this.set(accountKey(CREATED_ORGANIZATION_KEY, accountId), null);
-    this.set(accountKey(LOST_LOGO_KEY, accountId), null);
-  }
-
-  /**
-   * Method creationOutcome
-   *
-   * @description
-   * The record of an account's creation whose outcome stays unresolved (see
-   * `storedCreationOutcome`), kept until the person dismisses it or it resolves.
-   *
-   * @param {string} accountId - The account.
-   * @returns {string | null} The record, or null.
-   */
-  public creationOutcome(accountId: string): string | null {
-    return this.get(accountKey(CREATION_OUTCOME_KEY, accountId));
+  public creationOutcomes(accountId: string): StoredCreationOutcome[] {
+    return this.allCreationOutcomes().filter(
+      (record: StoredCreationOutcome) => record.accountId === accountId,
+    );
   }
 
   /**
    * Method keepCreationOutcome
    *
    * @description
-   * Keeps or forgets the record of an account's unresolved creation outcome. The write is read
-   * back.
+   * Records a creation whose outcome stays unresolved for its account, in place of the record of
+   * its key, the tab keeping at most `CREATION_OUTCOMES_MAX` of them. The write is read back.
    *
-   * @param {string} accountId - The account.
-   * @param {string | null} record - The record, or null to forget it.
-   * @returns {boolean} Whether the tab's storage now holds the record as given.
+   * @param {UnresolvedCreation} unresolved - The creation.
+   * @returns {boolean} Whether the tab's storage now holds the record.
    */
-  public keepCreationOutcome(accountId: string, record: string | null): boolean {
-    this.keepForAccount(CREATION_OUTCOME_KEY, accountId, record);
-    return this.creationOutcome(accountId) === record;
+  public keepCreationOutcome(unresolved: UnresolvedCreation): boolean {
+    const record: StoredCreationOutcome = { ...unresolved, createdAt: Date.now() };
+    this.set(
+      CREATION_OUTCOMES_KEY,
+      creationOutcomesText(keptCreationOutcomes(this.allCreationOutcomes(), record)),
+    );
+    return this.allCreationOutcomes().some(
+      (stored: StoredCreationOutcome) =>
+        stored.key === record.key &&
+        stored.accountId === record.accountId &&
+        stored.name === record.name &&
+        stored.outcome === record.outcome,
+    );
+  }
+
+  /**
+   * Method forgetCreationOutcome
+   *
+   * @description
+   * Forgets the record of an unresolved creation once the person dismissed it or it resolved.
+   *
+   * @param {string} key - The creation's key.
+   */
+  public forgetCreationOutcome(key: string): void {
+    this.set(
+      CREATION_OUTCOMES_KEY,
+      creationOutcomesText(
+        this.allCreationOutcomes().filter((record: StoredCreationOutcome) => record.key !== key),
+      ),
+    );
   }
 
   /**
@@ -336,22 +360,30 @@ export class AuthStorageService {
    * @description
    * Keeps an entry in place of the one of its account. The record stays bounded
    * (`keptPendingCreations`): entries older than 24 hours are dropped, and at most five entries of
-   * other accounts are kept, the most recent. The write is read back: a storage that is
-   * unavailable, full or refused reports that the entry was not kept, since a reload would then
-   * lose its key.
+   * other accounts are kept, the most recent. An evicted entry sent at least once may have created
+   * its organization: it goes only once an `unknown` outcome is recorded for its account, and stays
+   * otherwise. The write is read back, every field compared: a storage that is unavailable, full
+   * or refused reports that the entry was not kept, since a reload would then lose its key or its
+   * pause.
    *
    * @param {PendingCreation} entry - The entry.
    * @returns {boolean} Whether the tab's storage now holds the entry as given.
    */
   public keepPendingCreation(entry: PendingCreation): boolean {
-    this.set(
-      PENDING_CREATIONS_KEY,
-      pendingCreationsText(keptPendingCreations(this.pendingCreations(), entry, Date.now())),
+    const stored: PendingCreation[] = this.pendingCreations();
+    const kept: PendingCreation[] = keptPendingCreations(stored, entry, Date.now());
+    const retained: PendingCreation[] = evictedPendingCreations(stored, kept, entry).filter(
+      (evicted: PendingCreation) => !this.settled(evicted),
     );
-    const kept: PendingCreation | undefined = this.pendingCreations().find(
-      (stored: PendingCreation) => stored.accountId === entry.accountId,
+    this.set(PENDING_CREATIONS_KEY, pendingCreationsText([...retained, ...kept]));
+    const written: PendingCreation | undefined = this.pendingCreations().find(
+      (other: PendingCreation) => other.accountId === entry.accountId,
     );
-    return kept?.key === entry.key && kept.sendings === entry.sendings;
+    return (
+      written !== undefined &&
+      pendingCreationsText([written]) ===
+        pendingCreationsText(readPendingCreations(pendingCreationsText([entry])))
+    );
   }
 
   /**
@@ -396,29 +428,58 @@ export class AuthStorageService {
   }
 
   /**
-   * Method forgetAccountCreations
+   * Method settleSignedOutCreations
    *
    * @description
-   * Forgets what the tab keeps of an account's creations once that account signed out: its pending
-   * creation, its proof of replay protection, its created organization, lost logo and unresolved
-   * outcome. Those of every other account stay for their owner, who resumes or is told about them
-   * at their next visit.
+   * What a sign-out leaves of an account's creations: its pending creation never goes silently.
+   * One never sent is dropped; one sent at least once may have created its organization, so it is
+   * turned into an `unknown` outcome record (read back) before it goes, and stays when that record
+   * cannot be kept. Its proof of replay protection goes. Its created organization, lost logo and
+   * unresolved outcomes stay, bound to it, so that it is told about them when it signs in again;
+   * those of every other account stay for their owner.
    *
    * @param {string} accountId - The account that signed out.
    */
-  public forgetAccountCreations(accountId: string): void {
-    const pending: PendingCreation[] = this.pendingCreations();
-    if (pending.some((entry: PendingCreation) => entry.accountId === accountId)) {
-      this.set(
-        PENDING_CREATIONS_KEY,
-        pendingCreationsText(
-          pending.filter((entry: PendingCreation) => entry.accountId !== accountId),
-        ),
-      );
-    }
+  public settleSignedOutCreations(accountId: string): void {
+    const own: PendingCreation | undefined = this.pendingCreations().find(
+      (entry: PendingCreation) => entry.accountId === accountId,
+    );
+    if (own !== undefined && this.settled(own)) this.forgetPendingCreation(own.key);
     if (this.creationProof()?.accountId === accountId) this.set(CREATION_PROOF_KEY, null);
-    this.forgetCreatedOrganization(accountId);
-    this.set(accountKey(CREATION_OUTCOME_KEY, accountId), null);
+  }
+
+  /**
+   * Method settled
+   *
+   * @description
+   * Whether a pending entry can go without losing its account's warning: never sent, or its
+   * `unknown` outcome recorded and read back.
+   *
+   * @param {PendingCreation} entry - The entry.
+   * @returns {boolean} Whether it can go.
+   */
+  private settled(entry: PendingCreation): boolean {
+    return (
+      entry.sendings === 0 ||
+      this.keepCreationOutcome({
+        key: entry.key,
+        accountId: entry.accountId,
+        name: entry.body.name,
+        outcome: 'unknown',
+      })
+    );
+  }
+
+  /**
+   * Method allCreationOutcomes
+   *
+   * @description
+   * The unresolved creations of every account the tab keeps.
+   *
+   * @returns {StoredCreationOutcome[]} The records.
+   */
+  private allCreationOutcomes(): StoredCreationOutcome[] {
+    return readCreationOutcomes(this.get(CREATION_OUTCOMES_KEY));
   }
 
   /**

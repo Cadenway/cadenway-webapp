@@ -63,7 +63,7 @@ describe('SignOut', () => {
     });
   });
 
-  it('forgets what the tab keeps of the creations of the account whose session closed, and only those', async () => {
+  it('settles the creation of the account whose session closed as unknown, and touches no other account', async () => {
     const storage: AuthStorageService = TestBed.inject(AuthStorageService);
     const camille: PendingCreation = pending(
       'user-camille',
@@ -76,7 +76,6 @@ describe('SignOut', () => {
       const record: string = JSON.stringify({ accountId, createdAt: Date.now() });
       storage.keepCreatedOrganization(accountId, record);
       storage.keepLostLogo(accountId, record);
-      storage.keepCreationOutcome(accountId, record);
     }
     sessionStorage.setItem('cadenway-sign-in-return', '/atelier-nord');
 
@@ -84,17 +83,19 @@ describe('SignOut', () => {
 
     expect(storage.pendingCreations()).toEqual([camille]);
     expect(storage.creationProof()).toBeNull();
-    expect(storage.createdOrganization('user-hugo')).toBeNull();
-    expect(storage.lostLogo('user-hugo')).toBeNull();
-    expect(storage.creationOutcome('user-hugo')).toBeNull();
-    expect(storage.createdOrganization('user-camille')).not.toBeNull();
-    expect(storage.lostLogo('user-camille')).not.toBeNull();
-    expect(storage.creationOutcome('user-camille')).not.toBeNull();
+    expect(storage.creationOutcomes('user-hugo')).toMatchObject([
+      { key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c2e', name: 'Atelier Nord', outcome: 'unknown' },
+    ]);
+    expect(storage.creationOutcomes('user-camille')).toEqual([]);
+    for (const accountId of ['user-camille', 'user-hugo']) {
+      expect(storage.createdOrganization(accountId)).not.toBeNull();
+      expect(storage.lostLogo(accountId)).not.toBeNull();
+    }
     expect(sessionStorage.getItem('cadenway-sign-in-return')).toBe('/atelier-nord');
     sessionStorage.clear();
   });
 
-  it('forgets the creations of no account when the closed session could not be read', async () => {
+  it('settles the creation of no account when the closed session could not be read', async () => {
     signOut.mockResolvedValueOnce(null);
     const storage: AuthStorageService = TestBed.inject(AuthStorageService);
     storage.keepPendingCreation(pending('user-camille', '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c1d'));
@@ -125,7 +126,7 @@ describe('SignOut', () => {
 
     await TestBed.inject(SignOut).leaveLocally('user-camille');
 
-    expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBe('{}');
     expect(localStorage.getItem('cadenway-recent-tasks:u1:o1')).toBeNull();
     expect(localStorage.getItem('cadenway-remembered-accounts')).toBe('[]');
     localStorage.clear();

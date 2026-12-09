@@ -61,6 +61,26 @@ import {
 } from '../../../utils/created-organization/created-organization.util';
 
 /**
+ * Function creationOutcomeText
+ *
+ * @description
+ * What the chooser says of a creation whose outcome stays unresolved.
+ *
+ * @param {UnresolvedCreation} unresolved - The creation.
+ * @returns {string} The notice.
+ */
+function creationOutcomeText(unresolved: UnresolvedCreation): string {
+  switch (unresolved.outcome) {
+    case 'key-reused':
+      return $localize`:@@auth.organizations.creation-may-exist:An earlier attempt may already have created this organization. Check your organizations below before creating it again.`;
+    case 'unknown':
+      return $localize`:@@auth.organizations.creation-unknown:The organization may or may not have been created. Check your organizations below before creating it again.`;
+    case 'duplicate':
+      return $localize`:@@auth.organizations.creation-duplicate:${unresolved.name}:name: was created, but an earlier attempt may have created it too. Check your organizations below for a duplicate.`;
+  }
+}
+
+/**
  * Interface TransferNotice
  *
  * @description
@@ -289,30 +309,24 @@ export class OrganizationsPage {
   );
 
   /**
-   * Property creationOutcomeNotice
+   * Property creationOutcomeNotices
    *
    * @description
-   * Tells the confirmed account, above its organizations, that a creation may already have
-   * created the organization, that its outcome is unknown, or that it may have been created twice,
-   * so they check the list before submitting again (`organizations.yaml`, "Automatic sending"), or
-   * null. It stays, across reloads, until dismissed.
+   * Tells the confirmed account, above its organizations, for each creation whose outcome stays
+   * unresolved, that it may already have created the organization, that its outcome is unknown, or
+   * that it may have been created twice, so they check the list before submitting again
+   * (`organizations.yaml`, "Automatic sending"). Each stays, across reloads, until dismissed.
    *
-   * @type {Signal<string | null>}
+   * @type {Signal<readonly { key: string; text: string }[]>}
    * @readonly
    */
-  protected readonly creationOutcomeNotice: Signal<string | null> = computed((): string | null => {
-    const unresolved: UnresolvedCreation | null = this.store.creationOutcome();
-    switch (unresolved?.outcome) {
-      case 'key-reused':
-        return $localize`:@@auth.organizations.creation-may-exist:An earlier attempt may already have created this organization. Check your organizations below before creating it again.`;
-      case 'unknown':
-        return $localize`:@@auth.organizations.creation-unknown:The organization may or may not have been created. Check your organizations below before creating it again.`;
-      case 'duplicate':
-        return $localize`:@@auth.organizations.creation-duplicate:${unresolved.name}:name: was created, but an earlier attempt may have created it too. Check your organizations below for a duplicate.`;
-      case undefined:
-        return null;
-    }
-  });
+  protected readonly creationOutcomeNotices: Signal<readonly { key: string; text: string }[]> =
+    computed((): readonly { key: string; text: string }[] =>
+      this.store.creationOutcomes().map((unresolved: UnresolvedCreation) => ({
+        key: unresolved.key,
+        text: creationOutcomeText(unresolved),
+      })),
+    );
 
   /**
    * Property createdNotice
@@ -336,8 +350,8 @@ export class OrganizationsPage {
    *
    * @description
    * Says that the logo chosen for a created organization was not saved, or null. It does not
-   * depend on the recovery: it shows even when the organization is already listed, during the
-   * first visit of the chooser that shows it (the stored record is then forgotten).
+   * depend on the recovery: it shows even when the organization is already listed, across reloads,
+   * until the person dismisses it.
    *
    * @type {Signal<string | null>}
    * @readonly
@@ -581,7 +595,7 @@ export class OrganizationsPage {
    *
    * @description
    * Offers an organization just created (handed over now, or kept by the tab for the signed-in
-   * account) and says once that its logo was lost, then returns to `/login` when the session is
+   * account) and says that its logo was lost until dismissed, then returns to `/login` when the session is
    * gone. The chooser never opens the creation on its own.
    *
    * @constructor
@@ -600,7 +614,6 @@ export class OrganizationsPage {
           withoutCreatedOrganization(this.location.getState()),
         );
       }
-      if (this.store.lostLogo() !== null) this.store.acknowledgeLostLogo();
     });
     effect(() => {
       if (

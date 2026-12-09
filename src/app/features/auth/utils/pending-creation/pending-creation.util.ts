@@ -223,6 +223,32 @@ export function keptPendingCreations(
 }
 
 /**
+ * Function evictedPendingCreations
+ *
+ * @description
+ * The entries of other accounts that `keptPendingCreations` drops: past `PENDING_CREATION_KEEP_MS`
+ * or beyond `OTHER_PENDING_CREATIONS_MAX`. An entry sent at least once may have created its
+ * organization, so its outcome must be recorded for its account before it goes; the replaced
+ * entry of the written entry's account is not evicted.
+ *
+ * @param {readonly PendingCreation[]} stored - The stored entries.
+ * @param {readonly PendingCreation[]} kept - The entries `keptPendingCreations` keeps.
+ * @param {PendingCreation} entry - The entry written.
+ * @returns {PendingCreation[]} The evicted entries.
+ */
+export function evictedPendingCreations(
+  stored: readonly PendingCreation[],
+  kept: readonly PendingCreation[],
+  entry: PendingCreation,
+): PendingCreation[] {
+  return stored.filter(
+    (other: PendingCreation) =>
+      other.accountId !== entry.accountId &&
+      !kept.some((still: PendingCreation) => still.key === other.key),
+  );
+}
+
+/**
  * Function readCreationProof
  *
  * @description

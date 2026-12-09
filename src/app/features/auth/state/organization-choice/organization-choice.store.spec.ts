@@ -7,11 +7,12 @@ import type {
   OrganizationChoice,
   ReceivedInvitation,
 } from '../../models/organization/organization.interface';
+import { AuthStorageService } from '../../services/auth-storage/auth-storage.service';
 import {
   CREATED_ORGANIZATION_LIFETIME_MS,
   storedCreatedOrganization,
-  storedCreationOutcome,
   storedLostLogo,
+  type UnresolvedCreation,
 } from '../../utils/created-organization/created-organization.util';
 import { OrganizationChoiceStore } from './organization-choice.store';
 
@@ -270,9 +271,9 @@ describe('OrganizationChoiceStore', () => {
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
     expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
     expect(sessionStorage.getItem(LOGO_KEY)).not.toBeNull();
-    store.acknowledgeLostLogo();
+    store.dismissLostLogo();
     expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
-    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+    expect(store.lostLogo()).toBeNull();
 
     await settle();
     expect(store.loadProblem()).toMatchObject({ status: 503 });
@@ -312,33 +313,35 @@ describe('OrganizationChoiceStore', () => {
     expect(sessionStorage.getItem(LOGO_KEY)).toBe(logo);
   });
 
-  it('takes an unresolved creation handed over for the confirmed account only, and forgets it once dismissed', async () => {
+  it('takes the unresolved creations of the confirmed account only, the handed one included, and forgets each once dismissed', async () => {
     const store: OrganizationChoiceStore = await setup({});
-    const stored: string = storedCreationOutcome(
-      { accountId: 'user-camille', name: 'Lumen Cooperative', outcome: 'unknown' },
-      NOW - 60_000,
-    );
-    sessionStorage.setItem('cadenway-creation-outcome:user-camille', stored);
-
-    store.restoreCreated('user-noah', null, {
-      accountId: 'user-camille',
-      name: 'Lumen Cooperative',
-      outcome: 'duplicate',
-    });
-    expect(store.creationOutcome()).toBeNull();
-    expect(sessionStorage.getItem('cadenway-creation-outcome:user-camille')).toBe(stored);
-
-    store.restoreCreated('user-camille', null, null);
-    expect(store.creationOutcome()).toEqual({
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    const stored: UnresolvedCreation = {
+      key: 'key-stored',
       accountId: 'user-camille',
       name: 'Lumen Cooperative',
       outcome: 'unknown',
-    });
-    store.dismissCreationOutcome();
-    expect(store.creationOutcome()).toBeNull();
-    expect(sessionStorage.getItem('cadenway-creation-outcome:user-camille')).toBeNull();
-  });
+    };
+    storage.keepCreationOutcome(stored);
+    const handed: UnresolvedCreation = {
+      key: 'key-handed',
+      accountId: 'user-camille',
+      name: 'Atelier Nord',
+      outcome: 'duplicate',
+    };
 
+    store.restoreCreated('user-noah', null, handed);
+    expect(store.creationOutcomes()).toEqual([]);
+
+    store.restoreCreated('user-camille', null, handed);
+    expect(store.creationOutcomes()).toEqual([stored, handed]);
+    store.restoreCreated('user-camille', null, stored);
+    expect(store.creationOutcomes()).toEqual([stored]);
+
+    store.dismissCreationOutcome('key-stored');
+    expect(store.creationOutcomes()).toEqual([]);
+    expect(storage.creationOutcomes('user-camille')).toEqual([]);
+  });
   it('ignores a handover while no session is confirmed', async () => {
     const store: OrganizationChoiceStore = await setup({});
 
@@ -348,7 +351,7 @@ describe('OrganizationChoiceStore', () => {
     expect(store.lostLogo()).toBeNull();
   });
 
-  it('ignores the record of another account and forgets an expired one', async () => {
+  it('ignores the record of another account and forgets an expired recovery, never a lost logo', async () => {
     const store: OrganizationChoiceStore = await setup({});
     const foreign: string = storedCreatedOrganization(lumen, 'user-noah', NOW - 60_000);
     sessionStorage.setItem('cadenway-created-organization:user-noah', foreign);
@@ -367,9 +370,9 @@ describe('OrganizationChoiceStore', () => {
     );
     store.restoreCreated('user-camille', null);
     expect(store.recovery()).toBeNull();
-    expect(store.lostLogo()).toBeNull();
+    expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
     expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
-    expect(sessionStorage.getItem(LOGO_KEY)).toBeNull();
+    expect(sessionStorage.getItem(LOGO_KEY)).not.toBeNull();
   });
 
   it('refuses an invitation after 6 seconds unless undone', async () => {

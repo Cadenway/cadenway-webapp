@@ -198,15 +198,24 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   no dismissal for it, so there is none.
 - The lost logo (`OrganizationChoiceStore.lostLogo`) does not depend on the recovery nor the reads:
   `auth.organizations.created-logo-lost` names the organization even when the first read already
-  lists it. It counts as seen once the chooser has rendered it: its record is then forgotten, and it
-  stays on screen for that visit only. Each per-account record kind keeps, besides the signed-in
-  account's own, at most the five most recent records of other accounts (unreadable ones dropped).
-- A sign-out forgets only what the tab keeps for the account whose session closed: its pending
-  entry, its proof of replay protection, and its created, lost logo and unresolved outcome records
-  (`AuthStorageService.forgetAccountCreations`). `AuthApi.signOut` reads `GET /v1/me` under the
-  sign-out's lock to name that account; when that read fails, no account's creations are forgotten.
-  Another account's pending creation survives, so it resumes and replays its key when that account
-  signs in again.
+  lists it. It is a dismissible alert: it stays, across reloads and once the workspace opened, until
+  the person dismisses it, which forgets its record (it does not expire; the recovery record still
+  does after 24 hours, and the page clears only the recovery once the workspace opened). Each
+  per-account record kind keeps, besides the signed-in account's own, at most the five most recent
+  records of other accounts (unreadable ones dropped).
+- A sign-out never drops a creation that may exist silently
+  (`AuthStorageService.settleSignedOutCreations`, for the account whose session closed only): its
+  pending entry goes at once when it was never sent; one sent at least once is first recorded as an
+  `unknown` outcome (read back) and stays when that record cannot be kept. Its proof of replay
+  protection goes; its created organization, lost logo and unresolved outcome records stay, bound to
+  it, so the chooser and the creation page warn it when it signs in again, before it creates again.
+  `AuthApi.signOut` reads `GET /v1/me` under the sign-out's lock to name that account; when that
+  read fails, no creation is touched. Another account's pending creation survives, so it resumes and
+  replays its key when that account signs in again.
+- The creation page shows, above the form, each unresolved outcome of the signed-in account
+  (`auth.organization-create.unresolved`, naming the organization) with a link to the chooser
+  (`auth.organization-create.unresolved-check`); another account's never shows. It is dismissed on
+  the chooser only.
 - While a creation runs (its pauses included) or the header's `Sign out` runs, `My organizations`
   is disabled. While a request of the creation is on its way (`OrganizationCreateStore.sending`:
   the creation itself, then the move of the session and the logo upload) or the sign-out runs,
@@ -244,7 +253,8 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   own account gets that outcome when it opens the page. The
   record stays bounded (`keptPendingCreations`): entries older than 24 hours, past any replay
   record of the server, are dropped, and at most five entries of other accounts are kept, the
-  oldest going first. Once created, `OrganizationApi.enterCreated` reads `GET /v1/me` again under
+  oldest going first; an evicted entry sent at least once is first recorded as an `unknown` outcome
+  for its account (`evictedPendingCreations`), and stays when that record cannot be kept. Once created, `OrganizationApi.enterCreated` reads `GET /v1/me` again under
   its own exclusive session lock before moving the session: when another account signed in
   meanwhile, the session is left as it is, nothing is shown to that account, and the organization
   is kept for the chooser of the creating account (`cadenway-created-organization:<accountId>`).
@@ -255,8 +265,8 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   so a reload or the next visit of its account resends its key, which replays the creation. When
   the `201` did not carry `Idempotency-Key-Status`, the kept entry loses its replay protection, so
   that visit ends it with the unknown outcome instead of resending a key the gateway ignored. The
-  logo-pending record goes once the logo uploaded, and the page clears both records once the
-  workspace opened. A reload of `/organizations/new` while the tab records an organization the signed-in
+  logo-pending record goes once the logo uploaded; the page clears the recovery record once the
+  workspace opened, and a lost logo stays for the chooser until dismissed. A reload of `/organizations/new` while the tab records an organization the signed-in
   account created but has not opened opens `/organizations`, which offers it (and says when its
   logo was not uploaded), never a form that could create it again.
   The proof of replay protection
@@ -279,14 +289,16 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   carrying the header resolves a key) open `/organizations` with
   `auth.organizations.creation-may-exist` or `auth.organizations.creation-unknown`, so the person
   checks the list before submitting again with a new key. The store first writes an unresolved
-  outcome record (`cadenway-creation-outcome:<accountId>`: account id, organization name, outcome,
-  time) and reads it back, and only then deletes the entry; when the record cannot be kept the
-  entry stays, so the next visit of its account ends it again. A `201` without
+  outcome record (`cadenway-creation-outcomes`, one record per creation key: key, account id,
+  organization name, outcome, time; an account may have several; the tab keeps the 20 most recent
+  of every account together, `CREATION_OUTCOMES_MAX`, the oldest going first) and reads it back,
+  and only then deletes the entry; when the record cannot be kept the entry stays, so the next
+  visit of its account ends it again. A `201` without
   `Idempotency-Key-Status` to a resend means the key was ignored and an earlier unanswered sending
   may have created the organization too: the success stands, but the store records the
   `duplicate` outcome the same way and opens `/organizations` (not the workspace) with
   `auth.organizations.creation-duplicate`. The outcome is handed over in the navigation state with
-  its account, and the chooser shows it, as a dismissible alert above the list, only for the
+  its account and key, and the chooser shows each, as a dismissible alert above the list, only for the
   account `requireSession` confirmed, from the handover or else from that account's record, so a
   reload or a later visit still shows it; another account never sees it. It is forgotten when the
   person dismisses it, and, for `key-reused` and `unknown`, once an organizations read lists an
@@ -304,8 +316,13 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organization-create.retrying`. No pause runs past the deadline. Another account signed in
   holds the entry unsent (`auth.organization-create.held`) and lets that account create its own;
   its own account resumes it. A reload, or coming back to the page, shows the pending body again on
-  the last step and resumes it within the deadline. An explicit sign-out forgets only the entry and
-  the proof of the account whose session closed (see the chooser above); a creation paused during the header's sign-out sends nothing until it
+  the last step and resumes it within the deadline. Every entry is stored before its sending with
+  the fallback pause already set (its next fallback pause, else 30 s); the pause an answer asks for
+  then replaces it, read back. When that write fails, this page keeps following the pause in its
+  memory, and a page opened later (a reload) waits that fallback pause before its first resend: a
+  resumed entry is resent at once only when its stored pause proves it is due. An explicit
+  sign-out settles only the entry of the account whose session closed (see the chooser above); a
+  creation paused during the header's sign-out sends nothing until it
   settles, and the sign-out waits for a sending under way to release the session lock. Rollout: this ships only after the gateway that honours the key
   (Cadenway/cadenway-api-gateway#89) and organization-service (Cadenway/cadenway-organization-service#67)
   are deployed, and after the contract's integration check of the deployment barrier.
@@ -444,4 +461,4 @@ These units have no mockup wording, or adapt it to the contract.
 | `auth.login.providers-failed`                                                                                                                                                                                                                                                                    | The mockup draws no failed read of the configured providers.                                                                                                    |
 | `auth.two-step.key-recognized-generic`                                                                                                                                                                                                                                                           | The key name is known only when the account has a single key.                                                                                                   |
 | `auth.organization-create.clock-wrong`, `auth.organization-create.creation-limit`, `auth.organization-create.retrying`, `auth.organization-create.sign-in-again-text`, `auth.organization-create.sign-in-again`, `auth.organization-create.held`, `auth.organization-create.storage-unavailable` | States of the keyed creation (contracts 0.68.0) the mockup does not draw.                                                                                       |
-| `auth.organizations.creation-may-exist`, `auth.organizations.creation-unknown`, `auth.organizations.creation-duplicate`                                                                                                                                                                          | A creation whose outcome stays unknown, or that may have a duplicate; the mockup does not draw it.                                                              |
+| `auth.organizations.creation-may-exist`, `auth.organizations.creation-unknown`, `auth.organizations.creation-duplicate`, `auth.organization-create.unresolved`, `auth.organization-create.unresolved-check`                                                                                      | A creation whose outcome stays unknown, or that may have a duplicate; the mockup does not draw it.                                                              |

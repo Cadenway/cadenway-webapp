@@ -432,7 +432,7 @@ describe('AuthFlowStore', () => {
     expect(store.account()).toBeNull();
   });
 
-  it('forgets the pending creation of the account that signed out, never the one of another account', async () => {
+  it('records the pending creation of the account that signed out as unknown before dropping it, never touching another account', async () => {
     const store: AuthFlowStore = setup({ signOut: () => Promise.resolve('user-hugo') });
     const storage: AuthStorageService = TestBed.inject(AuthStorageService);
     const entry: (accountId: string, key: string) => PendingCreation = (
@@ -457,6 +457,10 @@ describe('AuthFlowStore', () => {
     await expect(store.signOut()).resolves.toEqual({ ok: true, value: undefined });
 
     expect(storage.pendingCreations()).toEqual([camilles]);
+    expect(storage.creationOutcomes('user-hugo')).toMatchObject([
+      { key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c2e', outcome: 'unknown' },
+    ]);
+    expect(storage.creationOutcomes('user-camille')).toEqual([]);
     sessionStorage.clear();
   });
 });

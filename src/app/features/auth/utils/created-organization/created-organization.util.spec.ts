@@ -8,10 +8,13 @@ import {
   creationOutcomeOf,
   creationOutcomeState,
   readStoredCreatedOrganization,
-  readStoredCreationOutcome,
+  creationOutcomesText,
+  CREATION_OUTCOMES_MAX,
+  keptCreationOutcomes,
+  readCreationOutcomes,
   readStoredLostLogo,
   storedCreatedOrganization,
-  storedCreationOutcome,
+  type StoredCreationOutcome,
   storedLostLogo,
   type UnresolvedCreation,
   withoutCreatedOrganization,
@@ -119,7 +122,7 @@ describe('readStoredLostLogo', () => {
   const createdAt: number = Date.UTC(2026, 11, 8, 9, 0);
   const stored: string = storedLostLogo(studioNord, 'user-camille', createdAt);
 
-  it('reads back the organization whose logo was lost, for its account and within its lifetime', () => {
+  it('reads back the organization whose logo was lost, for its account, however old', () => {
     expect(readStoredLostLogo(stored, 'user-camille', createdAt + 60_000)).toEqual({
       organizationId: 'org-studio-nord',
       name: 'Studio Nord',
@@ -127,7 +130,8 @@ describe('readStoredLostLogo', () => {
     expect(readStoredLostLogo(stored, 'user-noah', createdAt + 60_000)).toBe('foreign');
     expect(
       readStoredLostLogo(stored, 'user-camille', createdAt + CREATED_ORGANIZATION_LIFETIME_MS),
-    ).toBe('stale');
+    ).toEqual({ organizationId: 'org-studio-nord', name: 'Studio Nord' });
+    expect(readStoredLostLogo(stored, 'user-camille', createdAt - 1)).toBe('stale');
     expect(
       readStoredLostLogo(
         JSON.stringify({ accountId: 'user-camille', createdAt, name: 'Studio Nord' }),
@@ -151,6 +155,7 @@ describe('withoutCreatedOrganization', () => {
 
 describe('an unresolved creation', () => {
   const unresolved: UnresolvedCreation = {
+    key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c1d',
     accountId: 'user-camille',
     name: 'Studio Nord',
     outcome: 'duplicate',
@@ -162,16 +167,45 @@ describe('an unresolved creation', () => {
     );
     expect(creationOutcomeOf({ creationOutcome: 'unknown' })).toBeNull();
     expect(creationOutcomeOf({ creationOutcome: { ...unresolved, outcome: 'other' } })).toBeNull();
+    expect(creationOutcomeOf({ creationOutcome: { ...unresolved, key: '' } })).toBeNull();
     expect(withoutCreatedOrganization(creationOutcomeState(unresolved))).toEqual({});
   });
 
-  it('reads back the stored record of its account however old, and tells apart another account', () => {
-    const stored: string = storedCreationOutcome(unresolved, 0);
+  it('reads back the stored records however old, dropping incomplete ones', () => {
+    const stored: StoredCreationOutcome = { ...unresolved, createdAt: 0 };
+    const text: string | null = creationOutcomesText([stored]);
 
+    expect(readCreationOutcomes(text)).toEqual([stored]);
+    expect(readCreationOutcomes(JSON.stringify([stored, { ...stored, createdAt: 'x' }]))).toEqual([
+      stored,
+    ]);
+    expect(readCreationOutcomes('{')).toEqual([]);
+    expect(readCreationOutcomes(null)).toEqual([]);
+    expect(creationOutcomesText([])).toBeNull();
+  });
+
+  it('keeps one record per key and the most recent of the tab only, oldest first', () => {
+    const records: StoredCreationOutcome[] = Array.from(
+      { length: CREATION_OUTCOMES_MAX },
+      (_: unknown, index: number): StoredCreationOutcome => ({
+        ...unresolved,
+        key: `key-${String(index)}`,
+        createdAt: index,
+      }),
+    );
+    const kept: StoredCreationOutcome[] = keptCreationOutcomes(records, {
+      ...unresolved,
+      key: 'key-new',
+      createdAt: 100,
+    });
+
+    expect(kept).toHaveLength(CREATION_OUTCOMES_MAX);
+    expect(kept[0]?.key).toBe('key-1');
+    expect(kept.at(-1)?.key).toBe('key-new');
     expect(
-      readStoredCreationOutcome(stored, 'user-camille', CREATED_ORGANIZATION_LIFETIME_MS * 30),
-    ).toEqual(unresolved);
-    expect(readStoredCreationOutcome(stored, 'user-noah', 1)).toBe('foreign');
-    expect(readStoredCreationOutcome('{', 'user-camille', 1)).toBe('stale');
+      keptCreationOutcomes(records, { ...unresolved, key: 'key-3', createdAt: 200 }).filter(
+        (record: StoredCreationOutcome) => record.key === 'key-3',
+      ),
+    ).toEqual([{ ...unresolved, key: 'key-3', createdAt: 200 }]);
   });
 });

@@ -13,13 +13,13 @@ import { isReservedSlug, workspacePath } from '@core/routing';
 import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import {
   storedCreatedOrganization,
-  storedCreationOutcome,
   storedLostLogo,
   type UnresolvedCreation,
 } from '../../utils/created-organization/created-organization.util';
 import {
   CREATION_RETRY_DEADLINE_MS,
   type CreationResolution,
+  FALLBACK_PAUSE_MS,
   NO_ANSWER_DELAY_MS,
   resolveCreationAnswer,
 } from '../../utils/creation-resolution/creation-resolution.util';
@@ -662,11 +662,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         // the tab's storage holds the record.
         const recordUnresolved: (unresolved: UnresolvedCreation) => boolean = (
           unresolved: UnresolvedCreation,
-        ): boolean =>
-          storage.keepCreationOutcome(
-            unresolved.accountId,
-            storedCreationOutcome(unresolved, Date.now()),
-          );
+        ): boolean => storage.keepCreationOutcome(unresolved);
 
         // Ends an entry whose outcome stays unresolved: its record is written and read back
         // first, and only then the entry goes. When the record cannot be kept, the entry stays, so
@@ -679,6 +675,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           outcome: 'key-reused' | 'unknown',
         ): CreationResult => {
           const unresolved: UnresolvedCreation = {
+            key: entry.key,
             accountId: entry.accountId,
             name: entry.body.name,
             outcome,
@@ -710,7 +707,12 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           const now: number = Date.now();
           const unresolved: UnresolvedCreation | null =
             !keyHonoured && entry.sendings > 1
-              ? { accountId: entry.accountId, name: organization.name, outcome: 'duplicate' }
+              ? {
+                  key: entry.key,
+                  accountId: entry.accountId,
+                  name: organization.name,
+                  outcome: 'duplicate',
+                }
               : null;
           const record: string = storedCreatedOrganization(organization, entry.accountId, now);
           storage.keepCreatedOrganization(entry.accountId, record);
@@ -817,7 +819,15 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             };
           }
           if (entry.notBefore > now) return { kind: 'hold', note: { kind: 'waiting', entry } };
-          const sent: PendingCreation = { ...entry, sendings: entry.sendings + 1 };
+          // The entry is stored before its sending with a pause already set, the fallback one: an
+          // answer then stores the pause it asks for, read back. When that later write fails, or the
+          // page reloads before the answer, a resumed page waits at least that fallback pause rather
+          // than resending at once; this page keeps following the pause in its memory.
+          const sent: PendingCreation = {
+            ...entry,
+            sendings: entry.sendings + 1,
+            notBefore: now + (entry.fallbackPauseMs ?? FALLBACK_PAUSE_MS),
+          };
           if (!storage.keepPendingCreation(sent)) {
             // Without a kept entry a reload would lose the key: the contract keeps every pending
             // creation in the tab's storage, so nothing is sent.

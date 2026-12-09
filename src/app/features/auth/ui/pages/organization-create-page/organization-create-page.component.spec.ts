@@ -783,7 +783,40 @@ describe('OrganizationCreatePage', () => {
     sessionStorage.clear();
   });
 
-  it('forgets the record of the created organization once it opened', async () => {
+  it('warns, with a link to the chooser, of a creation of the signed-in account whose outcome stays unresolved, never of another account', async () => {
+    sessionStorage.setItem(
+      'cadenway-creation-outcomes',
+      JSON.stringify([
+        {
+          key: 'key-camille',
+          accountId: 'user-camille',
+          createdAt: Date.now(),
+          name: 'Atelier Nord',
+          outcome: 'unknown',
+        },
+        {
+          key: 'key-noah',
+          accountId: 'user-noah',
+          createdAt: Date.now(),
+          name: 'Studio Noah',
+          outcome: 'unknown',
+        },
+      ]),
+    );
+    const { host }: Awaited<ReturnType<typeof render>> = await render({ kind: 'stopped' }, '');
+
+    const notices: Element[] = [...host.querySelectorAll('[data-testid="creation-unresolved"]')];
+    expect(notices).toHaveLength(1);
+    const notice: Element | undefined = notices.at(0);
+    expect(notice?.textContent).toContain(
+      'An earlier attempt to create Atelier Nord may already have created it. Check your organizations before creating it again.',
+    );
+    expect(notice?.querySelector('a')?.getAttribute('href')).toBe('/organizations');
+    expect(notice?.querySelector('a')?.textContent).toContain('Check my organizations');
+    sessionStorage.clear();
+  });
+
+  it('forgets the recovery of the created organization once it opened, and keeps its lost logo for the chooser', async () => {
     sessionStorage.setItem('cadenway-created-organization:user-camille', '{}');
     sessionStorage.setItem('cadenway-created-logo-lost:user-camille', '{}');
     const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
@@ -801,7 +834,7 @@ describe('OrganizationCreatePage', () => {
 
     expect(navigate).toHaveBeenCalled();
     expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBeNull();
-    expect(sessionStorage.getItem('cadenway-created-logo-lost:user-camille')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-created-logo-lost:user-camille')).toBe('{}');
   });
 
   it('shows a refusal of a resumed creation on the name', async () => {

@@ -57,6 +57,7 @@ import {
   readStoredCreatedOrganization,
   creationOutcomeState,
   storedCreatedOrganization,
+  type StoredCreationOutcome,
   storedLostLogo,
 } from '../../../utils/created-organization/created-organization.util';
 import { serverError } from '../../../utils/form-focus/form-focus.util';
@@ -712,6 +713,32 @@ export class OrganizationCreatePage {
     },
     { value: 'other', label: $localize`:@@auth.organization-create.use-other:Other` },
   ];
+
+  /**
+   * Property unresolvedNotices
+   *
+   * @description
+   * For each creation of the signed-in account whose outcome stays unresolved (an unanswered
+   * creation ended unknown, a sign-out during it, or a possible duplicate), a warning above the form
+   * that links to the chooser, so the person checks their organizations before creating it again.
+   * It stays until they dismiss it on the chooser or it resolves.
+   *
+   * @type {readonly { key: string; text: string }[]}
+   * @readonly
+   */
+  protected readonly unresolvedNotices: readonly { key: string; text: string }[] = ((): readonly {
+    key: string;
+    text: string;
+  }[] => {
+    const accountId: string | null = this.flow.account()?.id ?? null;
+    if (accountId === null) return [];
+    return this.authStorage
+      .creationOutcomes(accountId)
+      .map(({ key, name }: StoredCreationOutcome): { key: string; text: string } => ({
+        key,
+        text: $localize`:@@auth.organization-create.unresolved:An earlier attempt to create ${name}:name: may already have created it. Check your organizations before creating it again.`,
+      }));
+  })();
   // #endregion
 
   // #region Constructor
@@ -1068,7 +1095,8 @@ export class OrganizationCreatePage {
               : destination,
           );
         }
-        this.authStorage.forgetCreatedOrganization(result.accountId);
+        // The recovery goes; a lost logo stays until the person dismisses it on the chooser.
+        this.authStorage.keepCreatedOrganization(result.accountId, null);
         return undefined;
       }
       case 'created-not-opened': {

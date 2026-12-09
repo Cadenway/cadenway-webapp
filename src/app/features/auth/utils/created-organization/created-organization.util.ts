@@ -70,6 +70,17 @@ export type CreationOutcome = 'key-reused' | 'unknown' | 'duplicate';
 export interface UnresolvedCreation {
   // #region Properties
   /**
+   * Property key
+   *
+   * @description
+   * The creation's `Idempotency-Key`, which identifies its record: an account can have several.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly key: string;
+
+  /**
    * Property accountId
    *
    * @description
@@ -184,6 +195,7 @@ export function createdOrganizationState(
 export function creationOutcomeState(unresolved: UnresolvedCreation): Record<string, unknown> {
   return {
     [CREATION_OUTCOME_STATE]: {
+      key: unresolved.key,
       accountId: unresolved.accountId,
       name: unresolved.name,
       outcome: unresolved.outcome,
@@ -258,7 +270,7 @@ export function createdOrganizationOf(state: unknown): CreatedOrganizationRecove
  * Constant CREATED_ORGANIZATION_LIFETIME_MS
  *
  * @description
- * How long a stored record of a creation (its recovery, its lost logo) is used: 24 hours. An older
+ * How long a stored recovery record of a creation is used: 24 hours. An older
  * record is ignored and forgotten; by then the organizations read has long listed the
  * organization, or never will.
  *
@@ -364,8 +376,8 @@ export function readStoredCreatedOrganization(
  * @description
  * The record kept in the tab's `sessionStorage` when a logo chosen for a created organization
  * could not be uploaded: the account it belongs to, when it was created and the organization's id
- * and name. Kept apart from the recovery, so that the notice outlives the recovery row until the
- * chooser has shown it once. Never the logo file.
+ * and name. Kept apart from the recovery, so that the notice outlives the recovery row, and the
+ * opened workspace, until the person dismisses it on the chooser. Never the logo file.
  *
  * @param {OrganizationChoice} organization - The created organization.
  * @param {string} accountId - The signed-in account that created it.
@@ -389,7 +401,8 @@ export function storedLostLogo(
  * Function readStoredLostLogo
  *
  * @description
- * Reads a stored lost logo record for the signed-in account (see `readForAccount`).
+ * Reads a stored lost logo record for the signed-in account (see `readForAccount`); it does not
+ * expire with time, and lasts until the person dismisses its notice.
  *
  * @param {string} stored - The stored record.
  * @param {string} accountId - The signed-in account.
@@ -401,7 +414,12 @@ export function readStoredLostLogo(
   accountId: string,
   now: number,
 ): StoredForAccount<LostLogo> {
-  const record: StoredForAccount<Record<string, unknown>> = readForAccount(stored, accountId, now);
+  const record: StoredForAccount<Record<string, unknown>> = readForAccount(
+    stored,
+    accountId,
+    now,
+    Number.POSITIVE_INFINITY,
+  );
   if (typeof record === 'string') return record;
   const organizationId: unknown = record['organizationId'];
   const name: unknown = record['name'];
@@ -411,51 +429,111 @@ export function readStoredLostLogo(
 }
 
 /**
- * Function storedCreationOutcome
+ * Constant CREATION_OUTCOMES_MAX
  *
  * @description
- * The record kept in the tab's `sessionStorage`, before the pending creation goes, for a creation
- * whose outcome stays unresolved: the account it belongs to, when it was recorded, the submitted
- * name and why. It lasts until the person dismisses it or it resolves.
+ * How many unresolved creation records the tab keeps, every account together: the most recent
+ * ones (by `createdAt`). A record is small and lasts until dismissed or resolved; this bound only
+ * keeps a tab shared by many accounts from growing without end.
  *
- * @param {UnresolvedCreation} unresolved - The creation.
- * @param {number} createdAt - When it was recorded, in milliseconds since the epoch.
- * @returns {string} The record to store.
+ * @type {number}
  */
-export function storedCreationOutcome(unresolved: UnresolvedCreation, createdAt: number): string {
-  return JSON.stringify({
-    accountId: unresolved.accountId,
-    createdAt,
-    name: unresolved.name,
-    outcome: unresolved.outcome,
+export const CREATION_OUTCOMES_MAX: number = 20;
+
+/**
+ * Interface StoredCreationOutcome
+ *
+ * @description
+ * An unresolved creation as the tab keeps it, with when it was recorded.
+ */
+export interface StoredCreationOutcome extends UnresolvedCreation {
+  // #region Properties
+  /**
+   * Property createdAt
+   *
+   * @description
+   * When it was recorded, in milliseconds since the epoch.
+   *
+   * @type {number}
+   * @readonly
+   */
+  readonly createdAt: number;
+  // #endregion
+}
+
+/**
+ * Function readCreationOutcomes
+ *
+ * @description
+ * The unresolved creations the tab keeps (`cadenway-creation-outcomes`), every account together;
+ * an unreadable record reads as none and an incomplete one is dropped. They do not expire with
+ * time.
+ *
+ * @param {string | null} text - The stored record.
+ * @returns {StoredCreationOutcome[]} The records.
+ */
+export function readCreationOutcomes(text: string | null): StoredCreationOutcome[] {
+  if (text === null) return [];
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown): StoredCreationOutcome[] => {
+    const unresolved: UnresolvedCreation | null = unresolvedCreationOf(item);
+    const createdAt: unknown = (item as Record<string, unknown> | null)?.['createdAt'];
+    return unresolved === null || typeof createdAt !== 'number' || !Number.isFinite(createdAt)
+      ? []
+      : [{ ...unresolved, createdAt }];
   });
 }
 
 /**
- * Function readStoredCreationOutcome
+ * Function creationOutcomesText
  *
  * @description
- * Reads a stored unresolved creation for the signed-in account (see `readForAccount`); it does not
- * expire with time.
+ * The stored form of the unresolved creations, or null when there is none (the key is removed).
  *
- * @param {string} stored - The stored record.
- * @param {string} accountId - The signed-in account.
- * @param {number} now - Current time, in milliseconds since the epoch.
- * @returns {StoredForAccount<UnresolvedCreation>} The creation, `foreign` or `stale`.
+ * @param {readonly StoredCreationOutcome[]} records - The records.
+ * @returns {string | null} The text to store, or null.
  */
-export function readStoredCreationOutcome(
-  stored: string,
-  accountId: string,
-  now: number,
-): StoredForAccount<UnresolvedCreation> {
-  const record: StoredForAccount<Record<string, unknown>> = readForAccount(
-    stored,
-    accountId,
-    now,
-    Number.POSITIVE_INFINITY,
-  );
-  if (typeof record === 'string') return record;
-  return unresolvedCreationOf(record) ?? 'stale';
+export function creationOutcomesText(records: readonly StoredCreationOutcome[]): string | null {
+  return records.length === 0
+    ? null
+    : JSON.stringify(
+        records.map((record: StoredCreationOutcome) => ({
+          key: record.key,
+          accountId: record.accountId,
+          createdAt: record.createdAt,
+          name: record.name,
+          outcome: record.outcome,
+        })),
+      );
+}
+
+/**
+ * Function keptCreationOutcomes
+ *
+ * @description
+ * The records to store once `record` replaces the one of its key: the `CREATION_OUTCOMES_MAX` most
+ * recent, oldest first.
+ *
+ * @param {readonly StoredCreationOutcome[]} stored - The stored records.
+ * @param {StoredCreationOutcome} record - The record written.
+ * @returns {StoredCreationOutcome[]} The records to store.
+ */
+export function keptCreationOutcomes(
+  stored: readonly StoredCreationOutcome[],
+  record: StoredCreationOutcome,
+): StoredCreationOutcome[] {
+  return [...stored.filter((other: StoredCreationOutcome) => other.key !== record.key), record]
+    .sort(
+      (first: StoredCreationOutcome, second: StoredCreationOutcome): number =>
+        first.createdAt - second.createdAt,
+    )
+    .slice(-CREATION_OUTCOMES_MAX);
 }
 
 /**
@@ -470,12 +548,14 @@ export function readStoredCreationOutcome(
 function unresolvedCreationOf(value: unknown): UnresolvedCreation | null {
   if (typeof value !== 'object' || value === null) return null;
   const candidate: Record<string, unknown> = value as Record<string, unknown>;
+  const key: unknown = candidate['key'];
   const accountId: unknown = candidate['accountId'];
   const name: unknown = candidate['name'];
   const outcome: unknown = candidate['outcome'];
+  if (typeof key !== 'string' || key === '') return null;
   if (typeof accountId !== 'string' || accountId === '' || typeof name !== 'string') return null;
   return outcome === 'key-reused' || outcome === 'unknown' || outcome === 'duplicate'
-    ? { accountId, name, outcome }
+    ? { key, accountId, name, outcome }
     : null;
 }
 
