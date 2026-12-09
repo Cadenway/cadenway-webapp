@@ -148,14 +148,21 @@ function delay(milliseconds: number): Promise<void> {
  *
  * @description
  * Mirrors an observable until a signal aborts, then fails with the signal's reason and
- * unsubscribes, which, for `withSessionLock`, withdraws a lock request still waiting.
+ * unsubscribes, which, for `withSessionLock`, withdraws a lock request still waiting. Once
+ * `abandonable` answers false, a later abort leaves the source to complete.
  *
  * @template T
  * @param {Observable<T>} source - The observable.
  * @param {AbortSignal} [signal] - The signal; none mirrors the source as it is.
+ * @param {() => boolean} [abandonable] - Whether an abort may still abandon the source; always,
+ * by default.
  * @returns {Observable<T>} The observable, abandoned on abort.
  */
-function untilAborted<T>(source: Observable<T>, signal?: AbortSignal): Observable<T> {
+function untilAborted<T>(
+  source: Observable<T>,
+  signal?: AbortSignal,
+  abandonable: () => boolean = (): boolean => true,
+): Observable<T> {
   if (signal === undefined) return source;
   return new Observable<T>((subscriber: Subscriber<T>) => {
     if (signal.aborted) {
@@ -163,7 +170,7 @@ function untilAborted<T>(source: Observable<T>, signal?: AbortSignal): Observabl
       return undefined;
     }
     const abort: () => void = (): void => {
-      subscriber.error(signal.reason);
+      if (abandonable()) subscriber.error(signal.reason);
     };
     signal.addEventListener('abort', abort, { once: true });
     const subscription: Subscription = source.subscribe(subscriber);
@@ -764,21 +771,35 @@ export class OrganizationApi {
    * @param {string} organizationId - The created organization.
    * @param {string} accountId - The account that created it.
    * @param {File | null} logo - A PNG or SVG image of at most 5 MiB, or null.
+   * @param {AbortSignal} [abandon] - The caller's lifetime: aborted before the switch is sent
+   * (waiting for the lock, or during the session read), the handover is withdrawn and the session
+   * stays as it is; aborted once the switch is sent, the handover completes, logo included.
    * @returns {Promise<EnteredCreation>} Whether the session moved, and whether a chosen logo was
    * not uploaded; rejects when the session could not be read or could not move to the
-   * organization, or may not have.
+   * organization, or may not have, and with the signal's reason once withdrawn.
    */
   public async enterCreated(
     organizationId: string,
     accountId: string,
     logo: File | null,
+    abandon?: AbortSignal,
   ): Promise<EnteredCreation> {
+    const handover: { switching: boolean } = { switching: false };
     return firstValueFrom(
-      this.mutations.run(
-        (signal: AbortSignal) =>
-          from(this.enterCreatedUnlocked(organizationId, accountId, logo, signal)),
-        'signed-in',
-        logo === null ? SESSION_WRITE_BOUND_MS : LOGO_ENTRY_BOUND_MS,
+      untilAborted(
+        this.mutations.run(
+          (signal: AbortSignal) =>
+            from(
+              this.enterCreatedUnlocked(organizationId, accountId, logo, signal, () => {
+                abandon?.throwIfAborted();
+                handover.switching = true;
+              }),
+            ),
+          'signed-in',
+          logo === null ? SESSION_WRITE_BOUND_MS : LOGO_ENTRY_BOUND_MS,
+        ),
+        abandon,
+        (): boolean => !handover.switching,
       ),
     );
   }
@@ -794,6 +815,7 @@ export class OrganizationApi {
    * @param {string} accountId - The account that created it.
    * @param {File | null} logo - The logo, or null.
    * @param {AbortSignal} signal - The lock's signal.
+   * @param {() => void} switching - Called right before the switch is sent; throws to withdraw it.
    * @returns {Promise<EnteredCreation>} Whether the session moved, and whether a chosen logo was
    * not uploaded.
    */
@@ -802,6 +824,7 @@ export class OrganizationApi {
     accountId: string,
     logo: File | null,
     signal: AbortSignal,
+    switching: () => void,
   ): Promise<EnteredCreation> {
     const user: CurrentUser = await underLock(
       this.auth
@@ -810,6 +833,7 @@ export class OrganizationApi {
       signal,
     );
     if (user.id !== accountId) return { kind: 'other-account' };
+    switching();
     await retryOn(
       () => underLock(this.organizations.switchOrganization({ organizationId }), signal),
       (status: number) => status === 404,

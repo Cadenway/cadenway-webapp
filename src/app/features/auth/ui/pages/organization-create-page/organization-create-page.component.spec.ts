@@ -829,12 +829,73 @@ describe('OrganizationCreatePage', () => {
       },
       'Studio Nord',
     );
+    const kept: (string | null)[] = [];
+    navigate.mockImplementation(() => {
+      kept.push(sessionStorage.getItem('cadenway-created-organization:user-camille'));
+      return Promise.resolve(true);
+    });
     await openInvitations(host, fixture);
     await submit(host, fixture);
 
-    expect(navigate).toHaveBeenCalled();
+    expect(kept).toEqual(['{}']);
     expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBeNull();
     expect(sessionStorage.getItem('cadenway-created-logo-lost:user-camille')).toBe('{}');
+  });
+
+  it('keeps the recovery of the created organization when the workspace navigation does not happen', async () => {
+    sessionStorage.setItem('cadenway-created-organization:user-camille', '{}');
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        kind: 'opened',
+        destination: '/studio-nord?onboarding=start',
+        logoFailed: false,
+        accountId: 'user-camille',
+        unresolved: null,
+      },
+      'Studio Nord',
+    );
+    navigate.mockResolvedValue(false);
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBe('{}');
+    sessionStorage.clear();
+  });
+
+  it('opens nothing and keeps the recovery of the created organization when the page is left before the switch ends', async () => {
+    sessionStorage.setItem('cadenway-created-organization:user-camille', '{}');
+    let answer: (result: unknown) => void = (): void => undefined;
+    const { host, fixture, navigate }: Awaited<ReturnType<typeof render>> = await render(
+      null,
+      'Studio Nord',
+      false,
+      {
+        create: vi.fn(
+          () =>
+            new Promise<unknown>((resolve: (result: unknown) => void) => {
+              answer = resolve;
+            }),
+        ),
+      },
+    );
+    await openInvitations(host, fixture);
+    host.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    fixture.destroy();
+    answer({
+      kind: 'opened',
+      destination: '/studio-nord?onboarding=start',
+      logoFailed: false,
+      accountId: 'user-camille',
+      unresolved: null,
+    });
+    await new Promise<void>((resolve: () => void) => {
+      setTimeout(resolve);
+    });
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).toBe('{}');
+    sessionStorage.clear();
   });
 
   it('shows a refusal of a resumed creation on the name', async () => {

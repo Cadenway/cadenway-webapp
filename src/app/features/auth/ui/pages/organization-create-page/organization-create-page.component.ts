@@ -1082,10 +1082,14 @@ export class OrganizationCreatePage {
     switch (result.kind) {
       case 'opened': {
         const destination: UrlTree = this.router.parseUrl(result.destination);
+        // The recovery goes only once the navigation actually happened: a page left meanwhile, or
+        // a navigation refused, keeps it for the chooser. A lost logo stays until the person
+        // dismisses it on the chooser.
+        let opened: boolean;
         if (result.unresolved !== null) {
-          await this.open(result.destination, creationOutcomeState(result.unresolved));
+          opened = await this.open(result.destination, creationOutcomeState(result.unresolved));
         } else {
-          await this.open(
+          opened = await this.open(
             result.logoFailed && result.destination !== '/organizations'
               ? new UrlTree(
                   destination.root,
@@ -1095,8 +1099,7 @@ export class OrganizationCreatePage {
               : destination,
           );
         }
-        // The recovery goes; a lost logo stays until the person dismisses it on the chooser.
-        this.authStorage.keepCreatedOrganization(result.accountId, null);
+        if (opened) this.authStorage.keepCreatedOrganization(result.accountId, null);
         return undefined;
       }
       case 'created-not-opened': {
@@ -1298,14 +1301,16 @@ export class OrganizationCreatePage {
    *
    * @param {string | UrlTree} path - The application path.
    * @param {Record<string, unknown>} [state] - Navigation state handed to the opened page.
-   * @returns {Promise<void>} Resolves once navigated.
+   * @returns {Promise<boolean>} Whether the navigation happened: false when the page closed first,
+   * or the router refused or cancelled it; rejects when the navigation failed.
    */
-  private async open(path: string | UrlTree, state?: Record<string, unknown>): Promise<void> {
-    if (this.destroyRef.destroyed) return;
-    await this.router.navigateByUrl(
+  private async open(path: string | UrlTree, state?: Record<string, unknown>): Promise<boolean> {
+    if (this.destroyRef.destroyed) return false;
+    const navigated: boolean = await this.router.navigateByUrl(
       path,
       state ? { replaceUrl: true, state } : { replaceUrl: true },
     );
+    return navigated;
   }
 
   /**

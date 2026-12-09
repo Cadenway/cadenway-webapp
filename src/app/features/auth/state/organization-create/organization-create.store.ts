@@ -521,7 +521,8 @@ interface OrganizationCreateStoreInstance {
    * account (after a reload, or on coming back to the page).
    *
    * @returns {Promise<CreationResult | null>} How it ended, or null when nothing is pending for the
-   * signed-in account or the session cannot be read.
+   * signed-in account. While the session cannot be read it reads again (`pause` says why), until
+   * it can or the store is destroyed.
    */
   resume(): Promise<CreationResult | null>;
 
@@ -734,10 +735,14 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
           runtime.logos.delete(entry.key);
           patchState(store, { sending: true });
           try {
+            // Bound to the page's lifetime: a page left before the switch is sent withdraws it and
+            // leaves the shared session as it is; a switch already sent completes, and the page,
+            // gone, opens nothing. Either way the recovery record stays for the chooser.
             const entered: EnteredCreation = await api.enterCreated(
               organization.id,
               entry.accountId,
               logo,
+              signal,
             );
             if (entered.kind === 'other-account') {
               return {
@@ -761,6 +766,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               unresolved,
             };
           } catch {
+            if (signal.aborted) return { kind: 'stopped' };
             return {
               kind: 'created-not-opened',
               created: organization,
@@ -854,7 +860,8 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         // creation ends. Every sending reads the session again under the lock (`admit`), after
         // every wait. Once the store is destroyed or the session signed out, it stops without
         // touching the tab's storage again. Resolves null when nothing is pending for the
-        // signed-in account, or the session cannot be read, and there is no fresh submission.
+        // signed-in account and there is no fresh submission; a resume reads the session again
+        // while it cannot be read.
         const drive: (
           initial: PendingCreation | null,
           submitted: FreshCreation | null,
@@ -892,12 +899,18 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             if (halted()) return { kind: 'stopped' };
 
             if (outcome.kind === 'unread') {
-              if (entry === null) {
-                return fresh === null
-                  ? null
-                  : { kind: 'refused', problem: authProblem(outcome.error) };
-              }
               const signedOut: boolean = authProblem(outcome.error).status === 401;
+              if (entry === null) {
+                if (fresh !== null) {
+                  return { kind: 'refused', problem: authProblem(outcome.error) };
+                }
+                // A resume whose session read failed does not know yet whose creation the tab
+                // keeps: it reads again, the form still pending, while the page lives, and waits
+                // for a sign-in after a 401.
+                patchState(store, { pause: signedOut ? 'sign-in' : 'retrying' });
+                await sleep(signedOut ? SIGN_IN_CHECK_MS : NO_ANSWER_DELAY_MS, signal);
+                continue;
+              }
               patchState(store, { pause: signedOut ? 'sign-in' : 'retrying' });
               readAt = Date.now() + (signedOut ? SIGN_IN_CHECK_MS : NO_ANSWER_DELAY_MS);
               // A later Retry-After stands: only the next read is scheduled.

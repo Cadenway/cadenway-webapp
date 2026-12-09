@@ -355,7 +355,12 @@ describe('OrganizationCreateStore', () => {
       expect(Number.parseInt(key.replaceAll('-', '').slice(0, 12), 16)).toBe(NOW);
       expect(sent).toEqual(body);
       expect(api.creationContext).toHaveBeenCalledOnce();
-      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', draft.logo);
+      expect(api.enterCreated).toHaveBeenCalledWith(
+        'org-atelier-nord',
+        'user-camille',
+        draft.logo,
+        expect.any(AbortSignal),
+      );
       expect(storage().pendingCreations()).toEqual([]);
       expect(store.creating()).toBe(false);
     });
@@ -574,7 +579,12 @@ describe('OrganizationCreateStore', () => {
         unresolved: null,
       });
       expect(api.sendCreation).toHaveBeenCalledTimes(2);
-      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', draft.logo);
+      expect(api.enterCreated).toHaveBeenCalledWith(
+        'org-atelier-nord',
+        'user-camille',
+        draft.logo,
+        expect.any(AbortSignal),
+      );
     });
 
     it('sends nothing when the tab storage cannot keep the pending creation', async () => {
@@ -1027,7 +1037,12 @@ describe('OrganizationCreateStore', () => {
         unresolved: null,
       });
       expect(api.sendCreation).toHaveBeenCalledTimes(2);
-      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', null);
+      expect(api.enterCreated).toHaveBeenCalledWith(
+        'org-atelier-nord',
+        'user-camille',
+        null,
+        expect.any(AbortSignal),
+      );
       expect(JSON.parse(storage().lostLogo('user-camille') ?? 'null')).toMatchObject({
         accountId: 'user-camille',
         organizationId: 'org-atelier-nord',
@@ -1085,6 +1100,48 @@ describe('OrganizationCreateStore', () => {
       expect(api.sendCreation).not.toHaveBeenCalled();
       expect(storage().pendingCreations()).toEqual([]);
       expect(storage().creationProof()).toBeNull();
+    });
+
+    it('reads the session again, the creation still pending, when the first read of a resume fails, and waits for a sign-in after a 401', async () => {
+      const api: Fakes = fakes();
+      api.creationContext
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }))
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 401 }))
+        .mockResolvedValue(context());
+      api.sendCreation.mockResolvedValue(created('replayed'));
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry());
+
+      const result: Promise<CreationResult | null> = store.resume();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.pause()).toBe('retrying');
+      expect(store.creating()).toBe(true);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(api.creationContext).toHaveBeenCalledTimes(2);
+      expect(store.pause()).toBe('sign-in');
+      expect(store.creating()).toBe(true);
+      await vi.advanceTimersByTimeAsync(29_999);
+      expect(api.creationContext).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(result).resolves.toMatchObject({ kind: 'opened' });
+      expect(sentKeys(api)).toEqual([pendingEntry().key]);
+    });
+
+    it('stops reading the session again once the page of a resume whose read fails is left', async () => {
+      const api: Fakes = fakes();
+      api.creationContext.mockRejectedValue(new HttpErrorResponse({ status: 503 }));
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry());
+
+      const result: Promise<CreationResult | null> = store.resume();
+      await vi.advanceTimersByTimeAsync(2_000);
+      TestBed.resetTestingModule();
+
+      await expect(result).resolves.toEqual({ kind: 'stopped' });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(api.creationContext).toHaveBeenCalledTimes(2);
+      expect(api.sendCreation).not.toHaveBeenCalled();
     });
 
     it('lets another account resume nothing and create its own organization meanwhile', async () => {
@@ -1169,7 +1226,12 @@ describe('OrganizationCreateStore', () => {
         unresolved: null,
       });
       expect(api.sendCreation).toHaveBeenCalledWith(pendingEntry().key, body);
-      expect(api.enterCreated).toHaveBeenCalledWith('org-atelier-nord', 'user-camille', null);
+      expect(api.enterCreated).toHaveBeenCalledWith(
+        'org-atelier-nord',
+        'user-camille',
+        null,
+        expect.any(AbortSignal),
+      );
       expect(storage().pendingCreations()).toEqual([]);
     });
 
@@ -1496,6 +1558,33 @@ describe('OrganizationCreateStore', () => {
       });
       expect(api.enterCreated).toHaveBeenCalledOnce();
       expect(storage().creationOutcomes('user-camille')).toMatchObject([duplicate]);
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('withdraws the switch to the created organization when the page is left first, and keeps its recovery record', async () => {
+      const api: Fakes = fakes();
+      api.enterCreated.mockImplementation(
+        (_id: string, _account: string, _logo: File | null, signal: AbortSignal) =>
+          new Promise<never>((_resolve: unknown, reject: (reason: Error) => void) => {
+            signal.addEventListener('abort', () => {
+              reject(new Error('The handover was withdrawn.'));
+            });
+          }),
+      );
+      const store: OrganizationCreateStore = setup(api);
+
+      const result: Promise<CreationResult> = store.create(draft);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.enterCreated).toHaveBeenCalledWith(
+        atelierNord.id,
+        'user-camille',
+        draft.logo,
+        expect.any(AbortSignal),
+      );
+      TestBed.resetTestingModule();
+
+      await expect(result).resolves.toEqual({ kind: 'stopped' });
+      expect(sessionStorage.getItem('cadenway-created-organization:user-camille')).not.toBeNull();
       expect(storage().pendingCreations()).toEqual([]);
     });
 

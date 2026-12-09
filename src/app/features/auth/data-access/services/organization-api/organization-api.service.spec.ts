@@ -543,6 +543,72 @@ describe('OrganizationApi', () => {
     await expect(entered).resolves.toEqual({ kind: 'entered', logoFailed: false });
   });
 
+  it('withdraws the handover of a created organization when its page is left while it waits for the session lock', async () => {
+    let release: () => void = (): void => undefined;
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, options: LockOptions, run: () => Promise<void>): Promise<void> =>
+          new Promise<void>((resolve: () => void, reject: (reason: Error) => void) => {
+            options.signal?.addEventListener('abort', () => {
+              reject(new Error('The lock request was withdrawn.'));
+            });
+            release = (): void => {
+              if (options.signal?.aborted !== true) void run().then(resolve, reject);
+            };
+          }),
+      },
+    });
+    const leaving: AbortController = new AbortController();
+    const entered: Promise<unknown> = TestBed.inject(OrganizationApi)
+      .enterCreated('org-atelier-nord', 'user-camille', null, leaving.signal)
+      .catch((error: unknown) => error);
+    await settle();
+
+    leaving.abort(new Error('left'));
+    release();
+    await settle();
+
+    http().expectNone('/v1/me');
+    http().expectNone('/v1/session/organization');
+    expect(await entered).toEqual(new Error('left'));
+  });
+
+  it('withdraws the handover when its page is left during the session read, before the switch', async () => {
+    const leaving: AbortController = new AbortController();
+    const entered: Promise<unknown> = TestBed.inject(OrganizationApi)
+      .enterCreated('org-atelier-nord', 'user-camille', null, leaving.signal)
+      .catch((error: unknown) => error);
+    await settle();
+    const read: TestRequest = http().expectOne('/v1/me');
+
+    leaving.abort(new Error('left'));
+    await settle();
+    if (!read.cancelled) read.flush({ id: 'user-camille' });
+    await settle();
+
+    http().expectNone('/v1/session/organization');
+    expect(await entered).toEqual(new Error('left'));
+  });
+
+  it('completes a switch to the created organization already sent when its page is left', async () => {
+    const leaving: AbortController = new AbortController();
+    const entered: Promise<EnteredCreation> = TestBed.inject(OrganizationApi).enterCreated(
+      'org-atelier-nord',
+      'user-camille',
+      null,
+      leaving.signal,
+    );
+    await signedIn();
+    const switched: TestRequest = http().expectOne('/v1/session/organization');
+
+    leaving.abort(new Error('left'));
+    await settle();
+
+    expect(switched.cancelled).toBe(false);
+    switched.flush({ organizationId: 'org-atelier-nord', role: 'owner' });
+    await expect(entered).resolves.toEqual({ kind: 'entered', logoFailed: false });
+  });
+
   it('does not upload the logo when another organization became current', async () => {
     const entered: Promise<EnteredCreation> = TestBed.inject(OrganizationApi).enterCreated(
       'org-studio',

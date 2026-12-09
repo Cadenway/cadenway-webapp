@@ -261,6 +261,10 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   its own exclusive session lock before moving the session: when another account signed in
   meanwhile, the session is left as it is, nothing is shown to that account, and the organization
   is kept for the chooser of the creating account (`cadenway-created-organization:<accountId>`).
+  The handover is bound to the page's lifetime (the store's destroy signal): a page left before the
+  switch is sent (still waiting for the lock, or during that read) withdraws it and leaves the
+  shared session as it is; a switch already sent completes, logo included, and the page, gone,
+  opens nothing. The recovery record stays in both cases.
   On a `201` the store first writes that account-bound record (and `cadenway-created-logo-lost:<accountId>`
   while a chosen logo is still to upload) and reads it back, and only then deletes the pending
   entry; when the record cannot be kept, the entry stays, resendable at once, until the session
@@ -268,8 +272,8 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   so a reload or the next visit of its account resends its key, which replays the creation. When
   the `201` did not carry `Idempotency-Key-Status`, the kept entry loses its replay protection, so
   that visit ends it with the unknown outcome instead of resending a key the gateway ignored. The
-  logo-pending record goes once the logo uploaded; the page clears the recovery record once the
-  workspace opened, and a lost logo stays for the chooser until dismissed. A reload of `/organizations/new` while the tab records an organization the signed-in
+  logo-pending record goes once the logo uploaded; the page clears the recovery record only once
+  its navigation to the workspace (or the chooser) actually happened, and a lost logo stays for the chooser until dismissed. A reload of `/organizations/new` while the tab records an organization the signed-in
   account created but has not opened opens `/organizations`, which offers it (and says when its
   logo was not uploaded), never a form that could create it again.
   The proof of replay protection
@@ -325,7 +329,10 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organization-create.retrying`. No pause runs past the deadline. Another account signed in
   holds the entry unsent (`auth.organization-create.held`) and lets that account create its own;
   its own account resumes it. A reload, or coming back to the page, shows the pending body again on
-  the last step and resumes it within the deadline. Every entry is stored before its sending with
+  the last step and resumes it within the deadline; when the session read of that resume fails, the
+  form stays pending and the read runs again while the page lives (after 2 s, shown as
+  `auth.organization-create.retrying`, or every 30 s after a `401`, shown as the sign-in state).
+  Every entry is stored before its sending with
   the fallback pause already set (its next fallback pause, else 30 s); the pause an answer asks for
   then replaces it, read back. When that write fails, this page keeps following the pause in its
   memory, and a page opened later (a reload) waits that fallback pause before its first resend: a
