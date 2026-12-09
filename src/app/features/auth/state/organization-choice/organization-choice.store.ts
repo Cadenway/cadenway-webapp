@@ -32,6 +32,7 @@ import {
   type CreatedOrganizationRecovery,
   type LostLogo,
   readStoredCreatedOrganization,
+  storedCreatedOrganization,
   type StoredCreationOutcome,
   type StoredForAccount,
   type UnresolvedCreation,
@@ -411,7 +412,10 @@ interface OrganizationChoiceStoreInstance {
    *
    * @description
    * Forgets an unresolved creation once the person dismissed its notice, its stored record
-   * included.
+   * included. A `duplicate` record that carries an organization the list does not show yet is the
+   * only durable recovery of it: the organization is first kept as the account's recovery record
+   * (read back, never in place of another organization's), and when that cannot be, the notice
+   * is hidden in memory only and its record stays.
    *
    * @param {string} key - The creation's key.
    */
@@ -681,7 +685,33 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           }));
         },
         dismissCreationOutcome(key: string): void {
-          store._storage.forgetUnresolvedCreation(key);
+          const accountId: string | null = store._accountId();
+          const organization: OrganizationChoice | undefined = store
+            ._outcomes()
+            .find((outcome: UnresolvedCreation) => outcome.key === key)?.organization;
+          const listed: boolean =
+            organization !== undefined &&
+            store.organizations.hasValue() &&
+            store.organizations
+              .value()
+              .some((item: OrganizationChoice) => item.id === organization.id);
+          let recovered: boolean = true;
+          if (accountId !== null && organization !== undefined && !listed) {
+            const stored: string | null = store._storage.createdOrganization(accountId);
+            const kept: StoredForAccount<OrganizationChoice> | null =
+              stored === null ? null : readStoredCreatedOrganization(stored, accountId, Date.now());
+            if (typeof kept === 'object' && kept !== null) {
+              recovered = kept.id === organization.id;
+            } else {
+              const record: string = storedCreatedOrganization(organization, accountId, Date.now());
+              store._storage.keepCreatedOrganization(accountId, record);
+              recovered = store._storage.createdOrganization(accountId) === record;
+            }
+            if (recovered && store._created() === null) {
+              patchState(store, { _created: organization });
+            }
+          }
+          if (recovered) store._storage.forgetUnresolvedCreation(key);
           patchState(store, (state: OrganizationChoiceState) => ({
             _outcomes: state._outcomes.filter((outcome: UnresolvedCreation) => outcome.key !== key),
           }));

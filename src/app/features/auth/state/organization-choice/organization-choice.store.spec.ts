@@ -387,6 +387,80 @@ describe('OrganizationChoiceStore', () => {
     expect(store.creationOutcomes()).toEqual([duplicate]);
   });
 
+  it('keeps offering the organization of a dismissed duplicate across a reload while the list does not show it', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    storage.keepCreationOutcome({
+      key: 'key-duplicate',
+      accountId: 'user-camille',
+      name: lumen.name,
+      outcome: 'duplicate',
+      organization: lumen,
+    });
+    store.restoreCreated('user-camille', null);
+
+    store.dismissCreationOutcome('key-duplicate');
+
+    expect(store.creationOutcomes()).toEqual([]);
+    expect(storage.creationOutcomes('user-camille')).toEqual([]);
+    TestBed.resetTestingModule();
+    const reloaded: OrganizationChoiceStore = await setup({});
+    reloaded.restoreCreated('user-camille', null);
+    expect(reloaded.recovery()).toEqual(lumen);
+    expect(reloaded.creationOutcomes()).toEqual([]);
+  });
+
+  it('hides a dismissed duplicate in memory only when its organization cannot be kept as the recovery', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    storage.keepCreationOutcome({
+      key: 'key-duplicate',
+      accountId: 'user-camille',
+      name: lumen.name,
+      outcome: 'duplicate',
+      organization: lumen,
+    });
+    store.restoreCreated('user-camille', null);
+    const write: (key: string, value: string) => void =
+      Storage.prototype.setItem.bind(sessionStorage);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+      (key: string, value: string): void => {
+        if (key === CREATED_KEY) {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        }
+        write(key, value);
+      },
+    );
+
+    try {
+      store.dismissCreationOutcome('key-duplicate');
+    } finally {
+      vi.restoreAllMocks();
+    }
+
+    expect(store.creationOutcomes()).toEqual([]);
+    expect(storage.creationOutcomes('user-camille')).toMatchObject([{ key: 'key-duplicate' }]);
+    expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
+  });
+
+  it('forgets a dismissed duplicate whose organization the list already shows', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    storage.keepCreationOutcome({
+      key: 'key-duplicate',
+      accountId: 'user-camille',
+      name: atelierNord.name,
+      outcome: 'duplicate',
+      organization: atelierNord,
+    });
+    store.restoreCreated('user-camille', null);
+
+    store.dismissCreationOutcome('key-duplicate');
+
+    expect(storage.creationOutcomes('user-camille')).toEqual([]);
+    expect(sessionStorage.getItem(CREATED_KEY)).toBeNull();
+  });
+
   it('ignores a handover while no session is confirmed', async () => {
     const store: OrganizationChoiceStore = await setup({});
 

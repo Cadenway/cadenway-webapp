@@ -347,6 +347,10 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   without sending it again; when that record cannot be kept either, the chooser still warns from the
   entry. Dismissing a warning removes the entry of its key first (a warning always ends it), then
   its record; while the entry cannot be removed, the record stays, so the entry stays settled.
+  Dismissing a `duplicate` warning whose organization the list does not show yet first keeps that
+  organization as the account's recovery record (read back, never in place of another
+  organization's), so the chooser still offers it after a reload; when that cannot be kept, the
+  warning is hidden in memory only and its record stays.
   `422 idempotency.key-expired` and `429 organization.keyed-creation-limit-reached` on the first
   sending show `auth.organization-create.clock-wrong` and `auth.organization-create.creation-limit`.
   Temporary conditions keep the entry and resend the same key and stored body, never a body
