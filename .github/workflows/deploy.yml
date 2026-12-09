@@ -4,7 +4,9 @@ name: Deploy
 # staging first, then production once a reviewer approves the `production` environment. Each
 # environment gets its own copy of deploy/compose.yaml (environments/<env>/services/), so a staging
 # release never changes what production runs. Nothing reaches a server from here. Called by the
-# release workflow; run it by hand with an older version to roll back.
+# release workflow; run it by hand with an older version to roll back. Before writing, it refuses a
+# webapp version below the floor (`# cadenway.requires-webapp:`) declared by the website deployed in
+# the same environment (deploy-website-gate.mjs).
 #
 # The deploy app key is an environment secret of `staging` and `production`, which only `main` may
 # use: a workflow edited on a pull request branch cannot read it.
@@ -110,6 +112,17 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: cadenway-ops
           permission-contents: write
+      # The gate script comes from the workflow's own commit, never from the released tag, so a
+      # rollback to a version that predates it is gated too.
+      - &gate-checkout
+        name: Check out the deploy gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/workflows/deploy-website-gate.mjs
+          sparse-checkout-cone-mode: false
+          path: gate
+          persist-credentials: false
       - &ops-checkout
         name: Check out cadenway-ops
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,6 +159,10 @@ jobs:
           for attempt in 1 2 3 4 5; do
             git fetch --quiet origin main
             git reset --quiet --hard origin/main
+            # The website deployed in this environment may need a minimum webapp (its own definition
+            # says so), which a rollback must not go below. Checked on the snapshot of ops about to be
+            # committed, after each fetch, and never retried.
+            node ../gate/.github/workflows/deploy-website-gate.mjs "$VERSION" "environments/$ENVIRONMENT/services/website.yaml" || exit 1
             write
             if git diff --quiet; then
               echo "$ENVIRONMENT already runs $service $VERSION"
@@ -179,6 +196,7 @@ jobs:
     steps:
       - *service-checkout
       - *app-token
+      - *gate-checkout
       - *ops-checkout
       - name: Write the production definition and version
         env:
