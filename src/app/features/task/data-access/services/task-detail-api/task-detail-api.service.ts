@@ -20,6 +20,7 @@ import {
 import { firstValueFrom, type Observable } from 'rxjs';
 
 import { hasProblemCode } from '@core/api';
+import { LocaleService } from '@core/locale';
 
 import type {
   TaskCommentPage,
@@ -214,6 +215,18 @@ export class TaskDetailApi {
    * @readonly
    */
   private readonly search: SearchService = inject(SearchService);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * The locale of this build (`en`, or `fr` under `/fr/`), sent as the language of a copy's
+   * name suffix.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
   // #endregion
 
   // #region Methods
@@ -282,8 +295,8 @@ export class TaskDetailApi {
    * Method duplicate
    *
    * @description
-   * Duplicates the task in its list (` (copie)` added by the gateway), with an
-   * `Idempotency-Key` so a retried request does not copy twice.
+   * Duplicates the task in its list, the gateway suffixing its name in the language of this build
+   * (` (copy)` in English), with an `Idempotency-Key` so a retried request does not copy twice.
    *
    * @param {string} taskKey - Key of the task.
    * @param {number} version - Version the copy was asked against.
@@ -299,7 +312,7 @@ export class TaskDetailApi {
       taskKey,
       this.tasks.duplicateTask(
         taskKey,
-        {},
+        { language: this.locale.current },
         { headers: { ...ifMatch(version), 'Idempotency-Key': idempotencyKey } },
       ),
     );

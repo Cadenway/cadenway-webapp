@@ -961,7 +961,8 @@ interval }`, which survives the same-tab round trip to Stripe. A checkout of the
   an action a later contract adds keeps its row as `made a change` with its key, an author type
   a later contract adds shows its id, a deleted account shows `Deleted account`, and the system
   shows `Cadenway`.
-- `Export (CSV)` downloads `exportAuditLog` with the filters of the page shown (the same
+- `Export (CSV)` downloads `exportAuditLog` with the filters of the page shown and the build's
+  locale as `language` (headers and labels in French under `/fr/`) (the same
   `occurredFrom`), saved under the gateway's `Content-Disposition` name with the mockup's
   `Export ready` toast. `422 audit-log.export-row-limit-reached` toasts
   `Too many entries to export` with `details.maxRows` and how to narrow it; another refusal

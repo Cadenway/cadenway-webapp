@@ -149,7 +149,8 @@ for `Create your first task`, and reads its progress again after each `created`.
   `SpacesService.listSpaces`, `getSpace` (`cache: 'no-store'`), `listTaskTemplates`;
   for the detail (`TaskDetailApi`): `TasksService.getTaskDetail` and `listTaskComments`
   (`cache: 'no-store'`), `updateTask` (JSON Merge Patch with `If-Match`), `duplicateTask`
-  (`If-Match`, `Idempotency-Key`), `listTaskWatchers`, `followTaskWatcher` and
+  (`If-Match`, `Idempotency-Key`, the build's locale as `language` for the copy suffix, as the
+  bulk `duplicate` action sends it too), `listTaskWatchers`, `followTaskWatcher` and
   `unfollowTaskWatcher` (the new version from the `ETag`), `ArchivesService.archiveTask` and
   `unarchiveTask`, `TrashService.trashTask` and `restoreTrashEntry`,
   `RemindersService.getTaskReminder`, `setTaskReminder`, `updateReminderNote` and
