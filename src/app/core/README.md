@@ -90,16 +90,19 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
   `412 organization.context-changed`. Features never report either as a definite failure.
 - `provideCadenwayUiLabels()` gives English texts, with `@@core.ui-labels.*` ids, to the
   `@cadenway/ui` bricks every area renders and no feature names (key names, the close buttons of
-  alerts, banners and sheets, the sidebar defaults, the spinner, the split button menu, the
-  number field's step buttons, the priority words); their built-in texts are French, or English
-  for the number field (`Decrease`, `Increase`), which the French catalog translates. The `/:org` route provides it from its own
-  concern, `@core/ui-labels`, because its brick entry points would add about 330 kB to the shell
-  bundle from the root providers. A feature's own labels
-  provider below it still wins.
+  alerts, banners, sheets and dialogs, the alert dialog's list count and typed confirmation, the
+  select's placeholder and empty text, the calendar of date pickers, the avatar names, the
+  sidebar defaults, the spinner, the split button menu, the number field's step buttons, the
+  priority words). Since `@cadenway/ui` 0.31 the bricks' built-in texts are English and the
+  design system ships no French, so every brick text the `/fr/` build shows needs an id here or
+  in a feature, which the French catalog translates. The auth, intake, errors and `/:org` routes
+  provide it from its own concern, `@core/ui-labels`, because its brick entry points would add
+  about 330 kB to the shell bundle from the root providers. A feature's own labels provider below
+  it still wins.
 - `provideCadenwayToastLabels()` gives the toasts' English texts (`@@core.ui-labels.toast.*`: Undo,
   the close button, the region name, the older count) from the root providers of `app.config.ts`.
   `CwToastService` is provided in the root injector and reads its labels there, so a shell or route
-  provision never reaches it and its Undo kept the brick's French default. The shells' toasters
+  provision never reaches it and its Undo kept the brick's default. The shells' toasters
   read the same root labels.
 - The resolved theme is reflected in `data-theme` on the document element.
 - After a path change, focus moves to the innermost route focus target or `main` without scrolling;

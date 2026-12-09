@@ -885,11 +885,11 @@ stays because the week view exists and has no other pointer control (the M and S
   - The brick's week view and its texts are not in the mockup.
 - Copy not taken word for word from the mockup:
 
-  | Unit                                                                                                                                                                                                                                    | Reason                                                                       |
-  | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-  | `spaces.calendar.previous-week`, `next-week`, `views`, `month`, `week`, `unscheduled`, `all-day`, `hour`, `more-one`, `count-one`, `count-other`, `add-on`, `close`, `week-grid`, `range`, `grabbed`, `moved`, `cancelled`, `scheduled` | The brick's own texts (its French defaults), which the mockup does not show. |
-  | `spaces.calendar.undated-failed`                                                                                                                                                                                                        | The mockup draws no failed read.                                             |
-  | `spaces.calendar.truncated`, `spaces.calendar.undated-truncated`                                                                                                                                                                        | The mockup has no list over the read's cap.                                  |
+  | Unit                                                                                                                                                                                                                                    | Reason                                                                 |
+  | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+  | `spaces.calendar.previous-week`, `next-week`, `views`, `month`, `week`, `unscheduled`, `all-day`, `hour`, `more-one`, `count-one`, `count-other`, `add-on`, `close`, `week-grid`, `range`, `grabbed`, `moved`, `cancelled`, `scheduled` | The brick's own texts (its defaults) , which the mockup does not show. |
+  | `spaces.calendar.undated-failed`                                                                                                                                                                                                        | The mockup draws no failed read.                                       |
+  | `spaces.calendar.truncated`, `spaces.calendar.undated-truncated`                                                                                                                                                                        | The mockup has no list over the read's cap.                            |
 
 ### Sprint report
 

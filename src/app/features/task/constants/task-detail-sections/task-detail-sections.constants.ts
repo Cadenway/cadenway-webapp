@@ -85,7 +85,7 @@ function markLabels(): Readonly<Record<CwInlineMark, string>> {
  *
  * @description
  * English source texts of the bricks the detail tabs render (block editor, comment composer,
- * Markdown, attachment, drop zone, avatar), replacing their French defaults; the French catalog
+ * Markdown, attachment, drop zone, avatar), replacing their defaults; the French catalog
  * gives the mockup's words where it has them, the bricks' own otherwise.
  *
  * @type {readonly Provider[]}

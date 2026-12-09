@@ -45,7 +45,9 @@ Icon color, by contrast, is a plain `text-*` utility: ng-icon puts its color rul
 that declaration first.
 
 **Brick copy and locale** (`@cadenway/ui` 0.4.0 and later): the application's source copy is English.
-The bricks' French defaults are replaced by the layout or feature that renders them, with `$localize` texts given to each
+Since 0.31 the bricks' defaults are English and the design system ships no French, so every brick text the `/fr/`
+build shows needs an id. Core's `provideCadenwayUiLabels()` covers the common bricks (dialog, alert dialog, select,
+calendar, avatar and others); the layout or feature that renders a brick with other words gives `$localize` texts to each
 entry point's labels provider:
 - most entry points: `provideCw<Entry>Labels()`;
 - status and priority: `provideCwStatusLabels` and `provideCwPriorityLabels`;
@@ -53,7 +55,7 @@ entry point's labels provider:
 - message, time tracker and dropzone: several providers each.
 
 Dates, numbers and sizes follow `provideCwLocale(() => inject(LOCALE_ID))` from `@cadenway/ui/core`,
-provided by the layout routes so that core chunk stays out of the initial bundle. Status and priority
+provided by the layout routes and the shell-less intake route so that core chunk stays out of the initial bundle. Status and priority
 words come from `injectCwStatusLabels` and `injectCwPriorityLabels`. Never rely on a brick's built-in
 default text.
 

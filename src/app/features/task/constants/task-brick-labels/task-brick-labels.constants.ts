@@ -6,7 +6,7 @@ import { provideCwComboboxLabels } from '@cadenway/ui/components/combobox';
  *
  * @description
  * English source texts of the combobox brick for the people and label pickers, replacing its
- * French defaults; each picker overrides its own placeholder.
+ * defaults so the French catalog translates them; each picker overrides its own placeholder.
  *
  * @type {Provider}
  */
