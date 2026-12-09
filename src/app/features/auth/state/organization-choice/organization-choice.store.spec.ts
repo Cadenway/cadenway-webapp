@@ -282,10 +282,42 @@ describe('OrganizationChoiceStore', () => {
     const store: OrganizationChoiceStore = await setup({});
 
     sessionStorage.setItem(LOGO_KEY, storedLostLogo(atelierNord, 'user-camille', NOW - 60_000));
-    store.restoreCreated('user-camille', { organization: lumen, logoLost: true });
+    store.restoreCreated('user-camille', {
+      organization: lumen,
+      accountId: 'user-camille',
+      logoLost: true,
+    });
 
     expect(store.recovery()).toEqual(lumen);
     expect(store.lostLogo()).toEqual({ organizationId: 'org-lumen', name: 'Lumen Cooperative' });
+  });
+
+  it('ignores a handover of another account and leaves its records for it', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+    const created: string = storedCreatedOrganization(lumen, 'user-camille', NOW - 60_000);
+    const logo: string = storedLostLogo(lumen, 'user-camille', NOW - 60_000);
+    sessionStorage.setItem(CREATED_KEY, created);
+    sessionStorage.setItem(LOGO_KEY, logo);
+
+    store.restoreCreated('user-noah', {
+      organization: lumen,
+      accountId: 'user-camille',
+      logoLost: true,
+    });
+
+    expect(store.recovery()).toBeNull();
+    expect(store.lostLogo()).toBeNull();
+    expect(sessionStorage.getItem(CREATED_KEY)).toBe(created);
+    expect(sessionStorage.getItem(LOGO_KEY)).toBe(logo);
+  });
+
+  it('ignores a handover while no session is confirmed', async () => {
+    const store: OrganizationChoiceStore = await setup({});
+
+    store.restoreCreated(null, { organization: lumen, accountId: 'user-camille', logoLost: true });
+
+    expect(store.recovery()).toBeNull();
+    expect(store.lostLogo()).toBeNull();
   });
 
   it('ignores the record of another account and forgets an expired one', async () => {

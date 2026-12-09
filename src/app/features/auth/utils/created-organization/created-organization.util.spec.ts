@@ -31,14 +31,27 @@ const studioNord: OrganizationChoice = {
 };
 
 describe('createdOrganizationOf', () => {
-  it('reads back the organization and the logo flag handed over in the navigation state', () => {
-    expect(createdOrganizationOf(createdOrganizationState(studioNord, true))).toEqual({
+  it('reads back the organization, its account and the logo flag handed over in the navigation state', () => {
+    expect(
+      createdOrganizationOf(createdOrganizationState(studioNord, 'user-camille', true)),
+    ).toEqual({
       organization: studioNord,
+      accountId: 'user-camille',
       logoLost: true,
     });
-    expect(createdOrganizationOf(createdOrganizationState(studioNord, false))?.logoLost).toBe(
-      false,
-    );
+    expect(
+      createdOrganizationOf(createdOrganizationState(studioNord, 'user-camille', false))?.logoLost,
+    ).toBe(false);
+  });
+
+  it('ignores a handover that does not name the account that created it', () => {
+    expect(createdOrganizationOf({ createdOrganization: studioNord })).toBeNull();
+    expect(
+      createdOrganizationOf({ createdOrganization: studioNord, createdAccountId: '' }),
+    ).toBeNull();
+    expect(
+      createdOrganizationOf({ createdOrganization: studioNord, createdAccountId: 7 }),
+    ).toBeNull();
   });
 
   it('ignores a missing or incomplete state', () => {
@@ -124,7 +137,7 @@ describe('withoutCreatedOrganization', () => {
     expect(
       withoutCreatedOrganization({
         navigationId: 4,
-        ...createdOrganizationState(studioNord, true),
+        ...createdOrganizationState(studioNord, 'user-camille', true),
       }),
     ).toEqual({ navigationId: 4 });
     expect(withoutCreatedOrganization(null)).toEqual({});

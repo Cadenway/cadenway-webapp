@@ -25,6 +25,18 @@ export const CREATED_ORGANIZATION_STATE: string = 'createdOrganization';
 export const CREATED_LOGO_LOST_STATE: string = 'createdLogoLost';
 
 /**
+ * Constant CREATED_ACCOUNT_STATE
+ *
+ * @description
+ * Key of the navigation state that names the account which created that organization. The chooser
+ * takes the handover only once the session it confirmed is that account: a handover without it is
+ * ignored.
+ *
+ * @type {string}
+ */
+export const CREATED_ACCOUNT_STATE: string = 'createdAccountId';
+
+/**
  * Constant CREATION_OUTCOME_STATE
  *
  * @description
@@ -67,6 +79,17 @@ export interface CreatedOrganizationRecovery {
   readonly organization: OrganizationChoice;
 
   /**
+   * Property accountId
+   *
+   * @description
+   * The account that created it, the only one the chooser shows it to.
+   *
+   * @type {string}
+   * @readonly
+   */
+  readonly accountId: string;
+
+  /**
    * Property logoLost
    *
    * @description
@@ -83,17 +106,24 @@ export interface CreatedOrganizationRecovery {
  * Function createdOrganizationState
  *
  * @description
- * The navigation state that hands a created organization to the chooser.
+ * The navigation state that hands a created organization to the chooser, bound to the account
+ * that created it.
  *
  * @param {OrganizationChoice} organization - The created organization.
+ * @param {string} accountId - The account that created it.
  * @param {boolean} logoLost - Whether a chosen logo was not uploaded.
  * @returns {Record<string, unknown>} The state to pass with the navigation.
  */
 export function createdOrganizationState(
   organization: OrganizationChoice,
+  accountId: string,
   logoLost: boolean,
 ): Record<string, unknown> {
-  return { [CREATED_ORGANIZATION_STATE]: organization, [CREATED_LOGO_LOST_STATE]: logoLost };
+  return {
+    [CREATED_ORGANIZATION_STATE]: organization,
+    [CREATED_ACCOUNT_STATE]: accountId,
+    [CREATED_LOGO_LOST_STATE]: logoLost,
+  };
 }
 
 /**
@@ -143,6 +173,7 @@ export function withoutCreatedOrganization(state: unknown): Record<string, unkno
     Object.entries(state).filter(
       ([key]: [string, unknown]): boolean =>
         key !== CREATED_ORGANIZATION_STATE &&
+        key !== CREATED_ACCOUNT_STATE &&
         key !== CREATED_LOGO_LOST_STATE &&
         key !== CREATION_OUTCOME_STATE,
     ),
@@ -153,9 +184,10 @@ export function withoutCreatedOrganization(state: unknown): Record<string, unkno
  * Function createdOrganizationOf
  *
  * @description
- * Reads the created organization from a navigation state, or null when the state holds none or
- * holds a value that is not a complete organization choice (history state comes back from the
- * browser and is checked like any other input). The deletion is never taken from the state.
+ * Reads the created organization from a navigation state, or null when the state holds none,
+ * holds a value that is not a complete organization choice or does not name the account that
+ * created it (history state comes back from the browser and is checked like any other input). The
+ * deletion is never taken from the state.
  *
  * @param {unknown} state - The navigation's `extras.state`.
  * @returns {CreatedOrganizationRecovery | null} The recovery, or null.
@@ -166,8 +198,9 @@ export function createdOrganizationOf(state: unknown): CreatedOrganizationRecove
   const organization: OrganizationChoice | null = organizationChoiceOf(
     entries[CREATED_ORGANIZATION_STATE],
   );
-  if (organization === null) return null;
-  return { organization, logoLost: entries[CREATED_LOGO_LOST_STATE] === true };
+  const accountId: unknown = entries[CREATED_ACCOUNT_STATE];
+  if (organization === null || typeof accountId !== 'string' || accountId === '') return null;
+  return { organization, accountId, logoLost: entries[CREATED_LOGO_LOST_STATE] === true };
 }
 
 /**

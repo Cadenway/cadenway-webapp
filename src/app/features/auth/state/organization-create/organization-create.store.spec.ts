@@ -1141,14 +1141,21 @@ describe('OrganizationCreateStore', () => {
       expect(storage().pendingCreations()).toEqual([]);
     });
 
-    it('resumes the pending entry of the account rather than creating a second organization', async () => {
+    it('hands back the pending entry of the account a submission reads, sending neither it nor the draft, then resumes it', async () => {
       const api: Fakes = fakes();
       const store: OrganizationCreateStore = setup(api);
       storage().keepPendingCreation(pendingEntry());
 
-      await expect(store.create({ ...draft, name: 'Studio Pivot' })).resolves.toMatchObject({
-        kind: 'opened',
+      await expect(store.create({ ...draft, name: 'Studio Pivot' })).resolves.toEqual({
+        kind: 'pending',
+        body,
       });
+      expect(api.creationContext).toHaveBeenCalledOnce();
+      expect(api.sendCreation).not.toHaveBeenCalled();
+      expect(storage().pendingCreations()).toEqual([pendingEntry()]);
+
+      await expect(store.resume()).resolves.toMatchObject({ kind: 'opened' });
+      expect(sentKeys(api)).toEqual([pendingEntry().key]);
       expect(api.sendCreation).toHaveBeenCalledWith(pendingEntry().key, body);
     });
 
@@ -1183,6 +1190,54 @@ describe('OrganizationCreateStore', () => {
 
       await expect(store.resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
       expect(api.sendCreation).toHaveBeenCalledOnce();
+    });
+
+    it('leaves an entry whose deadline passed to its account, without a word, when another account signed in meanwhile', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(refusal(503, 'upstream.unavailable', null, 600));
+      api.creationContext
+        .mockResolvedValueOnce(context())
+        .mockResolvedValue(context(true, 'user-hugo'));
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ submittedAt: NOW - 55 * 60 * 1000 }));
+
+      await expect(store.resume()).resolves.toEqual({ kind: 'held' });
+      expect(api.creationContext).toHaveBeenCalledTimes(2);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(
+        storage()
+          .pendingCreations()
+          .map((entry: PendingCreation) => [entry.accountId, entry.sendings]),
+      ).toEqual([['user-camille', 2]]);
+
+      api.creationContext.mockResolvedValue(context());
+      await expect(setup(api).resume()).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(storage().pendingCreations()).toEqual([]);
+    });
+
+    it('reads the session again, rather than end an entry whose deadline passed, while it cannot be read', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValue(refusal(503, 'upstream.unavailable', null, 600));
+      api.creationContext
+        .mockResolvedValueOnce(context())
+        .mockRejectedValueOnce(new HttpErrorResponse({ status: 503 }))
+        .mockResolvedValue(context());
+      const store: OrganizationCreateStore = setup(api);
+      storage().keepPendingCreation(pendingEntry({ submittedAt: NOW - 55 * 60 * 1000 }));
+
+      const result: Promise<CreationResult | null> = store.resume();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.pause()).toBe('retrying');
+      expect(storage().pendingCreations()).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(api.creationContext).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(result).resolves.toEqual({ kind: 'uncertain', reason: 'unknown' });
+      expect(api.creationContext).toHaveBeenCalledTimes(3);
+      expect(api.sendCreation).toHaveBeenCalledOnce();
+      expect(storage().pendingCreations()).toEqual([]);
     });
 
     it('sends nothing when its timer fires late, past the deadline', async () => {

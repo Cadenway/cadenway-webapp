@@ -298,11 +298,12 @@ interface AuthFlowStoreInstance {
    * Method setAccount
    *
    * @description
-   * Records the account of the session the guard confirmed.
+   * Records the account of the session the guard confirmed, or null when its read failed: an
+   * account confirmed by an earlier navigation is never taken for the current session.
    *
-   * @param {SignedInAccount} account - The account.
+   * @param {SignedInAccount | null} account - The account, or null.
    */
-  setAccount(account: SignedInAccount): void;
+  setAccount(account: SignedInAccount | null): void;
 
   /**
    * Method setReturnUrl
@@ -699,7 +700,7 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           setRememberMe(rememberMe: boolean): void {
             patchState(store, { rememberMe });
           },
-          setAccount(account: SignedInAccount): void {
+          setAccount(account: SignedInAccount | null): void {
             patchState(store, { account });
           },
           setReturnUrl(next: unknown): void {

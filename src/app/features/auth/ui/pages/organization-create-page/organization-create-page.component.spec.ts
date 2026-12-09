@@ -367,7 +367,11 @@ describe('OrganizationCreatePage', () => {
         '/organizations',
         {
           replaceUrl: true,
-          state: { createdOrganization: studioNord, createdLogoLost: withLogo },
+          state: {
+            createdOrganization: studioNord,
+            createdAccountId: 'user-camille',
+            createdLogoLost: withLogo,
+          },
         },
       );
       expect(JSON.parse(sessionStorage.getItem('cadenway-created-organization') ?? 'null')).toEqual(
@@ -646,6 +650,35 @@ describe('OrganizationCreatePage', () => {
     expect(host.textContent).toContain('ines.robert@ateliernord.fr');
     expect(resume).toHaveBeenCalledOnce();
     expect(create).not.toHaveBeenCalled();
+    expect(opened(navigate)[0]).toBe('/atelier-nord');
+  });
+
+  it('shows and resumes the pending creation a submission finds, instead of the draft, when the account was not known', async () => {
+    const resume: Mock = vi.fn(() =>
+      Promise.resolve({ kind: 'opened', destination: '/atelier-nord', logoFailed: false }),
+    );
+    const { host, fixture, navigate, create }: Awaited<ReturnType<typeof render>> = await render(
+      {
+        kind: 'pending',
+        body: {
+          name: 'Atelier Nord',
+          teamSize: '21-100',
+          primaryUse: 'other',
+          inviteEmails: ['ines.robert@ateliernord.fr'],
+        },
+      },
+      'Studio Nord',
+      false,
+      { resume },
+    );
+    await openInvitations(host, fixture);
+    await submit(host, fixture);
+    await fixture.whenStable();
+
+    expect(create).toHaveBeenCalledOnce();
+    expect(host.querySelector('h2')?.textContent.trim()).toBe('Invitations');
+    expect(host.textContent).toContain('ines.robert@ateliernord.fr');
+    expect(resume).toHaveBeenCalledOnce();
     expect(opened(navigate)[0]).toBe('/atelier-nord');
   });
 

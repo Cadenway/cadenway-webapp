@@ -89,6 +89,8 @@ export type CreationPause = 'retrying' | 'sign-in';
  * - `other-account`: created, but another account was signed in by the time the session would
  *   move to it; the session is left as it is, and the page keeps it for the chooser of its own
  *   account (`accountId`) without showing it to the signed-in one;
+ * - `pending`: the tab keeps a creation pending for the signed-in account, which a submission
+ *   never replaces; nothing was sent, and the page shows `body` again, then resumes it;
  * - `unsaved`: the tab's storage could not keep the pending creation, so nothing was sent;
  * - `refused`: nothing was created; the refusal is shown as a first answer;
  * - `uncertain`: automatic sending stopped and an organization may exist (`key-reused`) or the
@@ -96,7 +98,7 @@ export type CreationPause = 'retrying' | 'sign-in';
  * - `held`: another account is signed in; the creation stays pending for its own account;
  * - `stopped`: the page closed, or the session was signed out, before the creation ended.
  *
- * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly reason: 'key-reused' | 'unknown' } | { readonly kind: 'held' } | { readonly kind: 'stopped' }}
+ * @type {{ readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean } | { readonly kind: 'created-not-opened'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'other-account'; readonly created: OrganizationChoice; readonly accountId: string; readonly logoLost: boolean } | { readonly kind: 'pending'; readonly body: OrganizationCreationBody } | { readonly kind: 'unsaved' } | { readonly kind: 'refused'; readonly problem: AuthProblem } | { readonly kind: 'uncertain'; readonly reason: 'key-reused' | 'unknown' } | { readonly kind: 'held' } | { readonly kind: 'stopped' }}
  */
 export type CreationResult =
   | { readonly kind: 'opened'; readonly destination: string; readonly logoFailed: boolean }
@@ -112,6 +114,7 @@ export type CreationResult =
       readonly accountId: string;
       readonly logoLost: boolean;
     }
+  | { readonly kind: 'pending'; readonly body: OrganizationCreationBody }
   | { readonly kind: 'unsaved' }
   | { readonly kind: 'refused'; readonly problem: AuthProblem }
   | { readonly kind: 'uncertain'; readonly reason: 'key-reused' | 'unknown' }
@@ -489,8 +492,9 @@ interface OrganizationCreateStoreInstance {
    * Submits a creation: under the exclusive session lock, reads the session (`GET /v1/me`) for
    * its account and the proof of replay protection, writes a pending entry with a new UUIDv7 key
    * and the body, and sends it; then applies the contract's rules, each resend under the lock
-   * after a fresh read, until the outcome is known or can no longer be learnt. A pending entry of
-   * the same account is resumed instead of a second creation. Once created, the session
+   * after a fresh read, until the outcome is known or can no longer be learnt. When the read names
+   * an account the tab keeps a creation pending for, the draft is not sent: the result `pending`
+   * hands that creation's body to the page, which shows it and resumes it. Once created, the session
    * moves to the organization and the logo is uploaded under one exclusive session lock
    * (`OrganizationApi.enterCreated`); a failed upload does not undo the creation.
    *
@@ -728,6 +732,14 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             entry = current;
           } else {
             const pending: PendingCreation | undefined = ownEntry(context.accountId);
+            if (pending !== undefined && fresh !== null) {
+              // The page did not show this creation (its account was not known yet): sending it in
+              // place of the visible draft would create what the person does not see.
+              return {
+                kind: 'hold',
+                note: { kind: 'ended', result: { kind: 'pending', body: pending.body } },
+              };
+            }
             if (pending !== undefined) {
               entry = pending;
             } else if (fresh !== null) {
@@ -778,14 +790,17 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         ): Promise<CreationResult | null> => {
           let entry: PendingCreation | null = initial;
           let fresh: FreshCreation | null = submitted;
+          // When the session may be read again after a failed read.
+          let readAt: number = 0;
           for (;;) {
             if (runtime.signOut !== null) await runtime.signOut;
             if (halted()) return { kind: 'stopped' };
             if (entry !== null) {
-              if (exhausted(entry, Date.now())) {
-                return end(entry, { kind: 'uncertain', reason: 'unknown' });
-              }
-              const wait: number = entry.notBefore - Date.now();
+              // An exhausted entry is ended by the admission only, once the session read under the
+              // lock names its account: for another account it stays pending for its owner, and
+              // the signed-in one is not told about it.
+              const now: number = Date.now();
+              const wait: number = (exhausted(entry, now) ? readAt : entry.notBefore) - now;
               if (wait > 0) {
                 await sleep(wait, signal);
                 continue;
@@ -810,10 +825,9 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
               }
               const signedOut: boolean = authProblem(outcome.error).status === 401;
               patchState(store, { pause: signedOut ? 'sign-in' : 'retrying' });
-              entry = {
-                ...entry,
-                notBefore: Date.now() + (signedOut ? SIGN_IN_CHECK_MS : NO_ANSWER_DELAY_MS),
-              };
+              readAt = Date.now() + (signedOut ? SIGN_IN_CHECK_MS : NO_ANSWER_DELAY_MS);
+              // A later Retry-After stands: only the next read is scheduled.
+              entry = { ...entry, notBefore: Math.max(entry.notBefore, readAt) };
               storage.keepPendingCreation(entry);
               continue;
             }

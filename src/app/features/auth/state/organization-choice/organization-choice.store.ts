@@ -335,12 +335,13 @@ interface OrganizationChoiceStoreInstance {
    * Offers, as the `recovery`, an organization the person has just created whose session switch
    * failed, and as `lostLogo` one whose chosen logo could not be uploaded: what the navigation
    * from the creation hands over, else the records the tab keeps for the signed-in account
-   * (`AuthStorageService`), which survive a reload or a later visit. A record of another account is
-   * ignored; an expired or unreadable one is forgotten. The recovery stays until a successful
+   * (`AuthStorageService`), which survive a reload or a later visit. A handover or a record of
+   * another account, or any of them while no session is confirmed, is ignored and left for its
+   * owner; an expired or unreadable record is forgotten. The recovery stays until a successful
    * organizations read lists it; choosing it retries the switch's `404` like a joined one. It
    * never stands for the listed record.
    *
-   * @param {string | null} accountId - The signed-in account, or null when unknown.
+   * @param {string | null} accountId - The account of the session the guard confirmed, or null.
    * @param {CreatedOrganizationRecovery | null} handedOver - What the navigation handed over.
    */
   restoreCreated(accountId: string | null, handedOver: CreatedOrganizationRecovery | null): void;
@@ -552,11 +553,13 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
               store._storage.keepLostLogo(null);
             },
           );
+          const own: CreatedOrganizationRecovery | null =
+            accountId !== null && handedOver?.accountId === accountId ? handedOver : null;
           patchState(store, {
-            _created: handedOver?.organization ?? created,
+            _created: own?.organization ?? created,
             _lostLogo:
-              handedOver?.logoLost === true
-                ? { organizationId: handedOver.organization.id, name: handedOver.organization.name }
+              own?.logoLost === true
+                ? { organizationId: own.organization.id, name: own.organization.name }
                 : lostLogo,
           });
         },

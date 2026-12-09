@@ -723,7 +723,9 @@ export class OrganizationCreatePage {
    * account created but has not opened yet (a reload after the creation, before the session moved
    * to it), opens the chooser, which offers it, rather than a form that could create it again.
    * Otherwise shows again, on the last step, a creation the tab keeps pending for the signed-in
-   * account, then resumes it with its own key and body.
+   * account, then resumes it with its own key and body. When the session could not be read, a
+   * submission whose read then names an account with a pending creation shows and resumes that
+   * creation rather than sending the draft.
    *
    * @constructor
    */
@@ -742,25 +744,36 @@ export class OrganizationCreatePage {
       return;
     }
     const pending: OrganizationCreationBody | null = this.store.pendingBody(accountId);
-    if (pending !== null) {
-      this.model.set({
-        name: pending.name,
-        teamSize: pending.teamSize,
-        primaryUse: pending.primaryUse,
-      });
-      this.inviteEmails.set(pending.inviteEmails ?? []);
-      this.step.set(2);
-      afterNextRender(
-        (): void => {
-          void this.resume();
-        },
-        { injector: this.injector },
-      );
-    }
+    if (pending !== null) this.showPending(pending);
   }
   // #endregion
 
   // #region Methods
+  /**
+   * Method showPending
+   *
+   * @description
+   * Shows a creation the tab keeps pending on the last step, in place of any draft, then resumes
+   * it with its own key and body once rendered.
+   *
+   * @param {OrganizationCreationBody} body - The pending creation's body.
+   */
+  private showPending(body: OrganizationCreationBody): void {
+    this.model.set({
+      name: body.name,
+      teamSize: body.teamSize,
+      primaryUse: body.primaryUse,
+    });
+    this.inviteEmails.set(body.inviteEmails ?? []);
+    this.step.set(2);
+    afterNextRender(
+      (): void => {
+        void this.resume();
+      },
+      { injector: this.injector },
+    );
+  }
+
   /**
    * Method createdNotOpened
    *
@@ -1025,10 +1038,11 @@ export class OrganizationCreatePage {
    *
    * @description
    * Shows how a creation ended: opens the workspace, hands a created organization the session
-   * could not move to over to the chooser, keeps one created while another account signed in for
-   * its own account (the chooser shows it to that account only) and opens the chooser without a
-   * word about it, opens the chooser with a notice when the outcome is not known, or shows a
-   * refusal on its field or above the form.
+   * could not move to over to the chooser for its account, shows and resumes a creation the tab
+   * kept pending for the account instead of the draft, keeps one created while another account
+   * signed in for its own account (the chooser shows it to that account only) and opens the
+   * chooser without a word about it, opens the chooser with a notice when the outcome is not
+   * known, or shows a refusal on its field or above the form.
    *
    * @param {CreationResult} result - How the creation ended.
    * @param {FieldTree<CreateModel>} fields - The submitted form.
@@ -1063,7 +1077,7 @@ export class OrganizationCreatePage {
         );
         await this.open(
           '/organizations',
-          createdOrganizationState(result.created, result.logoLost),
+          createdOrganizationState(result.created, result.accountId, result.logoLost),
         );
         return undefined;
       }
@@ -1078,6 +1092,9 @@ export class OrganizationCreatePage {
         await this.open('/organizations');
         return undefined;
       }
+      case 'pending':
+        this.showPending(result.body);
+        return undefined;
       case 'unsaved':
         this.problem.set('storage');
         return undefined;

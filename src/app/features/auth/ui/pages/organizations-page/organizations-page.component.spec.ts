@@ -603,13 +603,18 @@ describe('OrganizationsPage', () => {
         undefined,
         undefined,
         undefined,
-        { createdOrganization: studioNord, createdLogoLost: false },
+        {
+          createdOrganization: studioNord,
+          createdAccountId: 'user-camille',
+          createdLogoLost: false,
+        },
       );
       fake.loading.set(false);
       await fixture.whenStable();
 
       expect(fake.store['restoreCreated']).toHaveBeenCalledWith('user-camille', {
         organization: studioNord,
+        accountId: 'user-camille',
         logoLost: false,
       });
       expect(TestBed.inject(Location).getState()).toEqual({ navigationId: 2 });
@@ -646,7 +651,7 @@ describe('OrganizationsPage', () => {
         undefined,
         undefined,
         deletions,
-        { createdOrganization: studioNord },
+        { createdOrganization: studioNord, createdAccountId: 'user-camille' },
       );
 
       const card: Element | null = host.querySelector('[data-testid="created-recovery"]');
@@ -671,7 +676,7 @@ describe('OrganizationsPage', () => {
         undefined,
         undefined,
         undefined,
-        { createdOrganization: studioNord },
+        { createdOrganization: studioNord, createdAccountId: 'user-camille' },
       );
 
       const card: HTMLButtonElement | null = recoveryButton(host);
@@ -697,7 +702,11 @@ describe('OrganizationsPage', () => {
         undefined,
         undefined,
         undefined,
-        { createdOrganization: studioNord, createdLogoLost: true },
+        {
+          createdOrganization: studioNord,
+          createdAccountId: 'user-camille',
+          createdLogoLost: true,
+        },
       );
 
       expect(host.querySelector('[data-testid="created-logo-lost"]')?.textContent).toContain(
@@ -736,7 +745,10 @@ describe('OrganizationsPage', () => {
       deletions['failed'] = signal(true);
       keep('user-camille', 60_000);
       const { host, fixture, navigate, answer }: ReturnType<typeof renderWithStore> =
-        renderWithStore(deletions, { createdOrganization: studioNord });
+        renderWithStore(deletions, {
+          createdOrganization: studioNord,
+          createdAccountId: 'user-camille',
+        });
       await new Promise<void>((resolve: () => void) => setTimeout(resolve));
       fixture.detectChanges();
       expect(recoveryButton(host)?.textContent).toContain('Studio Nord');
@@ -752,6 +764,20 @@ describe('OrganizationsPage', () => {
       ).toContain('Studio Nord');
       expect(host.querySelector('[data-testid="cancel-deletion-deletion-studio"]')).not.toBeNull();
       expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('does not show a handover of another account to the signed-in one', async () => {
+      const { host, fixture, answer }: ReturnType<typeof renderWithStore> = renderWithStore(
+        ownedDeletions(),
+        { createdOrganization: studioNord, createdAccountId: 'user-noah', createdLogoLost: true },
+      );
+      await answer([]);
+      fixture.detectChanges();
+
+      expect(recoveryButton(host)).toBeNull();
+      expect(host.querySelector('[data-testid="created-not-opened"]')).toBeNull();
+      expect(host.querySelector('[data-testid="created-logo-lost"]')).toBeNull();
+      expect(host.textContent).not.toContain('Studio Nord');
     });
 
     it('still offers it after a reload before it is listed, instead of the empty chooser', async () => {

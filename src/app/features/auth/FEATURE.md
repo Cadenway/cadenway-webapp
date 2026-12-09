@@ -180,11 +180,13 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   (`cadenway-created-organization`: the signed-in account's id, the creation time and the
   organization fields its chooser row needs) and, when a chosen logo could not be uploaded, a lost
   logo record (`cadenway-created-logo-lost`: account id, creation time, organization id and name;
-  never the file). It then opens `/organizations` with the organization and the logo flag in the
-  router navigation state, never in the address. The chooser takes what is handed over, else the
-  stored records when they belong to the signed-in account and are less than 24 hours old (another
-  account's records are ignored, expired or unreadable ones forgotten), so a reload or a later
-  visit still offers the organization. It rewrites the history entry without the navigation state
+  never the file). It then opens `/organizations` with the organization, the creating account's id
+  and the logo flag in the router navigation state, never in the address. The chooser takes what is
+  handed over only when `requireSession` confirmed, on that navigation, that the session is the
+  creating account, else the stored records when they belong to that confirmed account and are
+  less than 24 hours old (another account's handover and records are ignored and left for it,
+  expired or unreadable records forgotten; nothing is shown while the session read failed, since
+  the guard then records no account), so a reload or a later visit still offers the organization. It rewrites the history entry without the navigation state
   (back and forward cannot replay it).
 - The organization is a transient `OrganizationChoiceStore.recovery`, never merged into `joined`,
   shown with `auth.organizations.created-not-opened`: its card shows above the list, also above a
@@ -214,7 +216,9 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   organization switch of any tab runs between the read and the creation. The store sends only
   while the page is open, no sign-out of the page has started, the read names the entry's account
   and the 1-hour deadline has not passed, all checked after the read; it writes neither the proof
-  nor an entry otherwise. A submission gets a new UUIDv7 (`uuidV7`) as `Idempotency-Key`, and its
+  nor an entry otherwise. A submission whose read names an account the tab keeps a creation pending
+  for (the page could not read the account when it opened) sends neither the draft nor that
+  creation: the page shows the pending body on the last step instead of the draft and resumes it. A submission gets a new UUIDv7 (`uuidV7`) as `Idempotency-Key`, and its
   entry is written only then, right before its first sending. Every write of an entry before a
   sending is read back (`AuthStorageService.keepPendingCreation`): when the tab's storage cannot
   keep it (unavailable, full, refused), nothing is sent, since the contract keeps every pending
@@ -228,7 +232,9 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   sendings, whether replay protection was proven, the instant before which it is not sent again,
   the next fallback pause, whether a logo was chosen (never the file) and whether the key replaced
   one refused with `user.not-synchronized`. The visit of another account never deletes an entry,
-  even past its deadline: its own account gets the unknown outcome when it opens the page. The
+  even past its deadline: an entry is ended with the unknown outcome only once the read under the
+  lock names its own account (a failed read is retried, another account holds it unsent), so its
+  own account gets that outcome when it opens the page. The
   record stays bounded (`keptPendingCreations`): entries older than 24 hours, past any replay
   record of the server, are dropped, and at most five entries of other accounts are kept, the
   oldest going first. Once created, `OrganizationApi.enterCreated` reads `GET /v1/me` again under
