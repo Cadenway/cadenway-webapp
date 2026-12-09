@@ -132,6 +132,74 @@ describe('AuthStorageService', () => {
     ).toBe(false);
   });
 
+  it('moves the records the previous version kept under one key to the key of their account', () => {
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    const created: string = JSON.stringify({
+      accountId: 'user-camille',
+      createdAt: Date.now(),
+      organization: { id: 'org-atelier-nord' },
+    });
+    const logo: string = JSON.stringify({
+      accountId: 'user-noah',
+      createdAt: Date.now(),
+      organizationId: 'org-studio',
+      name: 'Studio',
+    });
+    sessionStorage.setItem('cadenway-created-organization', created);
+    sessionStorage.setItem('cadenway-created-logo-lost', logo);
+
+    expect(storage.createdOrganization('user-noah')).toBeNull();
+    expect(storage.createdOrganization('user-camille')).toBe(created);
+    expect(sessionStorage.getItem('cadenway-created-organization')).toBeNull();
+    expect(storage.lostLogo('user-noah')).toBe(logo);
+    expect(sessionStorage.getItem('cadenway-created-logo-lost')).toBeNull();
+
+    const newer: string = JSON.stringify({ accountId: 'user-camille', createdAt: Date.now() + 1 });
+    storage.keepCreatedOrganization('user-camille', newer);
+    sessionStorage.setItem('cadenway-created-organization', created);
+    expect(storage.createdOrganization('user-camille')).toBe(newer);
+    expect(sessionStorage.getItem('cadenway-created-organization')).toBeNull();
+  });
+
+  it('drops a record of the previous version that names no account, and keeps one whose move fails', () => {
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    sessionStorage.setItem('cadenway-created-logo-lost', JSON.stringify({ createdAt: 1 }));
+    expect(storage.lostLogo('user-camille')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-created-logo-lost')).toBeNull();
+
+    const created: string = JSON.stringify({ accountId: 'user-camille', createdAt: Date.now() });
+    sessionStorage.setItem('cadenway-created-organization', created);
+    refuse('cadenway-created-organization:user-camille');
+    expect(storage.createdOrganization('user-camille')).toBeNull();
+    expect(sessionStorage.getItem('cadenway-created-organization')).toBe(created);
+  });
+
+  it('settles a sent creation never proven honoured for the chooser, its unknown outcome first', () => {
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    storage.keepPendingCreation({ ...pending('user-camille', 2), protectedByReplay: false });
+    storage.keepPendingCreation(pending('user-noah', 1));
+
+    expect(storage.settleUnresolvedCreation('user-noah')).toBeNull();
+    expect(storage.settleUnresolvedCreation('user-camille')).toMatchObject({ outcome: 'unknown' });
+    expect(storage.pendingCreations().map((entry: PendingCreation) => entry.accountId)).toEqual([
+      'user-noah',
+    ]);
+    expect(storage.creationOutcomes('user-camille')).toHaveLength(1);
+  });
+
+  it('keeps the sent creation when its outcome cannot be recorded, and drops it once dismissed', () => {
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+    const entry: PendingCreation = { ...pending('user-camille', 2), protectedByReplay: false };
+    storage.keepPendingCreation(entry);
+    refuse('cadenway-creation-outcomes');
+
+    expect(storage.settleUnresolvedCreation('user-camille')).toMatchObject({ key: entry.key });
+    expect(storage.pendingCreations()).toEqual([entry]);
+
+    storage.forgetUnresolvedCreation(entry.key);
+    expect(storage.pendingCreations()).toEqual([]);
+  });
+
   describe('a sign-out', () => {
     it('records the creation of the signed-out account sent at least once as unknown before dropping it, and keeps its records', () => {
       const storage: AuthStorageService = TestBed.inject(AuthStorageService);

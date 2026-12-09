@@ -240,9 +240,9 @@ interface OrganizationChoiceStoreInstance {
    *
    * @description
    * The creations of the confirmed account whose outcome stays unresolved (`restoreCreated`),
-   * oldest first: each shown until the person dismisses it (`dismissCreationOutcome`). Once a
-   * successful organizations read lists an organization of its name, a creation that may or may
-   * not exist is resolved: its record is forgotten, and it stays on screen for this visit only.
+   * oldest first: each shown, across reloads, until the person dismisses it
+   * (`dismissCreationOutcome`). An organization of the same name in the list resolves nothing: it
+   * may be another one, or the duplicate.
    *
    * @type {Signal<readonly UnresolvedCreation[]>}
    * @readonly
@@ -622,6 +622,8 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
               store._storage.keepLostLogo(accountId, null);
             },
           );
+          const settled: UnresolvedCreation | null =
+            store._storage.settleUnresolvedCreation(accountId);
           const outcomes: UnresolvedCreation[] = store._storage
             .creationOutcomes(accountId)
             .map(({ key, name, outcome }: UnresolvedCreation): UnresolvedCreation => ({
@@ -630,11 +632,15 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
               name,
               outcome,
             }));
-          if (
-            handedOutcome?.accountId === accountId &&
-            !outcomes.some((stored: UnresolvedCreation) => stored.key === handedOutcome.key)
-          ) {
-            outcomes.push(handedOutcome);
+          // What the navigation hands over says most (a possible duplicate rather than the
+          // unknown outcome its kept entry ends with), so it stands for the record of its key.
+          for (const extra of [settled, handedOutcome]) {
+            if (extra?.accountId !== accountId) continue;
+            const index: number = outcomes.findIndex(
+              (stored: UnresolvedCreation) => stored.key === extra.key,
+            );
+            if (index < 0) outcomes.push(extra);
+            else if (extra === handedOutcome) outcomes[index] = extra;
           }
           const own: CreatedOrganizationRecovery | null =
             handedOver?.accountId === accountId ? handedOver : null;
@@ -654,7 +660,7 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
           patchState(store, { _lostLogo: null });
         },
         dismissCreationOutcome(key: string): void {
-          store._storage.forgetCreationOutcome(key);
+          store._storage.forgetUnresolvedCreation(key);
           patchState(store, (state: OrganizationChoiceState) => ({
             _outcomes: state._outcomes.filter((outcome: UnresolvedCreation) => outcome.key !== key),
           }));
@@ -670,14 +676,6 @@ function createOrganizationChoiceStore(): Type<OrganizationChoiceStoreInstance> 
             ) {
               patchState(store, { _created: null });
               store._storage.keepCreatedOrganization(accountId, null);
-            }
-            for (const outcome of store._outcomes()) {
-              if (
-                outcome.outcome !== 'duplicate' &&
-                listed.some((item: OrganizationChoice) => item.name === outcome.name)
-              ) {
-                store._storage.forgetCreationOutcome(outcome.key);
-              }
             }
           },
         ),

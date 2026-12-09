@@ -721,7 +721,7 @@ export class OrganizationCreatePage {
    * For each creation of the signed-in account whose outcome stays unresolved (an unanswered
    * creation ended unknown, a sign-out during it, or a possible duplicate), a warning above the form
    * that links to the chooser, so the person checks their organizations before creating it again.
-   * It stays until they dismiss it on the chooser or it resolves.
+   * It stays until they dismiss it on the chooser.
    *
    * @type {readonly { key: string; text: string }[]}
    * @readonly

@@ -125,12 +125,13 @@ const CREATION_PROOF_KEY: string = 'cadenway-organization-creation-proof';
  * the path to open once signed in. Both are cleared when the session opens or the person starts
  * over. It also keeps the organization created while the session could not move to it, until
  * the chooser lists it or it expires, a logo lost by a creation, until the person dismisses its
- * notice, and the creations whose outcome stays unresolved, until the person dismisses them or they
- * resolve. It keeps the keyed organization creations whose outcome is not known yet and the proof
+ * notice, and the creations whose outcome stays unresolved, until the person dismisses them. It
+ * keeps the keyed organization creations whose outcome is not known yet and the proof
  * of replay protection, until they resolve or their account signs out.
  * Every record of a creation belongs to one account and is read, written and forgotten for that
- * account only; a sign-out never drops a creation that may exist without recording it. Storage the
- * browser refuses leaves nothing behind.
+ * account only; a sign-out never drops a creation that may exist without recording it. Records the
+ * previous version kept under one key for every account move to their account's key when read.
+ * Storage the browser refuses leaves nothing behind.
  */
 @Service()
 export class AuthStorageService {
@@ -239,6 +240,7 @@ export class AuthStorageService {
    * @returns {string | null} The record, or null.
    */
   public createdOrganization(accountId: string): string | null {
+    this.migrateUnsuffixed(CREATED_ORGANIZATION_KEY);
     return this.get(accountKey(CREATED_ORGANIZATION_KEY, accountId));
   }
 
@@ -253,6 +255,7 @@ export class AuthStorageService {
    * @param {string | null} record - The record, or null to forget it.
    */
   public keepCreatedOrganization(accountId: string, record: string | null): void {
+    this.migrateUnsuffixed(CREATED_ORGANIZATION_KEY);
     this.keepForAccount(CREATED_ORGANIZATION_KEY, accountId, record);
   }
 
@@ -267,6 +270,7 @@ export class AuthStorageService {
    * @returns {string | null} The record, or null.
    */
   public lostLogo(accountId: string): string | null {
+    this.migrateUnsuffixed(LOST_LOGO_KEY);
     return this.get(accountKey(LOST_LOGO_KEY, accountId));
   }
 
@@ -280,6 +284,7 @@ export class AuthStorageService {
    * @param {string | null} record - The record, or null to forget it.
    */
   public keepLostLogo(accountId: string, record: string | null): void {
+    this.migrateUnsuffixed(LOST_LOGO_KEY);
     this.keepForAccount(LOST_LOGO_KEY, accountId, record);
   }
 
@@ -288,7 +293,7 @@ export class AuthStorageService {
    *
    * @description
    * The creations of an account whose outcome stays unresolved (see `readCreationOutcomes`), kept
-   * until the person dismisses them or they resolve, oldest first.
+   * until the person dismisses them (or the tab's bound drops the oldest), oldest first.
    *
    * @param {string} accountId - The account.
    * @returns {StoredCreationOutcome[]} Its records.
@@ -328,7 +333,7 @@ export class AuthStorageService {
    * Method forgetCreationOutcome
    *
    * @description
-   * Forgets the record of an unresolved creation once the person dismissed it or it resolved.
+   * Forgets the record of an unresolved creation once the person dismissed it.
    *
    * @param {string} key - The creation's key.
    */
@@ -449,6 +454,50 @@ export class AuthStorageService {
   }
 
   /**
+   * Method settleUnresolvedCreation
+   *
+   * @description
+   * Ends, for the confirmed account, its pending creation that was sent but whose key was never
+   * proven honoured: it is never sent again (the creation page would end it the same way without
+   * sending it), so its `unknown` outcome is recorded, read back, and only then the entry goes.
+   * When the record cannot be kept, the entry stays, and the unresolved creation is still returned,
+   * so the chooser warns about it this visit.
+   *
+   * @param {string} accountId - The confirmed account.
+   * @returns {UnresolvedCreation | null} The creation, or null when the account has none.
+   */
+  public settleUnresolvedCreation(accountId: string): UnresolvedCreation | null {
+    const own: PendingCreation | undefined = this.pendingCreations().find(
+      (entry: PendingCreation) =>
+        entry.accountId === accountId && entry.sendings > 0 && !entry.protectedByReplay,
+    );
+    if (own === undefined) return null;
+    if (this.settled(own)) this.forgetPendingCreation(own.key);
+    return { key: own.key, accountId, name: own.body.name, outcome: 'unknown' };
+  }
+
+  /**
+   * Method forgetUnresolvedCreation
+   *
+   * @description
+   * Forgets an unresolved creation once the person dismissed its notice: its outcome record and,
+   * when it could not be recorded, the sent and unproven pending entry it was read from.
+   *
+   * @param {string} key - The creation's key.
+   */
+  public forgetUnresolvedCreation(key: string): void {
+    this.forgetCreationOutcome(key);
+    if (
+      this.pendingCreations().some(
+        (entry: PendingCreation) =>
+          entry.key === key && entry.sendings > 0 && !entry.protectedByReplay,
+      )
+    ) {
+      this.forgetPendingCreation(key);
+    }
+  }
+
+  /**
    * Method settled
    *
    * @description
@@ -514,6 +563,32 @@ export class AuthStorageService {
       .forEach((stale: { readonly key: string }): void => {
         this.set(stale.key, null);
       });
+  }
+
+  /**
+   * Method migrateUnsuffixed
+   *
+   * @description
+   * Moves a record written by the previous version under the unsuffixed key of its kind
+   * (`cadenway-created-organization`, `cadenway-created-logo-lost`) to the per-account key its
+   * embedded `accountId` names, read back, then removes the old key; a record already kept for
+   * that account wins. A record without a valid account id or creation time is dropped. When the
+   * move cannot be kept, the old record stays for the next read.
+   *
+   * @param {string} prefix - The key of the kind, its per-account keys' prefix.
+   */
+  private migrateUnsuffixed(prefix: string): void {
+    const stored: string | null = this.get(prefix);
+    if (stored === null) return;
+    const accountId: string | null = recordAccount(stored);
+    if (accountId !== null && recordTime(stored) !== null) {
+      const own: string = accountKey(prefix, accountId);
+      if (this.get(own) === null) {
+        this.keepForAccount(prefix, accountId, stored);
+        if (this.get(own) !== stored) return;
+      }
+    }
+    this.set(prefix, null);
   }
 
   /**
@@ -589,6 +664,27 @@ export class AuthStorageService {
  */
 function accountKey(prefix: string, accountId: string): string {
   return `${prefix}:${accountId}`;
+}
+
+/**
+ * Function recordAccount
+ *
+ * @description
+ * The `accountId` of a stored record of a creation, or null when the record is unreadable or names
+ * no account.
+ *
+ * @param {string} stored - The stored record.
+ * @returns {string | null} The account id, or null.
+ */
+function recordAccount(stored: string): string | null {
+  try {
+    const value: unknown = JSON.parse(stored);
+    if (typeof value !== 'object' || value === null) return null;
+    const accountId: unknown = (value as Record<string, unknown>)['accountId'];
+    return typeof accountId === 'string' && accountId !== '' ? accountId : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

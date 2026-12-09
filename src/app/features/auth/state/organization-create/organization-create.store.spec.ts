@@ -1499,6 +1499,50 @@ describe('OrganizationCreateStore', () => {
       expect(storage().pendingCreations()).toEqual([]);
     });
 
+    it('keeps the entry, never proven honoured, of a possible duplicate whose warning cannot be recorded, so the next visit ends it unknown', async () => {
+      const api: Fakes = fakes();
+      api.sendCreation.mockResolvedValueOnce(NO_ANSWER).mockResolvedValueOnce(created(null));
+      const store: OrganizationCreateStore = setup(api);
+      const write: (key: string, value: string) => void =
+        Storage.prototype.setItem.bind(sessionStorage);
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+        (key: string, value: string): void => {
+          if (key === 'cadenway-creation-outcomes') {
+            throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+          }
+          write(key, value);
+        },
+      );
+
+      try {
+        const result: Promise<CreationResult> = store.create(draft);
+        await vi.advanceTimersByTimeAsync(2_000);
+        await expect(result).resolves.toMatchObject({
+          kind: 'opened',
+          destination: '/organizations',
+          unresolved: { outcome: 'duplicate' },
+        });
+      } finally {
+        vi.restoreAllMocks();
+      }
+      expect(api.enterCreated).toHaveBeenCalledOnce();
+      expect(
+        storage()
+          .pendingCreations()
+          .map((entry: PendingCreation) => [entry.key, entry.protectedByReplay]),
+      ).toEqual([[sentKeys(api)[0], false]]);
+
+      await expect(setup(api).resume()).resolves.toMatchObject({
+        kind: 'uncertain',
+        unresolved: { key: sentKeys(api)[0], outcome: 'unknown' },
+      });
+      expect(api.sendCreation).toHaveBeenCalledTimes(2);
+      expect(storage().pendingCreations()).toEqual([]);
+      expect(storage().creationOutcomes('user-camille')).toMatchObject([
+        { key: sentKeys(api)[0], outcome: 'unknown' },
+      ]);
+    });
+
     it('never resends a key the gateway did not honour when its organization cannot be recorded', async () => {
       const api: Fakes = fakes();
       api.sendCreation.mockResolvedValueOnce(NO_ANSWER).mockResolvedValueOnce(created(null));

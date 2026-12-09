@@ -65,7 +65,7 @@ export type CreationOutcome = 'key-reused' | 'unknown' | 'duplicate';
  * Interface UnresolvedCreation
  *
  * @description
- * A creation whose outcome the chooser tells its account about until it is dismissed or resolves.
+ * A creation whose outcome the chooser tells its account about until it is dismissed.
  */
 export interface UnresolvedCreation {
   // #region Properties
@@ -433,7 +433,7 @@ export function readStoredLostLogo(
  *
  * @description
  * How many unresolved creation records the tab keeps, every account together: the most recent
- * ones (by `createdAt`). A record is small and lasts until dismissed or resolved; this bound only
+ * ones (by `createdAt`). A record is small and lasts until dismissed; this bound only
  * keeps a tab shared by many accounts from growing without end.
  *
  * @type {number}

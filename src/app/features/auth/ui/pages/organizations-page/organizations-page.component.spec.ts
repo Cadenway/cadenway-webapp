@@ -944,13 +944,47 @@ describe('OrganizationsPage', () => {
       expect(sessionStorage.getItem(OUTCOME_KEY)).toContain('user-noah');
     });
 
-    it('forgets an unresolved creation once the list shows an organization of its name', async () => {
+    it('keeps warning about an unresolved creation, across reloads, when the list shows an organization of its name', async () => {
       keepOutcome('user-camille');
-      const { host, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
-      await answer([studioNord]);
+      const first: ReturnType<typeof renderWithStore> = renderWithStore();
+      await first.answer([studioNord]);
 
-      expect(host.querySelector('[data-testid="creation-outcome"]')).not.toBeNull();
-      expect(sessionStorage.getItem(OUTCOME_KEY)).toBeNull();
+      expect(first.host.querySelector('[data-testid="creation-outcome"]')).not.toBeNull();
+      expect(sessionStorage.getItem(OUTCOME_KEY)).not.toBeNull();
+      first.fixture.destroy();
+
+      TestBed.resetTestingModule();
+      const again: ReturnType<typeof renderWithStore> = renderWithStore();
+      await again.answer([studioNord]);
+      expect(again.host.querySelector('[data-testid="creation-outcome"]')).not.toBeNull();
+    });
+
+    it('warns about a creation sent but never proven honoured that the tab still keeps, and forgets it once dismissed', async () => {
+      const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+      storage.keepPendingCreation({
+        key: '019afb2c-4d1e-7a3b-8c5d-6e7f8a9b0c1d',
+        body: { name: 'Studio Nord', teamSize: '6-20', primaryUse: 'other' },
+        submittedAt: Date.now() - 60_000,
+        accountId: 'user-camille',
+        sendings: 2,
+        protectedByReplay: false,
+        notBefore: 0,
+        fallbackPauseMs: null,
+        withLogo: false,
+        renewed: false,
+      });
+      TestBed.resetTestingModule();
+
+      const { host, fixture, answer }: ReturnType<typeof renderWithStore> = renderWithStore();
+      await answer([studioNord]);
+      const notice: HTMLElement | null = host.querySelector('[data-testid="creation-outcome"]');
+
+      expect(notice?.textContent).toContain('The organization may or may not have been created.');
+      expect(storage.pendingCreations()).toEqual([]);
+      expect(storage.creationOutcomes('user-camille')).toHaveLength(1);
+      notice?.querySelector('button')?.click();
+      await fixture.whenStable();
+      expect(storage.creationOutcomes('user-camille')).toEqual([]);
     });
 
     it('ignores and forgets an expired recovery', async () => {

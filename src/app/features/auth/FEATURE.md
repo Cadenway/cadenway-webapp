@@ -180,7 +180,10 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   (`cadenway-created-organization:<accountId>`, one per account: the signed-in account's id, the creation time and the
   organization fields its chooser row needs) and, when a chosen logo could not be uploaded, a lost
   logo record (`cadenway-created-logo-lost:<accountId>`: account id, creation time, organization id and name;
-  never the file). It then opens `/organizations` with the organization, the creating account's id
+  never the file). Records the previous version kept under the unsuffixed keys
+  (`cadenway-created-organization`, `cadenway-created-logo-lost`) move, when first read, to the key
+  of the account they name (read back; a record already kept for that account wins), and one naming
+  no account is dropped. It then opens `/organizations` with the organization, the creating account's id
   and the logo flag in the router navigation state, never in the address. The chooser takes what is
   handed over only when `requireSession` confirmed, on that navigation, that the session is the
   creating account, else the stored records when they belong to that confirmed account and are
@@ -300,9 +303,15 @@ organization`. `Organisations.dc.html` draws no empty chooser: this state reuses
   `auth.organizations.creation-duplicate`. The outcome is handed over in the navigation state with
   its account and key, and the chooser shows each, as a dismissible alert above the list, only for the
   account `requireSession` confirmed, from the handover or else from that account's record, so a
-  reload or a later visit still shows it; another account never sees it. It is forgotten when the
-  person dismisses it, and, for `key-reused` and `unknown`, once an organizations read lists an
-  organization of that name (the alert stays for that visit). It does not expire.
+  reload or a later visit still shows it; another account never sees it. It is forgotten only when
+  the person dismisses it (or the tab's bound drops the oldest record): an organization of the same
+  name in the list resolves nothing, since it may be another one or the duplicate. It does not
+  expire. When the `duplicate` record cannot be kept, the entry, never proven honoured, stays even
+  once the session moved to the organization; the chooser
+  (`AuthStorageService.settleUnresolvedCreation`) and the creation page both end such an entry of
+  the confirmed account with the `unknown` outcome, recorded and read back before the entry goes,
+  without sending it again; when that record cannot be kept either, the chooser still warns from the
+  entry, and its dismissal drops the entry.
   `422 idempotency.key-expired` and `429 organization.keyed-creation-limit-reached` on the first
   sending show `auth.organization-create.clock-wrong` and `auth.organization-create.creation-limit`.
   Temporary conditions keep the entry and resend the same key and stored body, never a body

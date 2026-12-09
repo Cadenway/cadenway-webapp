@@ -658,7 +658,7 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
         };
 
         // Records, for the entry's account, why its outcome stays unresolved, so that the chooser
-        // tells that account across a reload until it is dismissed or resolves. Returns whether
+        // tells that account across a reload until it is dismissed. Returns whether
         // the tab's storage holds the record.
         const recordUnresolved: (unresolved: UnresolvedCreation) => boolean = (
           unresolved: UnresolvedCreation,
@@ -720,9 +720,9 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
             entry.accountId,
             entry.withLogo ? storedLostLogo(organization, entry.accountId, now) : null,
           );
+          const duplicateRecorded: boolean = unresolved === null || recordUnresolved(unresolved);
           const recorded: boolean =
-            storage.createdOrganization(entry.accountId) === record &&
-            (unresolved === null || recordUnresolved(unresolved));
+            storage.createdOrganization(entry.accountId) === record && duplicateRecorded;
           if (recorded) storage.forgetPendingCreation(entry.key);
           else {
             storage.keepPendingCreation({
@@ -747,7 +747,10 @@ function createOrganizationCreateStore(): Type<OrganizationCreateStoreInstance> 
                 logoLost: entry.withLogo,
               };
             }
-            storage.forgetPendingCreation(entry.key);
+            // A possible duplicate whose warning the tab could not keep leaves its entry, never
+            // proven honoured: the next visit ends it with the unknown outcome, durable then,
+            // without sending it again.
+            if (duplicateRecorded) storage.forgetPendingCreation(entry.key);
             if (logo !== null && !entered.logoFailed) storage.keepLostLogo(entry.accountId, null);
             return {
               kind: 'opened',
