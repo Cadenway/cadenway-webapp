@@ -102,7 +102,8 @@ suite and the focused test procedure for both assistants.
 Use the `git-and-commits.md` rule for work off `main`, branch names and Conventional
 Commits. Validate a branch name with `git check-ref-format --branch <name>`. Target `main` with
 reviewed PRs and squash-merge after green CI. release-please opens the release PR. CI publishes
-the image and the deploy workflow writes its version into cadenway-ops. Stage only task files
+the image; a release deploys nothing. The deploy workflow, run by hand with a released version
+and an environment, writes that version into cadenway-ops; an older version rolls back. Stage only task files
 and preserve existing changes.
 
 ## Hard limits (never without the user's explicit request in this conversation)

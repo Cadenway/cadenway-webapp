@@ -121,13 +121,13 @@ a BuildKit secret with `docker build --secret id=npmrc,src=/path/to/user/.npmrc 
   agent name as a prefix. Validate with `git check-ref-format --branch <name>`.
 - Commits and PR titles follow Conventional Commits: `type(scope): subject`, English, imperative,
   lowercase subject, no trailing period, at most 100 characters; `!` only for a breaking change.
-- Pull requests target `main` and are squash-merged after review and green CI. release-please opens the release pull request; its merge tags, publishes the image and lets the deploy workflow write the version into cadenway-ops.
+- Pull requests target `main` and are squash-merged after review and green CI. release-please opens the release pull request; its merge tags and publishes the image, and deploys nothing. To deploy, run the deploy workflow by hand with a released version and an environment (staging, or production after approval); it writes that version into cadenway-ops. Run it with an older version to roll back.
 - Stage only the files of your task; preserve other people's changes in the working tree.
 - **Webapp floor of the website.** The website needs a minimum webapp in its environment: its sign-in
   links open `<app>/<locale>/login`, routes of webapp 0.2.0 and later. It declares the floor in its
   own `deploy/compose.yaml` with a line `# cadenway.requires-webapp: 0.2.0`, and its deploy workflow
   copies the file into cadenway-ops as `environments/<env>/services/website.yaml`. Before writing
-  `WEBAPP_VERSION`, the deploy workflow (release, or a manual rollback) runs
+  `WEBAPP_VERSION`, the deploy workflow (a deploy or a rollback) runs
   `.github/workflows/deploy-website-gate.mjs` on the snapshot of cadenway-ops it is about to commit,
   after each fetch of the retry loop, and refuses a version below the floor of the website copied
   there. No website file or no such line means no requirement. The script is dependency-free, takes
