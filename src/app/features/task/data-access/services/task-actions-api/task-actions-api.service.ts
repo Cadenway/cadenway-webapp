@@ -11,6 +11,8 @@ import {
 } from '@cadenway/api-client';
 import { firstValueFrom } from 'rxjs';
 
+import { LocaleService } from '@core/locale';
+
 import type {
   TaskBulkAction,
   TaskBulkEntry,
@@ -54,12 +56,13 @@ export function isUncertainFailure(error: unknown): boolean {
  *
  * @description
  * The `action` member of `executeBulkTaskAction`; a cancellation note is sent only with
- * `cancelled`, blank as null.
+ * `cancelled`, blank as null, and a copy carries the language of its name suffix.
  *
  * @param {TaskBulkAction} action - The action.
+ * @param {string} language - BCP 47 tag of the build, for the suffix of a copy's name.
  * @returns {BulkTaskActionValue} The gateway action.
  */
-function toBulkActionValue(action: TaskBulkAction): BulkTaskActionValue {
+function toBulkActionValue(action: TaskBulkAction, language: string): BulkTaskActionValue {
   if (action.type === 'status') {
     return action.status === 'cancelled'
       ? {
@@ -70,6 +73,7 @@ function toBulkActionValue(action: TaskBulkAction): BulkTaskActionValue {
         }
       : { type: 'status', status: action.status };
   }
+  if (action.type === 'duplicate') return { type: 'duplicate', language };
   return action;
 }
 
@@ -81,11 +85,13 @@ function toBulkActionValue(action: TaskBulkAction): BulkTaskActionValue {
  *
  * @param {readonly TaskBulkSelection[]} selection - Tasks of the chunk, 1 to 50.
  * @param {TaskBulkAction} action - The action.
+ * @param {string} language - BCP 47 tag of the build, for the suffix of a copy's name.
  * @returns {BulkTaskAction} The gateway body.
  */
 export function toBulkTaskAction(
   selection: readonly TaskBulkSelection[],
   action: TaskBulkAction,
+  language: string,
 ): BulkTaskAction {
   return {
     selection: selection.map((item: TaskBulkSelection) =>
@@ -93,7 +99,7 @@ export function toBulkTaskAction(
         ? { taskKey: item.taskKey }
         : { taskKey: item.taskKey, version: item.version },
     ),
-    action: toBulkActionValue(action),
+    action: toBulkActionValue(action, language),
   };
 }
 
@@ -159,6 +165,18 @@ export class TaskActionsApi {
    * @readonly
    */
   private readonly trash: TrashService = inject(TrashService);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * The locale of this build (`en`, or `fr` under `/fr/`), sent as the language of a copy's
+   * name suffix.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
   // #endregion
 
   // #region Methods
@@ -286,7 +304,7 @@ export class TaskActionsApi {
     idempotencyKey: string,
   ): Promise<BulkTaskResult> {
     return firstValueFrom(
-      this.tasks.executeBulkTaskAction(toBulkTaskAction(chunk, action), {
+      this.tasks.executeBulkTaskAction(toBulkTaskAction(chunk, action, this.locale.current), {
         headers: { 'Idempotency-Key': idempotencyKey },
       }),
     );

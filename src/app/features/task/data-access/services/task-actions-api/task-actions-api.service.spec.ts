@@ -5,7 +5,7 @@ import {
   type TestRequest,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type {
   TaskBulkOutcome,
@@ -45,6 +45,10 @@ describe('TaskActionsApi', () => {
     });
     http = TestBed.inject(HttpTestingController);
     api = TestBed.inject(TaskActionsApi);
+  });
+
+  afterEach(() => {
+    $localize.locale = 'en';
   });
 
   it('returns the versions and trash entries of the applied tasks', async () => {
@@ -185,6 +189,33 @@ describe('TaskActionsApi', () => {
     expect(result.failed).toHaveLength(50);
     expect(result.done.map((entry) => entry.taskKey)).toEqual(['CAD-50']);
   });
+
+  it.each(['en', 'fr'] as const)(
+    'sends a copy with the language of the %s build for the suffix of its name',
+    async (locale: 'en' | 'fr') => {
+      $localize.locale = locale;
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [provideHttpClient(), provideHttpClientTesting()],
+      });
+      const controller: HttpTestingController = TestBed.inject(HttpTestingController);
+      const outcome: Promise<TaskBulkOutcome> = TestBed.inject(TaskActionsApi).bulk(
+        [{ taskKey: 'CAD-482', version: 3 }],
+        { type: 'duplicate' },
+        () => true,
+      );
+      const request: TestRequest = controller.expectOne(BULK_URL);
+
+      expect(request.request.body).toEqual({
+        selection: [{ taskKey: 'CAD-482', version: 3 }],
+        action: { type: 'duplicate', language: locale },
+      });
+      request.flush({ results: [{ taskKey: 'CAD-482', newTaskKey: 'CAD-483' }], affectedCount: 1 });
+      await expect(outcome).resolves.toMatchObject({
+        done: [{ taskKey: 'CAD-482', newTaskKey: 'CAD-483' }],
+      });
+    },
+  );
 
   it('sends nothing once the caller is no longer current', async () => {
     await expect(

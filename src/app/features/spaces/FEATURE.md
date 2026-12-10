@@ -1058,7 +1058,9 @@ text file to the browser's download through a temporary object URL (false when t
   `listSubtasks`, `updateTask` with `If-Match` for the task views' single-field writes) and
   `TaskQueriesService` (`queryListTasks` for the rows, the flat reads with an optional
   `dueFrom`/`dueTo` window and the milestone count, `countTaskGroups` for the groups). Every rows
-  read bypasses the HTTP cache.
+  read bypasses the HTTP cache. `duplicateList`, `duplicateSavedView` and `exportListTasks` send the
+  build's locale (`LocaleService.current`) as `language`: the copy suffix and the CSV headers and
+  labels follow it.
 - Task (`@features/task`): `TaskSummary`, `TaskStatusChangesStore`, `TaskActionsApi` and the
   `TaskBulk*` models (the rows' writes), the status words, hints and categories,
   `TaskCreate`, `TaskDetailOpener` (`open`, `closed`, `changed`), `cw-task-title-cell`,

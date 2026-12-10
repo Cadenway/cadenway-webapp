@@ -21,6 +21,7 @@ import {
 import { defer, finalize, firstValueFrom, type Observable, share, tap } from 'rxjs';
 
 import { OrganizationPin, OrganizationSwitchPendingError } from '@core/api';
+import { LocaleService } from '@core/locale';
 
 import type { BulkAction, BulkSelection } from '../../../models/bulk-action/bulk-action.interface';
 import type { ListMember, ListMembers } from '../../../models/list-member/list-member.interface';
@@ -243,6 +244,18 @@ export class ListsApi {
    * @readonly
    */
   private readonly queries: TaskQueriesService = inject(TaskQueriesService);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * The locale of this build (`en`, or `fr` under `/fr/`), sent as the language of a copy's
+   * name suffix and of the CSV headers and labels.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
   // #endregion
 
   // #region Methods
@@ -486,14 +499,19 @@ export class ListsApi {
    * Method duplicate
    *
    * @description
-   * Copies a list with every live task (`Duplicate with the tasks`).
+   * Copies a list with every live task (`Duplicate with the tasks`), its name suffixed in the
+   * language of this build.
    *
    * @param {TaskList} list - The list as shown.
    * @returns {Promise<{ list: TaskList; taskCount: number }>} The copy and its task count.
    */
   public async duplicate(list: TaskList): Promise<{ list: TaskList; taskCount: number }> {
     const copy: ListDuplication = await firstValueFrom(
-      this.lists.duplicateList(list.id, {}, { headers: ifMatch(list.version) }),
+      this.lists.duplicateList(
+        list.id,
+        { language: this.locale.current },
+        { headers: ifMatch(list.version) },
+      ),
     );
     return { list: toTaskList(copy.list), taskCount: copy.taskCount };
   }
@@ -503,7 +521,7 @@ export class ListsApi {
    *
    * @description
    * Downloads the tasks the view shows as CSV, with the gateway's file name, in the sheet's
-   * own order when it has one.
+   * own order when it has one, with its headers and labels in the language of this build.
    *
    * @param {TaskList} list - The list.
    * @param {ListTaskQuery} query - The view's task query.
@@ -516,9 +534,13 @@ export class ListsApi {
     sheetSort: SheetExportSort | null = null,
   ): Promise<ListExport> {
     const response: HttpResponse<string> = await firstValueFrom(
-      this.lists.exportListTasks(list.id, toExportParams(query, sheetSort), {
-        observe: 'response',
-      }),
+      this.lists.exportListTasks(
+        list.id,
+        { ...toExportParams(query, sheetSort), language: this.locale.current },
+        {
+          observe: 'response',
+        },
+      ),
     );
     return {
       fileName:
@@ -676,14 +698,16 @@ export class ListsApi {
    * Method duplicateSavedView
    *
    * @description
-   * Copies a saved view after its source.
+   * Copies a saved view after its source, its name suffixed in the language of this build.
    *
    * @param {SavedView} view - The view.
    * @returns {Promise<SavedView>} The copy.
    */
   public async duplicateSavedView(view: SavedView): Promise<SavedView> {
     return toSavedView(
-      await firstValueFrom(this.lists.duplicateSavedView(view.listId, view.id, {})),
+      await firstValueFrom(
+        this.lists.duplicateSavedView(view.listId, view.id, { language: this.locale.current }),
+      ),
     );
   }
 

@@ -12,7 +12,7 @@ import {
   type TaskList,
 } from '@cadenway/api-client';
 import { Observable, of, Subject, throwError } from 'rxjs';
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { OrganizationPin, OrganizationSwitchPendingError } from '@core/api';
 import { AccessDeniedRouteError } from '@shared/route-errors';
@@ -282,6 +282,53 @@ describe('ListsApi', () => {
     expect((await api.unarchive('l-bugs')).id).toBe('l-bugs');
   });
 
+  it('sends the build language with a list copy, a view copy and the CSV export', async () => {
+    const list: Awaited<ReturnType<ListsApi['list']>> = await api.list('l-bugs');
+    const view: SavedView = await api.createSavedView('l-bugs', {
+      name: 'By person',
+      icon: null,
+      layout: 'list',
+      config: DEFAULT_VIEW_CONFIG,
+    });
+    const created: unknown = lists['createSavedView'].mock.calls[0]?.[1];
+    lists['duplicateSavedView'].mockReturnValueOnce(
+      of({
+        id: 'sv-2',
+        listId: 'l-bugs',
+        createdAt: '',
+        updatedAt: '',
+        version: 1,
+        ...(created as Record<string, unknown>),
+      }),
+    );
+
+    await api.duplicate(list);
+    await api.duplicateSavedView(view);
+    await api.exportCsv(
+      list,
+      { level: 'roots', sort: 'manual' },
+      { column: 'people', direction: 'asc' },
+    );
+
+    expect(lists['duplicateList']).toHaveBeenCalledWith(
+      'l-bugs',
+      { language: 'en' },
+      { headers: { 'If-Match': '"2"' } },
+    );
+    expect(lists['duplicateSavedView']).toHaveBeenCalledWith('l-bugs', 'sv-1', { language: 'en' });
+    expect(lists['exportListTasks']).toHaveBeenCalledWith(
+      'l-bugs',
+      {
+        sheetSortColumn: 'people',
+        sheetSortDirection: 'asc',
+        level: 'roots',
+        sort: 'manual',
+        language: 'en',
+      },
+      { observe: 'response' },
+    );
+  });
+
   it('creates a sprint with its dates in a space', async () => {
     const sprint: ListSprint = { startDate: '2026-11-18', endDate: '2026-12-01', goal: null };
     const created: Awaited<ReturnType<ListsApi['create']>> = await api.create(
@@ -414,5 +461,49 @@ describe('ListsApi', () => {
     });
     expect(restored.id).toBe('sv-1');
     expect(restored.config.presentation.hiddenSheetColumns).toEqual(['client']);
+  });
+});
+
+describe('ListsApi in the French build', () => {
+  afterEach(() => {
+    $localize.locale = 'en';
+  });
+
+  it('asks for the copy suffix and the CSV export in French', async () => {
+    $localize.locale = 'fr';
+    const lists: Record<string, Mock> = {
+      duplicateList: vi.fn(() => of({ list: { ...bugs, id: 'l-copy' }, taskCount: 3 })),
+      exportListTasks: vi.fn(() => of(new HttpResponse({ body: '' }))),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ListsService, useValue: lists },
+        { provide: TasksService, useValue: {} },
+        { provide: MembersService, useValue: {} },
+        { provide: ArchivesService, useValue: {} },
+        { provide: AccessService, useValue: {} },
+        { provide: TaskQueriesService, useValue: {} },
+      ],
+    });
+    const api: ListsApi = TestBed.inject(ListsApi);
+    const list: Parameters<ListsApi['duplicate']>[0] = {
+      id: 'l-bugs',
+      name: 'Bugs',
+      version: 2,
+    } as Parameters<ListsApi['duplicate']>[0];
+
+    await api.duplicate(list);
+    await api.exportCsv(list, { level: 'roots', sort: 'manual' });
+
+    expect(lists['duplicateList']).toHaveBeenCalledWith(
+      'l-bugs',
+      { language: 'fr' },
+      { headers: { 'If-Match': '"2"' } },
+    );
+    expect(lists['exportListTasks']).toHaveBeenCalledWith(
+      'l-bugs',
+      { level: 'roots', sort: 'manual', language: 'fr' },
+      { observe: 'response' },
+    );
   });
 });
