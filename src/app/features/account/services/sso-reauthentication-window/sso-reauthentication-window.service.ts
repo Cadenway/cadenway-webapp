@@ -68,6 +68,42 @@ const ATTEMPT_MAX_AGE: number = 600;
 const ATTEMPT_PATTERN: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 /**
+ * Constant SEQUENCE_COOKIE
+ *
+ * @description
+ * The cookie keeping the last `attemptSequence` a start of this browser sent, shared by every tab,
+ * so that the next one is higher even when the clock went back meanwhile. Unlike the attempt
+ * cookie it outlives the attempt: identity-service compares a start with every flow of the session
+ * it still keeps. It is no secret, and it is never needed in a request.
+ *
+ * @type {string}
+ */
+const SEQUENCE_COOKIE: string = 'cw_sso_reauth_sequence';
+
+/**
+ * Constant SEQUENCE_MAX_AGE
+ *
+ * @description
+ * How long the sequence cookie lives, in seconds: the longest identity-service keeps a flow it
+ * orders starts against (its 10 minutes, the 2 minutes to complete a late callback and the 2
+ * minutes of its receipt), with a minute of margin. Once it expires, the clock alone orders the
+ * starts, and no flow it could be compared with is kept.
+ *
+ * @type {number}
+ */
+const SEQUENCE_MAX_AGE: number = 900;
+
+/**
+ * Constant SEQUENCE_PATTERN
+ *
+ * @description
+ * The shape of a stored `attemptSequence`: a positive integer of at most 16 digits.
+ *
+ * @type {RegExp}
+ */
+const SEQUENCE_PATTERN: RegExp = /^[1-9]\d{0,15}$/u;
+
+/**
  * Constant POPUP_FEATURES
  *
  * @description
@@ -126,11 +162,14 @@ export interface SsoReauthenticationPopup {
    *
    * @description
    * Makes this attempt the latest one, just before its start is sent: writes its id in the
-   * attempt cookie, announces it on the channel and listens there until `close`.
+   * attempt cookie, announces it on the channel, listens there until `close`, and takes the
+   * `attemptSequence` its start sends (see `nextSequence`). It must run under Auth's exclusive
+   * session lock, which makes reading and writing the sequence cookie atomic across tabs.
    *
    * @param {SsoReauthenticationPopupListener} listener - What to call.
+   * @returns {number} The `attemptSequence` of this start.
    */
-  begin(listener: SsoReauthenticationPopupListener): void;
+  begin(listener: SsoReauthenticationPopupListener): number;
 
   /**
    * Method navigate
@@ -197,6 +236,44 @@ function writeAttempt(document: Document, value: string): void {
   } catch {
     // Without cookies no return is heard; the expiry or Cancel ends the wait.
   }
+}
+
+/**
+ * Function nextSequence
+ *
+ * @description
+ * Takes the `attemptSequence` of a new start: the current time in milliseconds since the epoch,
+ * raised above the last value this browser sent when the clock went back since, and writes it in
+ * the sequence cookie. identity-service refuses a start lower than a flow of the session it still
+ * keeps, so a start that reaches it late, after a newer one, cannot replace that newer flow. Only
+ * the order counts; without cookies the clock alone orders the starts.
+ *
+ * @param {Document} document - The document whose cookies to read and write.
+ * @returns {number} The sequence, higher than the last one this browser sent.
+ */
+function nextSequence(document: Document): number {
+  let cookies: string = '';
+  try {
+    cookies = document.cookie;
+  } catch {
+    // Blocked cookies: the clock alone orders the starts.
+  }
+  const prefix: string = `${SEQUENCE_COOKIE}=`;
+  const stored: string | undefined = cookies
+    .split(';')
+    .map((part: string): string => part.trim())
+    .find((part: string): boolean => part.startsWith(prefix))
+    ?.slice(prefix.length);
+  const last: number = stored !== undefined && SEQUENCE_PATTERN.test(stored) ? Number(stored) : 0;
+  const now: number = Date.now();
+  const sequence: number = last >= now && last < Number.MAX_SAFE_INTEGER ? last + 1 : now;
+  const secure: string = document.location.protocol === 'https:' ? '; Secure' : '';
+  try {
+    document.cookie = `${SEQUENCE_COOKIE}=${String(sequence)}; Path=/; Max-Age=${String(SEQUENCE_MAX_AGE)}; SameSite=Lax${secure}`;
+  } catch {
+    // Without cookies the next start relies on the clock alone.
+  }
+  return sequence;
 }
 
 /**
@@ -295,11 +372,13 @@ class BrowserPopup implements SsoReauthenticationPopup {
    *
    * @description
    * Writes the attempt cookie, announces the attempt and listens for its return, from this origin
-   * only; a start announced with another id supersedes it.
+   * only; a start announced with another id supersedes it. Takes the `attemptSequence` of its
+   * start.
    *
    * @param {SsoReauthenticationPopupListener} listener - What to call.
+   * @returns {number} The `attemptSequence` of this start.
    */
-  public begin(listener: SsoReauthenticationPopupListener): void {
+  public begin(listener: SsoReauthenticationPopupListener): number {
     this.channel?.close();
     writeAttempt(this.document, this.attempt);
     const origin: string = this.document.location.origin;
@@ -314,6 +393,7 @@ class BrowserPopup implements SsoReauthenticationPopup {
     };
     channel.postMessage({ type: STARTED_TYPE, attempt: this.attempt });
     this.channel = channel;
+    return nextSequence(this.document);
   }
 
   /**
@@ -360,6 +440,9 @@ class BrowserPopup implements SsoReauthenticationPopup {
  * locale-less `/auth/reauthentication/continue`. Each attempt has a random id, written to the
  * `cw_sso_reauth_attempt` cookie when it starts and announced on a same-origin `BroadcastChannel`,
  * where an earlier attempt, in any tab, steps aside: the gateway lets only the latest start finish.
+ * Each start also sends an `attemptSequence` higher than every earlier one of this browser (the
+ * `cw_sso_reauth_sequence` cookie keeps the last), so identity-service refuses a start that reaches
+ * it after a newer one instead of letting it replace that newer flow.
  * The continuation page calls `signalReturn`, which posts the return with the id the cookie names
  * and closes the window when the browser lets it. Only the attempt with that id finishes. Nothing
  * here uses storage.

@@ -41,6 +41,16 @@ const FIRST: string = '11111111-1111-4111-8111-111111111111';
 const SECOND: string = '22222222-2222-4222-8222-222222222222';
 
 /**
+ * Constant NOW
+ *
+ * @description
+ * The clock of the specs that order starts, in milliseconds since the epoch.
+ *
+ * @type {number}
+ */
+const NOW: number = 1_796_900_000_000;
+
+/**
  * Class FakeChannel
  *
  * @description
@@ -217,6 +227,7 @@ describe('SsoReauthenticationWindows', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
 
@@ -274,14 +285,51 @@ describe('SsoReauthenticationWindows', () => {
   });
 
   it('names the attempt in the cookie and announces it when it begins', () => {
-    opened().begin(listener());
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const sequence: number = opened().begin(listener());
     const channel: FakeChannel | undefined = FakeChannel.opened.at(0);
 
+    expect(sequence).toBe(NOW);
     expect(written).toEqual([
       `cw_sso_reauth_attempt=${FIRST}; Path=/; Max-Age=600; SameSite=Lax; Secure`,
+      `cw_sso_reauth_sequence=${String(NOW)}; Path=/; Max-Age=900; SameSite=Lax; Secure`,
     ]);
     expect(channel?.name).toBe('cadenway-sso-reauthentication');
     expect(channel?.posted).toEqual([{ type: 'sso-reauthentication-started', attempt: FIRST }]);
+  });
+
+  it('orders each start above the last one of this browser, even when the clock went back', () => {
+    const now: Mock<() => number> = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const windows: SsoReauthenticationWindows = TestBed.inject(SsoReauthenticationWindows);
+    const first: number = windows.open()?.begin(listener()) ?? 0;
+    const second: number = windows.open()?.begin(listener()) ?? 0;
+    now.mockReturnValue(NOW - 60_000);
+    const third: number = windows.open()?.begin(listener()) ?? 0;
+    now.mockReturnValue(NOW + 60_000);
+    const fourth: number = windows.open()?.begin(listener()) ?? 0;
+
+    expect([first, second, third, fourth]).toEqual([NOW, NOW + 1, NOW + 2, NOW + 60_000]);
+    expect(jar.get('cw_sso_reauth_sequence')).toBe(String(NOW + 60_000));
+  });
+
+  it('keeps the sequence once the attempt closes, and ignores a malformed one', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const attempt: SsoReauthenticationPopup = opened();
+    attempt.begin(listener());
+    attempt.close();
+    expect(jar.get('cw_sso_reauth_sequence')).toBe(String(NOW));
+
+    jar.set('cw_sso_reauth_sequence', '99999999999999999999');
+    expect(opened().begin(listener())).toBe(NOW);
+  });
+
+  it('orders starts by the clock alone when cookies are blocked', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    cookieRead.mockImplementation(() => {
+      throw new DOMException('Cookies are disabled.', 'SecurityError');
+    });
+
+    expect(opened().begin(listener())).toBe(NOW);
   });
 
   it('hears only the return of its own attempt, from its own origin', () => {
@@ -349,7 +397,9 @@ describe('SsoReauthenticationWindows', () => {
     attempt.close();
 
     expect(jar.get('cw_sso_reauth_attempt')).toBe(SECOND);
-    expect(written).toHaveLength(1);
+    expect(
+      written.filter((cookie: string): boolean => cookie.startsWith('cw_sso_reauth_attempt=')),
+    ).toHaveLength(1);
   });
 
   it('leaves a severed window alone on close', () => {

@@ -145,6 +145,12 @@ window again` is an explicit new attempt in a new window; the dialog says the ea
   starting within the same moment can no longer have their starts reach the gateway in another
   order than their announcements, where the late one would replace the flow and binding cookie of
   the attempt every tab takes for the latest.
+- A start the lock's bound cut short can still be applied later at the gateway. So each start
+  sends an `attemptSequence`, taken under the lock: the current time in milliseconds, raised above
+  the last value this browser sent (the `cw_sso_reauth_sequence` cookie, `Max-Age=900`, kept after
+  the attempt ends) if the clock went back. identity-service refuses a start lower than a flow of
+  the session it still keeps with `409 auth.sso-reauthentication-superseded`, without replacing
+  that newer flow; a dialog whose own start gets that refusal reads it as `superseded`.
 - Each attempt has a random id (`crypto.randomUUID`). Just before its start, it writes the id to
   the `cw_sso_reauth_attempt` cookie (`Path=/`, `Max-Age=600`, `SameSite=Lax`, `Secure` over
   HTTPS) and announces `{ type: 'sso-reauthentication-started', attempt }` on the same-origin
@@ -182,9 +188,12 @@ sign-in`. It never finishes and uses no storage. Without the cookie (cookies blo
   `422 auth.sso-reauthentication-expired` before calling identity-service and leaves the flow and
   its binding cookie alone, and a receipt the callback set is valid for two minutes; so that
   refusal within two minutes of the return, while the flow's 10 minutes last, means no callback
-  came with the return (a direct visit): the dialog waits again for the real return, or finishes
-  again at once, with the same code, if a return was heard during the finish or while the code was
-  asked (that code never reached identity-service). This needs no marker in the gateway's redirect: nothing
+  came with the return (a direct visit), or the receipt expired while this page or the
+  continuation page was suspended for more than two minutes. The dialog keeps waiting for the real
+  return but shows the expiry with `Open the window again` at once, since in the second case no
+  return will come; a later return clears it and finishes. It finishes again at once, with the
+  same code, if a return was heard during the finish or while the code was asked (that code never
+  reached identity-service). This needs no marker in the gateway's redirect: nothing
   the page itself can observe survives the provider's round trip (the opener and `window.name` are
   severed or reset, the callback sends no referrer), and the finish already is the gateway's
   answer. For `sso-and-authenticator-app` such a return still asks for the code first, since a

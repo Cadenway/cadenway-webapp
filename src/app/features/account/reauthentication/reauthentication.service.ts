@@ -65,6 +65,17 @@ const SSO_RECEIPT_LIFETIME: number = 2 * 60 * 1000;
 const SSO_EXPIRED_CODE: string = 'auth.sso-reauthentication-expired';
 
 /**
+ * Constant SSO_SUPERSEDED_CODE
+ *
+ * @description
+ * Problem code of a start that reached identity-service after a newer start of the session, whose
+ * flow it therefore did not replace.
+ *
+ * @type {string}
+ */
+const SSO_SUPERSEDED_CODE: string = 'auth.sso-reauthentication-superseded';
+
+/**
  * Constant CAUSE_DEPTH
  *
  * @description
@@ -316,14 +327,19 @@ function remainingAttemptsFrom(problem: ApiProblem | null): number | null {
  * and offers to start again. Starts are serialized across tabs under Auth's exclusive session
  * lock: an attempt is announced (cookie and channel) and its start sent only once the previous
  * start, of any tab, has settled, so the gateway receives starts in the order they were announced
- * and the latest announced attempt is the one whose flow and binding cookie survive. On its
+ * and the latest announced attempt is the one whose flow and binding cookie survive. Each start
+ * carries an `attemptSequence` higher than every earlier one of this browser, so a start the lock's
+ * bound cut short but that the gateway applies late is refused instead of replacing a newer flow;
+ * a start refused so (`409 auth.sso-reauthentication-superseded`) reads as superseded. On its
  * return the service finishes with the receipt cookie: at once for `sso`, after `confirmSsoCode`
  * for `sso-and-authenticator-app`. A confirmed finish repeats the waiting operations once, as for
  * any other proof. The return signal proves nothing (the continuation page can be opened
  * directly), so the attempt stays open until its finish answers: a finish refused as
  * `auth.sso-reauthentication-expired` within the receipt's two minutes after the return found no
  * receipt, since the gateway answers so without one and without touching the flow, so the
- * dialog goes back to waiting for the real return instead of ending the attempt. The window's `closed` is never read, since
+ * dialog keeps listening for the real return instead of ending the attempt, and at once shows the
+ * expiry with `Open the window again`: the same refusal also answers a receipt that expired while
+ * this page or the continuation page was suspended, which no later return can bring back. The window's `closed` is never read, since
  * identity providers that isolate their pages make it read true while the person signs in: the
  * dialog waits until the return, `Cancel`, `reopenSso`, another attempt or the 10-minute flow
  * lifetime, which brings it back to `Continue with SSO` as expired. A refused start or finish
@@ -638,8 +654,11 @@ export class ReauthenticationService {
    * most `SSO_FLOW_LIFETIME`. Whether the window looks closed is never read: a provider that sends
    * `Cross-Origin-Opener-Policy` makes it look so while the person signs in. A refused start closes
    * the window and keeps the dialog open with its reason, a new method from Identity replaces the
-   * challenge, and a `401` sends the person to sign-in. A start that answers once its attempt is
-   * no longer current (superseded, retried, cancelled) is dropped, whatever it answered.
+   * challenge, and a `401` sends the person to sign-in. A start refused as
+   * `409 auth.sso-reauthentication-superseded` reached identity-service after a newer start of the
+   * session, which keeps its flow: the attempt reads as superseded (see `ssoSuperseded`). A start
+   * that answers once its attempt is no longer current (superseded, retried, cancelled) is dropped,
+   * whatever it answered.
    *
    * @param {ReauthenticationPrompt} prompt - The challenge, at its `start` stage.
    * @param {Waiting} waiting - The operations awaiting confirmation.
@@ -661,7 +680,13 @@ export class ReauthenticationService {
     try {
       url = await this.startUnderLock(popup, waiting);
     } catch (error: unknown) {
-      if (this.isCurrent(popup, waiting)) this.showRefusal(readProblem(error), prompt, waiting);
+      if (!this.isCurrent(popup, waiting)) return;
+      const problem: ApiProblem | null = readProblem(error);
+      if (problem?.code === SSO_SUPERSEDED_CODE) {
+        this.ssoSuperseded(popup);
+        return;
+      }
+      this.showRefusal(problem, prompt, waiting);
       return;
     }
     if (url === null || !this.isCurrent(popup, waiting)) return;
@@ -690,7 +715,8 @@ export class ReauthenticationService {
    * until the start answers (at most `SESSION_WRITE_BOUND_MS`, after which the start is cancelled
    * and fails with `WriteOutcomeUnknownError`), so the next attempt, of any tab, is announced only
    * once this start has settled. An attempt no longer current once the lock is granted is neither
-   * announced nor started.
+   * announced nor started. The `attemptSequence` the attempt takes under the lock orders this start
+   * at identity-service, should it still be applied after the lock's bound cancelled it.
    *
    * @param {SsoReauthenticationPopup} popup - The attempt.
    * @param {Waiting} waiting - The confirmation it is started for.
@@ -705,7 +731,7 @@ export class ReauthenticationService {
       withSessionLock((signal: AbortSignal) =>
         defer(async (): Promise<string | null> => {
           if (!this.isCurrent(popup, waiting)) return null;
-          popup.begin({
+          const attemptSequence: number = popup.begin({
             returned: (): void => {
               void this.ssoReturned(popup);
             },
@@ -713,7 +739,7 @@ export class ReauthenticationService {
               this.ssoSuperseded(popup);
             },
           });
-          return this.api.startSso(signal);
+          return this.api.startSso(signal, attemptSequence);
         }),
       ),
     );
@@ -757,8 +783,9 @@ export class ReauthenticationService {
    * Method ssoSuperseded
    *
    * @description
-   * Another attempt started, in another tab or window of this browser: the gateway lets only the
-   * latest start finish, so this one no longer can. The window closes if it still can and the
+   * Another attempt started, in another tab or window of this browser, or this attempt's start
+   * reached identity-service after a newer one: the gateway lets only the latest start finish, so
+   * this one no longer can. The window closes if it still can and the
    * dialog shows `superseded`, cancellable and ready to start again here; it never finishes.
    * Ignored once this attempt is over.
    *
@@ -804,8 +831,9 @@ export class ReauthenticationService {
    * return, while the attempt is current and its flow still finishable, had no receipt to redeem:
    * the gateway answers so without the continuation cookie, before reaching identity-service and
    * without touching the flow or its binding cookie, so no provider callback came with that return
-   * (a direct visit to the continuation page). The dialog then waits again for the attempt's real
-   * return, or finishes again at once with the same code if one was heard meanwhile
+   * (a direct visit to the continuation page), or the receipt it brought expired while a page was
+   * suspended. The dialog then keeps listening for the attempt's real return while offering a new
+   * attempt at once, or finishes again at once with the same code if a return was heard meanwhile
    * (`foundNoReceiptAfter`). Otherwise the gateway spent the receipt,
    * so a refusal ends the attempt and brings the dialog back to `Continue with SSO` with its
    * reason; a new method from Identity replaces the challenge and a `401` sends the person to
@@ -850,8 +878,12 @@ export class ReauthenticationService {
    * @description
    * Follows a finish that found no receipt: when a return was heard meanwhile (during the finish,
    * or while the code was asked), it may have been the real callback, so the finish runs again
-   * with the same code, which identity-service never received; otherwise the dialog waits again
-   * for the attempt's real return, asking for the code again after it.
+   * with the same code, which identity-service never received. Otherwise the dialog keeps waiting
+   * for the attempt's real return (asking for the code again after it), since the return heard may
+   * have been a direct visit, but shows `sso-expired` with `Open the window again` at once: the
+   * same refusal answers a receipt that expired while this page or the continuation page was
+   * suspended for more than its two minutes, and then no return will ever finish this attempt. A
+   * later return clears the failure and finishes.
    *
    * @param {ReauthenticationPrompt} prompt - The challenge before the finish.
    * @param {Waiting} waiting - The operations awaiting confirmation.
@@ -872,7 +904,7 @@ export class ReauthenticationService {
     this.question.set({
       ...prompt,
       pending: false,
-      failure: null,
+      failure: 'sso-expired',
       remainingAttempts: null,
       ssoStage: 'waiting',
     });
