@@ -570,7 +570,8 @@ export class ReauthenticationService {
    * most `SSO_FLOW_LIFETIME`. Whether the window looks closed is never read: a provider that sends
    * `Cross-Origin-Opener-Policy` makes it look so while the person signs in. A refused start closes
    * the window and keeps the dialog open with its reason, a new method from Identity replaces the
-   * challenge, and a `401` sends the person to sign-in.
+   * challenge, and a `401` sends the person to sign-in. A start that answers once its attempt is
+   * no longer current (superseded, retried, cancelled) is dropped, whatever it answered.
    *
    * @param {ReauthenticationPrompt} prompt - The challenge, at its `start` stage.
    * @param {Waiting} waiting - The operations awaiting confirmation.
@@ -598,10 +599,10 @@ export class ReauthenticationService {
     try {
       url = await this.api.startSso();
     } catch (error: unknown) {
-      this.showRefusal(readProblem(error), prompt, waiting);
+      if (this.isCurrent(popup, waiting)) this.showRefusal(readProblem(error), prompt, waiting);
       return;
     }
-    if (this.popup !== popup) return;
+    if (!this.isCurrent(popup, waiting)) return;
     popup.navigate(url);
     this.expiry = setTimeout((): void => {
       this.ssoExpired(popup);
@@ -711,6 +712,23 @@ export class ReauthenticationService {
     this.question.set(null);
     this.waiting.set(null);
     waiting.resolve();
+  }
+
+  /**
+   * Method isCurrent
+   *
+   * @description
+   * Whether an attempt is still the one in progress for the confirmation still asked. A start
+   * that answers after its attempt was superseded, replaced by a retry or cancelled is dropped,
+   * success or failure (a late `401` included), so it never touches the current window, prompt or
+   * address.
+   *
+   * @param {SsoReauthenticationPopup} popup - The attempt whose start answered.
+   * @param {Waiting} waiting - The confirmation it was started for.
+   * @returns {boolean} True while both are current.
+   */
+  private isCurrent(popup: SsoReauthenticationPopup, waiting: Waiting): boolean {
+    return this.popup === popup && this.waiting() === waiting;
   }
 
   /**

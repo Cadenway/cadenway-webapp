@@ -963,6 +963,86 @@ describe('ReauthenticationService', () => {
       expect(service.prompt()).toMatchObject({ pending: false, ssoStage: 'superseded' });
     });
 
+    describe('when an earlier start answers late', () => {
+      let fail: (error: unknown) => void;
+
+      beforeEach(() => {
+        fail = (): void => undefined;
+        startSso.mockReturnValueOnce(
+          new Promise<string>(
+            (_resolve: (url: string) => void, reject: (error: unknown) => void) => {
+              fail = reject;
+            },
+          ),
+        );
+      });
+
+      it('drops a failure that arrives after the attempt was superseded', async () => {
+        await askedFor('sso');
+        const started: Promise<void> = service.continueWithSso();
+        const first: FakePopup = popup;
+        first.superseded();
+
+        fail(refusal(422, 'auth.sso-reauthentication-failed'));
+        await started;
+
+        expect(first.close).toHaveBeenCalledOnce();
+        expect(service.prompt()).toMatchObject({
+          pending: false,
+          failure: null,
+          ssoStage: 'superseded',
+        });
+      });
+
+      it('drops a failure that arrives after a retry, leaving the new attempt waiting', async () => {
+        await askedFor('sso');
+        const started: Promise<void> = service.continueWithSso();
+        popup.superseded();
+        popup = fakePopup();
+        await service.continueWithSso();
+
+        fail(refusal(503, 'upstream.unavailable'));
+        await started;
+
+        expect(popup.close).not.toHaveBeenCalled();
+        expect(service.prompt()).toMatchObject({
+          pending: false,
+          failure: null,
+          ssoStage: 'waiting',
+        });
+      });
+
+      it('drops a failure that arrives after the person cancelled', async () => {
+        const { result }: Asked = await askedFor('sso');
+        const started: Promise<void> = service.continueWithSso();
+        popup.superseded();
+        service.cancel();
+        await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+
+        fail(refusal(422, 'auth.sso-reauthentication-failed'));
+        await started;
+
+        expect(service.prompt()).toBeNull();
+      });
+
+      it('drops a late 401 after a retry, without sending the person to sign-in', async () => {
+        const { result }: Asked = await askedFor('sso');
+        const started: Promise<void> = service.continueWithSso();
+        popup.superseded();
+        popup = fakePopup();
+        await service.continueWithSso();
+
+        fail(refusal(401, 'auth.session-expired'));
+        await started;
+
+        expect(navigate).not.toHaveBeenCalled();
+        expect(popup.close).not.toHaveBeenCalled();
+        expect(service.prompt()?.ssoStage).toBe('waiting');
+        popup.returned();
+        await expect(result).resolves.toBe('saved');
+      });
+    });
+
     it('lets the person cancel once another window took over the confirmation', async () => {
       const { result }: Asked = await askedFor('sso-and-authenticator-app');
       await service.continueWithSso();

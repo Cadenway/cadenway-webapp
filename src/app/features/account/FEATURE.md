@@ -148,7 +148,11 @@ window again` is an explicit new attempt in a new window; the dialog says the ea
 again`, steps aside (`superseded`): it says the confirmation was started in another window,
   closes its window if the reference still works, stays cancellable, never finishes and offers
   `Continue with SSO` to start again here. The cookie is cleared when the attempt ends (return,
-  `Cancel`, expiry, refusal), only while it still names that attempt.
+  `Cancel`, expiry, refusal), only while it still names that attempt. A start that answers after
+  its attempt was superseded, retried or cancelled is dropped, failure and `401` included.
+  The server, not the cookie, stops a superseded window: Identity replaces the session's flow on
+  each start, so the earlier flow's RelayState and receipt stop working and the gateway refuses
+  that window's SAML callback without redirecting it to the continuation page.
 - A cookie rather than storage, because the return must reach the right attempt without relying
   on the window: `sessionStorage` is per tab and lost when a provider's
   `Cross-Origin-Opener-Policy` moves the window to a new browsing context, `localStorage` may be
