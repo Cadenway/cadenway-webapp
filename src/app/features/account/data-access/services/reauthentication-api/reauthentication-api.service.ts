@@ -82,13 +82,17 @@ export class ReauthenticationApi {
    * @description
    * Starts the confirmation of this session at the company SSO of the account. Under Auth's
    * session lock, the request goes through the lock's signal (`underLock`), so a start the lock's
-   * bound cuts short is cancelled and none outlives the lock.
+   * bound cuts short is cancelled and none outlives the lock. The start carries its
+   * `attemptSequence`, so that the gateway refuses it as `409 auth.sso-reauthentication-superseded`
+   * should it arrive after a newer start of the session.
    *
    * @param {AbortSignal} signal - The signal of the session lock the start runs under.
+   * @param {number} attemptSequence - The place of this start among the starts of this browser.
    * @returns {Promise<string>} The address of the identity provider the browser goes to.
    */
-  public async startSso(signal: AbortSignal): Promise<string> {
-    return (await underLock(this.auth.startSsoReauthentication({}), signal)).authorizationUrl;
+  public async startSso(signal: AbortSignal, attemptSequence: number): Promise<string> {
+    return (await underLock(this.auth.startSsoReauthentication({ attemptSequence }), signal))
+      .authorizationUrl;
   }
 
   /**

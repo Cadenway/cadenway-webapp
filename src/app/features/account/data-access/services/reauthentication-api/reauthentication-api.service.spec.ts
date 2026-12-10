@@ -72,18 +72,20 @@ describe('ReauthenticationApi', () => {
     });
   });
 
-  it('starts the confirmation at the company SSO with an empty body and returns its address', async () => {
-    await expect(api.startSso(new AbortController().signal)).resolves.toBe(
+  it('starts the confirmation at the company SSO with its attempt sequence and returns its address', async () => {
+    await expect(api.startSso(new AbortController().signal, 1_796_900_000_000)).resolves.toBe(
       'https://sso.ateliernord.example/saml/sso?SAMLRequest=abc',
     );
 
-    expect(startSsoReauthentication).toHaveBeenCalledExactlyOnceWith({});
+    expect(startSsoReauthentication).toHaveBeenCalledExactlyOnceWith({
+      attemptSequence: 1_796_900_000_000,
+    });
   });
 
   it('cancels a start once the session lock it runs under ends', async () => {
     startSsoReauthentication.mockReturnValueOnce(NEVER);
     const lock: AbortController = new AbortController();
-    const started: Promise<string> = api.startSso(lock.signal);
+    const started: Promise<string> = api.startSso(lock.signal, 1_796_900_000_000);
 
     lock.abort(new Error('Lock released'));
 

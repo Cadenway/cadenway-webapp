@@ -135,12 +135,12 @@ interface FakePopup extends SsoReauthenticationPopup {
    * Property begin
    *
    * @description
-   * Records the listener of the attempt.
+   * Records the listener of the attempt and returns its `attemptSequence`.
    *
-   * @type {Mock<(listener: SsoReauthenticationPopupListener) => void>}
+   * @type {Mock<(listener: SsoReauthenticationPopupListener) => number>}
    * @readonly
    */
-  readonly begin: Mock<(listener: SsoReauthenticationPopupListener) => void>;
+  readonly begin: Mock<(listener: SsoReauthenticationPopupListener) => number>;
 
   /**
    * Property close
@@ -178,19 +178,31 @@ interface FakePopup extends SsoReauthenticationPopup {
 }
 
 /**
+ * Constant FIRST_SEQUENCE
+ *
+ * @description
+ * The `attemptSequence` the first fake attempt of a spec begins with; each later one adds 1.
+ *
+ * @type {number}
+ */
+const FIRST_SEQUENCE: number = 1_796_900_000_000;
+
+/**
  * Function fakePopup
  *
  * @description
- * A provider's window for the service specs.
+ * A provider's window for the service specs, whose `begin` returns `sequence`.
  *
+ * @param {number} sequence - The `attemptSequence` of the attempt.
  * @returns {FakePopup} The window.
  */
-function fakePopup(): FakePopup {
+function fakePopup(sequence: number = FIRST_SEQUENCE): FakePopup {
   let listener: SsoReauthenticationPopupListener | null = null;
   return {
     navigate: vi.fn(),
-    begin: vi.fn((given: SsoReauthenticationPopupListener) => {
+    begin: vi.fn((given: SsoReauthenticationPopupListener): number => {
       listener = given;
+      return sequence;
     }),
     close: vi.fn(),
     returned: (): void => {
@@ -245,7 +257,7 @@ describe('ReauthenticationService', () => {
   let reauthenticate: Mock<(answer: ReauthenticationAnswer) => Promise<void>>;
   let requestEmailCode: Mock<() => Promise<ReauthenticationEmailDelivery>>;
   let navigate: Mock<(commands: readonly unknown[], extras?: unknown) => Promise<boolean>>;
-  let startSso: Mock<() => Promise<string>>;
+  let startSso: Mock<(signal: AbortSignal, attemptSequence: number) => Promise<string>>;
   let finishSso: Mock<(code: string | null) => Promise<void>>;
   let open: Mock<() => SsoReauthenticationPopup | null>;
   let popup: FakePopup;
@@ -1342,6 +1354,40 @@ describe('ReauthenticationService', () => {
       });
     });
 
+    describe('when a start reaches identity-service after a newer one', () => {
+      const superseded: HttpErrorResponse = refusal(409, 'auth.sso-reauthentication-superseded');
+
+      it('sends the attempt sequence the attempt took under the lock', async () => {
+        await askedFor('sso');
+
+        await service.continueWithSso();
+
+        expect(startSso).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), FIRST_SEQUENCE);
+      });
+
+      it('reads the refusal as superseded, closes the window and starts again here', async () => {
+        startSso.mockRejectedValueOnce(superseded);
+        const { result }: Asked = await askedFor('sso');
+
+        await service.continueWithSso();
+
+        expect(popup.close).toHaveBeenCalledOnce();
+        expect(popup.navigate).not.toHaveBeenCalled();
+        expect(service.prompt()).toMatchObject({
+          pending: false,
+          failure: null,
+          ssoStage: 'superseded',
+        });
+
+        popup = fakePopup(FIRST_SEQUENCE + 1);
+        await service.continueWithSso();
+        expect(startSso).toHaveBeenLastCalledWith(expect.any(AbortSignal), FIRST_SEQUENCE + 1);
+        expect(service.prompt()).toMatchObject({ ssoStage: 'waiting' });
+        popup.returned();
+        await expect(result).resolves.toBe('saved');
+      });
+    });
+
     describe('when the continuation page is opened directly while an attempt waits', () => {
       const noReceipt: HttpErrorResponse = refusal(422, 'auth.sso-reauthentication-expired');
 
@@ -1358,15 +1404,41 @@ describe('ReauthenticationService', () => {
           expect(service.prompt()?.pending).toBe(false);
         });
 
-        expect(service.prompt()).toMatchObject({ failure: null, ssoStage: 'waiting' });
+        expect(service.prompt()).toMatchObject({ failure: 'sso-expired', ssoStage: 'waiting' });
         expect(popup.close).not.toHaveBeenCalled();
         expect(operation).toHaveBeenCalledOnce();
 
         popup.returned();
+        expect(service.prompt()).toMatchObject({ failure: null, pending: true });
 
         await expect(result).resolves.toBe('saved');
         expect(finishSso).toHaveBeenCalledTimes(2);
         expect(popup.close).toHaveBeenCalledOnce();
+      });
+
+      it('offers a new attempt at once when the receipt expired while a page was suspended', async () => {
+        finishSso.mockRejectedValueOnce(noReceipt);
+        const { result, operation }: Asked = await askedFor('sso');
+        await service.continueWithSso();
+        const first: FakePopup = popup;
+
+        popup.returned();
+        await vi.waitFor(() => {
+          expect(service.prompt()).toMatchObject({
+            pending: false,
+            failure: 'sso-expired',
+            ssoStage: 'waiting',
+          });
+        });
+        popup = fakePopup(FIRST_SEQUENCE + 1);
+        await service.reopenSso();
+
+        expect(first.close).toHaveBeenCalledOnce();
+        expect(startSso).toHaveBeenLastCalledWith(expect.any(AbortSignal), FIRST_SEQUENCE + 1);
+        expect(service.prompt()).toMatchObject({ failure: null, ssoStage: 'waiting' });
+        popup.returned();
+        await expect(result).resolves.toBe('saved');
+        expect(operation).toHaveBeenCalledTimes(2);
       });
 
       it('finishes again when the real return arrives while the finish of the direct visit runs', async () => {
@@ -1397,13 +1469,13 @@ describe('ReauthenticationService', () => {
 
         expect(service.prompt()).toMatchObject({
           pending: false,
-          failure: null,
+          failure: 'sso-expired',
           ssoStage: 'waiting',
         });
         expect(popup.close).not.toHaveBeenCalled();
 
         popup.returned();
-        expect(service.prompt()?.ssoStage).toBe('returned');
+        expect(service.prompt()).toMatchObject({ failure: null, ssoStage: 'returned' });
         await service.confirmSsoCode('675265');
         await expect(result).resolves.toBe('saved');
       });

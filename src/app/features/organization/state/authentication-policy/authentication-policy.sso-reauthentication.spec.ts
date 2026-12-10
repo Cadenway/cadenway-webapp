@@ -494,7 +494,7 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
     await expect(first.result).rejects.toThrow();
   });
 
-  it('keeps waiting after the continuation page is opened directly, then saves on the real return', async () => {
+  it('offers a new attempt at once after the continuation page is opened directly, then saves on the real return', async () => {
     finishSsoReauthentication.mockReturnValueOnce(
       throwError(
         (): HttpErrorResponse =>
@@ -513,7 +513,7 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
       expect(finishSsoReauthentication).toHaveBeenCalledOnce();
       expect(tab.reauthentication.prompt()).toMatchObject({
         pending: false,
-        failure: null,
+        failure: 'sso-expired',
         ssoStage: 'waiting',
       });
     });
