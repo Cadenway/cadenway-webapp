@@ -182,12 +182,15 @@ sign-in`. It never finishes and uses no storage. Without the cookie (cookies blo
   `422 auth.sso-reauthentication-expired` before calling identity-service and leaves the flow and
   its binding cookie alone, and a receipt the callback set is valid for two minutes; so that
   refusal within two minutes of the return, while the flow's 10 minutes last, means no callback
-  came with the return (a direct visit): the dialog waits again for the real return, finishing at
-  once if one was heard during the finish. This needs no marker in the gateway's redirect: nothing
+  came with the return (a direct visit): the dialog waits again for the real return, or finishes
+  again at once, with the same code, if a return was heard during the finish or while the code was
+  asked (that code never reached identity-service). This needs no marker in the gateway's redirect: nothing
   the page itself can observe survives the provider's round trip (the opener and `window.name` are
   severed or reset, the callback sends no referrer), and the finish already is the gateway's
   answer. For `sso-and-authenticator-app` such a return still asks for the code first, since a
-  finish without it would spend a real receipt. Otherwise the gateway spent the receipt, so a
+  finish without it would spend a real receipt. A finish that answers once its attempt is no
+  longer current (superseded, cancelled, replaced) is dropped, success included, so it never
+  closes a newer window nor settles a newer confirmation. Otherwise the gateway spent the receipt, so a
   refusal brings back `Continue
 with SSO` with its reason by problem `code`: `auth.sso-reauthentication-expired`,
   `auth.reauthentication-required` for the same method and `auth.two-step-not-enabled` say that it

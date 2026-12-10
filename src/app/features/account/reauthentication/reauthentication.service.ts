@@ -413,8 +413,9 @@ export class ReauthenticationService {
    * Property heardAgain
    *
    * @description
-   * Whether a return of the attempt in progress was heard while a finish ran: should that finish
-   * find no receipt, the later return may have brought one, so it finishes again.
+   * Whether a return of the attempt in progress was heard while a finish ran or while the code was
+   * asked: should that finish find no receipt, the later return may have brought one, so it
+   * finishes again, with the same code.
    *
    * @type {boolean}
    */
@@ -726,8 +727,9 @@ export class ReauthenticationService {
    * finish runs at once for `sso`, or the dialog asks for the authenticator code. The signal
    * carries no proof (a direct visit to the continuation page sends it too) and the gateway checks
    * the receipt cookie, so the attempt stays open (its cookie, channel, window and expiry) until
-   * the finish answers (see `finishSso`). A return heard while a finish runs is remembered for
-   * when that finish finds no receipt. Ignored outside `waiting`.
+   * the finish answers (see `finishSso`). A return heard while a finish runs, or while the code is
+   * asked, is remembered for when that finish finds no receipt: the earlier return may have been a
+   * direct visit and this one the real callback. Ignored at any other stage.
    *
    * @param {SsoReauthenticationPopup} popup - The window of the attempt that heard the return.
    * @returns {Promise<void>} Resolves once the finish answered or the code is asked.
@@ -736,11 +738,12 @@ export class ReauthenticationService {
     const prompt: ReauthenticationPrompt | null = this.question();
     const waiting: Waiting | null = this.waiting();
     if (this.popup !== popup || prompt === null || waiting === null) return;
-    if (!isSsoMethod(prompt.method) || prompt.ssoStage !== 'waiting') return;
-    if (prompt.pending) {
+    if (!isSsoMethod(prompt.method)) return;
+    if (prompt.ssoStage === 'returned' || (prompt.ssoStage === 'waiting' && prompt.pending)) {
       this.heardAgain = true;
       return;
     }
+    if (prompt.ssoStage !== 'waiting') return;
     this.returnedAt = Date.now();
     this.heardAgain = false;
     if (prompt.method === 'sso') {
@@ -802,10 +805,13 @@ export class ReauthenticationService {
    * the gateway answers so without the continuation cookie, before reaching identity-service and
    * without touching the flow or its binding cookie, so no provider callback came with that return
    * (a direct visit to the continuation page). The dialog then waits again for the attempt's real
-   * return, finishing at once if one was heard meanwhile. Otherwise the gateway spent the receipt,
+   * return, or finishes again at once with the same code if one was heard meanwhile
+   * (`foundNoReceiptAfter`). Otherwise the gateway spent the receipt,
    * so a refusal ends the attempt and brings the dialog back to `Continue with SSO` with its
    * reason; a new method from Identity replaces the challenge and a `401` sends the person to
-   * sign-in. A refusal that answers once another attempt superseded this one is dropped.
+   * sign-in. A finish that answers once its attempt is no longer current (superseded, cancelled, or
+   * replaced by a new attempt or confirmation) is dropped, success included, so it never closes a
+   * newer window nor settles or clears a newer confirmation.
    *
    * @param {ReauthenticationPrompt} prompt - The challenge before the finish.
    * @param {Waiting} waiting - The operations awaiting confirmation.
@@ -825,23 +831,51 @@ export class ReauthenticationService {
       if (attempt === null || !this.isCurrent(attempt, waiting)) return;
       const problem: ApiProblem | null = readProblem(error);
       if (problem?.code === SSO_EXPIRED_CODE && this.foundNoReceipt()) {
-        this.question.set({
-          ...prompt,
-          pending: false,
-          failure: null,
-          remainingAttempts: null,
-          ssoStage: 'waiting',
-        });
-        if (this.heardAgain) await this.ssoReturned(attempt);
+        await this.foundNoReceiptAfter(prompt, waiting, code);
         return;
       }
       this.showRefusal(problem, { ...prompt, ssoStage: 'start' }, waiting);
       return;
     }
+    if (attempt === null || !this.isCurrent(attempt, waiting)) return;
     this.closePopup();
     this.question.set(null);
     this.waiting.set(null);
     waiting.resolve();
+  }
+
+  /**
+   * Method foundNoReceiptAfter
+   *
+   * @description
+   * Follows a finish that found no receipt: when a return was heard meanwhile (during the finish,
+   * or while the code was asked), it may have been the real callback, so the finish runs again
+   * with the same code, which identity-service never received; otherwise the dialog waits again
+   * for the attempt's real return, asking for the code again after it.
+   *
+   * @param {ReauthenticationPrompt} prompt - The challenge before the finish.
+   * @param {Waiting} waiting - The operations awaiting confirmation.
+   * @param {string | null} code - The authenticator code the finish sent, or null.
+   * @returns {Promise<void>} Resolves once the dialog waits or the new finish answered.
+   */
+  private async foundNoReceiptAfter(
+    prompt: ReauthenticationPrompt,
+    waiting: Waiting,
+    code: string | null,
+  ): Promise<void> {
+    if (this.heardAgain) {
+      this.heardAgain = false;
+      this.returnedAt = Date.now();
+      await this.finishSso(prompt, waiting, code);
+      return;
+    }
+    this.question.set({
+      ...prompt,
+      pending: false,
+      failure: null,
+      remainingAttempts: null,
+      ssoStage: 'waiting',
+    });
   }
 
   /**
