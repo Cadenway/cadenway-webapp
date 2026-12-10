@@ -15,7 +15,6 @@ import { ReauthenticationCancelledError } from '../../../reauthentication/reauth
 import { ReauthenticationService } from '../../../reauthentication/reauthentication.service';
 import {
   type SsoReauthenticationPopup,
-  type SsoReauthenticationPopupListener,
   SsoReauthenticationWindows,
 } from '../../../services/sso-reauthentication-window/sso-reauthentication-window.service';
 import { ReauthenticationDialog } from './reauthentication-dialog.component';
@@ -1037,7 +1036,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
   let startSso: Mock<() => Promise<string>>;
   let finishSso: Mock<(code: string | null) => Promise<void>>;
   let open: Mock<() => SsoReauthenticationPopup | null>;
-  let listener: SsoReauthenticationPopupListener | null;
+  let listener: (() => void) | null;
   let popup: { navigate: Mock; watch: Mock; close: Mock };
   let fixture: ComponentFixture<ReauthenticationDialog>;
   let service: ReauthenticationService;
@@ -1048,7 +1047,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
     listener = null;
     popup = {
       navigate: vi.fn(),
-      watch: vi.fn((given: SsoReauthenticationPopupListener) => {
+      watch: vi.fn((given: () => void) => {
         listener = given;
       }),
       close: vi.fn(),
@@ -1108,7 +1107,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
    */
   function returned(): void {
     if (listener === null) throw new Error('The window is not watched.');
-    listener.returned();
+    listener();
   }
 
   /**
@@ -1174,23 +1173,25 @@ describe('ReauthenticationDialog with the company SSO', () => {
     expect(button('Continue with SSO')).toBeDefined();
   });
 
-  it('says the window closed early and offers to try again', async () => {
+  it('offers to open the window again, saying the earlier one will no longer work', async () => {
     await askSso('sso');
     button('Continue with SSO')?.click();
-    await vi.waitFor(() => {
-      expect(listener).not.toBeNull();
-    });
-
-    listener?.closed();
-
     await vi.waitFor(async () => {
-      expect(await alert()).toContain(
-        'The SSO window was closed before the confirmation finished. Try again.',
-      );
+      await fixture.whenStable();
+      expect(button('Open the window again')).toBeDefined();
     });
-    expect(button('Continue with SSO')).toBeDefined();
-  });
+    expect(dialog()?.textContent).toContain(
+      "Can't find the window? Open it again. The window opened earlier will then no longer work.",
+    );
 
+    button('Open the window again')?.click();
+    expect(open).toHaveBeenCalledTimes(2);
+
+    await vi.waitFor(() => {
+      expect(startSso).toHaveBeenCalledTimes(2);
+    });
+    expect(popup.close).toHaveBeenCalledOnce();
+  });
   it('closes the window when the person cancels while it is open', async () => {
     const { result }: Asked = await askSso('sso');
     button('Continue with SSO')?.click();

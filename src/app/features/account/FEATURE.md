@@ -131,17 +131,20 @@ The reauthentication, e-mail change and authenticator setup dialogs use full-wid
 - The click opens the window at once on `about:blank` (opened later, after an answer, the browser
   would block it), remembers the locale (the return address has no locale segment), then calls
   `startSsoReauthentication` and sends the window to `authorizationUrl`. A blocked window keeps the
-  dialog open asking to allow pop-ups, ready to try again. While the window is open the dialog
-  says to finish there and `Cancel` closes it; a window closed before the return (checked every
-  500 ms) brings back `Continue with SSO` with `The SSO window was closed before the confirmation
-finished.`
-- Just before opening the window, a random nonce is written to `sessionStorage`, which the new
-  window copies, and removed from the opener's: it never appears in an address. In the window,
-  `SsoReauthenticationPage` finds the nonce, posts it on the same-origin `BroadcastChannel`
-  `cadenway-sso-reauthentication` and closes the window (saying it can be closed should the
-  browser keep it); it never finishes. The opener accepts only its own nonce from its own origin,
-  and still accepts it after the window looked closed (a provider that isolates its pages can make
-  it look so).
+  dialog open asking to allow pop-ups, ready to try again.
+- While it waits, the dialog says to finish in the SSO window. It never reads whether the window
+  looks closed: identity providers that send `Cross-Origin-Opener-Policy` (Microsoft, Google, many
+  SAML providers) sever the reference, which then reads as closed while the person signs in. The
+  wait ends only with the return, `Cancel` (which closes the window if the reference still works),
+  or the 10-minute flow lifetime, which brings back `Continue with SSO` as expired. `Open the
+window again` is an explicit new attempt in a new window; the dialog says the earlier window will
+  then no longer work.
+- In the window, `SsoReauthenticationPage` posts a return on the same-origin `BroadcastChannel`
+  `cadenway-sso-reauthentication` and closes the window when the browser lets it; otherwise it says
+  the window can be closed and links to `Security and sign-in`. It never finishes and uses no
+  storage. The dialog takes a return of this origin only while it waits. The signal carries no
+  proof: the gateway checks the HttpOnly receipt cookie, so a stray return (a direct visit, another
+  tab) only makes the finish fail as expired, and with nobody waiting it changes nothing.
 - The opener then calls `finishSsoReauthentication`, which redeems the HttpOnly continuation
   cookie the gateway set in the window: at once for `sso`; for `sso-and-authenticator-app` the
   dialog first asks for the authenticator code. Success closes the dialog and repeats the waiting
@@ -152,8 +155,6 @@ with SSO` with its reason by problem `code`: `auth.sso-reauthentication-expired`
   start), `auth.two-step-code-invalid` a wrong code with the attempts left, `auth.two-step-locked`
   the lockout, anything else that the service is unavailable. A new method from Identity replaces
   the challenge and a `401` opens sign-in.
-- Visited directly (no nonce: another tab, a bookmark, a refused storage), `SsoReauthenticationPage`
-  finishes nothing, says the confirmation expired and opens `Security and sign-in`.
 
 ## Dependencies
 

@@ -29,6 +29,17 @@ import { ReauthenticationCancelledError } from './reauthentication-cancelled.err
 const REQUIRED_CODE: string = 'auth.reauthentication-required';
 
 /**
+ * Constant SSO_FLOW_LIFETIME
+ *
+ * @description
+ * How long a confirmation at the company SSO waits for the provider's return, in milliseconds:
+ * the 10 minutes after which the gateway no longer finishes the flow.
+ *
+ * @type {number}
+ */
+const SSO_FLOW_LIFETIME: number = 10 * 60 * 1000;
+
+/**
  * Constant CAUSE_DEPTH
  *
  * @description
@@ -273,12 +284,14 @@ function remainingAttemptsFrom(problem: ApiProblem | null): number | null {
  * `continueWithSso`, called from the click, opens the window at once (a blocked one keeps the
  * dialog open asking to allow pop-ups), starts the flow and sends the window to the provider. The
  * gateway returns that window to `/auth/reauthentication/continue`, whose page only signals the
- * return and closes. The service then finishes with the receipt cookie: at once for `sso`, after
- * `confirmSsoCode` for `sso-and-authenticator-app`. A confirmed finish repeats the waiting
- * operations once, as for any other proof. A window closed before the return brings the dialog
- * back to `Continue with SSO`; `Cancel` closes the window. A refused start or finish keeps the
- * dialog open with the reason by problem `code`, and since every finish spends the receipt, the
- * person starts again. It is not provided automatically: `provideReauthentication()` gives it to a
+ * return on a same-origin channel and closes. While the dialog waits, the service takes that
+ * signal and finishes with the receipt cookie: at once for `sso`, after `confirmSsoCode` for
+ * `sso-and-authenticator-app`. A confirmed finish repeats the waiting operations once, as for any
+ * other proof. The window's `closed` is never read, since identity providers that isolate their
+ * pages make it read true while the person signs in: the dialog waits until the return,
+ * `Cancel`, `reopenSso` (an explicit new attempt) or the 10-minute flow lifetime, which brings it
+ * back to `Continue with SSO` as expired. A refused start or finish keeps the dialog open with the
+ * reason by problem `code`, and since every finish spends the receipt, the person starts again. It is not provided automatically: `provideReauthentication()` gives it to a
  * settings route together with the dialog contribution of its shell's `overlays`.
  */
 @Service({ autoProvided: false })
@@ -326,6 +339,16 @@ export class ReauthenticationService {
    * @type {SsoReauthenticationPopup | null}
    */
   private popup: SsoReauthenticationPopup | null = null;
+
+  /**
+   * Property expiry
+   *
+   * @description
+   * The end of the wait for the provider's return, or null when nothing waits.
+   *
+   * @type {ReturnType<typeof setTimeout> | null}
+   */
+  private expiry: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * Property question
@@ -457,60 +480,32 @@ export class ReauthenticationService {
    *
    * @description
    * Starts the confirmation at the company SSO for the active `sso` or
-   * `sso-and-authenticator-app` challenge. Call it from the click handler: it opens the window
-   * before awaiting anything, so the browser does not block it. A blocked window keeps the dialog
-   * open with `sso-popup-blocked`, ready for another try. Otherwise the dialog is pending while
-   * the start runs, then the window goes to the identity provider and the dialog waits
-   * (`ssoStage: 'waiting'`, cancellable) for its return. A refused start closes the window and
-   * keeps the dialog open with its reason, a new method from Identity replaces the challenge, and a
-   * `401` sends the person to sign-in.
+   * `sso-and-authenticator-app` challenge (see `openSso`).
    *
    * @returns {Promise<void>} Resolves once the window is at the provider or the refusal is shown.
    */
   public async continueWithSso(): Promise<void> {
     const prompt: ReauthenticationPrompt | null = this.question();
     const waiting: Waiting | null = this.waiting();
-    if (
-      prompt === null ||
-      waiting === null ||
-      prompt.pending ||
-      !isSsoMethod(prompt.method) ||
-      prompt.ssoStage !== 'start'
-    ) {
-      return;
-    }
-    this.closePopup();
-    const popup: SsoReauthenticationPopup | null = this.windows.open();
-    if (popup === null) {
-      this.question.set({ ...prompt, failure: 'sso-popup-blocked', remainingAttempts: null });
-      return;
-    }
-    this.popup = popup;
-    this.question.set({ ...prompt, pending: true, failure: null, remainingAttempts: null });
-    let url: string;
-    try {
-      url = await this.api.startSso();
-    } catch (error: unknown) {
-      this.showRefusal(readProblem(error), prompt, waiting);
-      return;
-    }
-    if (this.popup !== popup) return;
-    popup.navigate(url);
-    popup.watch({
-      returned: (): void => {
-        void this.ssoReturned(popup);
-      },
-      closed: (): void => {
-        this.ssoClosed(popup);
-      },
-    });
-    this.question.set({
-      ...prompt,
-      pending: false,
-      failure: null,
-      remainingAttempts: null,
-      ssoStage: 'waiting',
-    });
+    if (prompt === null || waiting === null || prompt.ssoStage !== 'start') return;
+    await this.openSso(prompt, waiting);
+  }
+
+  /**
+   * Method reopenSso
+   *
+   * @description
+   * Starts a new confirmation while one waits, when the person asks to open the window again: the
+   * earlier window is closed if its reference still works, and its flow no longer counts.
+   *
+   * @returns {Promise<void>} Resolves once the new window is at the provider or the refusal is
+   * shown.
+   */
+  public async reopenSso(): Promise<void> {
+    const prompt: ReauthenticationPrompt | null = this.question();
+    const waiting: Waiting | null = this.waiting();
+    if (prompt === null || waiting === null || prompt.ssoStage !== 'waiting') return;
+    await this.openSso({ ...prompt, ssoStage: 'start' }, waiting);
   }
 
   /**
@@ -543,9 +538,10 @@ export class ReauthenticationService {
    * Method cancel
    *
    * @description
-   * Closes the dialog and the window of a confirmation at the company SSO; the waiting operations
-   * reject with `ReauthenticationCancelledError`. Ignored while an email code is being requested,
-   * a confirmation at the company SSO is starting or an answer is being checked.
+   * Closes the dialog and, when its reference still works, the window of a confirmation at the
+   * company SSO; the waiting operations reject with `ReauthenticationCancelledError`. Ignored
+   * while an email code is being requested, a confirmation at the company SSO is starting or an
+   * answer is being checked.
    */
   public cancel(): void {
     const waiting: Waiting | null = this.waiting();
@@ -557,21 +553,73 @@ export class ReauthenticationService {
   }
 
   /**
+   * Method openSso
+   *
+   * @description
+   * Opens the window before awaiting anything, so the browser does not block it when the call
+   * comes from a click. A blocked window keeps the dialog open with `sso-popup-blocked`, ready for
+   * another try. Otherwise the dialog is pending while the start runs, then the window goes to the
+   * identity provider and the dialog waits (`ssoStage: 'waiting'`, cancellable) for a return, at
+   * most `SSO_FLOW_LIFETIME`. Whether the window looks closed is never read: a provider that sends
+   * `Cross-Origin-Opener-Policy` makes it look so while the person signs in. A refused start closes
+   * the window and keeps the dialog open with its reason, a new method from Identity replaces the
+   * challenge, and a `401` sends the person to sign-in.
+   *
+   * @param {ReauthenticationPrompt} prompt - The challenge, at its `start` stage.
+   * @param {Waiting} waiting - The operations awaiting confirmation.
+   * @returns {Promise<void>} Resolves once the window is at the provider or the refusal is shown.
+   */
+  private async openSso(prompt: ReauthenticationPrompt, waiting: Waiting): Promise<void> {
+    if (prompt.pending || !isSsoMethod(prompt.method)) return;
+    this.closePopup();
+    const popup: SsoReauthenticationPopup | null = this.windows.open();
+    if (popup === null) {
+      this.question.set({ ...prompt, failure: 'sso-popup-blocked', remainingAttempts: null });
+      return;
+    }
+    this.popup = popup;
+    this.question.set({ ...prompt, pending: true, failure: null, remainingAttempts: null });
+    let url: string;
+    try {
+      url = await this.api.startSso();
+    } catch (error: unknown) {
+      this.showRefusal(readProblem(error), prompt, waiting);
+      return;
+    }
+    if (this.popup !== popup) return;
+    popup.navigate(url);
+    popup.watch((): void => {
+      void this.ssoReturned(popup);
+    });
+    this.expiry = setTimeout((): void => {
+      this.ssoExpired(popup);
+    }, SSO_FLOW_LIFETIME);
+    this.question.set({
+      ...prompt,
+      pending: false,
+      failure: null,
+      remainingAttempts: null,
+      ssoStage: 'waiting',
+    });
+  }
+
+  /**
    * Method ssoReturned
    *
    * @description
-   * The continuation page signalled that the provider returned to the window: the window closes,
-   * then the finish runs at once for `sso` or the dialog asks for the authenticator code. A return
-   * after the window looked closed still counts, while the dialog asks for this method.
+   * A continuation page of this origin signalled a return while this window's confirmation waits:
+   * the window closes if it still can, then the finish runs at once for `sso` or the dialog asks
+   * for the authenticator code. The signal carries no proof; the gateway checks the receipt
+   * cookie, so a stray one only makes the finish fail as expired. Ignored outside `waiting`.
    *
-   * @param {SsoReauthenticationPopup} popup - The window that returned.
+   * @param {SsoReauthenticationPopup} popup - The window of the attempt that heard the return.
    * @returns {Promise<void>} Resolves once the finish answered or the code is asked.
    */
   private async ssoReturned(popup: SsoReauthenticationPopup): Promise<void> {
     const prompt: ReauthenticationPrompt | null = this.question();
     const waiting: Waiting | null = this.waiting();
     if (this.popup !== popup || prompt === null || waiting === null || prompt.pending) return;
-    if (!isSsoMethod(prompt.method) || prompt.ssoStage === 'returned') return;
+    if (!isSsoMethod(prompt.method) || prompt.ssoStage !== 'waiting') return;
     this.closePopup();
     if (prompt.method === 'sso') {
       await this.finishSso(prompt, waiting, null);
@@ -581,18 +629,20 @@ export class ReauthenticationService {
   }
 
   /**
-   * Method ssoClosed
+   * Method ssoExpired
    *
    * @description
-   * The window was closed before any return: the dialog goes back to `Continue with SSO` with
-   * `sso-popup-closed`, and cancelling works again.
+   * No return came within `SSO_FLOW_LIFETIME`, after which the gateway no longer finishes the
+   * flow: the window closes if it still can and the dialog goes back to `Continue with SSO` with
+   * `sso-expired`.
    *
-   * @param {SsoReauthenticationPopup} popup - The window that closed.
+   * @param {SsoReauthenticationPopup} popup - The window of the attempt that expired.
    */
-  private ssoClosed(popup: SsoReauthenticationPopup): void {
+  private ssoExpired(popup: SsoReauthenticationPopup): void {
     const prompt: ReauthenticationPrompt | null = this.question();
-    if (this.popup !== popup || prompt?.ssoStage !== 'waiting') return;
-    this.question.set({ ...prompt, failure: 'sso-popup-closed', ssoStage: 'start' });
+    if (this.popup !== popup || prompt?.ssoStage !== 'waiting' || prompt.pending) return;
+    this.closePopup();
+    this.question.set({ ...prompt, failure: 'sso-expired', ssoStage: 'start' });
   }
 
   /**
@@ -631,9 +681,12 @@ export class ReauthenticationService {
    * Method closePopup
    *
    * @description
-   * Stops listening to the window of the confirmation at the company SSO and closes it.
+   * Ends the attempt at the company SSO in progress: stops its expiry, stops listening for its
+   * return and closes its window if the reference still works.
    */
   private closePopup(): void {
+    if (this.expiry !== null) clearTimeout(this.expiry);
+    this.expiry = null;
     const popup: SsoReauthenticationPopup | null = this.popup;
     this.popup = null;
     popup?.close();

@@ -143,10 +143,12 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * which Identity still holds as valid. An account of the company SSO sees no field: `Continue with
  * SSO` opens the identity provider in a window of its own, from the click so that it is not
  * blocked, and the dialog waits, still cancellable, while the person confirms there (saying, for
- * `sso-and-authenticator-app`, that the authenticator code follows). Once the provider returned,
- * `sso` closes the dialog by itself and `sso-and-authenticator-app` asks for the authenticator
- * code. A blocked window asks to allow pop-ups; a window closed early, a refused start or a refused
- * finish brings back `Continue with SSO` with the reason. `Resend code` counts down to the latest
+ * `sso-and-authenticator-app`, that the authenticator code follows). While it waits, `Open the
+ * window again` starts a new attempt in a new window, saying that the earlier one will no longer
+ * work. Once the provider returned, `sso` closes the dialog by itself and
+ * `sso-and-authenticator-app` asks for the authenticator code. A blocked window asks to allow
+ * pop-ups; an expired wait, a refused start or a refused finish brings back `Continue with SSO`
+ * with the reason. `Resend code` counts down to the latest
  * `resendAvailableAt` the gateway gave (the receipt's, or the wait of a throttled request), expired
  * code or not. One message is shown, by precedence: lockout, throttling (its wait, or unknown when
  * the gateway gave none), expired email code (its `expiresAt` passed, or Identity refused it as
@@ -683,6 +685,17 @@ export class ReauthenticationDialog {
   }
 
   /**
+   * Method reopenSso
+   *
+   * @description
+   * Starts a new confirmation in a new window while one waits, from the click, so the browser
+   * does not block it; the earlier window no longer works, as the dialog says.
+   */
+  protected reopenSso(): void {
+    void this.reauthentication.reopenSso();
+  }
+
+  /**
    * Method openChanged
    *
    * @description
@@ -750,7 +763,6 @@ export class ReauthenticationDialog {
         if (prompt.emailDelivery !== null || prompt.deliveryUncertain) this.focus('email-code');
         return;
       case 'sso-popup-blocked':
-      case 'sso-popup-closed':
       case 'sso-failed':
       case 'sso-expired':
       case 'sso-code-incorrect':

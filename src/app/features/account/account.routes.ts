@@ -16,7 +16,7 @@ import { SignInProviderLinkOutcome } from './services/sign-in-provider-link-outc
  * `api-tokens` load their page. `security/sign-in-providers/continue` is the return from a
  * provider after `Link`, which finishes the link and opens `security`; `reauthentication/continue`
  * is where the company SSO returns the window of a confirmation of identity, which signals the
- * page whose action waits and closes (a direct visit opens `security`); the parent provides the
+ * page whose action waits and closes when it can, else links to `security`; the parent provides the
  * `SignInProviderLinkOutcome` both share. `profile` keeps unsaved edits with `unsavedChangesGuard`,
  * `security` uses it to wait for a write on its way and keep backup codes shown once, and
  * `api-tokens` uses it to keep a token creation in progress or its secret. A failed primary read

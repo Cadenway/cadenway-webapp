@@ -30,6 +30,12 @@
       >
         Finish confirming your identity in the SSO window.
       </p>
+      <p
+        class="text-sm text-muted-foreground"
+        i18n="@@account.reauthentication.sso-reopen-description"
+      >
+        Can't find the window? Open it again. The window opened earlier will then no longer work.
+      </p>
     } @else if (asksSsoCode()) {
       <p cwDialogDescription i18n="@@account.reauthentication.sso-code-description">
         Your company SSO confirmed you. Enter the 6-digit code from your authenticator app to
@@ -240,11 +246,7 @@
                 again.</span
               >
             }
-            @case ('sso-popup-closed') {
-              <span i18n="@@account.reauthentication.sso-popup-closed"
-                >The SSO window was closed before the confirmation finished. Try again.</span
-              >
-            }
+
             @case ('sso-failed') {
               <span i18n="@@account.reauthentication.sso-failed"
                 >The confirmation with your SSO failed. Try again later.</span
@@ -303,12 +305,22 @@
     >
       Cancel
     </button>
-    @if (usesSso() && !asksSsoCode()) {
+    @if (usesSso() && ssoStage() === 'waiting') {
+      <button
+        cwButton
+        type="button"
+        data-testid="reauthentication-sso-reopen"
+        (click)="reopenSso()"
+        i18n="@@account.reauthentication.sso-reopen"
+      >
+        Open the window again
+      </button>
+    } @else if (usesSso() && !asksSsoCode()) {
       <button
         cwButton
         type="button"
         data-testid="reauthentication-sso"
-        [loading]="(prompt()?.pending ?? false) || ssoStage() === 'waiting'"
+        [loading]="prompt()?.pending ?? false"
         (click)="continueWithSso()"
         i18n="@@account.reauthentication.sso-continue"
       >

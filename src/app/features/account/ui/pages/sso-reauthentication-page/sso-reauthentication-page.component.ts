@@ -1,6 +1,6 @@
-import { Component, inject, type OnInit, signal, type WritableSignal } from '@angular/core';
-import { Router } from '@angular/router';
-import { CwToastService } from '@cadenway/ui/components/toast';
+import { Component, computed, inject, type OnInit, type Signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { CwButton } from '@cadenway/ui/components/button';
 
 import {
   WORKSPACE_CONTEXT,
@@ -17,15 +17,16 @@ import { SsoReauthenticationWindows } from '../../../services/sso-reauthenticati
  * (`/:org/account/reauthentication/continue`; the gateway sends the browser to the slug-less
  * `/auth/reauthentication/continue`, which Workspace redirects here in the session's
  * organization). It never finishes the confirmation: the page whose action waits does, with the
- * receipt cookie the gateway just set. Opened as that page's window (`SsoReauthenticationWindows`
- * recognises the nonce it holds), it signals the return to the opener and closes, saying the
- * person can close the window should the browser keep it open. Visited directly, there is no
- * confirmation in progress to finish: it toasts that the confirmation expired and opens
- * `Security and sign-in` in place of itself. The mockup draws no such page, so its copy is the
- * application's own. The page renders in the settings shell, in the account column.
+ * receipt cookie the gateway just set. On load it signals the return on the same-origin channel
+ * (`SsoReauthenticationWindows.signalReturn`) and closes the window when the browser lets it,
+ * which it does for the window the dialog opened. Should the window stay open, or after a direct
+ * visit (nobody waits, so the signal changes nothing), it says the person can close it and links
+ * to `Security and sign-in`. The mockup draws no such page, so its copy is the application's own.
+ * The page renders in the settings shell, in the account column.
  */
 @Component({
   selector: 'cw-account-sso-reauthentication-page',
+  imports: [CwButton, RouterLink],
   templateUrl: './sso-reauthentication-page.component.html',
 })
 export class SsoReauthenticationPage implements OnInit {
@@ -34,7 +35,7 @@ export class SsoReauthenticationPage implements OnInit {
    * Property windows
    *
    * @description
-   * Tells the provider's window from a direct visit and signals the return.
+   * Signals the return to the page that waits.
    *
    * @type {SsoReauthenticationWindows}
    * @readonly
@@ -53,37 +54,17 @@ export class SsoReauthenticationPage implements OnInit {
   private readonly workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
 
   /**
-   * Property router
+   * Property securityLink
    *
    * @description
-   * Opens `Security and sign-in` after a direct visit.
+   * The address of `Security and sign-in` in the organization.
    *
-   * @type {Router}
+   * @type {Signal<string>}
    * @readonly
    */
-  private readonly router: Router = inject(Router);
-
-  /**
-   * Property toasts
-   *
-   * @description
-   * Says that the confirmation expired after a direct visit.
-   *
-   * @type {CwToastService}
-   * @readonly
-   */
-  private readonly toasts: CwToastService = inject(CwToastService);
-
-  /**
-   * Property returned
-   *
-   * @description
-   * Whether this is the provider's window and the return was signalled to its opener.
-   *
-   * @type {WritableSignal<boolean>}
-   * @readonly
-   */
-  protected readonly returned: WritableSignal<boolean> = signal(false);
+  protected readonly securityLink: Signal<string> = computed(
+    (): string => `/${this.workspace.organization().slug}/account/security`,
+  );
   // #endregion
 
   // #region Methods
@@ -91,36 +72,10 @@ export class SsoReauthenticationPage implements OnInit {
    * Method ngOnInit
    *
    * @description
-   * Signals the return when this is the provider's window, else leaves for `Security and
-   * sign-in`.
+   * Signals the return and closes the window when it can.
    */
   public ngOnInit(): void {
-    if (this.windows.signalReturn()) {
-      this.returned.set(true);
-      return;
-    }
-    void this.leave();
-  }
-
-  /**
-   * Method leave
-   *
-   * @description
-   * Opens `Security and sign-in` of the organization in place of the page, then toasts that the
-   * confirmation expired.
-   *
-   * @returns {Promise<void>} Resolves once the toast is shown.
-   */
-  private async leave(): Promise<void> {
-    await this.router.navigateByUrl(`/${this.workspace.organization().slug}/account/security`, {
-      replaceUrl: true,
-    });
-    this.toasts.error(
-      $localize`:@@account.sso-reauthentication.refused:Your identity could not be confirmed`,
-      {
-        description: $localize`:@@account.sso-reauthentication.expired:The confirmation expired. Start again.`,
-      },
-    );
+    this.windows.signalReturn();
   }
   // #endregion
 }

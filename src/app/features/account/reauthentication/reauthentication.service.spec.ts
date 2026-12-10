@@ -11,7 +11,6 @@ import type {
 } from '../models/reauthentication/reauthentication.interface';
 import {
   type SsoReauthenticationPopup,
-  type SsoReauthenticationPopupListener,
   SsoReauthenticationWindows,
 } from '../services/sso-reauthentication-window/sso-reauthentication-window.service';
 import { ReauthenticationCancelledError } from './reauthentication-cancelled.error';
@@ -87,10 +86,10 @@ interface FakePopup extends SsoReauthenticationPopup {
    * @description
    * Records the listener.
    *
-   * @type {Mock<(listener: SsoReauthenticationPopupListener) => void>}
+   * @type {Mock<(returned: () => void) => void>}
    * @readonly
    */
-  readonly watch: Mock<(listener: SsoReauthenticationPopupListener) => void>;
+  readonly watch: Mock<(returned: () => void) => void>;
 
   /**
    * Property close
@@ -104,15 +103,15 @@ interface FakePopup extends SsoReauthenticationPopup {
   readonly close: Mock<() => void>;
 
   /**
-   * Property listener
+   * Property returned
    *
    * @description
-   * The listener the service set, as the window reports to it.
+   * Signals a return to the listener the service set, as a continuation page would.
    *
-   * @type {SsoReauthenticationPopupListener}
+   * @type {() => void}
    * @readonly
    */
-  readonly listener: SsoReauthenticationPopupListener;
+  readonly returned: () => void;
   // #endregion
 }
 
@@ -125,16 +124,16 @@ interface FakePopup extends SsoReauthenticationPopup {
  * @returns {FakePopup} The window.
  */
 function fakePopup(): FakePopup {
-  let listener: SsoReauthenticationPopupListener | null = null;
+  let listener: (() => void) | null = null;
   return {
     navigate: vi.fn(),
-    watch: vi.fn((given: SsoReauthenticationPopupListener) => {
+    watch: vi.fn((given: () => void) => {
       listener = given;
     }),
     close: vi.fn(),
-    get listener(): SsoReauthenticationPopupListener {
+    returned: (): void => {
       if (listener === null) throw new Error('The window is not watched.');
-      return listener;
+      listener();
     },
   };
 }
@@ -805,23 +804,56 @@ describe('ReauthenticationService', () => {
       expect(service.prompt()).toMatchObject({ ssoStage: 'waiting', failure: null });
     });
 
-    it('comes back to a cancellable start when the window closes without returning', async () => {
-      const { result, operation }: Asked = await askedFor('sso');
-      await service.continueWithSso();
+    it('keeps waiting for the return whatever the window looks like, then finishes', async () => {
+      vi.useFakeTimers();
+      try {
+        const { result }: Asked = await askedFor('sso');
+        await service.continueWithSso();
 
-      popup.listener.closed();
+        vi.advanceTimersByTime(9 * 60 * 1000);
+        expect(service.prompt()).toMatchObject({
+          pending: false,
+          ssoStage: 'waiting',
+          failure: null,
+        });
 
-      expect(service.prompt()).toMatchObject({
-        pending: false,
-        failure: 'sso-popup-closed',
-        ssoStage: 'start',
-      });
-      service.cancel();
-      await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
-      expect(finishSso).not.toHaveBeenCalled();
-      expect(operation).toHaveBeenCalledOnce();
+        popup.returned();
+
+        await expect(result).resolves.toBe('saved');
+        expect(finishSso).toHaveBeenCalledExactlyOnceWith(null);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
+    it('gives up the wait after the 10-minute flow lifetime as expired, then lets the person start again', async () => {
+      vi.useFakeTimers();
+      try {
+        const { operation }: Asked = await askedFor('sso');
+        await service.continueWithSso();
+
+        vi.advanceTimersByTime(10 * 60 * 1000 - 1);
+        expect(service.prompt()?.ssoStage).toBe('waiting');
+        vi.advanceTimersByTime(1);
+
+        expect(service.prompt()).toMatchObject({
+          pending: false,
+          failure: 'sso-expired',
+          ssoStage: 'start',
+        });
+        expect(popup.close).toHaveBeenCalledOnce();
+        expect(operation).toHaveBeenCalledOnce();
+        popup.returned();
+        expect(finishSso).not.toHaveBeenCalled();
+
+        popup = fakePopup();
+        await service.continueWithSso();
+        expect(startSso).toHaveBeenCalledTimes(2);
+        expect(service.prompt()?.ssoStage).toBe('waiting');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
     it('closes the window when the person cancels while it is open', async () => {
       const { result }: Asked = await askedFor('sso');
       await service.continueWithSso();
@@ -837,7 +869,7 @@ describe('ReauthenticationService', () => {
       const { result, operation }: Asked = await askedFor('sso');
       await service.continueWithSso();
 
-      popup.listener.returned();
+      popup.returned();
 
       await expect(result).resolves.toBe('saved');
       expect(popup.close).toHaveBeenCalledOnce();
@@ -846,36 +878,67 @@ describe('ReauthenticationService', () => {
       expect(service.prompt()).toBeNull();
     });
 
-    it('still finishes when the return arrives after the window looked closed', async () => {
+    it('opens the window again only on request, as a new attempt that drops the earlier one', async () => {
+      const { result }: Asked = await askedFor('sso');
+      await service.continueWithSso();
+      const first: FakePopup = popup;
+      popup = fakePopup();
+
+      await service.reopenSso();
+
+      expect(first.close).toHaveBeenCalledOnce();
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(startSso).toHaveBeenCalledTimes(2);
+      expect(popup.navigate).toHaveBeenCalledOnce();
+      expect(service.prompt()).toMatchObject({ ssoStage: 'waiting', failure: null });
+
+      first.returned();
+      expect(finishSso).not.toHaveBeenCalled();
+
+      popup.returned();
+      await expect(result).resolves.toBe('saved');
+      expect(finishSso).toHaveBeenCalledOnce();
+    });
+
+    it('opens nothing again unless a confirmation waits', async () => {
+      await askedFor('sso');
+
+      await service.reopenSso();
+
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('ignores a return when no confirmation waits for it', async () => {
+      finishSso.mockRejectedValueOnce(refusal(422, 'auth.sso-reauthentication-expired'));
+      await askedFor('sso-and-authenticator-app');
+      await service.continueWithSso();
+
+      popup.returned();
+      popup.returned();
+      expect(service.prompt()?.ssoStage).toBe('returned');
+
+      await service.confirmSsoCode('675265');
+      popup.returned();
+
+      expect(finishSso).toHaveBeenCalledOnce();
+      expect(service.prompt()).toMatchObject({ ssoStage: 'start', failure: 'sso-expired' });
+    });
+
+    it('finishes once when the return is signalled twice', async () => {
       const { result }: Asked = await askedFor('sso');
       await service.continueWithSso();
 
-      popup.listener.closed();
-      popup.listener.returned();
+      popup.returned();
+      popup.returned();
 
       await expect(result).resolves.toBe('saved');
-      expect(finishSso).toHaveBeenCalledExactlyOnceWith(null);
+      expect(finishSso).toHaveBeenCalledOnce();
     });
-
-    it('ignores the return of a window replaced by a new start', async () => {
-      await askedFor('sso');
-      await service.continueWithSso();
-      const first: FakePopup = popup;
-      first.listener.closed();
-      popup = fakePopup();
-      await service.continueWithSso();
-
-      first.listener.returned();
-
-      expect(finishSso).not.toHaveBeenCalled();
-      expect(service.prompt()?.ssoStage).toBe('waiting');
-    });
-
     it('asks for the authenticator code after the return, then finishes with it', async () => {
       const { result, operation }: Asked = await askedFor('sso-and-authenticator-app');
       await service.continueWithSso();
 
-      popup.listener.returned();
+      popup.returned();
 
       expect(service.prompt()).toMatchObject({ pending: false, ssoStage: 'returned' });
       expect(finishSso).not.toHaveBeenCalled();
@@ -915,7 +978,7 @@ describe('ReauthenticationService', () => {
         finishSso.mockRejectedValueOnce(error);
         const { operation }: Asked = await askedFor('sso-and-authenticator-app');
         await service.continueWithSso();
-        popup.listener.returned();
+        popup.returned();
 
         await service.confirmSsoCode('675265');
 
@@ -938,7 +1001,7 @@ describe('ReauthenticationService', () => {
       const { result }: Asked = await askedFor('sso');
       await service.continueWithSso();
 
-      popup.listener.returned();
+      popup.returned();
 
       await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
       expect(navigate).toHaveBeenCalledWith(['/login'], {

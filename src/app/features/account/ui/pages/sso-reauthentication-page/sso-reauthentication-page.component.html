@@ -7,14 +7,20 @@
   >
     Confirming your identity
   </h1>
-  @if (returned()) {
-    <p
-      role="status"
-      class="text-sm text-muted-foreground"
-      data-testid="sso-reauthentication-returned"
-      i18n="@@account.sso-reauthentication.returned"
-    >
-      Your company SSO confirmed you. You can close this window.
-    </p>
-  }
+  <p
+    role="status"
+    class="text-sm text-muted-foreground"
+    data-testid="sso-reauthentication-returned"
+    i18n="@@account.sso-reauthentication.returned"
+  >
+    You can close this window and go back to the page where you started.
+  </p>
+  <a
+    cwButton
+    variant="outline"
+    class="self-start"
+    [routerLink]="securityLink()"
+    i18n="@@account.sso-reauthentication.security"
+    >Go to Security and sign-in</a
+  >
 </div>

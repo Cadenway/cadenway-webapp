@@ -51,13 +51,13 @@ export type ReauthenticationAnswer =
  * Why the gateway refused the proof or the request to send another email code. An
  * `email-code-unconfirmed` request got no answer telling whether a code left, so a new one may
  * have replaced the code the person holds. For the company SSO: the browser blocked its window
- * (`sso-popup-blocked`), the window closed before the provider returned (`sso-popup-closed`),
- * Identity refused the start or the finish without saying why (`sso-failed`), the receipt was
- * missing or expired (`sso-expired`), or the authenticator code given at the finish was wrong or
- * used (`sso-code-incorrect`). Every finish spends the receipt, so each finish refusal asks the
- * person to start again.
+ * (`sso-popup-blocked`), Identity refused the start or the finish without saying why
+ * (`sso-failed`), the receipt was missing or expired or no return came within the flow's 10
+ * minutes (`sso-expired`), or the authenticator code given at the finish was wrong or used
+ * (`sso-code-incorrect`). Every finish spends the receipt, so each finish refusal asks the person
+ * to start again.
  *
- * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-unconfirmed' | 'email-code-throttled' | 'sso-popup-blocked' | 'sso-popup-closed' | 'sso-failed' | 'sso-expired' | 'sso-code-incorrect' | 'locked' | 'unavailable'}
+ * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-unconfirmed' | 'email-code-throttled' | 'sso-popup-blocked' | 'sso-failed' | 'sso-expired' | 'sso-code-incorrect' | 'locked' | 'unavailable'}
  */
 export type ReauthenticationFailure =
   | 'password-incorrect'
@@ -67,7 +67,6 @@ export type ReauthenticationFailure =
   | 'email-code-unconfirmed'
   | 'email-code-throttled'
   | 'sso-popup-blocked'
-  | 'sso-popup-closed'
   | 'sso-failed'
   | 'sso-expired'
   | 'sso-code-incorrect'
@@ -79,7 +78,7 @@ export type ReauthenticationFailure =
  *
  * @description
  * Where a confirmation at the company SSO stands: not started or to start again (`start`), the
- * provider's window is open (`waiting`), or the provider returned and the authenticator code is
+ * provider's window was opened and its return is awaited (`waiting`), or the provider returned and the authenticator code is
  * asked before the finish (`returned`, `sso-and-authenticator-app` only). Other methods stay at
  * `start`.
  *

@@ -20,26 +20,6 @@ import {
 const ORIGIN: string = 'https://app.cadenway.test';
 
 /**
- * Constant NONCE
- *
- * @description
- * The nonce `crypto.randomUUID` gives in these specs.
- *
- * @type {string}
- */
-const NONCE: string = '0f8b6c1e-3c1d-4b7a-9a52-6d1f2e3a4b5c';
-
-/**
- * Constant NONCE_KEY
- *
- * @description
- * The `sessionStorage` key of the nonce.
- *
- * @type {string}
- */
-const NONCE_KEY: string = 'cadenway-sso-reauthentication-nonce';
-
-/**
  * Class FakeChannel
  *
  * @description
@@ -154,48 +134,16 @@ class FakeChannel {
   // #endregion
 }
 
-/**
- * Function memoryStorage
- *
- * @description
- * A `Storage` kept in memory.
- *
- * @returns {Storage} The storage.
- */
-function memoryStorage(): Storage {
-  const values: Map<string, string> = new Map<string, string>();
-  return {
-    get length(): number {
-      return values.size;
-    },
-    clear: (): void => {
-      values.clear();
-    },
-    getItem: (key: string): string | null => values.get(key) ?? null,
-    key: (index: number): string | null => [...values.keys()][index] ?? null,
-    removeItem: (key: string): void => {
-      values.delete(key);
-    },
-    setItem: (key: string, value: string): void => {
-      values.set(key, value);
-    },
-  };
-}
-
 describe('SsoReauthenticationWindows', () => {
-  let storage: Storage;
   let popup: { closed: boolean; close: Mock; location: { href: string } };
   let open: Mock<(url: string, target: string, features: string) => Window | null>;
   let closeView: Mock;
   let remember: Mock;
-  let nonceAtOpen: string | null;
+  let storageRead: Mock;
 
   beforeEach(() => {
-    vi.useFakeTimers();
     vi.stubGlobal('BroadcastChannel', FakeChannel);
     FakeChannel.opened = [];
-    storage = memoryStorage();
-    nonceAtOpen = null;
     popup = {
       closed: false,
       close: vi.fn(() => {
@@ -203,24 +151,18 @@ describe('SsoReauthenticationWindows', () => {
       }),
       location: { href: 'about:blank' },
     };
-    open = vi.fn(() => {
-      nonceAtOpen = storage.getItem(NONCE_KEY);
-      return popup as unknown as Window;
-    });
+    open = vi.fn(() => popup as unknown as Window);
     closeView = vi.fn();
     remember = vi.fn();
+    storageRead = vi.fn(() => {
+      throw new DOMException('Storage is disabled.', 'SecurityError');
+    });
     const view: Partial<Window> = {
-      crypto: { randomUUID: () => NONCE } as unknown as Crypto,
-      sessionStorage: storage,
       location: { origin: ORIGIN } as Location,
       open,
       close: closeView,
-      setInterval: ((handler: () => void, timeout: number) =>
-        globalThis.setInterval(handler, timeout)) as unknown as Window['setInterval'],
-      clearInterval: (id: number) => {
-        globalThis.clearInterval(id);
-      },
     };
+    Object.defineProperty(view, 'sessionStorage', { get: storageRead });
     TestBed.configureTestingModule({
       providers: [
         { provide: DOCUMENT, useValue: { defaultView: view } },
@@ -230,7 +172,6 @@ describe('SsoReauthenticationWindows', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     vi.unstubAllGlobals();
     TestBed.resetTestingModule();
   });
@@ -251,7 +192,7 @@ describe('SsoReauthenticationWindows', () => {
     return result;
   }
 
-  it('opens about:blank as a popup with the nonce in the storage it copies, never in the address', () => {
+  it('opens about:blank as a popup and remembers the locale, without any storage', () => {
     opened();
 
     expect(open).toHaveBeenCalledExactlyOnceWith(
@@ -259,16 +200,14 @@ describe('SsoReauthenticationWindows', () => {
       '_blank',
       'popup,width=520,height=680',
     );
-    expect(nonceAtOpen).toBe(NONCE);
-    expect(storage.getItem(NONCE_KEY)).toBeNull();
     expect(remember).toHaveBeenCalledOnce();
+    expect(storageRead).not.toHaveBeenCalled();
   });
 
   it('answers null when the browser blocks the window', () => {
     open.mockReturnValue(null);
 
     expect(TestBed.inject(SsoReauthenticationWindows).open()).toBeNull();
-    expect(storage.getItem(NONCE_KEY)).toBeNull();
   });
 
   it('sends the window to the identity provider', () => {
@@ -277,69 +216,61 @@ describe('SsoReauthenticationWindows', () => {
     expect(popup.location.href).toBe('https://idp.example.test/sso?SAMLRequest=abc');
   });
 
-  it('hears the return of its own nonce from its own origin only', () => {
+  it('hears a return posted from its own origin only, in the expected shape', () => {
     const returned: Mock = vi.fn();
-    opened().watch({ returned, closed: vi.fn() });
+    opened().watch(returned);
     const channel: FakeChannel | undefined = FakeChannel.opened.at(0);
 
-    channel?.deliver({ type: 'sso-reauthentication-returned', nonce: 'another-attempt' });
-    channel?.deliver({ type: 'sso-reauthentication-returned', nonce: NONCE }, 'https://evil.test');
+    channel?.deliver({ type: 'sso-reauthentication-returned' }, 'https://evil.test');
+    channel?.deliver({ type: 'something-else' });
+    channel?.deliver('sso-reauthentication-returned');
     expect(returned).not.toHaveBeenCalled();
 
-    channel?.deliver({ type: 'sso-reauthentication-returned', nonce: NONCE });
+    channel?.deliver({ type: 'sso-reauthentication-returned' });
     expect(channel?.name).toBe('cadenway-sso-reauthentication');
     expect(returned).toHaveBeenCalledOnce();
   });
 
-  it('reports a window closed without a return at the second check that sees it', () => {
-    const closed: Mock = vi.fn();
-    opened().watch({ returned: vi.fn(), closed });
-
-    vi.advanceTimersByTime(500);
+  it('still hears the return when the provider severed the window reference', () => {
+    const returned: Mock = vi.fn();
+    const attempt: SsoReauthenticationPopup = opened();
+    attempt.watch(returned);
     popup.closed = true;
-    vi.advanceTimersByTime(500);
-    expect(closed).not.toHaveBeenCalled();
 
-    vi.advanceTimersByTime(500);
-    expect(closed).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(5_000);
-    expect(closed).toHaveBeenCalledOnce();
+    FakeChannel.opened.at(0)?.deliver({ type: 'sso-reauthentication-returned' });
+
+    expect(returned).toHaveBeenCalledOnce();
   });
 
   it('stops listening and closes the window on close', () => {
-    const closed: Mock = vi.fn();
     const attempt: SsoReauthenticationPopup = opened();
-    attempt.watch({ returned: vi.fn(), closed });
+    attempt.watch(vi.fn());
 
     attempt.close();
-    vi.advanceTimersByTime(5_000);
 
     expect(popup.close).toHaveBeenCalledOnce();
     expect(FakeChannel.opened.at(0)?.closed).toBe(true);
-    expect(closed).not.toHaveBeenCalled();
   });
 
-  it('posts the nonce of the provider window to its opener, then closes it', () => {
-    storage.setItem(NONCE_KEY, NONCE);
+  it('leaves a severed window alone on close', () => {
+    const attempt: SsoReauthenticationPopup = opened();
+    popup.closed = true;
+    popup.close.mockImplementation(() => {
+      throw new DOMException('Blocked by Cross-Origin-Opener-Policy.', 'SecurityError');
+    });
 
-    expect(TestBed.inject(SsoReauthenticationWindows).signalReturn()).toBe(true);
+    expect(() => {
+      attempt.close();
+    }).not.toThrow();
+    expect(popup.close).not.toHaveBeenCalled();
+  });
 
-    expect(FakeChannel.opened.at(0)?.posted).toEqual([
-      { type: 'sso-reauthentication-returned', nonce: NONCE },
-    ]);
-    expect(storage.getItem(NONCE_KEY)).toBeNull();
+  it('posts a return for the page that waits, then closes its window', () => {
+    TestBed.inject(SsoReauthenticationWindows).signalReturn();
+
+    expect(FakeChannel.opened.at(0)?.posted).toEqual([{ type: 'sso-reauthentication-returned' }]);
+    expect(FakeChannel.opened.at(0)?.closed).toBe(true);
     expect(closeView).toHaveBeenCalledOnce();
-  });
-
-  it.each([
-    ['without a nonce', null],
-    ['with a malformed nonce', 'not-a-nonce'],
-  ])('treats a visit %s as a direct one', (_case: string, nonce: string | null) => {
-    if (nonce !== null) storage.setItem(NONCE_KEY, nonce);
-
-    expect(TestBed.inject(SsoReauthenticationWindows).signalReturn()).toBe(false);
-
-    expect(FakeChannel.opened).toEqual([]);
-    expect(closeView).not.toHaveBeenCalled();
+    expect(storageRead).not.toHaveBeenCalled();
   });
 });

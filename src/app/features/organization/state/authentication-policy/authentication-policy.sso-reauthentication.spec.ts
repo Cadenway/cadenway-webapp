@@ -145,7 +145,8 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
   let startSsoReauthentication: Mock;
   let finishSsoReauthentication: Mock;
   let popup: { closed: boolean; close: Mock; location: { href: string } };
-  let nonceInPopup: string | null;
+  let storageRead: Mock;
+  let view: Window;
 
   beforeEach(() => {
     vi.stubGlobal('BroadcastChannel', HubChannel);
@@ -165,14 +166,24 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
     finishSsoReauthentication = vi.fn(() =>
       of({ authenticatedAt: '2026-11-09T13:12:00Z', expiresAt: '2026-11-09T13:22:00Z' }),
     );
+    let href: string = 'about:blank';
     popup = {
       closed: false,
-      close: vi.fn(() => {
-        popup.closed = true;
-      }),
-      location: { href: 'about:blank' },
+      close: vi.fn(),
+      location: {
+        get href(): string {
+          return href;
+        },
+        set href(url: string) {
+          // A provider that sends Cross-Origin-Opener-Policy severs the reference at once.
+          href = url;
+          popup.closed = true;
+        },
+      },
     };
-    nonceInPopup = null;
+    storageRead = vi.fn(() => {
+      throw new DOMException('Storage is disabled.', 'SecurityError');
+    });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -198,17 +209,16 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
         },
       ],
     });
-    const view: Window | null = TestBed.inject(DOCUMENT).defaultView;
-    if (view === null) throw new Error('Expected a window.');
+    const defaultView: Window | null = TestBed.inject(DOCUMENT).defaultView;
+    if (defaultView === null) throw new Error('Expected a window.');
+    view = defaultView;
     HubChannel.origin = view.location.origin;
-    vi.spyOn(view, 'open').mockImplementation(() => {
-      // The browser gives the new window a copy of the opener's sessionStorage.
-      nonceInPopup = view.sessionStorage.getItem('cadenway-sso-reauthentication-nonce');
-      return popup as unknown as Window;
-    });
+    vi.spyOn(view, 'open').mockReturnValue(popup as unknown as Window);
+    Object.defineProperty(view, 'sessionStorage', { configurable: true, get: storageRead });
   });
 
   afterEach(() => {
+    Reflect.deleteProperty(view, 'sessionStorage');
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
@@ -219,16 +229,15 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
    *
    * @description
    * Plays the continuation page in the provider's window once the gateway returned there: it
-   * posts the nonce its storage copy holds on the channel, as `SsoReauthenticationWindows`
-   * does.
+   * posts a return on the channel, as `SsoReauthenticationWindows.signalReturn` does.
    */
   function returnFromProvider(): void {
     const page: HubChannel = new HubChannel('cadenway-sso-reauthentication');
-    page.postMessage({ type: 'sso-reauthentication-returned', nonce: nonceInPopup });
+    page.postMessage({ type: 'sso-reauthentication-returned' });
     page.close();
   }
 
-  it('saves the draft that was waiting once the company SSO confirmed in its window', async () => {
+  it('saves the waiting draft once the company SSO confirmed, with a severed window and no storage', async () => {
     const store: InstanceType<typeof AuthenticationPolicyStore> =
       TestBed.inject(AuthenticationPolicyStore);
     const reauthentication: ReauthenticationService = TestBed.inject(ReauthenticationService);
@@ -245,8 +254,11 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
     await reauthentication.continueWithSso();
 
     expect(popup.location.href).toBe(AUTHORIZATION_URL);
-    expect(nonceInPopup).not.toBeNull();
-    expect(reauthentication.prompt()?.ssoStage).toBe('waiting');
+    expect(popup.closed).toBe(true);
+    await new Promise<void>((resolve: () => void) => {
+      setTimeout(resolve, 50);
+    });
+    expect(reauthentication.prompt()).toMatchObject({ ssoStage: 'waiting', failure: null });
 
     returnFromProvider();
 
@@ -260,7 +272,8 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
       sessionTimeoutMinutes: 60,
       version: 3,
     });
-    expect(popup.close).toHaveBeenCalledOnce();
+    expect(popup.close).not.toHaveBeenCalled();
+    expect(storageRead).not.toHaveBeenCalled();
     expect(reauthentication.prompt()).toBeNull();
   });
 });
