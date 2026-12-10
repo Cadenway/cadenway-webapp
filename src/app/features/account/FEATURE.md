@@ -61,8 +61,8 @@ The reauthentication, e-mail change and authenticator setup dialogs use full-wid
   which Workspace sends to this path in the session's organization. The componentless parent
   provides `SignInProviderLinkOutcome`, which this page and `SecurityPage` share.
 - `reauthentication/continue` is the return from the company SSO after a confirmation of identity
-  (see Reauthentication at the company SSO). The gateway redirects the browser to the fixed,
-  slug-less `/auth/reauthentication/continue` (`auth.yaml`, "Re-authentication through the
+  (see Reauthentication at the company SSO). The gateway redirects the provider's window to the
+  fixed, slug-less `/auth/reauthentication/continue` (`auth.yaml`, "Re-authentication through the
   company SSO"), which Workspace sends to this path in the session's organization.
 
 ## Public entry points
@@ -93,29 +93,6 @@ The reauthentication, e-mail change and authenticator setup dialogs use full-wid
   `ReauthenticationCancelledError`, which the caller shows nothing for. The service is provided by
   `provideReauthentication()` on the settings route, so the pages below it and the dialog share it.
 
-### Reauthentication at the company SSO
-
-- An account that signs in only through its company SSO answers `sso`, or
-  `sso-and-authenticator-app` with two-step verification, in `details.methods`. The dialog then
-  shows no field: `Continue with SSO` calls `startSsoReauthentication`, keeps the current address
-  and the method in the tab (`SsoReauthenticationReturns`, `sessionStorage`, never a URL),
-  remembers the locale and hands the browser to the identity provider
-  (`SSO_REAUTHENTICATION_REDIRECT`). The waiting operation ends with the page: the contract keeps
-  the pending action in the tab as its address, where the person repeats it once the window is
-  open. A refused start (`422 auth.sso-reauthentication-failed`) keeps the dialog open with its
-  reason, a new method from Identity replaces the challenge and a `401` opens sign-in.
-- `SsoReauthenticationPage` takes the kept return once. For `sso` it finishes at once; for
-  `sso-and-authenticator-app` it asks for the authenticator code first, with `Cancel`, which goes
-  back without finishing. `finishSsoReauthentication` redeems the HttpOnly continuation cookie
-  (the gateway spends it on every outcome), then the page opens the kept address in its place and
-  toasts the outcome: `Identity confirmed`, or why not by problem `code`
-  (`auth.sso-reauthentication-expired`, `auth.reauthentication-required` and
-  `auth.two-step-not-enabled` say that it expired, `auth.sso-reauthentication-failed` that the
-  SSO did not confirm, `auth.two-step-code-invalid` a wrong code, `auth.two-step-locked` the
-  lockout, anything else that the service is unavailable); each refusal asks to start again. A
-  `401` opens sign-in with the kept address as `next`. Without a usable return (another tab, older
-  than the 10-minute flow and its 2-minute receipt, a path outside the application) it finishes
-  nothing, says the confirmation expired and opens `Security and sign-in`.
 - `ui/components/status-message-label` publishes `StatusMessageLabel`, which draws a colleague's
   status message from its contract pictogram and text (see Status message).
 - `providers` also publishes `provideAccountPreferences()`, which provides
@@ -143,6 +120,40 @@ The reauthentication, e-mail change and authenticator setup dialogs use full-wid
 - `ports/presence` publishes `PRESENCE` (`PresencePort`: `ownStatus`, `setPresence`) and
   `PresenceStatus` (re-exported from `@core/realtime`), the subset of `RealtimeConnection` the
   shell needs.
+
+### Reauthentication at the company SSO
+
+- An account that signs in only through its company SSO answers `sso`, or
+  `sso-and-authenticator-app` with two-step verification, in `details.methods`. The dialog then
+  shows no field but `Continue with SSO`. The person confirms in a window of its own
+  (`SsoReauthenticationWindows`), so the page whose action waits never unloads: the operation, its
+  arguments and the drafts it sends stay in memory, and `run` repeats it once, as for any proof.
+- The click opens the window at once on `about:blank` (opened later, after an answer, the browser
+  would block it), remembers the locale (the return address has no locale segment), then calls
+  `startSsoReauthentication` and sends the window to `authorizationUrl`. A blocked window keeps the
+  dialog open asking to allow pop-ups, ready to try again. While the window is open the dialog
+  says to finish there and `Cancel` closes it; a window closed before the return (checked every
+  500 ms) brings back `Continue with SSO` with `The SSO window was closed before the confirmation
+finished.`
+- Just before opening the window, a random nonce is written to `sessionStorage`, which the new
+  window copies, and removed from the opener's: it never appears in an address. In the window,
+  `SsoReauthenticationPage` finds the nonce, posts it on the same-origin `BroadcastChannel`
+  `cadenway-sso-reauthentication` and closes the window (saying it can be closed should the
+  browser keep it); it never finishes. The opener accepts only its own nonce from its own origin,
+  and still accepts it after the window looked closed (a provider that isolates its pages can make
+  it look so).
+- The opener then calls `finishSsoReauthentication`, which redeems the HttpOnly continuation
+  cookie the gateway set in the window: at once for `sso`; for `sso-and-authenticator-app` the
+  dialog first asks for the authenticator code. Success closes the dialog and repeats the waiting
+  operations. The gateway spends the receipt on every outcome, so a refusal brings back `Continue
+with SSO` with its reason by problem `code`: `auth.sso-reauthentication-expired`,
+  `auth.reauthentication-required` for the same method and `auth.two-step-not-enabled` say that it
+  expired, `auth.sso-reauthentication-failed` that the SSO did not confirm (also for a refused
+  start), `auth.two-step-code-invalid` a wrong code with the attempts left, `auth.two-step-locked`
+  the lockout, anything else that the service is unavailable. A new method from Identity replaces
+  the challenge and a `401` opens sign-in.
+- Visited directly (no nonce: another tab, a bookmark, a refused storage), `SsoReauthenticationPage`
+  finishes nothing, says the confirmation expired and opens `Security and sign-in`.
 
 ## Dependencies
 

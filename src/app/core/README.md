@@ -69,8 +69,8 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
   below its segment with a full navigation, query and fragment kept. The account preference calls
   it once a language is saved, even when that locale is already shown. `remember()` writes the
   cookie of this build only; Auth calls it before a provider sign-in leaves, since the gateway
-  returns to `/auth/federated/continue` without a segment, and Account before a confirmation at
-  the company SSO leaves, which returns to `/auth/reauthentication/continue`.
+  returns to `/auth/federated/continue` without a segment, and Account before it opens the window
+  of a confirmation at the company SSO, which returns to `/auth/reauthentication/continue`.
 - Before bootstrap, `main.ts` calls `restoreLegacyLocale`: without a valid `cw_locale` cookie, a
   supported locale the former single build kept in local storage (`cadenway-locale`) is written to
   the cookie, and the key is removed either way. It never navigates: the segment of this load wins,

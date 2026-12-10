@@ -11,15 +11,12 @@ import type {
   ReauthenticationMethod,
   ReauthenticationPrompt,
   SsoReauthenticationMethod,
-  SsoReauthenticationOutcome,
-  SsoReauthenticationRefusal,
 } from '../models/reauthentication/reauthentication.interface';
-import { SsoReauthenticationReturns } from '../services/sso-reauthentication-return/sso-reauthentication-return.service';
-import { ReauthenticationCancelledError } from './reauthentication-cancelled.error';
 import {
-  SSO_REAUTHENTICATION_REDIRECT,
-  type SsoReauthenticationRedirect,
-} from './sso-reauthentication-redirect.token';
+  type SsoReauthenticationPopup,
+  SsoReauthenticationWindows,
+} from '../services/sso-reauthentication-window/sso-reauthentication-window.service';
+import { ReauthenticationCancelledError } from './reauthentication-cancelled.error';
 
 /**
  * Constant REQUIRED_CODE
@@ -143,24 +140,27 @@ function isSsoMethod(method: ReauthenticationMethod): method is SsoReauthenticat
 }
 
 /**
- * Function ssoRefusalFrom
+ * Function ssoFailureFrom
  *
  * @description
- * Why the finish of a confirmation at the company SSO opened no window, by problem `code`.
+ * Why the start or the finish of a confirmation at the company SSO opened no window, by problem
+ * `code`. A finish spends the receipt whatever its outcome, so a missing or expired receipt, a
+ * reauthentication still required for the same method and an account that no longer has
+ * two-step verification all mean starting again (`sso-expired`).
  *
  * @param {ApiProblem | null} problem - The gateway problem, null without an HTTP answer.
- * @returns {SsoReauthenticationRefusal} The reason.
+ * @returns {ReauthenticationFailure} The failure to show.
  */
-function ssoRefusalFrom(problem: ApiProblem | null): SsoReauthenticationRefusal {
+function ssoFailureFrom(problem: ApiProblem | null): ReauthenticationFailure {
   switch (problem?.code) {
     case 'auth.sso-reauthentication-expired':
     case 'auth.reauthentication-required':
     case 'auth.two-step-not-enabled':
-      return 'expired';
+      return 'sso-expired';
     case 'auth.sso-reauthentication-failed':
-      return 'failed';
+      return 'sso-failed';
     case 'auth.two-step-code-invalid':
-      return 'code-incorrect';
+      return 'sso-code-incorrect';
     case 'auth.two-step-locked':
       return 'locked';
     default:
@@ -187,6 +187,7 @@ function initialPrompt(method: ReauthenticationMethod): ReauthenticationPrompt {
     resendAvailableAt: null,
     emailExpired: false,
     deliveryUncertain: false,
+    ssoStage: 'start',
   };
 }
 
@@ -211,8 +212,6 @@ function failureFrom(problem: ApiProblem | null): ReauthenticationFailure {
       return 'email-code-expired';
     case 'auth.code-throttled':
       return 'email-code-throttled';
-    case 'auth.sso-reauthentication-failed':
-      return 'sso-failed';
     case 'auth.account-locked':
     case 'auth.two-step-locked':
       return 'locked';
@@ -269,14 +268,18 @@ function remainingAttemptsFrom(problem: ApiProblem | null): number | null {
  * `ReauthenticationCancelledError` and opens `/login?next=<current address>`.
  *
  * An account of the company SSO (`sso`, `sso-and-authenticator-app`) confirms at its identity
- * provider: `continueWithSso` starts the flow, keeps the current address in the tab
- * (`SsoReauthenticationReturns`) and hands the browser to the provider, so the waiting operation
- * ends with the page. The gateway returns to `/auth/reauthentication/continue`, whose page calls
- * `finishSso` (with the authenticator code for `sso-and-authenticator-app`) and opens the kept
- * address again, where the person repeats the action inside the window. A start Identity refuses
- * (`422 auth.sso-reauthentication-failed`) keeps the dialog open with the reason. It is not
- * provided automatically: `provideReauthentication()` gives it to a settings route together with
- * the dialog contribution of its shell's `overlays`.
+ * provider in a window of its own (`SsoReauthenticationWindows`), so this page never unloads and
+ * the waiting operations, their arguments and the drafts they send stay in memory.
+ * `continueWithSso`, called from the click, opens the window at once (a blocked one keeps the
+ * dialog open asking to allow pop-ups), starts the flow and sends the window to the provider. The
+ * gateway returns that window to `/auth/reauthentication/continue`, whose page only signals the
+ * return and closes. The service then finishes with the receipt cookie: at once for `sso`, after
+ * `confirmSsoCode` for `sso-and-authenticator-app`. A confirmed finish repeats the waiting
+ * operations once, as for any other proof. A window closed before the return brings the dialog
+ * back to `Continue with SSO`; `Cancel` closes the window. A refused start or finish keeps the
+ * dialog open with the reason by problem `code`, and since every finish spends the receipt, the
+ * person starts again. It is not provided automatically: `provideReauthentication()` gives it to a
+ * settings route together with the dialog contribution of its shell's `overlays`.
  */
 @Service({ autoProvided: false })
 export class ReauthenticationService {
@@ -304,26 +307,25 @@ export class ReauthenticationService {
   private readonly router: Router = inject(Router);
 
   /**
-   * Property returns
+   * Property windows
    *
    * @description
-   * Keeps where the pending action was while the browser is at the identity provider.
+   * Opens the window in which the person confirms at the company SSO.
    *
-   * @type {SsoReauthenticationReturns}
+   * @type {SsoReauthenticationWindows}
    * @readonly
    */
-  private readonly returns: SsoReauthenticationReturns = inject(SsoReauthenticationReturns);
+  private readonly windows: SsoReauthenticationWindows = inject(SsoReauthenticationWindows);
 
   /**
-   * Property redirect
+   * Property popup
    *
    * @description
-   * Hands the browser to the identity provider.
+   * The window of the confirmation at the company SSO in progress, or null.
    *
-   * @type {SsoReauthenticationRedirect}
-   * @readonly
+   * @type {SsoReauthenticationPopup | null}
    */
-  private readonly redirect: SsoReauthenticationRedirect = inject(SSO_REAUTHENTICATION_REDIRECT);
+  private popup: SsoReauthenticationPopup | null = null;
 
   /**
    * Property question
@@ -455,19 +457,35 @@ export class ReauthenticationService {
    *
    * @description
    * Starts the confirmation at the company SSO for the active `sso` or
-   * `sso-and-authenticator-app` challenge, keeps the current address and the method in the tab,
-   * then hands the browser to the identity provider; the dialog stays pending while the page
-   * leaves. A refusal keeps the dialog open with its reason, a new method from Identity replaces
-   * the challenge, and a `401` sends the person to sign-in.
+   * `sso-and-authenticator-app` challenge. Call it from the click handler: it opens the window
+   * before awaiting anything, so the browser does not block it. A blocked window keeps the dialog
+   * open with `sso-popup-blocked`, ready for another try. Otherwise the dialog is pending while
+   * the start runs, then the window goes to the identity provider and the dialog waits
+   * (`ssoStage: 'waiting'`, cancellable) for its return. A refused start closes the window and
+   * keeps the dialog open with its reason, a new method from Identity replaces the challenge, and a
+   * `401` sends the person to sign-in.
    *
-   * @returns {Promise<void>} Resolves once the browser is leaving or the refusal is shown.
+   * @returns {Promise<void>} Resolves once the window is at the provider or the refusal is shown.
    */
   public async continueWithSso(): Promise<void> {
     const prompt: ReauthenticationPrompt | null = this.question();
     const waiting: Waiting | null = this.waiting();
-    if (prompt === null || waiting === null || prompt.pending || !isSsoMethod(prompt.method)) {
+    if (
+      prompt === null ||
+      waiting === null ||
+      prompt.pending ||
+      !isSsoMethod(prompt.method) ||
+      prompt.ssoStage !== 'start'
+    ) {
       return;
     }
+    this.closePopup();
+    const popup: SsoReauthenticationPopup | null = this.windows.open();
+    if (popup === null) {
+      this.question.set({ ...prompt, failure: 'sso-popup-blocked', remainingAttempts: null });
+      return;
+    }
+    this.popup = popup;
     this.question.set({ ...prompt, pending: true, failure: null, remainingAttempts: null });
     let url: string;
     try {
@@ -476,46 +494,149 @@ export class ReauthenticationService {
       this.showRefusal(readProblem(error), prompt, waiting);
       return;
     }
-    this.returns.keep({ returnUrl: this.router.url, method: prompt.method, startedAt: Date.now() });
-    this.redirect(url);
+    if (this.popup !== popup) return;
+    popup.navigate(url);
+    popup.watch({
+      returned: (): void => {
+        void this.ssoReturned(popup);
+      },
+      closed: (): void => {
+        this.ssoClosed(popup);
+      },
+    });
+    this.question.set({
+      ...prompt,
+      pending: false,
+      failure: null,
+      remainingAttempts: null,
+      ssoStage: 'waiting',
+    });
   }
 
   /**
-   * Method finishSso
+   * Method confirmSsoCode
    *
    * @description
-   * Finishes the confirmation the identity provider returned from, with the receipt of the
-   * HttpOnly continuation cookie. The gateway spends the receipt on every outcome, so a refusal
-   * means starting again from the pending action.
+   * Finishes a `sso-and-authenticator-app` confirmation the provider returned from, with the
+   * authenticator code. On success the dialog closes and the waiting operations run again; on a
+   * refusal the receipt is spent, so the dialog goes back to `Continue with SSO` with the reason.
    *
-   * @param {string | null} code - The authenticator code for `sso-and-authenticator-app`, or null.
-   * @returns {Promise<SsoReauthenticationOutcome>} Whether the window is open, why not, or that the
-   * session ended.
+   * @param {string} code - The 6 digits of the authenticator app.
+   * @returns {Promise<void>} Resolves once the gateway answered.
    */
-  public async finishSso(code: string | null): Promise<SsoReauthenticationOutcome> {
-    try {
-      await this.api.finishSso(code);
-      return { kind: 'confirmed' };
-    } catch (error: unknown) {
-      const problem: ApiProblem | null = readProblem(error);
-      if (problem?.status === 401) return { kind: 'signed-out' };
-      return { kind: 'refused', reason: ssoRefusalFrom(problem) };
+  public async confirmSsoCode(code: string): Promise<void> {
+    const prompt: ReauthenticationPrompt | null = this.question();
+    const waiting: Waiting | null = this.waiting();
+    if (
+      prompt === null ||
+      waiting === null ||
+      prompt.pending ||
+      prompt.method !== 'sso-and-authenticator-app' ||
+      prompt.ssoStage !== 'returned'
+    ) {
+      return;
     }
+    await this.finishSso(prompt, waiting, code);
   }
 
   /**
    * Method cancel
    *
    * @description
-   * Closes the dialog; the waiting operations reject with `ReauthenticationCancelledError`.
-   * Ignored while an email code is being requested or an answer is being checked.
+   * Closes the dialog and the window of a confirmation at the company SSO; the waiting operations
+   * reject with `ReauthenticationCancelledError`. Ignored while an email code is being requested,
+   * a confirmation at the company SSO is starting or an answer is being checked.
    */
   public cancel(): void {
     const waiting: Waiting | null = this.waiting();
     if (waiting === null || this.question()?.pending === true) return;
+    this.closePopup();
     this.question.set(null);
     this.waiting.set(null);
     waiting.reject(new ReauthenticationCancelledError());
+  }
+
+  /**
+   * Method ssoReturned
+   *
+   * @description
+   * The continuation page signalled that the provider returned to the window: the window closes,
+   * then the finish runs at once for `sso` or the dialog asks for the authenticator code. A return
+   * after the window looked closed still counts, while the dialog asks for this method.
+   *
+   * @param {SsoReauthenticationPopup} popup - The window that returned.
+   * @returns {Promise<void>} Resolves once the finish answered or the code is asked.
+   */
+  private async ssoReturned(popup: SsoReauthenticationPopup): Promise<void> {
+    const prompt: ReauthenticationPrompt | null = this.question();
+    const waiting: Waiting | null = this.waiting();
+    if (this.popup !== popup || prompt === null || waiting === null || prompt.pending) return;
+    if (!isSsoMethod(prompt.method) || prompt.ssoStage === 'returned') return;
+    this.closePopup();
+    if (prompt.method === 'sso') {
+      await this.finishSso(prompt, waiting, null);
+      return;
+    }
+    this.question.set({ ...prompt, failure: null, remainingAttempts: null, ssoStage: 'returned' });
+  }
+
+  /**
+   * Method ssoClosed
+   *
+   * @description
+   * The window was closed before any return: the dialog goes back to `Continue with SSO` with
+   * `sso-popup-closed`, and cancelling works again.
+   *
+   * @param {SsoReauthenticationPopup} popup - The window that closed.
+   */
+  private ssoClosed(popup: SsoReauthenticationPopup): void {
+    const prompt: ReauthenticationPrompt | null = this.question();
+    if (this.popup !== popup || prompt?.ssoStage !== 'waiting') return;
+    this.question.set({ ...prompt, failure: 'sso-popup-closed', ssoStage: 'start' });
+  }
+
+  /**
+   * Method finishSso
+   *
+   * @description
+   * Finishes the confirmation with the receipt of the HttpOnly continuation cookie the gateway set
+   * in the window. Success closes the dialog and repeats the waiting operations once. The gateway
+   * spends the receipt on every outcome, so a refusal brings the dialog back to `Continue with SSO`
+   * with its reason; a new method from Identity replaces the challenge and a `401` sends the
+   * person to sign-in.
+   *
+   * @param {ReauthenticationPrompt} prompt - The challenge before the finish.
+   * @param {Waiting} waiting - The operations awaiting confirmation.
+   * @param {string | null} code - The authenticator code for `sso-and-authenticator-app`, or null.
+   * @returns {Promise<void>} Resolves once the gateway answered.
+   */
+  private async finishSso(
+    prompt: ReauthenticationPrompt,
+    waiting: Waiting,
+    code: string | null,
+  ): Promise<void> {
+    this.question.set({ ...prompt, pending: true, failure: null, remainingAttempts: null });
+    try {
+      await this.api.finishSso(code);
+    } catch (error: unknown) {
+      this.showRefusal(readProblem(error), { ...prompt, ssoStage: 'start' }, waiting);
+      return;
+    }
+    this.question.set(null);
+    this.waiting.set(null);
+    waiting.resolve();
+  }
+
+  /**
+   * Method closePopup
+   *
+   * @description
+   * Stops listening to the window of the confirmation at the company SSO and closes it.
+   */
+  private closePopup(): void {
+    const popup: SsoReauthenticationPopup | null = this.popup;
+    this.popup = null;
+    popup?.close();
   }
 
   /**
@@ -526,6 +647,7 @@ export class ReauthenticationService {
    * request from the problem (none when it gives none and the known one has elapsed), remembers
    * that Identity refused the email code as expired until a new receipt arrives, clears all of it
    * if Identity changes the method and cancels all waiting operations when the session has ended.
+   * Any window of a confirmation at the company SSO closes, and its refusals read as SSO ones.
    *
    * @param {ApiProblem | null} problem - The gateway refusal, if one was received.
    * @param {ReauthenticationPrompt} prompt - The challenge before the request.
@@ -540,6 +662,7 @@ export class ReauthenticationService {
     waiting: Waiting,
     unconfirmed: boolean = false,
   ): void {
+    this.closePopup();
     if (problem?.status === 401) {
       this.question.set(null);
       this.waiting.set(null);
@@ -558,7 +681,11 @@ export class ReauthenticationService {
         : {
             ...prompt,
             pending: false,
-            failure: unconfirmed ? 'email-code-unconfirmed' : failureFrom(problem),
+            failure: unconfirmed
+              ? 'email-code-unconfirmed'
+              : isSsoMethod(prompt.method)
+                ? ssoFailureFrom(problem)
+                : failureFrom(problem),
             remainingAttempts: remainingAttemptsFrom(problem),
             resendAvailableAt:
               problem?.code === 'auth.code-throttled'

@@ -42,6 +42,7 @@ import type {
   ReauthenticationFailure,
   ReauthenticationMethod,
   ReauthenticationPrompt,
+  SsoReauthenticationStage,
 } from '../../../models/reauthentication/reauthentication.interface';
 import { ReauthenticationService } from '../../../reauthentication/reauthentication.service';
 import {
@@ -140,16 +141,19 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * left, 15-minute lockout, gateway unavailable), empties only the field that was refused and
  * focuses it again: with the combined challenge, a wrong authenticator code keeps the email code,
  * which Identity still holds as valid. An account of the company SSO sees no field: `Continue with
- * SSO` starts the confirmation and the browser leaves for its identity provider (saying, for
- * `sso-and-authenticator-app`, that the authenticator code follows on return); a refused start
- * keeps the dialog open with the reason. `Resend code` counts down to the latest `resendAvailableAt`
- * the gateway gave (the receipt's, or the wait of a throttled request), expired code or not. One
- * message is shown, by precedence: lockout, throttling (its wait, or unknown when the gateway gave
- * none), expired email code (its `expiresAt` passed, or Identity refused it as expired, which
- * stays so until a new receipt), the validation message of a touched field, then the refusal of
- * the last answer (a resend that got no answer says a new code may have been sent and empties the
- * email code typed). A throttling is announced once in the live region; its countdown is shown
- * beside it. Closing it (`Cancel`, Escape, the close button) cancels the waiting operation. It is a
+ * SSO` opens the identity provider in a window of its own, from the click so that it is not
+ * blocked, and the dialog waits, still cancellable, while the person confirms there (saying, for
+ * `sso-and-authenticator-app`, that the authenticator code follows). Once the provider returned,
+ * `sso` closes the dialog by itself and `sso-and-authenticator-app` asks for the authenticator
+ * code. A blocked window asks to allow pop-ups; a window closed early, a refused start or a refused
+ * finish brings back `Continue with SSO` with the reason. `Resend code` counts down to the latest
+ * `resendAvailableAt` the gateway gave (the receipt's, or the wait of a throttled request), expired
+ * code or not. One message is shown, by precedence: lockout, throttling (its wait, or unknown when
+ * the gateway gave none), expired email code (its `expiresAt` passed, or Identity refused it as
+ * expired, which stays so until a new receipt), the validation message of a touched field, then
+ * the refusal of the last answer (a resend that got no answer says a new code may have been sent
+ * and empties the email code typed). A throttling is announced once in the live region; its
+ * countdown is shown beside it. Closing it (`Cancel`, Escape, the close button) cancels the waiting operation. It is a
  * settings shell `overlays` contribution.
  */
 @Component({
@@ -321,6 +325,33 @@ export class ReauthenticationDialog {
   );
 
   /**
+   * Property ssoStage
+   *
+   * @description
+   * Where the confirmation at the company SSO stands, `start` for the other methods.
+   *
+   * @type {Signal<SsoReauthenticationStage>}
+   * @readonly
+   */
+  protected readonly ssoStage: Signal<SsoReauthenticationStage> = computed(
+    (): SsoReauthenticationStage => this.prompt()?.ssoStage ?? 'start',
+  );
+
+  /**
+   * Property asksSsoCode
+   *
+   * @description
+   * Whether the provider returned a `sso-and-authenticator-app` confirmation, which the
+   * authenticator code finishes.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly asksSsoCode: Signal<boolean> = computed(
+    (): boolean => this.method() === 'sso-and-authenticator-app' && this.ssoStage() === 'returned',
+  );
+
+  /**
    * Property clock
    *
    * @description
@@ -450,7 +481,11 @@ export class ReauthenticationDialog {
       if (this.emailCodeForm.code().invalid())
         return this.emailCodeForm.code().errors()[0]?.message;
     }
-    if (this.method() === 'code' || this.method() === 'email-code-and-authenticator-app') {
+    if (
+      this.method() === 'code' ||
+      this.method() === 'email-code-and-authenticator-app' ||
+      this.asksSsoCode()
+    ) {
       return this.codeForm.code().touched() ? this.codeForm.code().errors()[0]?.message : undefined;
     }
     return this.passwordForm.password().touched()
@@ -512,8 +547,8 @@ export class ReauthenticationDialog {
    *
    * @description
    * Resets the proof fields when the question changes. After an email request or a refused
-   * answer, clears and focuses only the field that needs input. Keeps the countdown clock on the
-   * time the prompt waits for.
+   * answer, clears and focuses only the field that needs input. Focuses the authenticator code
+   * once the company SSO returned. Keeps the countdown clock on the time the prompt waits for.
    *
    * @constructor
    */
@@ -533,6 +568,13 @@ export class ReauthenticationDialog {
       untracked((): void => {
         if (answered && prompt !== null) this.settle(prompt, before);
         else this.clear(PROOF_FIELDS);
+      });
+    });
+
+    effect((): void => {
+      if (!this.asksSsoCode()) return;
+      untracked((): void => {
+        this.focus('code');
       });
     });
 
@@ -562,8 +604,17 @@ export class ReauthenticationDialog {
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
     if (this.prompt()?.pending === true) return;
+    if (this.asksSsoCode()) {
+      await submit(this.codeForm, {
+        action: () => this.reauthentication.confirmSsoCode(this.codeModel().code),
+        onInvalid: (fields: FieldTree<CodeModel>) => {
+          focusFirstError(fields);
+        },
+      });
+      return;
+    }
     if (this.usesSso()) {
-      await this.continueWithSso();
+      this.continueWithSso();
       return;
     }
     if (this.needsEmailCode()) {
@@ -624,12 +675,11 @@ export class ReauthenticationDialog {
    * Method continueWithSso
    *
    * @description
-   * Starts the confirmation at the company SSO; the browser then leaves for the identity provider.
-   *
-   * @returns {Promise<void>} Resolves once the browser is leaving or the refusal is shown.
+   * Starts the confirmation at the company SSO. It runs synchronously within the click, so the
+   * provider's window opens before anything is awaited and the browser does not block it.
    */
-  protected async continueWithSso(): Promise<void> {
-    await this.reauthentication.continueWithSso();
+  protected continueWithSso(): void {
+    void this.reauthentication.continueWithSso();
   }
 
   /**
@@ -670,6 +720,7 @@ export class ReauthenticationDialog {
   private settle(prompt: ReauthenticationPrompt, before: ReauthenticationPrompt | null): void {
     switch (prompt.failure) {
       case null:
+        if (this.usesSso()) return;
         if (prompt.emailDelivery !== null && prompt.emailDelivery !== before?.emailDelivery) {
           this.clear(['email-code']);
           this.focus('email-code');
@@ -698,7 +749,12 @@ export class ReauthenticationDialog {
       case 'email-code-throttled':
         if (prompt.emailDelivery !== null || prompt.deliveryUncertain) this.focus('email-code');
         return;
+      case 'sso-popup-blocked':
+      case 'sso-popup-closed':
       case 'sso-failed':
+      case 'sso-expired':
+      case 'sso-code-incorrect':
+        this.clear(['code']);
         return;
       case 'locked':
         this.clear(PROOF_FIELDS);
@@ -719,7 +775,7 @@ export class ReauthenticationDialog {
    * @returns {ProofField} The field.
    */
   private primaryField(): ProofField {
-    if (this.method() === 'code') return 'code';
+    if (this.method() === 'code' || this.asksSsoCode()) return 'code';
     return this.needsEmailCode() ? 'email-code' : 'password';
   }
 

@@ -50,10 +50,14 @@ export type ReauthenticationAnswer =
  * @description
  * Why the gateway refused the proof or the request to send another email code. An
  * `email-code-unconfirmed` request got no answer telling whether a code left, so a new one may
- * have replaced the code the person holds. `sso-failed` is a start of the confirmation at the
- * company SSO that Identity refused without saying why.
+ * have replaced the code the person holds. For the company SSO: the browser blocked its window
+ * (`sso-popup-blocked`), the window closed before the provider returned (`sso-popup-closed`),
+ * Identity refused the start or the finish without saying why (`sso-failed`), the receipt was
+ * missing or expired (`sso-expired`), or the authenticator code given at the finish was wrong or
+ * used (`sso-code-incorrect`). Every finish spends the receipt, so each finish refusal asks the
+ * person to start again.
  *
- * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-unconfirmed' | 'email-code-throttled' | 'sso-failed' | 'locked' | 'unavailable'}
+ * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-unconfirmed' | 'email-code-throttled' | 'sso-popup-blocked' | 'sso-popup-closed' | 'sso-failed' | 'sso-expired' | 'sso-code-incorrect' | 'locked' | 'unavailable'}
  */
 export type ReauthenticationFailure =
   | 'password-incorrect'
@@ -62,9 +66,26 @@ export type ReauthenticationFailure =
   | 'email-code-expired'
   | 'email-code-unconfirmed'
   | 'email-code-throttled'
+  | 'sso-popup-blocked'
+  | 'sso-popup-closed'
   | 'sso-failed'
+  | 'sso-expired'
+  | 'sso-code-incorrect'
   | 'locked'
   | 'unavailable';
+
+/**
+ * Type SsoReauthenticationStage
+ *
+ * @description
+ * Where a confirmation at the company SSO stands: not started or to start again (`start`), the
+ * provider's window is open (`waiting`), or the provider returned and the authenticator code is
+ * asked before the finish (`returned`, `sso-and-authenticator-app` only). Other methods stay at
+ * `start`.
+ *
+ * @type {'start' | 'waiting' | 'returned'}
+ */
+export type SsoReauthenticationStage = 'start' | 'waiting' | 'returned';
 
 /**
  * Interface ReauthenticationEmailDelivery
@@ -214,79 +235,16 @@ export interface ReauthenticationPrompt {
    * @readonly
    */
   readonly deliveryUncertain: boolean;
-  // #endregion
-}
-
-/**
- * Type SsoReauthenticationRefusal
- *
- * @description
- * Why the finish of a confirmation at the company SSO opened no window: the receipt was missing,
- * expired or no longer matched the account's method (`expired`), the identity provider or the
- * SAML link did not confirm the person (`failed`), the authenticator code was wrong or used
- * (`code-incorrect`), the two-step answers are locked (`locked`), or the gateway could not answer
- * (`unavailable`). Every finish spends the receipt, so each of them asks the person to start again.
- *
- * @type {'expired' | 'failed' | 'code-incorrect' | 'locked' | 'unavailable'}
- */
-export type SsoReauthenticationRefusal =
-  'expired' | 'failed' | 'code-incorrect' | 'locked' | 'unavailable';
-
-/**
- * Type SsoReauthenticationOutcome
- *
- * @description
- * The outcome of the finish of a confirmation at the company SSO: the window is open, the finish
- * was refused with its reason, or the session ended.
- *
- * @type {{ readonly kind: 'confirmed' } | { readonly kind: 'refused'; readonly reason: SsoReauthenticationRefusal } | { readonly kind: 'signed-out' }}
- */
-export type SsoReauthenticationOutcome =
-  | { readonly kind: 'confirmed' }
-  | { readonly kind: 'refused'; readonly reason: SsoReauthenticationRefusal }
-  | { readonly kind: 'signed-out' };
-
-/**
- * Interface SsoReauthenticationReturn
- *
- * @description
- * What the tab keeps while the person confirms at the company SSO: where the pending action was
- * and which method the account confirms with, so the continuation page knows whether to ask for
- * the authenticator code and where to go back.
- */
-export interface SsoReauthenticationReturn {
-  // #region Properties
-  /**
-   * Property returnUrl
-   *
-   * @description
-   * The application path of the page whose action waits for the confirmation.
-   *
-   * @type {string}
-   * @readonly
-   */
-  readonly returnUrl: string;
 
   /**
-   * Property method
+   * Property ssoStage
    *
    * @description
-   * The method the confirmation started with.
+   * Where the confirmation at the company SSO stands; always `start` for the other methods.
    *
-   * @type {SsoReauthenticationMethod}
+   * @type {SsoReauthenticationStage}
    * @readonly
    */
-  readonly method: SsoReauthenticationMethod;
-
-  /**
-   * Property startedAt
-   *
-   * @description
-   * When the confirmation started, in milliseconds since the epoch.
-   *
-   * @type {number}
-   * @readonly
-   */
-  readonly startedAt: number;
+  readonly ssoStage: SsoReauthenticationStage;
   // #endregion
 }
