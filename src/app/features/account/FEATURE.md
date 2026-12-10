@@ -139,6 +139,12 @@ The reauthentication, e-mail change and authenticator setup dialogs use full-wid
   reference still works), another attempt (see below) or the 10-minute flow lifetime, which brings back `Continue with SSO` as expired. `Open the
 window again` is an explicit new attempt in a new window; the dialog says the earlier window will
   then no longer work.
+- Starts are serialized across tabs under Auth's exclusive `withSessionLock` (bounded to 20 s; the
+  start request goes through `underLock`). An attempt is announced and its start sent only once
+  the lock is granted, which every earlier start, of any tab, held until it settled: two tabs
+  starting within the same moment can no longer have their starts reach the gateway in another
+  order than their announcements, where the late one would replace the flow and binding cookie of
+  the attempt every tab takes for the latest.
 - Each attempt has a random id (`crypto.randomUUID`). Just before its start, it writes the id to
   the `cw_sso_reauth_attempt` cookie (`Path=/`, `Max-Age=600`, `SameSite=Lax`, `Secure` over
   HTTPS) and announces `{ type: 'sso-reauthentication-started', attempt }` on the same-origin
@@ -147,7 +153,7 @@ window again` is an explicit new attempt in a new window; the dialog says the ea
   A dialog that hears another attempt start, in another tab or after its own `Open the window
 again`, steps aside (`superseded`): it says the confirmation was started in another window,
   closes its window if the reference still works, stays cancellable, never finishes and offers
-  `Continue with SSO` to start again here. The cookie is cleared when the attempt ends (return,
+  `Continue with SSO` to start again here. The cookie is cleared when the attempt ends (finish,
   `Cancel`, expiry, refusal), only while it still names that attempt. A start that answers after
   its attempt was superseded, retried or cancelled is dropped, failure and `401` included.
   The server, not the cookie, stops a superseded window: Identity replaces the session's flow on
@@ -165,11 +171,24 @@ again`, steps aside (`superseded`): it says the confirmation was started in anot
   the browser lets it; otherwise it says the window can be closed and links to `Security and
 sign-in`. It never finishes and uses no storage. Without the cookie (cookies blocked, expired) it
   posts nothing, and the waiting dialog ends with the expiry or `Cancel`. A dialog takes a return
-  of this origin only for its own attempt and only while it waits; a direct visit changes nothing.
+  of this origin only for its own attempt and only while it waits. A direct visit to the page
+  while an attempt waits posts that attempt's return although no provider callback happened; the
+  finish then tells (see below).
 - The opener then calls `finishSsoReauthentication`, which redeems the HttpOnly continuation
   cookie the gateway set in the window: at once for `sso`; for `sso-and-authenticator-app` the
-  dialog first asks for the authenticator code. Success closes the dialog and repeats the waiting
-  operations. The gateway spends the receipt on every outcome, so a refusal brings back `Continue
+  dialog first asks for the authenticator code. The attempt (cookie, channel, window, expiry)
+  stays open until the finish answers. Success closes the dialog and repeats the waiting
+  operations. Without the continuation cookie the gateway answers
+  `422 auth.sso-reauthentication-expired` before calling identity-service and leaves the flow and
+  its binding cookie alone, and a receipt the callback set is valid for two minutes; so that
+  refusal within two minutes of the return, while the flow's 10 minutes last, means no callback
+  came with the return (a direct visit): the dialog waits again for the real return, finishing at
+  once if one was heard during the finish. This needs no marker in the gateway's redirect: nothing
+  the page itself can observe survives the provider's round trip (the opener and `window.name` are
+  severed or reset, the callback sends no referrer), and the finish already is the gateway's
+  answer. For `sso-and-authenticator-app` such a return still asks for the code first, since a
+  finish without it would spend a real receipt. Otherwise the gateway spent the receipt, so a
+  refusal brings back `Continue
 with SSO` with its reason by problem `code`: `auth.sso-reauthentication-expired`,
   `auth.reauthentication-required` for the same method and `auth.two-step-not-enabled` say that it
   expired, `auth.sso-reauthentication-failed` that the SSO did not confirm (also for a refused

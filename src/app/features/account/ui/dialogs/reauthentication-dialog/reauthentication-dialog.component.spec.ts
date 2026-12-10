@@ -1054,6 +1054,15 @@ describe('ReauthenticationDialog with the company SSO', () => {
       close: vi.fn(),
     };
     open = vi.fn(() => popup);
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (
+          _name: string,
+          _options: LockOptions,
+          run: () => Promise<unknown>,
+        ): Promise<unknown> => run(),
+      },
+    });
     TestBed.configureTestingModule({
       providers: [
         provideCadenwayIcons(),
@@ -1069,6 +1078,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
 
   afterEach(() => {
     TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
   });
 
   /**
@@ -1254,7 +1264,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
     finishSso.mockRejectedValueOnce(
       new HttpErrorResponse({
         status: 422,
-        error: { code: 'auth.sso-reauthentication-expired', details: {} },
+        error: { code: 'auth.sso-reauthentication-failed', details: {} },
       }),
     );
     const { operation }: Asked = await askSso('sso');
@@ -1266,10 +1276,39 @@ describe('ReauthenticationDialog with the company SSO', () => {
     returned();
 
     await vi.waitFor(async () => {
-      expect(await alert()).toContain('The confirmation with your SSO expired. Start again.');
+      expect(await alert()).toContain('The confirmation with your SSO failed. Try again later.');
     });
     expect(button('Continue with SSO')).toBeDefined();
     expect(operation).toHaveBeenCalledOnce();
+  });
+
+  it('keeps asking to finish in the SSO window after a return no provider callback came with', async () => {
+    finishSso.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 422,
+        error: { code: 'auth.sso-reauthentication-expired', details: {} },
+      }),
+    );
+    const { result }: Asked = await askSso('sso');
+    button('Continue with SSO')?.click();
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+
+    returned();
+
+    await vi.waitFor(() => {
+      expect(finishSso).toHaveBeenCalledOnce();
+      expect(service.prompt()?.pending).toBe(false);
+    });
+    await fixture.whenStable();
+    expect(dialog()?.textContent).toContain('Finish confirming your identity in the SSO window.');
+    expect(button('Open the window again')).toBeDefined();
+    expect(popup.close).not.toHaveBeenCalled();
+
+    returned();
+
+    await expect(result).resolves.toBe('saved');
   });
 
   it('says another window took over the confirmation and offers to start again here', async () => {

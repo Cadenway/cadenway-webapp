@@ -20,9 +20,9 @@ import { SsoReauthenticationWindows } from '../../../services/sso-reauthenticati
  * receipt cookie the gateway just set. On load it signals, on the same-origin channel, the return
  * of the attempt the `cw_sso_reauth_attempt` cookie names (`SsoReauthenticationWindows.signalReturn`;
  * nothing without the cookie) and closes the window when the browser lets it, which it does for
- * the window the dialog opened. Should the window stay open, or after a direct visit (no attempt
- * waits, so the signal changes nothing), it says the person can close it and links
- * to `Security and sign-in`. The mockup draws no such page, so its copy is the application's own.
+ * the window the dialog opened. Should the window stay open, or after a direct visit (the signal
+ * then changes nothing: the waiting dialog's finish finds no receipt and keeps waiting for its
+ * real return), it says the person can close it and links to `Security and sign-in`. The mockup draws no such page, so its copy is the application's own.
  * The page renders in the settings shell, in the account column.
  */
 @Component({

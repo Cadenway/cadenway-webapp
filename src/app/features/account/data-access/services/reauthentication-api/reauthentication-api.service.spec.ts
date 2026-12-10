@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { AuthService } from '@cadenway/api-client';
-import { of } from 'rxjs';
+import { NEVER, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { ReauthenticationApi } from './reauthentication-api.service';
@@ -73,11 +73,21 @@ describe('ReauthenticationApi', () => {
   });
 
   it('starts the confirmation at the company SSO with an empty body and returns its address', async () => {
-    await expect(api.startSso()).resolves.toBe(
+    await expect(api.startSso(new AbortController().signal)).resolves.toBe(
       'https://sso.ateliernord.example/saml/sso?SAMLRequest=abc',
     );
 
     expect(startSsoReauthentication).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  it('cancels a start once the session lock it runs under ends', async () => {
+    startSsoReauthentication.mockReturnValueOnce(NEVER);
+    const lock: AbortController = new AbortController();
+    const started: Promise<string> = api.startSso(lock.signal);
+
+    lock.abort(new Error('Lock released'));
+
+    await expect(started).rejects.toThrow('Lock released');
   });
 
   it('finishes the confirmation at the company SSO with an empty body for sso', async () => {

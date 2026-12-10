@@ -3,7 +3,7 @@ import { ApplicationRef, DOCUMENT, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AuthService } from '@cadenway/api-client';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { ReauthenticationService } from '@features/account/reauthentication';
@@ -61,6 +61,29 @@ const ATTEMPT_COOKIE: string = 'cw_sso_reauth_attempt';
  * @type {string}
  */
 const STRANGER: string = '99999999-9999-4999-8999-999999999999';
+
+/**
+ * Function grantInTurn
+ *
+ * @description
+ * The `navigator.locks.request` of a browser whose tabs share the session lock: it grants the
+ * lock to one operation at a time, in the order of the requests.
+ *
+ * @returns {(name: string, options: LockOptions, run: () => Promise<unknown>) => Promise<unknown>}
+ * The `request` method.
+ */
+function grantInTurn(): (
+  name: string,
+  options: LockOptions,
+  run: () => Promise<unknown>,
+) => Promise<unknown> {
+  let released: Promise<unknown> = Promise.resolve();
+  return (_name: string, _options: LockOptions, run: () => Promise<unknown>): Promise<unknown> => {
+    const granted: Promise<unknown> = released.then(run);
+    released = granted.catch((): undefined => undefined);
+    return granted;
+  };
+}
 
 /**
  * Class HubChannel
@@ -204,6 +227,7 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
 
   beforeEach(() => {
     vi.stubGlobal('BroadcastChannel', HubChannel);
+    vi.stubGlobal('navigator', { locks: { request: grantInTurn() } });
     HubChannel.open = [];
     update = vi
       .fn<(change: AuthenticationPolicyChange, version: number) => Promise<AuthenticationPolicy>>()
@@ -432,6 +456,74 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
     first.reauthentication.cancel();
     await expect(first.result).rejects.toThrow();
     expect(finishSsoReauthentication).toHaveBeenCalledOnce();
+  });
+
+  it('announces the second of two tabs starting at once only after the first start answered', async () => {
+    const firstAnswer: Subject<{ authorizationUrl: string }> = new Subject<{
+      authorizationUrl: string;
+    }>();
+    startSsoReauthentication.mockReturnValueOnce(firstAnswer);
+    const first: Tab = await openTab(TestBed.inject(ReauthenticationService));
+    const second: Tab = await openTab(anotherTab());
+
+    const firstStarted: Promise<void> = first.reauthentication.continueWithSso();
+    await vi.waitFor(() => {
+      expect(startSsoReauthentication).toHaveBeenCalledOnce();
+    });
+    const firstAttempt: string | undefined = attemptCookie();
+    const secondStarted: Promise<void> = second.reauthentication.continueWithSso();
+    await Promise.resolve();
+
+    expect(attemptCookie()).toBe(firstAttempt);
+    expect(startSsoReauthentication).toHaveBeenCalledOnce();
+
+    firstAnswer.next({ authorizationUrl: AUTHORIZATION_URL });
+    firstAnswer.complete();
+    await Promise.all([firstStarted, secondStarted]);
+
+    expect(startSsoReauthentication).toHaveBeenCalledTimes(2);
+    expect(attemptCookie()).not.toBe(firstAttempt);
+    expect(first.reauthentication.prompt()?.ssoStage).toBe('superseded');
+    expect(second.reauthentication.prompt()?.ssoStage).toBe('waiting');
+
+    returnFromProvider();
+
+    await expect(second.result).resolves.toBe('saved');
+    expect(finishSsoReauthentication).toHaveBeenCalledOnce();
+    first.reauthentication.cancel();
+    await expect(first.result).rejects.toThrow();
+  });
+
+  it('keeps waiting after the continuation page is opened directly, then saves on the real return', async () => {
+    finishSsoReauthentication.mockReturnValueOnce(
+      throwError(
+        (): HttpErrorResponse =>
+          new HttpErrorResponse({
+            status: 422,
+            error: { code: 'auth.sso-reauthentication-expired', details: {} },
+          }),
+      ),
+    );
+    const tab: Tab = await openTab(TestBed.inject(ReauthenticationService));
+    await tab.reauthentication.continueWithSso();
+    const attempt: string | undefined = attemptCookie();
+
+    returnFromProvider();
+    await vi.waitFor(() => {
+      expect(finishSsoReauthentication).toHaveBeenCalledOnce();
+      expect(tab.reauthentication.prompt()).toMatchObject({
+        pending: false,
+        failure: null,
+        ssoStage: 'waiting',
+      });
+    });
+    expect(attemptCookie()).toBe(attempt);
+
+    returnFromProvider();
+
+    await expect(tab.result).resolves.toBe('saved');
+    expect(finishSsoReauthentication).toHaveBeenCalledTimes(2);
+    expect(attemptCookie()).toBeUndefined();
   });
 
   it('ignores the return of the window opened before a reopen, then finishes with the new one', async () => {

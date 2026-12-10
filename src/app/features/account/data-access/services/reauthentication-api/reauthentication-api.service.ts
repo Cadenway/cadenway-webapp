@@ -2,6 +2,8 @@ import { inject, Service } from '@angular/core';
 import { AuthService } from '@cadenway/api-client';
 import { firstValueFrom } from 'rxjs';
 
+import { underLock } from '@features/auth';
+
 import {
   throttledUntilOf,
   toEmailDelivery,
@@ -78,12 +80,15 @@ export class ReauthenticationApi {
    * Method startSso
    *
    * @description
-   * Starts the confirmation of this session at the company SSO of the account.
+   * Starts the confirmation of this session at the company SSO of the account. Under Auth's
+   * session lock, the request goes through the lock's signal (`underLock`), so a start the lock's
+   * bound cuts short is cancelled and none outlives the lock.
    *
+   * @param {AbortSignal} signal - The signal of the session lock the start runs under.
    * @returns {Promise<string>} The address of the identity provider the browser goes to.
    */
-  public async startSso(): Promise<string> {
-    return (await firstValueFrom(this.auth.startSsoReauthentication({}))).authorizationUrl;
+  public async startSso(signal: AbortSignal): Promise<string> {
+    return (await underLock(this.auth.startSsoReauthentication({}), signal)).authorizationUrl;
   }
 
   /**
