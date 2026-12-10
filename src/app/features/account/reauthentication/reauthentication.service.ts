@@ -10,8 +10,16 @@ import type {
   ReauthenticationFailure,
   ReauthenticationMethod,
   ReauthenticationPrompt,
+  SsoReauthenticationMethod,
+  SsoReauthenticationOutcome,
+  SsoReauthenticationRefusal,
 } from '../models/reauthentication/reauthentication.interface';
+import { SsoReauthenticationReturns } from '../services/sso-reauthentication-return/sso-reauthentication-return.service';
 import { ReauthenticationCancelledError } from './reauthentication-cancelled.error';
+import {
+  SSO_REAUTHENTICATION_REDIRECT,
+  type SsoReauthenticationRedirect,
+} from './sso-reauthentication-redirect.token';
 
 /**
  * Constant REQUIRED_CODE
@@ -101,7 +109,9 @@ function problemOf(error: unknown): ApiProblem | null {
  *
  * @description
  * The proof required by Identity, with a combined challenge taking priority when two codes are
- * required. Unknown methods are ignored so that their refusal reaches the operation's caller.
+ * required; an account of the company SSO only confirms there, with the authenticator code when
+ * it has two-step verification. Unknown methods are ignored so that their refusal reaches the
+ * operation's caller.
  *
  * @param {ApiProblem | null} problem - The gateway problem.
  * @returns {ReauthenticationMethod | null} The method, or null when this is no such refusal.
@@ -114,7 +124,48 @@ function methodFrom(problem: ApiProblem | null): ReauthenticationMethod | null {
     return 'email-code-and-authenticator-app';
   if (methods.includes('authenticator-app')) return 'code';
   if (methods.includes('email-code')) return 'email-code';
-  return methods.includes('password') ? 'password' : null;
+  if (methods.includes('password')) return 'password';
+  if (methods.includes('sso-and-authenticator-app')) return 'sso-and-authenticator-app';
+  return methods.includes('sso') ? 'sso' : null;
+}
+
+/**
+ * Function isSsoMethod
+ *
+ * @description
+ * Whether a method confirms at the company SSO.
+ *
+ * @param {ReauthenticationMethod} method - The method.
+ * @returns {boolean} True for `sso` and `sso-and-authenticator-app`.
+ */
+function isSsoMethod(method: ReauthenticationMethod): method is SsoReauthenticationMethod {
+  return method === 'sso' || method === 'sso-and-authenticator-app';
+}
+
+/**
+ * Function ssoRefusalFrom
+ *
+ * @description
+ * Why the finish of a confirmation at the company SSO opened no window, by problem `code`.
+ *
+ * @param {ApiProblem | null} problem - The gateway problem, null without an HTTP answer.
+ * @returns {SsoReauthenticationRefusal} The reason.
+ */
+function ssoRefusalFrom(problem: ApiProblem | null): SsoReauthenticationRefusal {
+  switch (problem?.code) {
+    case 'auth.sso-reauthentication-expired':
+    case 'auth.reauthentication-required':
+    case 'auth.two-step-not-enabled':
+      return 'expired';
+    case 'auth.sso-reauthentication-failed':
+      return 'failed';
+    case 'auth.two-step-code-invalid':
+      return 'code-incorrect';
+    case 'auth.two-step-locked':
+      return 'locked';
+    default:
+      return 'unavailable';
+  }
 }
 
 /**
@@ -160,6 +211,8 @@ function failureFrom(problem: ApiProblem | null): ReauthenticationFailure {
       return 'email-code-expired';
     case 'auth.code-throttled':
       return 'email-code-throttled';
+    case 'auth.sso-reauthentication-failed':
+      return 'sso-failed';
     case 'auth.account-locked':
     case 'auth.two-step-locked':
       return 'locked';
@@ -213,7 +266,15 @@ function remainingAttemptsFrom(problem: ApiProblem | null): number | null {
  * method from Identity replaces the active challenge, and a legacy
  * `409 auth.two-step-not-enabled` on an authenticator-only challenge falls back to the password. A `401`
  * (the session ended) closes the dialog, rejects the waiting operations with
- * `ReauthenticationCancelledError` and opens `/login?next=<current address>`. It is not
+ * `ReauthenticationCancelledError` and opens `/login?next=<current address>`.
+ *
+ * An account of the company SSO (`sso`, `sso-and-authenticator-app`) confirms at its identity
+ * provider: `continueWithSso` starts the flow, keeps the current address in the tab
+ * (`SsoReauthenticationReturns`) and hands the browser to the provider, so the waiting operation
+ * ends with the page. The gateway returns to `/auth/reauthentication/continue`, whose page calls
+ * `finishSso` (with the authenticator code for `sso-and-authenticator-app`) and opens the kept
+ * address again, where the person repeats the action inside the window. A start Identity refuses
+ * (`422 auth.sso-reauthentication-failed`) keeps the dialog open with the reason. It is not
  * provided automatically: `provideReauthentication()` gives it to a settings route together with
  * the dialog contribution of its shell's `overlays`.
  */
@@ -241,6 +302,28 @@ export class ReauthenticationService {
    * @readonly
    */
   private readonly router: Router = inject(Router);
+
+  /**
+   * Property returns
+   *
+   * @description
+   * Keeps where the pending action was while the browser is at the identity provider.
+   *
+   * @type {SsoReauthenticationReturns}
+   * @readonly
+   */
+  private readonly returns: SsoReauthenticationReturns = inject(SsoReauthenticationReturns);
+
+  /**
+   * Property redirect
+   *
+   * @description
+   * Hands the browser to the identity provider.
+   *
+   * @type {SsoReauthenticationRedirect}
+   * @readonly
+   */
+  private readonly redirect: SsoReauthenticationRedirect = inject(SSO_REAUTHENTICATION_REDIRECT);
 
   /**
    * Property question
@@ -365,6 +448,59 @@ export class ReauthenticationService {
     this.question.set(null);
     this.waiting.set(null);
     waiting.resolve();
+  }
+
+  /**
+   * Method continueWithSso
+   *
+   * @description
+   * Starts the confirmation at the company SSO for the active `sso` or
+   * `sso-and-authenticator-app` challenge, keeps the current address and the method in the tab,
+   * then hands the browser to the identity provider; the dialog stays pending while the page
+   * leaves. A refusal keeps the dialog open with its reason, a new method from Identity replaces
+   * the challenge, and a `401` sends the person to sign-in.
+   *
+   * @returns {Promise<void>} Resolves once the browser is leaving or the refusal is shown.
+   */
+  public async continueWithSso(): Promise<void> {
+    const prompt: ReauthenticationPrompt | null = this.question();
+    const waiting: Waiting | null = this.waiting();
+    if (prompt === null || waiting === null || prompt.pending || !isSsoMethod(prompt.method)) {
+      return;
+    }
+    this.question.set({ ...prompt, pending: true, failure: null, remainingAttempts: null });
+    let url: string;
+    try {
+      url = await this.api.startSso();
+    } catch (error: unknown) {
+      this.showRefusal(readProblem(error), prompt, waiting);
+      return;
+    }
+    this.returns.keep({ returnUrl: this.router.url, method: prompt.method, startedAt: Date.now() });
+    this.redirect(url);
+  }
+
+  /**
+   * Method finishSso
+   *
+   * @description
+   * Finishes the confirmation the identity provider returned from, with the receipt of the
+   * HttpOnly continuation cookie. The gateway spends the receipt on every outcome, so a refusal
+   * means starting again from the pending action.
+   *
+   * @param {string | null} code - The authenticator code for `sso-and-authenticator-app`, or null.
+   * @returns {Promise<SsoReauthenticationOutcome>} Whether the window is open, why not, or that the
+   * session ended.
+   */
+  public async finishSso(code: string | null): Promise<SsoReauthenticationOutcome> {
+    try {
+      await this.api.finishSso(code);
+      return { kind: 'confirmed' };
+    } catch (error: unknown) {
+      const problem: ApiProblem | null = readProblem(error);
+      if (problem?.status === 401) return { kind: 'signed-out' };
+      return { kind: 'refused', reason: ssoRefusalFrom(problem) };
+    }
   }
 
   /**

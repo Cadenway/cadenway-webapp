@@ -2118,6 +2118,7 @@ describe('WORKSPACE_ROUTES', () => {
       '/account/security/sign-in-providers/continue',
       '/atelier-nord/account/security/sign-in-providers/continue',
     ],
+    ['/auth/reauthentication/continue', '/atelier-nord/account/reauthentication/continue'],
   ])('redirects the e-mail link %s to %s', async (link: string, target: string) => {
     const router: Router = TestBed.inject(Router);
 

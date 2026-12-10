@@ -8,6 +8,8 @@ import { ReauthenticationApi } from './reauthentication-api.service';
 describe('ReauthenticationApi', () => {
   let requestReauthenticationEmailCode: Mock;
   let reauthenticate: Mock;
+  let startSsoReauthentication: Mock;
+  let finishSsoReauthentication: Mock;
   let api: ReauthenticationApi;
 
   beforeEach(() => {
@@ -19,10 +21,24 @@ describe('ReauthenticationApi', () => {
       }),
     );
     reauthenticate = vi.fn(() => of(undefined));
+    startSsoReauthentication = vi.fn(() =>
+      of({ authorizationUrl: 'https://sso.ateliernord.example/saml/sso?SAMLRequest=abc' }),
+    );
+    finishSsoReauthentication = vi.fn(() =>
+      of({ authenticatedAt: '2026-11-08T13:07:30Z', expiresAt: '2026-11-08T13:17:30Z' }),
+    );
     TestBed.configureTestingModule({
       providers: [
         ReauthenticationApi,
-        { provide: AuthService, useValue: { requestReauthenticationEmailCode, reauthenticate } },
+        {
+          provide: AuthService,
+          useValue: {
+            requestReauthenticationEmailCode,
+            reauthenticate,
+            startSsoReauthentication,
+            finishSsoReauthentication,
+          },
+        },
       ],
     });
     api = TestBed.inject(ReauthenticationApi);
@@ -54,5 +70,25 @@ describe('ReauthenticationApi', () => {
       emailCode: '182638',
       code: '675265',
     });
+  });
+
+  it('starts the confirmation at the company SSO with an empty body and returns its address', async () => {
+    await expect(api.startSso()).resolves.toBe(
+      'https://sso.ateliernord.example/saml/sso?SAMLRequest=abc',
+    );
+
+    expect(startSsoReauthentication).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  it('finishes the confirmation at the company SSO with an empty body for sso', async () => {
+    await api.finishSso(null);
+
+    expect(finishSsoReauthentication).toHaveBeenCalledExactlyOnceWith({});
+  });
+
+  it('finishes the confirmation at the company SSO with the authenticator code', async () => {
+    await api.finishSso('675265');
+
+    expect(finishSsoReauthentication).toHaveBeenCalledExactlyOnceWith({ code: '675265' });
   });
 });

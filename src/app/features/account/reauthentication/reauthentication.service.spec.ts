@@ -7,9 +7,13 @@ import { ReauthenticationApi } from '../data-access/services/reauthentication-ap
 import type {
   ReauthenticationAnswer,
   ReauthenticationEmailDelivery,
+  SsoReauthenticationOutcome,
+  SsoReauthenticationReturn,
 } from '../models/reauthentication/reauthentication.interface';
+import { SsoReauthenticationReturns } from '../services/sso-reauthentication-return/sso-reauthentication-return.service';
 import { ReauthenticationCancelledError } from './reauthentication-cancelled.error';
 import { ReauthenticationService } from './reauthentication.service';
+import { SSO_REAUTHENTICATION_REDIRECT } from './sso-reauthentication-redirect.token';
 
 /**
  * Function refusal
@@ -65,20 +69,32 @@ describe('ReauthenticationService', () => {
   let reauthenticate: Mock<(answer: ReauthenticationAnswer) => Promise<void>>;
   let requestEmailCode: Mock<() => Promise<ReauthenticationEmailDelivery>>;
   let navigate: Mock<(commands: readonly unknown[], extras?: unknown) => Promise<boolean>>;
+  let startSso: Mock<() => Promise<string>>;
+  let finishSso: Mock<(code: string | null) => Promise<void>>;
+  let redirect: Mock<(url: string) => void>;
+  let keep: Mock<(value: SsoReauthenticationReturn) => void>;
   let service: ReauthenticationService;
 
   beforeEach(() => {
     reauthenticate = vi.fn(() => Promise.resolve());
     requestEmailCode = vi.fn(() => Promise.resolve(delivery));
     navigate = vi.fn(() => Promise.resolve(true));
+    startSso = vi.fn(() => Promise.resolve('https://sso.ateliernord.example/saml/sso'));
+    finishSso = vi.fn(() => Promise.resolve());
+    redirect = vi.fn();
+    keep = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         ReauthenticationService,
+        { provide: SSO_REAUTHENTICATION_REDIRECT, useValue: redirect },
+        { provide: SsoReauthenticationReturns, useValue: { keep } },
         {
           provide: ReauthenticationApi,
           useValue: {
             reauthenticate,
             requestEmailCode,
+            startSso,
+            finishSso,
             throttledUntil: (details: Record<string, unknown> | null): number | null =>
               typeof details?.['resendAvailableAt'] === 'string'
                 ? Date.parse(details['resendAvailableAt'])
@@ -597,5 +613,120 @@ describe('ReauthenticationService', () => {
     await request;
     service.cancel();
     await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+  });
+
+  describe('with the company SSO', () => {
+    it.each([['sso'], ['sso-and-authenticator-app']])(
+      'asks for the confirmation at the company SSO for %s',
+      async (method: string) => {
+        void service.run(rejecting(required([method]))).catch(() => undefined);
+
+        await vi.waitFor(() => {
+          expect(service.prompt()?.method).toBe(method);
+        });
+      },
+    );
+
+    it('starts the flow, keeps the address of the pending action and leaves', async () => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-09T13:10:00Z'));
+      void service.run(rejecting(required(['sso-and-authenticator-app']))).catch(() => undefined);
+      await vi.waitFor(() => {
+        expect(service.prompt()?.method).toBe('sso-and-authenticator-app');
+      });
+
+      await service.continueWithSso();
+
+      expect(startSso).toHaveBeenCalledOnce();
+      expect(keep).toHaveBeenCalledExactlyOnceWith({
+        returnUrl: '/atelier-nord/account/api-tokens',
+        method: 'sso-and-authenticator-app',
+        startedAt: Date.parse('2026-11-09T13:10:00Z'),
+      });
+      expect(redirect).toHaveBeenCalledExactlyOnceWith('https://sso.ateliernord.example/saml/sso');
+      expect(service.prompt()?.pending).toBe(true);
+      vi.restoreAllMocks();
+    });
+
+    it('starts nothing for another method', async () => {
+      void service.run(rejecting(required(['password']))).catch(() => undefined);
+      await vi.waitFor(() => {
+        expect(service.prompt()?.method).toBe('password');
+      });
+
+      await service.continueWithSso();
+
+      expect(startSso).not.toHaveBeenCalled();
+      expect(redirect).not.toHaveBeenCalled();
+    });
+
+    it('keeps the dialog open with the reason when Identity refuses the start', async () => {
+      startSso.mockRejectedValueOnce(refusal(422, 'auth.sso-reauthentication-failed'));
+      void service.run(rejecting(required(['sso']))).catch(() => undefined);
+      await vi.waitFor(() => {
+        expect(service.prompt()?.method).toBe('sso');
+      });
+
+      await service.continueWithSso();
+
+      expect(service.prompt()).toMatchObject({
+        method: 'sso',
+        pending: false,
+        failure: 'sso-failed',
+      });
+      expect(keep).not.toHaveBeenCalled();
+      expect(redirect).not.toHaveBeenCalled();
+    });
+
+    it('asks for the new method when the account no longer confirms at the company SSO', async () => {
+      startSso.mockRejectedValueOnce(required(['password']));
+      void service.run(rejecting(required(['sso']))).catch(() => undefined);
+      await vi.waitFor(() => {
+        expect(service.prompt()?.method).toBe('sso');
+      });
+
+      await service.continueWithSso();
+
+      expect(service.prompt()).toMatchObject({ method: 'password', failure: null });
+    });
+
+    it('cancels the waiting operation and opens sign-in when the session ended', async () => {
+      startSso.mockRejectedValueOnce(refusal(401, 'auth.session-expired'));
+      const result: Promise<never> = service.run(rejecting(required(['sso'])));
+      await vi.waitFor(() => {
+        expect(service.prompt()?.method).toBe('sso');
+      });
+
+      await service.continueWithSso();
+
+      await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+      expect(navigate).toHaveBeenCalledWith(['/login'], {
+        queryParams: { next: '/atelier-nord/account/api-tokens' },
+      });
+    });
+
+    it('finishes with the authenticator code and reports the open window', async () => {
+      await expect(service.finishSso('675265')).resolves.toEqual({ kind: 'confirmed' });
+
+      expect(finishSso).toHaveBeenCalledExactlyOnceWith('675265');
+    });
+
+    it.each<[HttpErrorResponse | Error, SsoReauthenticationOutcome]>([
+      [refusal(422, 'auth.sso-reauthentication-expired'), { kind: 'refused', reason: 'expired' }],
+      [refusal(422, 'auth.sso-reauthentication-failed'), { kind: 'refused', reason: 'failed' }],
+      [
+        refusal(422, 'auth.two-step-code-invalid', { remainingAttempts: 2 }),
+        { kind: 'refused', reason: 'code-incorrect' },
+      ],
+      [refusal(429, 'auth.two-step-locked'), { kind: 'refused', reason: 'locked' }],
+      [required(['sso-and-authenticator-app']), { kind: 'refused', reason: 'expired' }],
+      [refusal(409, 'auth.two-step-not-enabled'), { kind: 'refused', reason: 'expired' }],
+      [refusal(503, 'upstream.unavailable'), { kind: 'refused', reason: 'unavailable' }],
+      [new Error('offline'), { kind: 'refused', reason: 'unavailable' }],
+      [refusal(401, 'auth.session-expired'), { kind: 'signed-out' }],
+    ])('maps a refused finish (%s) to its outcome', async (error, outcome) => {
+      finishSso.mockRejectedValueOnce(error);
+
+      await expect(service.finishSso(null)).resolves.toEqual(outcome);
+    });
   });
 });

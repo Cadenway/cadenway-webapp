@@ -13,6 +13,8 @@ import type {
 } from '../../../models/reauthentication/reauthentication.interface';
 import { ReauthenticationCancelledError } from '../../../reauthentication/reauthentication-cancelled.error';
 import { ReauthenticationService } from '../../../reauthentication/reauthentication.service';
+import { SSO_REAUTHENTICATION_REDIRECT } from '../../../reauthentication/sso-reauthentication-redirect.token';
+import { SsoReauthenticationReturns } from '../../../services/sso-reauthentication-return/sso-reauthentication-return.service';
 import { ReauthenticationDialog } from './reauthentication-dialog.component';
 
 /**
@@ -991,5 +993,111 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(input);
     });
+  });
+});
+
+describe('ReauthenticationDialog with the company SSO', () => {
+  let startSso: Mock<() => Promise<string>>;
+  let redirect: Mock<(url: string) => void>;
+  let keep: Mock<(value: unknown) => void>;
+  let fixture: ComponentFixture<ReauthenticationDialog>;
+  let service: ReauthenticationService;
+
+  beforeEach(async () => {
+    startSso = vi.fn(() => Promise.resolve('https://sso.ateliernord.example/saml/sso'));
+    redirect = vi.fn();
+    keep = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideCadenwayIcons(),
+        ReauthenticationService,
+        { provide: ReauthenticationApi, useValue: { startSso } },
+        { provide: SSO_REAUTHENTICATION_REDIRECT, useValue: redirect },
+        { provide: SsoReauthenticationReturns, useValue: { keep } },
+      ],
+    });
+    service = TestBed.inject(ReauthenticationService);
+    fixture = TestBed.createComponent(ReauthenticationDialog);
+    await fixture.whenStable();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  /**
+   * Function askSso
+   *
+   * @description
+   * Runs an operation the gateway refuses for want of a confirmation at the company SSO.
+   *
+   * @param {string} method - The method of `details.methods`.
+   */
+  async function askSso(method: string): Promise<void> {
+    const operation: Mock<() => Promise<never>> = vi.fn<() => Promise<never>>().mockRejectedValue(
+      new HttpErrorResponse({
+        status: 403,
+        error: { code: 'auth.reauthentication-required', details: { methods: [method] } },
+      }),
+    );
+    void service.run(operation).catch(() => undefined);
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(button('Continue with SSO')).toBeDefined();
+    });
+  }
+
+  it('offers the company SSO without any field', async () => {
+    await askSso('sso');
+
+    expect(dialog()?.textContent).toContain(
+      'For your security, confirm with your company SSO to continue.',
+    );
+    expect(dialog()?.querySelector('input')).toBeNull();
+    expect(button('Confirm')).toBeUndefined();
+  });
+
+  it('says that the authenticator code follows for sso-and-authenticator-app', async () => {
+    await askSso('sso-and-authenticator-app');
+
+    expect(dialog()?.textContent).toContain(
+      'You will then enter the 6-digit code from your authenticator app.',
+    );
+    expect(dialog()?.querySelector('input')).toBeNull();
+  });
+
+  it('starts the confirmation, keeps the return and leaves for the identity provider', async () => {
+    await askSso('sso');
+
+    button('Continue with SSO')?.click();
+
+    await vi.waitFor(() => {
+      expect(redirect).toHaveBeenCalledExactlyOnceWith('https://sso.ateliernord.example/saml/sso');
+    });
+    expect(startSso).toHaveBeenCalledOnce();
+    expect(keep).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ method: 'sso', returnUrl: '/' }),
+    );
+  });
+
+  it('keeps the dialog open with the reason when Identity refuses the start', async () => {
+    startSso.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 422,
+        error: { code: 'auth.sso-reauthentication-failed', details: {} },
+      }),
+    );
+    await askSso('sso');
+
+    button('Continue with SSO')?.click();
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain(
+        'The confirmation with your SSO failed. Try again later.',
+      );
+    });
+    expect(redirect).not.toHaveBeenCalled();
+    expect(keep).not.toHaveBeenCalled();
   });
 });

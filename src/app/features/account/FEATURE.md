@@ -20,16 +20,17 @@ Workspace mounts `ACCOUNT_ROUTES` below `/:org/account`, inside the settings she
 parent provides the English texts of `cw-password-strength` and `cw-input-otp` to the sections.
 The reauthentication, e-mail change and authenticator setup dialogs use full-width OTP slots.
 
-| Path                                  | Page (`ui/pages/…`)                                     | Title                  | Guards                               |
-| ------------------------------------- | ------------------------------------------------------- | ---------------------- | ------------------------------------ |
-| `''`                                  | redirects to `profile`                                  |                        |                                      |
-| `profile`                             | `profile-page` (`ProfilePage`)                          | `Profile`              | `canDeactivate: unsavedChangesGuard` |
-| `security`                            | `security-page` (`SecurityPage`)                        | `Security and sign-in` | `canDeactivate: unsavedChangesGuard` |
-| `security/sign-in-providers/continue` | `sign-in-provider-link-page` (`SignInProviderLinkPage`) | `Linking a provider`   |                                      |
-| `notifications`                       | `notifications-page` (`NotificationsPage`)              | `Notifications`        |                                      |
-| `preferences`                         | `preferences-page` (`PreferencesPage`)                  | `Preferences`          |                                      |
-| `api-tokens`                          | `api-tokens-page` (`ApiTokensPage`)                     | `API tokens`           | `canDeactivate: unsavedChangesGuard` |
-| `**`                                  | Errors' `ERRORS_ROUTES` (404 in the shell)              |                        |                                      |
+| Path                                  | Page (`ui/pages/…`)                                     | Title                      | Guards                               |
+| ------------------------------------- | ------------------------------------------------------- | -------------------------- | ------------------------------------ |
+| `''`                                  | redirects to `profile`                                  |                            |                                      |
+| `profile`                             | `profile-page` (`ProfilePage`)                          | `Profile`                  | `canDeactivate: unsavedChangesGuard` |
+| `security`                            | `security-page` (`SecurityPage`)                        | `Security and sign-in`     | `canDeactivate: unsavedChangesGuard` |
+| `security/sign-in-providers/continue` | `sign-in-provider-link-page` (`SignInProviderLinkPage`) | `Linking a provider`       |                                      |
+| `reauthentication/continue`           | `sso-reauthentication-page` (`SsoReauthenticationPage`) | `Confirming your identity` |                                      |
+| `notifications`                       | `notifications-page` (`NotificationsPage`)              | `Notifications`            |                                      |
+| `preferences`                         | `preferences-page` (`PreferencesPage`)                  | `Preferences`              |                                      |
+| `api-tokens`                          | `api-tokens-page` (`ApiTokensPage`)                     | `API tokens`               | `canDeactivate: unsavedChangesGuard` |
+| `**`                                  | Errors' `ERRORS_ROUTES` (404 in the shell)              |                            |                                      |
 
 - Each page is a stub (WP0 of steps 7 and 8) showing the mockup's section title in the account
   column (`max-w-3xl`); packages A1 to A5 replace them. The stubs read no data, so they have no
@@ -59,6 +60,10 @@ The reauthentication, e-mail change and authenticator setup dialogs use full-wid
   `/account/security/sign-in-providers/continue` (`auth.yaml`, `FederatedSignInContinuation`),
   which Workspace sends to this path in the session's organization. The componentless parent
   provides `SignInProviderLinkOutcome`, which this page and `SecurityPage` share.
+- `reauthentication/continue` is the return from the company SSO after a confirmation of identity
+  (see Reauthentication at the company SSO). The gateway redirects the browser to the fixed,
+  slug-less `/auth/reauthentication/continue` (`auth.yaml`, "Re-authentication through the
+  company SSO"), which Workspace sends to this path in the session's organization.
 
 ## Public entry points
 
@@ -87,6 +92,30 @@ The reauthentication, e-mail change and authenticator setup dialogs use full-wid
   more, whose result or rejection `run` returns. Closing the dialog rejects with
   `ReauthenticationCancelledError`, which the caller shows nothing for. The service is provided by
   `provideReauthentication()` on the settings route, so the pages below it and the dialog share it.
+
+### Reauthentication at the company SSO
+
+- An account that signs in only through its company SSO answers `sso`, or
+  `sso-and-authenticator-app` with two-step verification, in `details.methods`. The dialog then
+  shows no field: `Continue with SSO` calls `startSsoReauthentication`, keeps the current address
+  and the method in the tab (`SsoReauthenticationReturns`, `sessionStorage`, never a URL),
+  remembers the locale and hands the browser to the identity provider
+  (`SSO_REAUTHENTICATION_REDIRECT`). The waiting operation ends with the page: the contract keeps
+  the pending action in the tab as its address, where the person repeats it once the window is
+  open. A refused start (`422 auth.sso-reauthentication-failed`) keeps the dialog open with its
+  reason, a new method from Identity replaces the challenge and a `401` opens sign-in.
+- `SsoReauthenticationPage` takes the kept return once. For `sso` it finishes at once; for
+  `sso-and-authenticator-app` it asks for the authenticator code first, with `Cancel`, which goes
+  back without finishing. `finishSsoReauthentication` redeems the HttpOnly continuation cookie
+  (the gateway spends it on every outcome), then the page opens the kept address in its place and
+  toasts the outcome: `Identity confirmed`, or why not by problem `code`
+  (`auth.sso-reauthentication-expired`, `auth.reauthentication-required` and
+  `auth.two-step-not-enabled` say that it expired, `auth.sso-reauthentication-failed` that the
+  SSO did not confirm, `auth.two-step-code-invalid` a wrong code, `auth.two-step-locked` the
+  lockout, anything else that the service is unavailable); each refusal asks to start again. A
+  `401` opens sign-in with the kept address as `next`. Without a usable return (another tab, older
+  than the 10-minute flow and its 2-minute receipt, a path outside the application) it finishes
+  nothing, says the confirmation expired and opens `Security and sign-in`.
 - `ui/components/status-message-label` publishes `StatusMessageLabel`, which draws a colleague's
   status message from its contract pictogram and text (see Status message).
 - `providers` also publishes `provideAccountPreferences()`, which provides
@@ -681,19 +710,20 @@ in with this provider.`; a link already gone (`404 sign-in-provider.not-found`) 
 
 ## Copy not taken word for word from the mockup
 
-| Unit                                                                                                                                                                                                                                                                                                                                   | Reason                                                                                         |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `account.user-menu.label-no-status`                                                                                                                                                                                                                                                                                                    | The mockup always knows the presence; here it is unknown until the snapshot or a local choice. |
-| `account.user-menu.status-unavailable`                                                                                                                                                                                                                                                                                                 | The mockup has no state without realtime.                                                      |
-| `account.user-menu.status-failed`, `account.user-menu.status-failed-text`                                                                                                                                                                                                                                                              | The mockup draws no refused presence.                                                          |
-| `account.user-menu.sign-out-failed`, `account.user-menu.sign-out-failed-text`                                                                                                                                                                                                                                                          | The mockup draws no refused sign-out.                                                          |
-| `account.reauthentication.*`                                                                                                                                                                                                                                                                                                           | The mockup draws no reauthentication dialog (`auth.yaml` "Recent authentication").             |
-| `account.labels.*`                                                                                                                                                                                                                                                                                                                     | Texts of the password strength and one-time code bricks, worded as Auth's.                     |
-| `account.api-tokens.name-required`, `account.api-tokens.name-too-long`, `account.api-tokens.scopes-required`                                                                                                                                                                                                                           | The mockup disables `Create the token` instead of showing field errors.                        |
-| `account.api-tokens.create-failed`, `account.api-tokens.create-failed-text`, `account.api-tokens.create-unknown`, `account.api-tokens.create-unknown-text`, `account.api-tokens.created-without-secret`, `account.api-tokens.created-without-secret-text`, `account.api-tokens.revoke-failed`, `account.api-tokens.revoke-failed-text` | The mockup draws no refused creation or revocation.                                            |
-| `account.api-tokens.revoke-label`                                                                                                                                                                                                                                                                                                      | Accessible name of each row's `Revoke`, naming its token.                                      |
-| `account.api-tokens.used-days`, `account.api-tokens.expires-days`, `account.api-tokens.expires-years`, `account.api-tokens.used-minutes`, `account.api-tokens.used-hours`                                                                                                                                                              | The mockup shows fixed samples; the singular and generic forms follow its wording.             |
-| `account.user-menu.avatar-unknown`, `account.user-menu.avatar-online`, `account.user-menu.avatar-away`, `account.user-menu.avatar-dnd`, `account.user-menu.avatar-invisible`, `account.user-menu.avatar-disabled`                                                                                                                      | Texts of the avatar brick, taken from its defaults.                                            |
+| Unit                                                                                                                                                                                                                                                                                                                                   | Reason                                                                                                                       |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `account.user-menu.label-no-status`                                                                                                                                                                                                                                                                                                    | The mockup always knows the presence; here it is unknown until the snapshot or a local choice.                               |
+| `account.user-menu.status-unavailable`                                                                                                                                                                                                                                                                                                 | The mockup has no state without realtime.                                                                                    |
+| `account.user-menu.status-failed`, `account.user-menu.status-failed-text`                                                                                                                                                                                                                                                              | The mockup draws no refused presence.                                                                                        |
+| `account.user-menu.sign-out-failed`, `account.user-menu.sign-out-failed-text`                                                                                                                                                                                                                                                          | The mockup draws no refused sign-out.                                                                                        |
+| `account.reauthentication.*`                                                                                                                                                                                                                                                                                                           | The mockup draws no reauthentication dialog (`auth.yaml` "Recent authentication").                                           |
+| `account.labels.*`                                                                                                                                                                                                                                                                                                                     | Texts of the password strength and one-time code bricks, worded as Auth's.                                                   |
+| `account.sso-reauthentication.*`, `account.route.sso-reauthentication`                                                                                                                                                                                                                                                                 | The mockup draws no return from a confirmation at the company SSO (`auth.yaml` "Re-authentication through the company SSO"). |
+| `account.api-tokens.name-required`, `account.api-tokens.name-too-long`, `account.api-tokens.scopes-required`                                                                                                                                                                                                                           | The mockup disables `Create the token` instead of showing field errors.                                                      |
+| `account.api-tokens.create-failed`, `account.api-tokens.create-failed-text`, `account.api-tokens.create-unknown`, `account.api-tokens.create-unknown-text`, `account.api-tokens.created-without-secret`, `account.api-tokens.created-without-secret-text`, `account.api-tokens.revoke-failed`, `account.api-tokens.revoke-failed-text` | The mockup draws no refused creation or revocation.                                                                          |
+| `account.api-tokens.revoke-label`                                                                                                                                                                                                                                                                                                      | Accessible name of each row's `Revoke`, naming its token.                                                                    |
+| `account.api-tokens.used-days`, `account.api-tokens.expires-days`, `account.api-tokens.expires-years`, `account.api-tokens.used-minutes`, `account.api-tokens.used-hours`                                                                                                                                                              | The mockup shows fixed samples; the singular and generic forms follow its wording.                                           |
+| `account.user-menu.avatar-unknown`, `account.user-menu.avatar-online`, `account.user-menu.avatar-away`, `account.user-menu.avatar-dnd`, `account.user-menu.avatar-invisible`, `account.user-menu.avatar-disabled`                                                                                                                      | Texts of the avatar brick, taken from its defaults.                                                                          |
 
 | Unit                                                                                                                                                                                                              | Reason                                                                                            |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |

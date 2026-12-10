@@ -139,7 +139,10 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * A refused answer shows its reason under the field (wrong password or code with the attempts
  * left, 15-minute lockout, gateway unavailable), empties only the field that was refused and
  * focuses it again: with the combined challenge, a wrong authenticator code keeps the email code,
- * which Identity still holds as valid. `Resend code` counts down to the latest `resendAvailableAt`
+ * which Identity still holds as valid. An account of the company SSO sees no field: `Continue with
+ * SSO` starts the confirmation and the browser leaves for its identity provider (saying, for
+ * `sso-and-authenticator-app`, that the authenticator code follows on return); a refused start
+ * keeps the dialog open with the reason. `Resend code` counts down to the latest `resendAvailableAt`
  * the gateway gave (the receipt's, or the wait of a throttled request), expired code or not. One
  * message is shown, by precedence: lockout, throttling (its wait, or unknown when the gateway gave
  * none), expired email code (its `expiresAt` passed, or Identity refused it as expired, which
@@ -301,6 +304,20 @@ export class ReauthenticationDialog {
   protected readonly needsEmailCode: Signal<boolean> = computed(
     (): boolean =>
       this.method() === 'email-code' || this.method() === 'email-code-and-authenticator-app',
+  );
+
+  /**
+   * Property usesSso
+   *
+   * @description
+   * Whether this confirmation happens at the company SSO, which the dialog only starts: it shows
+   * no field and offers `Continue with SSO`.
+   *
+   * @type {Signal<boolean>}
+   * @readonly
+   */
+  protected readonly usesSso: Signal<boolean> = computed(
+    (): boolean => this.method() === 'sso' || this.method() === 'sso-and-authenticator-app',
   );
 
   /**
@@ -545,6 +562,10 @@ export class ReauthenticationDialog {
   protected async send(event: Event): Promise<void> {
     event.preventDefault();
     if (this.prompt()?.pending === true) return;
+    if (this.usesSso()) {
+      await this.continueWithSso();
+      return;
+    }
     if (this.needsEmailCode()) {
       if (!this.emailCodeShown()) return;
       await submit(this.emailCodeForm, {
@@ -597,6 +618,18 @@ export class ReauthenticationDialog {
    */
   protected async requestEmailCode(): Promise<void> {
     await this.reauthentication.requestEmailCode();
+  }
+
+  /**
+   * Method continueWithSso
+   *
+   * @description
+   * Starts the confirmation at the company SSO; the browser then leaves for the identity provider.
+   *
+   * @returns {Promise<void>} Resolves once the browser is leaving or the refusal is shown.
+   */
+  protected async continueWithSso(): Promise<void> {
+    await this.reauthentication.continueWithSso();
   }
 
   /**
@@ -664,6 +697,8 @@ export class ReauthenticationDialog {
         return;
       case 'email-code-throttled':
         if (prompt.emailDelivery !== null || prompt.deliveryUncertain) this.focus('email-code');
+        return;
+      case 'sso-failed':
         return;
       case 'locked':
         this.clear(PROOF_FIELDS);

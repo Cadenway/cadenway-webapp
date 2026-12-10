@@ -83,7 +83,9 @@ import {
  * @description
  * The organization-scoped workspace. The slug-less addresses of backend e-mails, and the link
  * continuation the gateway returns to after a provider
- * (`/account/security/sign-in-providers/continue`), redirect to the session's current
+ * (`/account/security/sign-in-providers/continue`), and the re-authentication continuation it
+ * returns to after the company SSO (`/auth/reauthentication/continue`, opened as
+ * `/<slug>/account/reauthentication/continue`), redirect to the session's current
  * organization first. Then `/:org` verifies the session and the slug (switching
  * the session to another organization of the caller when needed), commits the workspace context
  * and provides the workspace-wide services; it renders no component itself. Below it, `account`
@@ -100,6 +102,11 @@ export const WORKSPACE_ROUTES: Routes = [
   {
     path: 'account/security/sign-in-providers/continue',
     canActivate: [slugRedirectGuard(['account', 'security', 'sign-in-providers', 'continue'])],
+    children: [],
+  },
+  {
+    path: 'auth/reauthentication/continue',
+    canActivate: [slugRedirectGuard(['account', 'reauthentication', 'continue'])],
     children: [],
   },
   {

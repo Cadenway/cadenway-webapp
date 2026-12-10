@@ -1,0 +1,91 @@
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
+  <h1
+    class="text-2xl font-semibold tracking-tight"
+    tabindex="-1"
+    data-route-focus
+    i18n="@@account.sso-reauthentication.heading"
+  >
+    Confirming your identity
+  </h1>
+  @if (asksCode()) {
+    <form class="flex max-w-sm flex-col gap-2" novalidate (submit)="confirm($event)">
+      <p
+        class="text-sm text-muted-foreground"
+        i18n="@@account.sso-reauthentication.code-description"
+      >
+        Your company SSO confirmed you. Enter the 6-digit code from your authenticator app to
+        finish.
+      </p>
+      <label
+        for="sso-reauthentication-code"
+        class="text-sm leading-none font-medium"
+        i18n="@@account.sso-reauthentication.code-label"
+        >Authentication code</label
+      >
+      <cw-input-otp
+        fullWidth
+        [id]="'sso-reauthentication-code'"
+        ariaLabel="Authentication code"
+        i18n-ariaLabel="@@account.sso-reauthentication.code-label"
+        [formField]="codeForm.code"
+        [ariaDescribedBy]="codeError() ? 'sso-reauthentication-help' : ''"
+      >
+        <cw-input-otp-group>
+          <cw-input-otp-slot [index]="0" />
+          <cw-input-otp-slot [index]="1" />
+          <cw-input-otp-slot [index]="2" />
+        </cw-input-otp-group>
+        <cw-input-otp-separator />
+        <cw-input-otp-group>
+          <cw-input-otp-slot [index]="3" />
+          <cw-input-otp-slot [index]="4" />
+          <cw-input-otp-slot [index]="5" />
+        </cw-input-otp-group>
+      </cw-input-otp>
+      @if (codeError(); as error) {
+        <p
+          id="sso-reauthentication-help"
+          role="alert"
+          class="flex items-start gap-1 text-xs font-medium text-destructive"
+        >
+          <ng-icon
+            name="phosphorWarningCircleBold"
+            size="0.875rem"
+            class="mt-px shrink-0"
+            aria-hidden="true"
+          />
+          {{ error }}
+        </p>
+      }
+      <div class="mt-2 flex gap-2">
+        <button
+          cwButton
+          type="button"
+          variant="outline"
+          [disabled]="pending()"
+          (click)="cancel()"
+          i18n="@@account.sso-reauthentication.cancel"
+        >
+          Cancel
+        </button>
+        <button
+          cwButton
+          type="submit"
+          [loading]="pending()"
+          i18n="@@account.sso-reauthentication.confirm"
+        >
+          Confirm
+        </button>
+      </div>
+    </form>
+  } @else {
+    <p
+      role="status"
+      class="flex items-center gap-2 text-sm text-muted-foreground"
+      data-testid="sso-reauthentication-pending"
+    >
+      <svg cwSpinner class="size-4" aria-hidden="true"></svg>
+      <span i18n="@@account.sso-reauthentication.pending">Confirming your identity…</span>
+    </p>
+  }
+</div>
