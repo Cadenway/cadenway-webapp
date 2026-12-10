@@ -36,6 +36,15 @@
       >
         Can't find the window? Open it again. The window opened earlier will then no longer work.
       </p>
+    } @else if (usesSso() && ssoStage() === 'superseded') {
+      <p
+        cwDialogDescription
+        role="status"
+        data-testid="reauthentication-sso-superseded"
+        i18n="@@account.reauthentication.sso-superseded"
+      >
+        The confirmation was started in another window. Start again here to continue.
+      </p>
     } @else if (asksSsoCode()) {
       <p cwDialogDescription i18n="@@account.reauthentication.sso-code-description">
         Your company SSO confirmed you. Enter the 6-digit code from your authenticator app to

@@ -145,7 +145,8 @@ function focusFirstError<T>(fields: FieldTree<T>): void {
  * blocked, and the dialog waits, still cancellable, while the person confirms there (saying, for
  * `sso-and-authenticator-app`, that the authenticator code follows). While it waits, `Open the
  * window again` starts a new attempt in a new window, saying that the earlier one will no longer
- * work. Once the provider returned, `sso` closes the dialog by itself and
+ * work. When an attempt started in another window replaces it, the dialog says so and offers
+ * `Continue with SSO` to start again here. Once the provider returned, `sso` closes the dialog by itself and
  * `sso-and-authenticator-app` asks for the authenticator code. A blocked window asks to allow
  * pop-ups; an expired wait, a refused start or a refused finish brings back `Continue with SSO`
  * with the reason. `Resend code` counts down to the latest

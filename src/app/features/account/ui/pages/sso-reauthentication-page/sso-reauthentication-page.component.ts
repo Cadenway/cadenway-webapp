@@ -17,10 +17,11 @@ import { SsoReauthenticationWindows } from '../../../services/sso-reauthenticati
  * (`/:org/account/reauthentication/continue`; the gateway sends the browser to the slug-less
  * `/auth/reauthentication/continue`, which Workspace redirects here in the session's
  * organization). It never finishes the confirmation: the page whose action waits does, with the
- * receipt cookie the gateway just set. On load it signals the return on the same-origin channel
- * (`SsoReauthenticationWindows.signalReturn`) and closes the window when the browser lets it,
- * which it does for the window the dialog opened. Should the window stay open, or after a direct
- * visit (nobody waits, so the signal changes nothing), it says the person can close it and links
+ * receipt cookie the gateway just set. On load it signals, on the same-origin channel, the return
+ * of the attempt the `cw_sso_reauth_attempt` cookie names (`SsoReauthenticationWindows.signalReturn`;
+ * nothing without the cookie) and closes the window when the browser lets it, which it does for
+ * the window the dialog opened. Should the window stay open, or after a direct visit (no attempt
+ * waits, so the signal changes nothing), it says the person can close it and links
  * to `Security and sign-in`. The mockup draws no such page, so its copy is the application's own.
  * The page renders in the settings shell, in the account column.
  */

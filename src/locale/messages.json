@@ -434,6 +434,7 @@
     "account.reauthentication.email-description": " To confirm your identity, request a code sent to your verified email address. ",
     "account.reauthentication.sso-waiting": " Finish confirming your identity in the SSO window. ",
     "account.reauthentication.sso-reopen-description": " Can't find the window? Open it again. The window opened earlier will then no longer work. ",
+    "account.reauthentication.sso-superseded": " The confirmation was started in another window. Start again here to continue. ",
     "account.reauthentication.sso-code-description": " Your company SSO confirmed you. Enter the 6-digit code from your authenticator app to finish. ",
     "account.reauthentication.sso-two-step-description": " For your security, confirm with your company SSO to continue. You will then enter the 6-digit code from your authenticator app. ",
     "account.reauthentication.sso-description": " For your security, confirm with your company SSO to continue. ",

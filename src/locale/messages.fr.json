@@ -320,6 +320,7 @@
     "account.reauthentication.sso-code-incorrect": "Code incorrect ou déjà utilisé. Confirmez de nouveau avec votre SSO.",
     "account.reauthentication.sso-reopen-description": "Vous ne trouvez pas la fenêtre ? Ouvrez-la de nouveau. La fenêtre ouverte précédemment ne fonctionnera alors plus.",
     "account.reauthentication.sso-reopen": "Ouvrir de nouveau la fenêtre",
+    "account.reauthentication.sso-superseded": "La confirmation a été lancée dans une autre fenêtre. Recommencez ici pour continuer.",
     "account.route.api-tokens": "Jetons d'API",
     "account.route.notifications": "Notifications",
     "account.route.preferences": "Préférences",

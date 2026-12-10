@@ -15,6 +15,7 @@ import { ReauthenticationCancelledError } from '../../../reauthentication/reauth
 import { ReauthenticationService } from '../../../reauthentication/reauthentication.service';
 import {
   type SsoReauthenticationPopup,
+  type SsoReauthenticationPopupListener,
   SsoReauthenticationWindows,
 } from '../../../services/sso-reauthentication-window/sso-reauthentication-window.service';
 import { ReauthenticationDialog } from './reauthentication-dialog.component';
@@ -1036,8 +1037,8 @@ describe('ReauthenticationDialog with the company SSO', () => {
   let startSso: Mock<() => Promise<string>>;
   let finishSso: Mock<(code: string | null) => Promise<void>>;
   let open: Mock<() => SsoReauthenticationPopup | null>;
-  let listener: (() => void) | null;
-  let popup: { navigate: Mock; watch: Mock; close: Mock };
+  let listener: SsoReauthenticationPopupListener | null;
+  let popup: { navigate: Mock; begin: Mock; close: Mock };
   let fixture: ComponentFixture<ReauthenticationDialog>;
   let service: ReauthenticationService;
 
@@ -1047,7 +1048,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
     listener = null;
     popup = {
       navigate: vi.fn(),
-      watch: vi.fn((given: () => void) => {
+      begin: vi.fn((given: SsoReauthenticationPopupListener) => {
         listener = given;
       }),
       close: vi.fn(),
@@ -1106,8 +1107,8 @@ describe('ReauthenticationDialog with the company SSO', () => {
    * Reports the provider's return as the window's continuation page would.
    */
   function returned(): void {
-    if (listener === null) throw new Error('The window is not watched.');
-    listener();
+    if (listener === null) throw new Error('The attempt has not begun.');
+    listener.returned();
   }
 
   /**
@@ -1196,7 +1197,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
     const { result }: Asked = await askSso('sso');
     button('Continue with SSO')?.click();
     await vi.waitFor(() => {
-      expect(listener).not.toBeNull();
+      expect(service.prompt()?.ssoStage).toBe('waiting');
     });
     await fixture.whenStable();
 
@@ -1210,7 +1211,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
     const { result, operation }: Asked = await askSso('sso');
     button('Continue with SSO')?.click();
     await vi.waitFor(() => {
-      expect(listener).not.toBeNull();
+      expect(service.prompt()?.ssoStage).toBe('waiting');
     });
 
     returned();
@@ -1228,7 +1229,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
     const { result, operation }: Asked = await askSso('sso-and-authenticator-app');
     button('Continue with SSO')?.click();
     await vi.waitFor(() => {
-      expect(listener).not.toBeNull();
+      expect(service.prompt()?.ssoStage).toBe('waiting');
     });
 
     returned();
@@ -1259,7 +1260,7 @@ describe('ReauthenticationDialog with the company SSO', () => {
     const { operation }: Asked = await askSso('sso');
     button('Continue with SSO')?.click();
     await vi.waitFor(() => {
-      expect(listener).not.toBeNull();
+      expect(service.prompt()?.ssoStage).toBe('waiting');
     });
 
     returned();
@@ -1269,6 +1270,37 @@ describe('ReauthenticationDialog with the company SSO', () => {
     });
     expect(button('Continue with SSO')).toBeDefined();
     expect(operation).toHaveBeenCalledOnce();
+  });
+
+  it('says another window took over the confirmation and offers to start again here', async () => {
+    const { result }: Asked = await askSso('sso');
+    button('Continue with SSO')?.click();
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+
+    listener?.superseded();
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(dialog()?.textContent).toContain(
+        'The confirmation was started in another window. Start again here to continue.',
+      );
+    });
+    expect(button('Open the window again')).toBeUndefined();
+    expect(button('Cancel')?.disabled).toBe(false);
+    expect(popup.close).toHaveBeenCalledOnce();
+
+    button('Continue with SSO')?.click();
+    expect(open).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+    expect(startSso).toHaveBeenCalledTimes(2);
+    returned();
+
+    await expect(result).resolves.toBe('saved');
+    expect(finishSso).toHaveBeenCalledOnce();
   });
 
   it('keeps the dialog open with the reason when Identity refuses the start', async () => {

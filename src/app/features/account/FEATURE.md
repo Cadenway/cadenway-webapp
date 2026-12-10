@@ -135,16 +135,33 @@ The reauthentication, e-mail change and authenticator setup dialogs use full-wid
 - While it waits, the dialog says to finish in the SSO window. It never reads whether the window
   looks closed: identity providers that send `Cross-Origin-Opener-Policy` (Microsoft, Google, many
   SAML providers) sever the reference, which then reads as closed while the person signs in. The
-  wait ends only with the return, `Cancel` (which closes the window if the reference still works),
-  or the 10-minute flow lifetime, which brings back `Continue with SSO` as expired. `Open the
+  wait ends only with the return of its attempt, `Cancel` (which closes the window if the
+  reference still works), another attempt (see below) or the 10-minute flow lifetime, which brings back `Continue with SSO` as expired. `Open the
 window again` is an explicit new attempt in a new window; the dialog says the earlier window will
   then no longer work.
-- In the window, `SsoReauthenticationPage` posts a return on the same-origin `BroadcastChannel`
-  `cadenway-sso-reauthentication` and closes the window when the browser lets it; otherwise it says
-  the window can be closed and links to `Security and sign-in`. It never finishes and uses no
-  storage. The dialog takes a return of this origin only while it waits. The signal carries no
-  proof: the gateway checks the HttpOnly receipt cookie, so a stray return (a direct visit, another
-  tab) only makes the finish fail as expired, and with nobody waiting it changes nothing.
+- Each attempt has a random id (`crypto.randomUUID`). Just before its start, it writes the id to
+  the `cw_sso_reauth_attempt` cookie (`Path=/`, `Max-Age=600`, `SameSite=Lax`, `Secure` over
+  HTTPS) and announces `{ type: 'sso-reauthentication-started', attempt }` on the same-origin
+  `BroadcastChannel` `cadenway-sso-reauthentication`. The gateway lets only the latest start
+  finish (each start replaces its flow), so the cookie always names the only attempt that can.
+  A dialog that hears another attempt start, in another tab or after its own `Open the window
+again`, steps aside (`superseded`): it says the confirmation was started in another window,
+  closes its window if the reference still works, stays cancellable, never finishes and offers
+  `Continue with SSO` to start again here. The cookie is cleared when the attempt ends (return,
+  `Cancel`, expiry, refusal), only while it still names that attempt.
+- A cookie rather than storage, because the return must reach the right attempt without relying
+  on the window: `sessionStorage` is per tab and lost when a provider's
+  `Cross-Origin-Opener-Policy` moves the window to a new browsing context, `localStorage` may be
+  unavailable, and the window reference is severed. A cookie survives that switch and is shared by
+  every tab of the origin. It is no secret: the finish is checked against the HttpOnly receipt.
+  `SameSite=Lax` rather than `Strict` keeps it readable however the continuation page was reached;
+  it is never needed in a request.
+- In the window, `SsoReauthenticationPage` reads the cookie, posts
+  `{ type: 'sso-reauthentication-returned', attempt }` on the channel and closes the window when
+  the browser lets it; otherwise it says the window can be closed and links to `Security and
+sign-in`. It never finishes and uses no storage. Without the cookie (cookies blocked, expired) it
+  posts nothing, and the waiting dialog ends with the expiry or `Cancel`. A dialog takes a return
+  of this origin only for its own attempt and only while it waits; a direct visit changes nothing.
 - The opener then calls `finishSsoReauthentication`, which redeems the HttpOnly continuation
   cookie the gateway set in the window: at once for `sso`; for `sso-and-authenticator-app` the
   dialog first asks for the authenticator code. Success closes the dialog and repeats the waiting

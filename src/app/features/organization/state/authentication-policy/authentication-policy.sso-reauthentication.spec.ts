@@ -43,11 +43,31 @@ const ATELIER_NORD: AuthenticationPolicy = {
 const AUTHORIZATION_URL: string = 'https://sso.ateliernord.example/saml/sso?SAMLRequest=abc';
 
 /**
+ * Constant ATTEMPT_COOKIE
+ *
+ * @description
+ * The cookie naming the latest attempt of the browser.
+ *
+ * @type {string}
+ */
+const ATTEMPT_COOKIE: string = 'cw_sso_reauth_attempt';
+
+/**
+ * Constant STRANGER
+ *
+ * @description
+ * A well-formed attempt id no tab of these specs started.
+ *
+ * @type {string}
+ */
+const STRANGER: string = '99999999-9999-4999-8999-999999999999';
+
+/**
  * Class HubChannel
  *
  * @description
  * A same-origin `BroadcastChannel`: a message posted on one channel reaches every other open
- * channel of the same name, as between the opener and the provider's window.
+ * channel of the same name, as between the tabs and the provider's window.
  */
 class HubChannel {
   // #region Properties
@@ -119,7 +139,7 @@ class HubChannel {
    * @param {unknown} data - The message.
    */
   public postMessage(data: unknown): void {
-    for (const other of HubChannel.open) {
+    for (const other of [...HubChannel.open]) {
       if (other !== this && other.name === this.name) {
         other.onmessage?.(new MessageEvent('message', { data, origin: HubChannel.origin }));
       }
@@ -138,6 +158,38 @@ class HubChannel {
   // #endregion
 }
 
+/**
+ * Interface Tab
+ *
+ * @description
+ * A page whose operation waits for a confirmation at the company SSO.
+ */
+interface Tab {
+  // #region Properties
+  /**
+   * Property reauthentication
+   *
+   * @description
+   * The page's reauthentication service.
+   *
+   * @type {ReauthenticationService}
+   * @readonly
+   */
+  readonly reauthentication: ReauthenticationService;
+
+  /**
+   * Property result
+   *
+   * @description
+   * What its operation settles with.
+   *
+   * @type {Promise<string>}
+   * @readonly
+   */
+  readonly result: Promise<string>;
+  // #endregion
+}
+
 describe('AuthenticationPolicyStore with a confirmation at the company SSO', () => {
   let update: Mock<
     (change: AuthenticationPolicyChange, version: number) => Promise<AuthenticationPolicy>
@@ -146,6 +198,8 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
   let finishSsoReauthentication: Mock;
   let popup: { closed: boolean; close: Mock; location: { href: string } };
   let storageRead: Mock;
+  let storage: PropertyDescriptor | undefined;
+  let document: Document;
   let view: Window;
 
   beforeEach(() => {
@@ -209,32 +263,109 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
         },
       ],
     });
-    const defaultView: Window | null = TestBed.inject(DOCUMENT).defaultView;
+    document = TestBed.inject(DOCUMENT);
+    const defaultView: Window | null = document.defaultView;
     if (defaultView === null) throw new Error('Expected a window.');
     view = defaultView;
     HubChannel.origin = view.location.origin;
     vi.spyOn(view, 'open').mockReturnValue(popup as unknown as Window);
+    storage = Object.getOwnPropertyDescriptor(view, 'sessionStorage');
     Object.defineProperty(view, 'sessionStorage', { configurable: true, get: storageRead });
   });
 
   afterEach(() => {
-    Reflect.deleteProperty(view, 'sessionStorage');
+    if (storage === undefined) Reflect.deleteProperty(view, 'sessionStorage');
+    else Object.defineProperty(view, 'sessionStorage', storage);
+    document.cookie = `${ATTEMPT_COOKIE}=; Path=/; Max-Age=0`;
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
   });
 
   /**
+   * Function attemptCookie
+   *
+   * @description
+   * The attempt the cookie names.
+   *
+   * @returns {string | undefined} The attempt id, undefined without the cookie.
+   */
+  function attemptCookie(): string | undefined {
+    return document.cookie
+      .split(';')
+      .map((part: string): string => part.trim())
+      .find((part: string): boolean => part.startsWith(`${ATTEMPT_COOKIE}=`))
+      ?.slice(ATTEMPT_COOKIE.length + 1);
+  }
+
+  /**
    * Function returnFromProvider
    *
    * @description
    * Plays the continuation page in the provider's window once the gateway returned there: it
-   * posts a return on the channel, as `SsoReauthenticationWindows.signalReturn` does.
+   * posts the return of the attempt the cookie names, and nothing without the cookie, as
+   * `SsoReauthenticationWindows.signalReturn` does.
    */
   function returnFromProvider(): void {
+    const attempt: string | undefined = attemptCookie();
+    if (attempt !== undefined) postReturn(attempt);
+  }
+
+  /**
+   * Function postReturn
+   *
+   * @description
+   * Posts a return as a continuation page that read the given attempt would.
+   *
+   * @param {string} attempt - The attempt id the message carries.
+   */
+  function postReturn(attempt: string): void {
     const page: HubChannel = new HubChannel('cadenway-sso-reauthentication');
-    page.postMessage({ type: 'sso-reauthentication-returned' });
+    page.postMessage({ type: 'sso-reauthentication-returned', attempt });
     page.close();
+  }
+
+  /**
+   * Function openTab
+   *
+   * @description
+   * Opens a page with its own reauthentication service whose operation the gateway refuses once
+   * for the company SSO, and waits for its dialog.
+   *
+   * @param {ReauthenticationService} reauthentication - The page's service.
+   * @returns {Promise<Tab>} The page.
+   */
+  async function openTab(reauthentication: ReauthenticationService): Promise<Tab> {
+    const operation: Mock<() => Promise<string>> = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(
+        new HttpErrorResponse({
+          status: 403,
+          error: { code: 'auth.reauthentication-required', details: { methods: ['sso'] } },
+        }),
+      )
+      .mockResolvedValue('saved');
+    const result: Promise<string> = reauthentication.run(operation);
+    void result.catch(() => undefined);
+    await vi.waitFor(() => {
+      expect(reauthentication.prompt()?.method).toBe('sso');
+    });
+    return { reauthentication, result };
+  }
+
+  /**
+   * Function anotherTab
+   *
+   * @description
+   * A second page of the same browser: its own reauthentication service, sharing cookies and the
+   * channel.
+   *
+   * @returns {ReauthenticationService} Its service.
+   */
+  function anotherTab(): ReauthenticationService {
+    return TestBed.runInInjectionContext(
+      (): ReauthenticationService => new ReauthenticationService(),
+    );
   }
 
   it('saves the waiting draft once the company SSO confirmed, with a severed window and no storage', async () => {
@@ -255,9 +386,7 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
 
     expect(popup.location.href).toBe(AUTHORIZATION_URL);
     expect(popup.closed).toBe(true);
-    await new Promise<void>((resolve: () => void) => {
-      setTimeout(resolve, 50);
-    });
+    expect(attemptCookie()).toMatch(/^[0-9a-f-]{36}$/u);
     expect(reauthentication.prompt()).toMatchObject({ ssoStage: 'waiting', failure: null });
 
     returnFromProvider();
@@ -274,6 +403,80 @@ describe('AuthenticationPolicyStore with a confirmation at the company SSO', () 
     });
     expect(popup.close).not.toHaveBeenCalled();
     expect(storageRead).not.toHaveBeenCalled();
+    expect(attemptCookie()).toBeUndefined();
     expect(reauthentication.prompt()).toBeNull();
+  });
+
+  it('lets only the latest of two tabs finish, the other stepping aside without finishing', async () => {
+    const first: Tab = await openTab(TestBed.inject(ReauthenticationService));
+    const second: Tab = await openTab(anotherTab());
+
+    await first.reauthentication.continueWithSso();
+    const firstAttempt: string | undefined = attemptCookie();
+    await second.reauthentication.continueWithSso();
+
+    expect(attemptCookie()).not.toBe(firstAttempt);
+    expect(first.reauthentication.prompt()).toMatchObject({
+      pending: false,
+      ssoStage: 'superseded',
+    });
+    expect(second.reauthentication.prompt()?.ssoStage).toBe('waiting');
+
+    returnFromProvider();
+
+    await expect(second.result).resolves.toBe('saved');
+    expect(finishSsoReauthentication).toHaveBeenCalledOnce();
+    expect(first.reauthentication.prompt()?.ssoStage).toBe('superseded');
+    expect(attemptCookie()).toBeUndefined();
+
+    first.reauthentication.cancel();
+    await expect(first.result).rejects.toThrow();
+    expect(finishSsoReauthentication).toHaveBeenCalledOnce();
+  });
+
+  it('ignores the return of the window opened before a reopen, then finishes with the new one', async () => {
+    const tab: Tab = await openTab(TestBed.inject(ReauthenticationService));
+    await tab.reauthentication.continueWithSso();
+    const earlier: string | undefined = attemptCookie();
+
+    await tab.reauthentication.reopenSso();
+    postReturn(earlier ?? '');
+
+    expect(finishSsoReauthentication).not.toHaveBeenCalled();
+    expect(tab.reauthentication.prompt()?.ssoStage).toBe('waiting');
+
+    returnFromProvider();
+
+    await expect(tab.result).resolves.toBe('saved');
+    expect(finishSsoReauthentication).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a return without the attempt cookie or with an attempt of nobody', async () => {
+    const tab: Tab = await openTab(TestBed.inject(ReauthenticationService));
+    await tab.reauthentication.continueWithSso();
+    const attempt: string | undefined = attemptCookie();
+
+    document.cookie = `${ATTEMPT_COOKIE}=; Path=/; Max-Age=0`;
+    returnFromProvider();
+    postReturn(STRANGER);
+
+    expect(finishSsoReauthentication).not.toHaveBeenCalled();
+    expect(tab.reauthentication.prompt()?.ssoStage).toBe('waiting');
+
+    document.cookie = `${ATTEMPT_COOKIE}=${attempt ?? ''}; Path=/`;
+    returnFromProvider();
+
+    await expect(tab.result).resolves.toBe('saved');
+  });
+
+  it('clears the attempt cookie when the person cancels', async () => {
+    const tab: Tab = await openTab(TestBed.inject(ReauthenticationService));
+    await tab.reauthentication.continueWithSso();
+    expect(attemptCookie()).toBeDefined();
+
+    tab.reauthentication.cancel();
+
+    await expect(tab.result).rejects.toThrow();
+    expect(attemptCookie()).toBeUndefined();
   });
 });

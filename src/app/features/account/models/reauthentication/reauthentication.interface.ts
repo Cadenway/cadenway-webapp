@@ -78,13 +78,14 @@ export type ReauthenticationFailure =
  *
  * @description
  * Where a confirmation at the company SSO stands: not started or to start again (`start`), the
- * provider's window was opened and its return is awaited (`waiting`), or the provider returned and the authenticator code is
- * asked before the finish (`returned`, `sso-and-authenticator-app` only). Other methods stay at
- * `start`.
+ * provider's window was opened and its return is awaited (`waiting`), an attempt started in
+ * another window replaced it and only that one can finish (`superseded`, to start again here), or
+ * the provider returned and the authenticator code is asked before the finish (`returned`,
+ * `sso-and-authenticator-app` only). Other methods stay at `start`.
  *
- * @type {'start' | 'waiting' | 'returned'}
+ * @type {'start' | 'waiting' | 'superseded' | 'returned'}
  */
-export type SsoReauthenticationStage = 'start' | 'waiting' | 'returned';
+export type SsoReauthenticationStage = 'start' | 'waiting' | 'superseded' | 'returned';
 
 /**
  * Interface ReauthenticationEmailDelivery

@@ -11,6 +11,7 @@ import type {
 } from '../models/reauthentication/reauthentication.interface';
 import {
   type SsoReauthenticationPopup,
+  type SsoReauthenticationPopupListener,
   SsoReauthenticationWindows,
 } from '../services/sso-reauthentication-window/sso-reauthentication-window.service';
 import { ReauthenticationCancelledError } from './reauthentication-cancelled.error';
@@ -81,15 +82,15 @@ interface FakePopup extends SsoReauthenticationPopup {
   readonly navigate: Mock<(url: string) => void>;
 
   /**
-   * Property watch
+   * Property begin
    *
    * @description
-   * Records the listener.
+   * Records the listener of the attempt.
    *
-   * @type {Mock<(returned: () => void) => void>}
+   * @type {Mock<(listener: SsoReauthenticationPopupListener) => void>}
    * @readonly
    */
-  readonly watch: Mock<(returned: () => void) => void>;
+  readonly begin: Mock<(listener: SsoReauthenticationPopupListener) => void>;
 
   /**
    * Property close
@@ -106,12 +107,23 @@ interface FakePopup extends SsoReauthenticationPopup {
    * Property returned
    *
    * @description
-   * Signals a return to the listener the service set, as a continuation page would.
+   * Signals the return of this attempt, as a continuation page would.
    *
    * @type {() => void}
    * @readonly
    */
   readonly returned: () => void;
+
+  /**
+   * Property superseded
+   *
+   * @description
+   * Announces that another attempt started, as another tab would.
+   *
+   * @type {() => void}
+   * @readonly
+   */
+  readonly superseded: () => void;
   // #endregion
 }
 
@@ -124,16 +136,20 @@ interface FakePopup extends SsoReauthenticationPopup {
  * @returns {FakePopup} The window.
  */
 function fakePopup(): FakePopup {
-  let listener: (() => void) | null = null;
+  let listener: SsoReauthenticationPopupListener | null = null;
   return {
     navigate: vi.fn(),
-    watch: vi.fn((given: () => void) => {
+    begin: vi.fn((given: SsoReauthenticationPopupListener) => {
       listener = given;
     }),
     close: vi.fn(),
     returned: (): void => {
-      if (listener === null) throw new Error('The window is not watched.');
-      listener();
+      if (listener === null) throw new Error('The attempt has not begun.');
+      listener.returned();
+    },
+    superseded: (): void => {
+      if (listener === null) throw new Error('The attempt has not begun.');
+      listener.superseded();
     },
   };
 }
@@ -776,7 +792,10 @@ describe('ReauthenticationService', () => {
       expect(popup.navigate).toHaveBeenCalledExactlyOnceWith(
         'https://sso.ateliernord.example/saml/sso',
       );
-      expect(popup.watch).toHaveBeenCalledOnce();
+      expect(popup.begin).toHaveBeenCalledOnce();
+      expect(popup.begin.mock.invocationCallOrder[0]).toBeLessThan(
+        startSso.mock.invocationCallOrder[0] ?? 0,
+      );
       expect(service.prompt()).toMatchObject({
         pending: false,
         ssoStage: 'waiting',
@@ -898,6 +917,72 @@ describe('ReauthenticationService', () => {
       popup.returned();
       await expect(result).resolves.toBe('saved');
       expect(finishSso).toHaveBeenCalledOnce();
+    });
+
+    it('steps aside when another window starts an attempt, never finishing, then starts again here', async () => {
+      const { result }: Asked = await askedFor('sso');
+      await service.continueWithSso();
+      const first: FakePopup = popup;
+
+      first.superseded();
+
+      expect(first.close).toHaveBeenCalledOnce();
+      expect(service.prompt()).toMatchObject({
+        pending: false,
+        failure: null,
+        ssoStage: 'superseded',
+      });
+      first.returned();
+      expect(finishSso).not.toHaveBeenCalled();
+
+      popup = fakePopup();
+      await service.continueWithSso();
+      expect(startSso).toHaveBeenCalledTimes(2);
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+
+      popup.returned();
+      await expect(result).resolves.toBe('saved');
+      expect(finishSso).toHaveBeenCalledOnce();
+    });
+
+    it('steps aside while its start is still running, and ignores the late answer', async () => {
+      let answer: (url: string) => void = (): void => undefined;
+      startSso.mockReturnValueOnce(
+        new Promise<string>((resolve: (url: string) => void): void => {
+          answer = resolve;
+        }),
+      );
+      await askedFor('sso');
+      const started: Promise<void> = service.continueWithSso();
+
+      popup.superseded();
+      answer('https://sso.ateliernord.example/saml/sso');
+      await started;
+
+      expect(popup.navigate).not.toHaveBeenCalled();
+      expect(service.prompt()).toMatchObject({ pending: false, ssoStage: 'superseded' });
+    });
+
+    it('lets the person cancel once another window took over the confirmation', async () => {
+      const { result }: Asked = await askedFor('sso-and-authenticator-app');
+      await service.continueWithSso();
+      popup.superseded();
+
+      service.cancel();
+
+      await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+      expect(service.prompt()).toBeNull();
+      expect(finishSso).not.toHaveBeenCalled();
+    });
+
+    it('ignores another attempt once its own is over', async () => {
+      await askedFor('sso-and-authenticator-app');
+      await service.continueWithSso();
+      popup.returned();
+
+      popup.superseded();
+
+      expect(service.prompt()?.ssoStage).toBe('returned');
     });
 
     it('opens nothing again unless a confirmation waits', async () => {

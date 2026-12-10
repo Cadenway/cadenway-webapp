@@ -283,16 +283,20 @@ function remainingAttemptsFrom(problem: ApiProblem | null): number | null {
  * the waiting operations, their arguments and the drafts they send stay in memory.
  * `continueWithSso`, called from the click, opens the window at once (a blocked one keeps the
  * dialog open asking to allow pop-ups), starts the flow and sends the window to the provider. The
- * gateway returns that window to `/auth/reauthentication/continue`, whose page only signals the
- * return on a same-origin channel and closes. While the dialog waits, the service takes that
- * signal and finishes with the receipt cookie: at once for `sso`, after `confirmSsoCode` for
- * `sso-and-authenticator-app`. A confirmed finish repeats the waiting operations once, as for any
- * other proof. The window's `closed` is never read, since identity providers that isolate their
- * pages make it read true while the person signs in: the dialog waits until the return,
- * `Cancel`, `reopenSso` (an explicit new attempt) or the 10-minute flow lifetime, which brings it
- * back to `Continue with SSO` as expired. A refused start or finish keeps the dialog open with the
- * reason by problem `code`, and since every finish spends the receipt, the person starts again. It is not provided automatically: `provideReauthentication()` gives it to a
- * settings route together with the dialog contribution of its shell's `overlays`.
+ * gateway returns that window to `/auth/reauthentication/continue`, whose page only signals, on a
+ * same-origin channel, the return of the attempt the `cw_sso_reauth_attempt` cookie names, and
+ * closes. Each attempt has its own id and the gateway lets only the latest start finish, so the
+ * dialog takes only the return of its own attempt, and an attempt started elsewhere (another tab,
+ * or this tab's `reopenSso`) supersedes it: a superseded dialog stays cancellable, never finishes
+ * and offers to start again. On its return the service finishes with the receipt cookie: at once
+ * for `sso`, after `confirmSsoCode` for `sso-and-authenticator-app`. A confirmed finish repeats
+ * the waiting operations once, as for any other proof. The window's `closed` is never read, since
+ * identity providers that isolate their pages make it read true while the person signs in: the
+ * dialog waits until the return, `Cancel`, `reopenSso`, another attempt or the 10-minute flow
+ * lifetime, which brings it back to `Continue with SSO` as expired. A refused start or finish
+ * keeps the dialog open with the reason by problem `code`, and since every finish spends the
+ * receipt, the person starts again. It is not provided automatically: `provideReauthentication()`
+ * gives it to a settings route together with the dialog contribution of its shell's `overlays`.
  */
 @Service({ autoProvided: false })
 export class ReauthenticationService {
@@ -480,15 +484,17 @@ export class ReauthenticationService {
    *
    * @description
    * Starts the confirmation at the company SSO for the active `sso` or
-   * `sso-and-authenticator-app` challenge (see `openSso`).
+   * `sso-and-authenticator-app` challenge (see `openSso`), first or again after an attempt of
+   * another window superseded it.
    *
    * @returns {Promise<void>} Resolves once the window is at the provider or the refusal is shown.
    */
   public async continueWithSso(): Promise<void> {
     const prompt: ReauthenticationPrompt | null = this.question();
     const waiting: Waiting | null = this.waiting();
-    if (prompt === null || waiting === null || prompt.ssoStage !== 'start') return;
-    await this.openSso(prompt, waiting);
+    if (prompt === null || waiting === null) return;
+    if (prompt.ssoStage !== 'start' && prompt.ssoStage !== 'superseded') return;
+    await this.openSso({ ...prompt, ssoStage: 'start' }, waiting);
   }
 
   /**
@@ -558,7 +564,8 @@ export class ReauthenticationService {
    * @description
    * Opens the window before awaiting anything, so the browser does not block it when the call
    * comes from a click. A blocked window keeps the dialog open with `sso-popup-blocked`, ready for
-   * another try. Otherwise the dialog is pending while the start runs, then the window goes to the
+   * another try. Otherwise the attempt begins (its id in the attempt cookie, announced to the
+   * others), the dialog is pending while the start runs, then the window goes to the
    * identity provider and the dialog waits (`ssoStage: 'waiting'`, cancellable) for a return, at
    * most `SSO_FLOW_LIFETIME`. Whether the window looks closed is never read: a provider that sends
    * `Cross-Origin-Opener-Policy` makes it look so while the person signs in. A refused start closes
@@ -579,6 +586,14 @@ export class ReauthenticationService {
     }
     this.popup = popup;
     this.question.set({ ...prompt, pending: true, failure: null, remainingAttempts: null });
+    popup.begin({
+      returned: (): void => {
+        void this.ssoReturned(popup);
+      },
+      superseded: (): void => {
+        this.ssoSuperseded(popup);
+      },
+    });
     let url: string;
     try {
       url = await this.api.startSso();
@@ -588,9 +603,6 @@ export class ReauthenticationService {
     }
     if (this.popup !== popup) return;
     popup.navigate(url);
-    popup.watch((): void => {
-      void this.ssoReturned(popup);
-    });
     this.expiry = setTimeout((): void => {
       this.ssoExpired(popup);
     }, SSO_FLOW_LIFETIME);
@@ -607,10 +619,10 @@ export class ReauthenticationService {
    * Method ssoReturned
    *
    * @description
-   * A continuation page of this origin signalled a return while this window's confirmation waits:
-   * the window closes if it still can, then the finish runs at once for `sso` or the dialog asks
-   * for the authenticator code. The signal carries no proof; the gateway checks the receipt
-   * cookie, so a stray one only makes the finish fail as expired. Ignored outside `waiting`.
+   * A continuation page of this origin signalled the return of this attempt while it waits: the
+   * attempt ends (its cookie cleared, the window closed if it still can), then the finish runs at
+   * once for `sso` or the dialog asks for the authenticator code. The signal carries no proof; the
+   * gateway checks the receipt cookie. Ignored outside `waiting`.
    *
    * @param {SsoReauthenticationPopup} popup - The window of the attempt that heard the return.
    * @returns {Promise<void>} Resolves once the finish answered or the code is asked.
@@ -626,6 +638,30 @@ export class ReauthenticationService {
       return;
     }
     this.question.set({ ...prompt, failure: null, remainingAttempts: null, ssoStage: 'returned' });
+  }
+
+  /**
+   * Method ssoSuperseded
+   *
+   * @description
+   * Another attempt started, in another tab or window of this browser: the gateway lets only the
+   * latest start finish, so this one no longer can. The window closes if it still can and the
+   * dialog shows `superseded`, cancellable and ready to start again here; it never finishes.
+   * Ignored once this attempt is over.
+   *
+   * @param {SsoReauthenticationPopup} popup - The attempt another one replaced.
+   */
+  private ssoSuperseded(popup: SsoReauthenticationPopup): void {
+    const prompt: ReauthenticationPrompt | null = this.question();
+    if (this.popup !== popup || prompt === null) return;
+    this.closePopup();
+    this.question.set({
+      ...prompt,
+      pending: false,
+      failure: null,
+      remainingAttempts: null,
+      ssoStage: 'superseded',
+    });
   }
 
   /**
@@ -682,7 +718,8 @@ export class ReauthenticationService {
    *
    * @description
    * Ends the attempt at the company SSO in progress: stops its expiry, stops listening for its
-   * return and closes its window if the reference still works.
+   * return, clears the attempt cookie when it still names this attempt and closes its window if
+   * the reference still works.
    */
   private closePopup(): void {
     if (this.expiry !== null) clearTimeout(this.expiry);
