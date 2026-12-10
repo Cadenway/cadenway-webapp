@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/Cadenway/cadenway-webapp/compare/v0.2.0...v0.3.0) (2026-12-10)
+
+
+### Features
+
+* **account:** confirm identity at the company sso before sensitive actions ([#227](https://github.com/Cadenway/cadenway-webapp/issues/227)) ([1e9e940](https://github.com/Cadenway/cadenway-webapp/commit/1e9e940f57cbc88c7065e9ad43bd0c65c9fb87aa))
+* **account:** order sso re-authentication starts and offer a new attempt after an expired return ([#229](https://github.com/Cadenway/cadenway-webapp/issues/229)) ([6c477e6](https://github.com/Cadenway/cadenway-webapp/commit/6c477e6c5cdbff7a6707c2441666b0cdbc2abf82))
+* **i18n:** send the build locale as the language of exports and copies ([#225](https://github.com/Cadenway/cadenway-webapp/issues/225)) ([8399a92](https://github.com/Cadenway/cadenway-webapp/commit/8399a92ee2546b6a2881fd6c58c2458590ba3914))
+
+
+### Bug Fixes
+
+* **account:** serialize sso starts across tabs and survive direct continuation visits ([#228](https://github.com/Cadenway/cadenway-webapp/issues/228)) ([e06d989](https://github.com/Cadenway/cadenway-webapp/commit/e06d989f1a8bf3fcdb7dbc47e6327f288db333fa))
+* **config:** publish the public site address in the runtime config ([#221](https://github.com/Cadenway/cadenway-webapp/issues/221)) ([ec6f3f1](https://github.com/Cadenway/cadenway-webapp/commit/ec6f3f124ec0df5885a5e8ec162267d44114df46))
+
 ## [0.2.0](https://github.com/Cadenway/cadenway-webapp/compare/v0.1.0...v0.2.0) (2026-12-09)
 
 
