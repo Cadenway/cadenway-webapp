@@ -21,6 +21,44 @@
           To confirm your identity, request a code sent to your verified email address.
         </p>
       }
+    } @else if (usesSso() && ssoStage() === 'waiting') {
+      <p
+        cwDialogDescription
+        role="status"
+        data-testid="reauthentication-sso-waiting"
+        i18n="@@account.reauthentication.sso-waiting"
+      >
+        Finish confirming your identity in the SSO window.
+      </p>
+      <p
+        class="text-sm text-muted-foreground"
+        i18n="@@account.reauthentication.sso-reopen-description"
+      >
+        Can't find the window? Open it again. The window opened earlier will then no longer work.
+      </p>
+    } @else if (usesSso() && ssoStage() === 'superseded') {
+      <p
+        cwDialogDescription
+        role="status"
+        data-testid="reauthentication-sso-superseded"
+        i18n="@@account.reauthentication.sso-superseded"
+      >
+        The confirmation was started in another window. Start again here to continue.
+      </p>
+    } @else if (asksSsoCode()) {
+      <p cwDialogDescription i18n="@@account.reauthentication.sso-code-description">
+        Your company SSO confirmed you. Enter the 6-digit code from your authenticator app to
+        finish.
+      </p>
+    } @else if (method() === 'sso-and-authenticator-app') {
+      <p cwDialogDescription i18n="@@account.reauthentication.sso-two-step-description">
+        For your security, confirm with your company SSO to continue. You will then enter the
+        6-digit code from your authenticator app.
+      </p>
+    } @else if (method() === 'sso') {
+      <p cwDialogDescription i18n="@@account.reauthentication.sso-description">
+        For your security, confirm with your company SSO to continue.
+      </p>
     } @else if (method() === 'code') {
       <p cwDialogDescription i18n="@@account.reauthentication.code-description">
         For your security, enter the 6-digit code from your authenticator app to continue.
@@ -83,7 +121,9 @@
       </button>
     }
     @if (
-      method() === 'code' || (method() === 'email-code-and-authenticator-app' && emailCodeShown())
+      method() === 'code' ||
+      (method() === 'email-code-and-authenticator-app' && emailCodeShown()) ||
+      asksSsoCode()
     ) {
       @if (method() === 'email-code-and-authenticator-app') {
         <p
@@ -123,7 +163,7 @@
           <cw-input-otp-slot [index]="5" />
         </cw-input-otp-group>
       </cw-input-otp>
-    } @else if (!needsEmailCode()) {
+    } @else if (!needsEmailCode() && !usesSso()) {
       <label
         for="reauthentication-password"
         class="text-sm leading-none font-medium"
@@ -209,6 +249,35 @@
                 </span>
               }
             }
+            @case ('sso-popup-blocked') {
+              <span i18n="@@account.reauthentication.sso-popup-blocked"
+                >Your browser blocked the SSO window. Allow pop-ups for this site, then try
+                again.</span
+              >
+            }
+
+            @case ('sso-failed') {
+              <span i18n="@@account.reauthentication.sso-failed"
+                >The confirmation with your SSO failed. Try again later.</span
+              >
+            }
+            @case ('sso-expired') {
+              <span i18n="@@account.reauthentication.sso-expired"
+                >The confirmation with your SSO expired. Start again.</span
+              >
+            }
+            @case ('sso-code-incorrect') {
+              @if (prompt()?.remainingAttempts; as attempts) {
+                <span i18n="@@account.reauthentication.sso-code-incorrect-attempts"
+                  >Incorrect or already used code. Attempts left: {{ attempts }}. Confirm with your
+                  SSO again.</span
+                >
+              } @else {
+                <span i18n="@@account.reauthentication.sso-code-incorrect"
+                  >Incorrect or already used code. Confirm with your SSO again.</span
+                >
+              }
+            }
             @case ('locked') {
               <span i18n="@@account.reauthentication.locked"
                 >Too many attempts. Try again in 15 minutes.</span
@@ -245,7 +314,28 @@
     >
       Cancel
     </button>
-    @if (needsEmailCode() && !emailCodeShown()) {
+    @if (usesSso() && ssoStage() === 'waiting') {
+      <button
+        cwButton
+        type="button"
+        data-testid="reauthentication-sso-reopen"
+        (click)="reopenSso()"
+        i18n="@@account.reauthentication.sso-reopen"
+      >
+        Open the window again
+      </button>
+    } @else if (usesSso() && !asksSsoCode()) {
+      <button
+        cwButton
+        type="button"
+        data-testid="reauthentication-sso"
+        [loading]="prompt()?.pending ?? false"
+        (click)="continueWithSso()"
+        i18n="@@account.reauthentication.sso-continue"
+      >
+        Continue with SSO
+      </button>
+    } @else if (needsEmailCode() && !emailCodeShown()) {
       <button
         cwButton
         type="button"

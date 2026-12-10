@@ -14,7 +14,9 @@ import { SignInProviderLinkOutcome } from './services/sign-in-provider-link-outc
  * The account settings sections, mounted by Workspace below `/:org/account` inside the settings
  * shell. `''` opens `profile`; `profile`, `security`, `notifications`, `preferences` and
  * `api-tokens` load their page. `security/sign-in-providers/continue` is the return from a
- * provider after `Link`, which finishes the link and opens `security`; the parent provides the
+ * provider after `Link`, which finishes the link and opens `security`; `reauthentication/continue`
+ * is where the company SSO returns the window of a confirmation of identity, which signals the
+ * page whose action waits and closes when it can, else links to `security`; the parent provides the
  * `SignInProviderLinkOutcome` both share. `profile` keeps unsaved edits with `unsavedChangesGuard`,
  * `security` uses it to wait for a write on its way and keep backup codes shown once, and
  * `api-tokens` uses it to keep a token creation in progress or its secret. A failed primary read
@@ -74,6 +76,13 @@ export const ACCOUNT_ROUTES: Routes = [
           (
             await import('./ui/pages/sign-in-provider-link-page/sign-in-provider-link-page.component')
           ).SignInProviderLinkPage,
+      },
+      {
+        path: 'reauthentication/continue',
+        title: $localize`:@@account.route.sso-reauthentication:Confirming your identity`,
+        loadComponent: async (): Promise<Type<unknown>> =>
+          (await import('./ui/pages/sso-reauthentication-page/sso-reauthentication-page.component'))
+            .SsoReauthenticationPage,
       },
       {
         path: 'notifications',

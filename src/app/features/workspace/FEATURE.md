@@ -21,6 +21,11 @@ belong to Auth.
   a provider when the person links it (`auth.yaml`, `FederatedSignInContinuation`). The same guard
   redirects it to `/<slug>/account/security/sign-in-providers/continue`, Account's link
   continuation; signed out, it opens the sign-in screen with the address as `?next=`.
+- `/auth/reauthentication/continue` is the fixed address the gateway returns to after the company
+  SSO confirmed the person's identity (`auth.yaml`, "Re-authentication through the company SSO").
+  The same guard redirects it to `/<slug>/account/reauthentication/continue`, Account's
+  re-authentication continuation; signed out, it opens the sign-in screen with the address as
+  `?next=`.
 - A slug that is a reserved first segment (`RESERVED_SLUGS` of `@core/routing`) is never opened
   or redirected to: `organizationGuard` and `slugRedirectGuard` send it to `/organizations`, so
   `/home` cannot redirect to itself while organization-service does not refuse such slugs yet.

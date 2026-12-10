@@ -3,12 +3,32 @@
  *
  * @description
  * The proof required by Identity: a password, an authenticator code, an email code, or both
- * codes when two-step verification is enabled on a passwordless account.
+ * codes when two-step verification is enabled on a passwordless account. An account that signs in
+ * only through its company SSO confirms there (`sso`), followed by the authenticator code when it
+ * has two-step verification (`sso-and-authenticator-app`).
  *
- * @type {'password' | 'code' | 'email-code' | 'email-code-and-authenticator-app'}
+ * @type {'password' | 'code' | 'email-code' | 'email-code-and-authenticator-app' | 'sso' | 'sso-and-authenticator-app'}
  */
 export type ReauthenticationMethod =
-  'password' | 'code' | 'email-code' | 'email-code-and-authenticator-app';
+  | 'password'
+  | 'code'
+  | 'email-code'
+  | 'email-code-and-authenticator-app'
+  | 'sso'
+  | 'sso-and-authenticator-app';
+
+/**
+ * Type SsoReauthenticationMethod
+ *
+ * @description
+ * The methods that confirm at the company SSO.
+ *
+ * @type {'sso' | 'sso-and-authenticator-app'}
+ */
+export type SsoReauthenticationMethod = Extract<
+  ReauthenticationMethod,
+  'sso' | 'sso-and-authenticator-app'
+>;
 
 /**
  * Type ReauthenticationAnswer
@@ -30,9 +50,14 @@ export type ReauthenticationAnswer =
  * @description
  * Why the gateway refused the proof or the request to send another email code. An
  * `email-code-unconfirmed` request got no answer telling whether a code left, so a new one may
- * have replaced the code the person holds.
+ * have replaced the code the person holds. For the company SSO: the browser blocked its window
+ * (`sso-popup-blocked`), Identity refused the start or the finish without saying why
+ * (`sso-failed`), the receipt was missing or expired or no return came within the flow's 10
+ * minutes (`sso-expired`), or the authenticator code given at the finish was wrong or used
+ * (`sso-code-incorrect`). Every finish spends the receipt, so each finish refusal asks the person
+ * to start again.
  *
- * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-unconfirmed' | 'email-code-throttled' | 'locked' | 'unavailable'}
+ * @type {'password-incorrect' | 'code-incorrect' | 'email-code-incorrect' | 'email-code-expired' | 'email-code-unconfirmed' | 'email-code-throttled' | 'sso-popup-blocked' | 'sso-failed' | 'sso-expired' | 'sso-code-incorrect' | 'locked' | 'unavailable'}
  */
 export type ReauthenticationFailure =
   | 'password-incorrect'
@@ -41,8 +66,26 @@ export type ReauthenticationFailure =
   | 'email-code-expired'
   | 'email-code-unconfirmed'
   | 'email-code-throttled'
+  | 'sso-popup-blocked'
+  | 'sso-failed'
+  | 'sso-expired'
+  | 'sso-code-incorrect'
   | 'locked'
   | 'unavailable';
+
+/**
+ * Type SsoReauthenticationStage
+ *
+ * @description
+ * Where a confirmation at the company SSO stands: not started or to start again (`start`), the
+ * provider's window was opened and its return is awaited (`waiting`), an attempt started in
+ * another window replaced it and only that one can finish (`superseded`, to start again here), or
+ * the provider returned and the authenticator code is asked before the finish (`returned`,
+ * `sso-and-authenticator-app` only). Other methods stay at `start`.
+ *
+ * @type {'start' | 'waiting' | 'superseded' | 'returned'}
+ */
+export type SsoReauthenticationStage = 'start' | 'waiting' | 'superseded' | 'returned';
 
 /**
  * Interface ReauthenticationEmailDelivery
@@ -192,5 +235,16 @@ export interface ReauthenticationPrompt {
    * @readonly
    */
   readonly deliveryUncertain: boolean;
+
+  /**
+   * Property ssoStage
+   *
+   * @description
+   * Where the confirmation at the company SSO stands; always `start` for the other methods.
+   *
+   * @type {SsoReauthenticationStage}
+   * @readonly
+   */
+  readonly ssoStage: SsoReauthenticationStage;
   // #endregion
 }

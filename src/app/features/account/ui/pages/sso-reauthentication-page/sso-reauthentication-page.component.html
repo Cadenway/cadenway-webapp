@@ -1,0 +1,26 @@
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
+  <h1
+    class="text-2xl font-semibold tracking-tight"
+    tabindex="-1"
+    data-route-focus
+    i18n="@@account.sso-reauthentication.heading"
+  >
+    Confirming your identity
+  </h1>
+  <p
+    role="status"
+    class="text-sm text-muted-foreground"
+    data-testid="sso-reauthentication-returned"
+    i18n="@@account.sso-reauthentication.returned"
+  >
+    You can close this window and go back to the page where you started.
+  </p>
+  <a
+    cwButton
+    variant="outline"
+    class="self-start"
+    [routerLink]="securityLink()"
+    i18n="@@account.sso-reauthentication.security"
+    >Go to Security and sign-in</a
+  >
+</div>

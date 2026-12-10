@@ -13,6 +13,11 @@ import type {
 } from '../../../models/reauthentication/reauthentication.interface';
 import { ReauthenticationCancelledError } from '../../../reauthentication/reauthentication-cancelled.error';
 import { ReauthenticationService } from '../../../reauthentication/reauthentication.service';
+import {
+  type SsoReauthenticationPopup,
+  type SsoReauthenticationPopupListener,
+  SsoReauthenticationWindows,
+} from '../../../services/sso-reauthentication-window/sso-reauthentication-window.service';
 import { ReauthenticationDialog } from './reauthentication-dialog.component';
 
 /**
@@ -227,6 +232,7 @@ describe('ReauthenticationDialog email verification', () => {
       resendAvailableAt: null,
       emailExpired: false,
       deliveryUncertain: false,
+      ssoStage: 'start',
     });
     answer = vi.fn(() => Promise.resolve());
     requestEmailCode = vi.fn(() => {
@@ -361,6 +367,7 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
       resendAvailableAt: null,
       emailExpired: false,
       deliveryUncertain: false,
+      ssoStage: 'start',
       ...overrides,
     };
   }
@@ -991,5 +998,326 @@ describe('ReauthenticationDialog resend countdown and refusals', () => {
     await vi.waitFor(() => {
       expect(document.activeElement).toBe(input);
     });
+  });
+});
+
+/**
+ * Interface Asked
+ *
+ * @description
+ * An operation refused once for a confirmation at the company SSO, then answering `saved`, and
+ * its result.
+ */
+interface Asked {
+  // #region Properties
+  /**
+   * Property result
+   *
+   * @description
+   * What `run` returns for the operation.
+   *
+   * @type {Promise<string>}
+   * @readonly
+   */
+  readonly result: Promise<string>;
+
+  /**
+   * Property operation
+   *
+   * @description
+   * The operation, to count its calls.
+   *
+   * @type {Mock<() => Promise<string>>}
+   * @readonly
+   */
+  readonly operation: Mock<() => Promise<string>>;
+  // #endregion
+}
+describe('ReauthenticationDialog with the company SSO', () => {
+  let startSso: Mock<() => Promise<string>>;
+  let finishSso: Mock<(code: string | null) => Promise<void>>;
+  let open: Mock<() => SsoReauthenticationPopup | null>;
+  let listener: SsoReauthenticationPopupListener | null;
+  let popup: { navigate: Mock; begin: Mock; close: Mock };
+  let fixture: ComponentFixture<ReauthenticationDialog>;
+  let service: ReauthenticationService;
+
+  beforeEach(async () => {
+    startSso = vi.fn(() => Promise.resolve('https://sso.ateliernord.example/saml/sso'));
+    finishSso = vi.fn(() => Promise.resolve());
+    listener = null;
+    popup = {
+      navigate: vi.fn(),
+      begin: vi.fn((given: SsoReauthenticationPopupListener) => {
+        listener = given;
+      }),
+      close: vi.fn(),
+    };
+    open = vi.fn(() => popup);
+    TestBed.configureTestingModule({
+      providers: [
+        provideCadenwayIcons(),
+        ReauthenticationService,
+        { provide: ReauthenticationApi, useValue: { startSso, finishSso } },
+        { provide: SsoReauthenticationWindows, useValue: { open } },
+      ],
+    });
+    service = TestBed.inject(ReauthenticationService);
+    fixture = TestBed.createComponent(ReauthenticationDialog);
+    await fixture.whenStable();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+  });
+
+  /**
+   * Function askSso
+   *
+   * @description
+   * Runs an operation the gateway refuses once for want of a confirmation at the company SSO.
+   *
+   * @param {string} method - The method of `details.methods`.
+   * @returns {Promise<Asked>}
+   * The operation and its result, once the dialog offers the company SSO.
+   */
+  async function askSso(method: string): Promise<Asked> {
+    const operation: Mock<() => Promise<string>> = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(
+        new HttpErrorResponse({
+          status: 403,
+          error: { code: 'auth.reauthentication-required', details: { methods: [method] } },
+        }),
+      )
+      .mockResolvedValue('saved');
+    const result: Promise<string> = service.run(operation);
+    void result.catch(() => undefined);
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(button('Continue with SSO')).toBeDefined();
+    });
+    return { result, operation };
+  }
+
+  /**
+   * Function returned
+   *
+   * @description
+   * Reports the provider's return as the window's continuation page would.
+   */
+  function returned(): void {
+    if (listener === null) throw new Error('The attempt has not begun.');
+    listener.returned();
+  }
+
+  /**
+   * Function alert
+   *
+   * @description
+   * The text of the dialog's alert, once rendered.
+   *
+   * @returns {Promise<string>} The text.
+   */
+  async function alert(): Promise<string> {
+    await fixture.whenStable();
+    return dialog()?.querySelector('[role="alert"]')?.textContent ?? '';
+  }
+
+  it('offers the company SSO without any field', async () => {
+    await askSso('sso');
+
+    expect(dialog()?.textContent).toContain(
+      'For your security, confirm with your company SSO to continue.',
+    );
+    expect(dialog()?.querySelector('input')).toBeNull();
+    expect(button('Confirm')).toBeUndefined();
+  });
+
+  it('says that the authenticator code follows for sso-and-authenticator-app', async () => {
+    await askSso('sso-and-authenticator-app');
+
+    expect(dialog()?.textContent).toContain(
+      'You will then enter the 6-digit code from your authenticator app.',
+    );
+    expect(dialog()?.querySelector('input')).toBeNull();
+  });
+
+  it('opens the window from the click, then waits for it with Cancel available', async () => {
+    await askSso('sso');
+
+    button('Continue with SSO')?.click();
+    expect(open).toHaveBeenCalledOnce();
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(dialog()?.textContent).toContain('Finish confirming your identity in the SSO window.');
+    });
+    expect(popup.navigate).toHaveBeenCalledExactlyOnceWith(
+      'https://sso.ateliernord.example/saml/sso',
+    );
+    expect(button('Cancel')?.disabled).toBe(false);
+  });
+
+  it('asks to allow pop-ups when the browser blocks the window', async () => {
+    open.mockReturnValueOnce(null);
+    await askSso('sso');
+
+    button('Continue with SSO')?.click();
+
+    await vi.waitFor(async () => {
+      expect(await alert()).toContain(
+        'Your browser blocked the SSO window. Allow pop-ups for this site, then try again.',
+      );
+    });
+    expect(startSso).not.toHaveBeenCalled();
+    expect(button('Continue with SSO')).toBeDefined();
+  });
+
+  it('offers to open the window again, saying the earlier one will no longer work', async () => {
+    await askSso('sso');
+    button('Continue with SSO')?.click();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(button('Open the window again')).toBeDefined();
+    });
+    expect(dialog()?.textContent).toContain(
+      "Can't find the window? Open it again. The window opened earlier will then no longer work.",
+    );
+
+    button('Open the window again')?.click();
+    expect(open).toHaveBeenCalledTimes(2);
+
+    await vi.waitFor(() => {
+      expect(startSso).toHaveBeenCalledTimes(2);
+    });
+    expect(popup.close).toHaveBeenCalledOnce();
+  });
+  it('closes the window when the person cancels while it is open', async () => {
+    const { result }: Asked = await askSso('sso');
+    button('Continue with SSO')?.click();
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+    await fixture.whenStable();
+
+    button('Cancel')?.click();
+
+    await expect(result).rejects.toBeInstanceOf(ReauthenticationCancelledError);
+    expect(popup.close).toHaveBeenCalledOnce();
+  });
+
+  it('closes by itself and repeats the operation once the provider returned for sso', async () => {
+    const { result, operation }: Asked = await askSso('sso');
+    button('Continue with SSO')?.click();
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+
+    returned();
+
+    await expect(result).resolves.toBe('saved');
+    expect(finishSso).toHaveBeenCalledExactlyOnceWith(null);
+    expect(operation).toHaveBeenCalledTimes(2);
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(dialog()).toBeNull();
+    });
+  });
+
+  it('asks for the authenticator code after the return, then finishes with it', async () => {
+    const { result, operation }: Asked = await askSso('sso-and-authenticator-app');
+    button('Continue with SSO')?.click();
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+
+    returned();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(dialog()?.querySelector('input#reauthentication-code')).not.toBeNull();
+    });
+    expect(dialog()?.textContent).toContain('Your company SSO confirmed you.');
+    const field: HTMLInputElement | null =
+      dialog()?.querySelector<HTMLInputElement>('input#reauthentication-code') ?? null;
+    if (field === null) throw new Error('Expected the code field.');
+    field.value = '675265';
+    field.dispatchEvent(new Event('input'));
+    button('Confirm')?.click();
+
+    await expect(result).resolves.toBe('saved');
+    expect(finishSso).toHaveBeenCalledExactlyOnceWith('675265');
+    expect(operation).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks to start again after a refused finish', async () => {
+    finishSso.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 422,
+        error: { code: 'auth.sso-reauthentication-expired', details: {} },
+      }),
+    );
+    const { operation }: Asked = await askSso('sso');
+    button('Continue with SSO')?.click();
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+
+    returned();
+
+    await vi.waitFor(async () => {
+      expect(await alert()).toContain('The confirmation with your SSO expired. Start again.');
+    });
+    expect(button('Continue with SSO')).toBeDefined();
+    expect(operation).toHaveBeenCalledOnce();
+  });
+
+  it('says another window took over the confirmation and offers to start again here', async () => {
+    const { result }: Asked = await askSso('sso');
+    button('Continue with SSO')?.click();
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+
+    listener?.superseded();
+
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(dialog()?.textContent).toContain(
+        'The confirmation was started in another window. Start again here to continue.',
+      );
+    });
+    expect(button('Open the window again')).toBeUndefined();
+    expect(button('Cancel')?.disabled).toBe(false);
+    expect(popup.close).toHaveBeenCalledOnce();
+
+    button('Continue with SSO')?.click();
+    expect(open).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => {
+      expect(service.prompt()?.ssoStage).toBe('waiting');
+    });
+    expect(startSso).toHaveBeenCalledTimes(2);
+    returned();
+
+    await expect(result).resolves.toBe('saved');
+    expect(finishSso).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the dialog open with the reason when Identity refuses the start', async () => {
+    startSso.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 422,
+        error: { code: 'auth.sso-reauthentication-failed', details: {} },
+      }),
+    );
+    await askSso('sso');
+
+    button('Continue with SSO')?.click();
+
+    await vi.waitFor(async () => {
+      expect(await alert()).toContain('The confirmation with your SSO failed. Try again later.');
+    });
+    expect(popup.close).toHaveBeenCalledOnce();
+    expect(popup.navigate).not.toHaveBeenCalled();
   });
 });

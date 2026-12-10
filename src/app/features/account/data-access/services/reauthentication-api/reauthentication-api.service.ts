@@ -16,7 +16,8 @@ import type {
  *
  * @description
  * Requests the email proof for the current session and confirms the proof through the generated
- * auth client. A gateway refusal reaches the reauthentication service as an `HttpErrorResponse`.
+ * auth client, and starts and finishes the confirmation at the company SSO. A gateway refusal
+ * reaches the reauthentication service as an `HttpErrorResponse`.
  */
 @Service()
 export class ReauthenticationApi {
@@ -71,6 +72,32 @@ export class ReauthenticationApi {
    */
   public async reauthenticate(answer: ReauthenticationAnswer): Promise<void> {
     await firstValueFrom(this.auth.reauthenticate(answer));
+  }
+
+  /**
+   * Method startSso
+   *
+   * @description
+   * Starts the confirmation of this session at the company SSO of the account.
+   *
+   * @returns {Promise<string>} The address of the identity provider the browser goes to.
+   */
+  public async startSso(): Promise<string> {
+    return (await firstValueFrom(this.auth.startSsoReauthentication({}))).authorizationUrl;
+  }
+
+  /**
+   * Method finishSso
+   *
+   * @description
+   * Finishes the confirmation at the company SSO with the receipt the HttpOnly continuation
+   * cookie carries, and the authenticator code when the account's method requires it.
+   *
+   * @param {string | null} code - The 6 digits of the authenticator app, or null for `sso`.
+   * @returns {Promise<void>} Resolves once the window is open.
+   */
+  public async finishSso(code: string | null): Promise<void> {
+    await firstValueFrom(this.auth.finishSsoReauthentication(code === null ? {} : { code }));
   }
   // #endregion
 }
