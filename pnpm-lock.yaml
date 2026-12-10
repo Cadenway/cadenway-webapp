@@ -197,11 +197,11 @@ importers:
         specifier: ^22.3.0
         version: 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@cadenway/api-client':
-        specifier: 1.26.0
-        version: 1.26.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
+        specifier: 1.28.0
+        version: 1.28.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
       '@cadenway/contracts':
-        specifier: 0.68.0
-        version: 0.68.0
+        specifier: 0.70.0
+        version: 0.70.0
       '@cadenway/icons':
         specifier: ^0.4.0
         version: 0.4.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@ng-icons/core@36.1.0(@angular-devkit/schematics@22.3.0(chokidar@6.0.0))(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@schematics/angular@22.3.0(chokidar@6.0.0))(rxjs@7.8.2))
@@ -645,15 +645,15 @@ packages:
     peerDependencies:
       typescript: '>=6.0 <6.1'
 
-  '@cadenway/api-client@1.26.0':
-    resolution: {integrity: sha512-Lkyut2ky4qHM94nSNViCQImhvz72rKt0BmAvkasCUcsx3AOsGvn4aajMf22Lh9+yy4BnT58glEPh4IMVi8WDjw==, tarball: https://npm.pkg.github.com/download/@cadenway/api-client/1.26.0/684b655b09c6976c8ebfafc025ca530b3c844815}
+  '@cadenway/api-client@1.28.0':
+    resolution: {integrity: sha512-AbhFZPlp0N/4eobDJs8ppB6FLCsvnec+nM9MMOGx635wHyUNIENbhAUWxGZy42ynor09QCHOT+FaCR10kRj7Fw==, tarball: https://npm.pkg.github.com/download/@cadenway/api-client/1.28.0/a1c36982d6324a208cda3cddad0aa0e22d71ad33}
     peerDependencies:
       '@angular/common': ^22.3.0
       '@angular/core': ^22.3.0
       rxjs: ^7.4.0
 
-  '@cadenway/contracts@0.68.0':
-    resolution: {integrity: sha512-0YszpIpst3tLEqHbmdbTmEbcMlSv7uMsjMV4WMMOvhJhpuSBUckdfOSsK+5eWOvsQfd7Jvrr4OTGpIxjcenG7w==, tarball: https://npm.pkg.github.com/download/@cadenway/contracts/0.68.0/57cfb1f28990e5267e39e204625aa0160cc9fc45}
+  '@cadenway/contracts@0.70.0':
+    resolution: {integrity: sha512-sBUVCbur6J15ovDm7H1aTuhwFxKP6seb1Tv/uC8jdXQ66Q/IU2UJIBokq6kTNLYB7rFvlVvjFJpdl59MyDLOew==, tarball: https://npm.pkg.github.com/download/@cadenway/contracts/0.70.0/1368eefc379b01598055a3e983998de1a8cc9bf3}
 
   '@cadenway/icons@0.4.0':
     resolution: {integrity: sha512-Hb5jO7lvFgLmSFjUGiO6WfcWV+mNZtG+SS3YFn8D2R8xRBxSoUJAlJ0IRhk9i7HhNHdgDZSqzXItD/xvix7wew==, tarball: https://npm.pkg.github.com/download/@cadenway/icons/0.4.0/b9c8987b58bbc8db217cb7c5961231871babb900}
@@ -4358,14 +4358,14 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  '@cadenway/api-client@1.26.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)':
+  '@cadenway/api-client@1.28.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)':
     dependencies:
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
       rxjs: 7.8.2
       tslib: 2.9.1
 
-  '@cadenway/contracts@0.68.0':
+  '@cadenway/contracts@0.70.0':
     dependencies:
       zod: 4.6.7
 

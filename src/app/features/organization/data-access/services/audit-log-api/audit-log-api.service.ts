@@ -8,6 +8,8 @@ import {
 } from '@cadenway/api-client';
 import { firstValueFrom, fromEvent, NEVER, type Observable, takeUntil } from 'rxjs';
 
+import { LocaleService } from '@core/locale';
+
 import type {
   AuditEntryPageView,
   AuditExportFile,
@@ -55,6 +57,18 @@ export class AuditLogApi {
    * @readonly
    */
   private readonly auditLog: AuditLogService = inject(AuditLogService);
+
+  /**
+   * Property locale
+   *
+   * @description
+   * The locale of this build (`en`, or `fr` under `/fr/`), sent as the language of the CSV
+   * headers and labels.
+   *
+   * @type {LocaleService}
+   * @readonly
+   */
+  private readonly locale: LocaleService = inject(LocaleService);
   // #endregion
 
   // #region Methods
@@ -95,7 +109,8 @@ export class AuditLogApi {
    * Method exportCsv
    *
    * @description
-   * Downloads every entry matching the filters as CSV, with the gateway's file name. More than
+   * Downloads every entry matching the filters as CSV, with the gateway's file name and its headers
+   * and labels in the language of this build. More than
    * 10,000 entries rejects with `422 audit-log.export-row-limit-reached` (`details.maxRows`)
    * before any byte is sent.
    *
@@ -104,7 +119,10 @@ export class AuditLogApi {
    */
   public async exportCsv(query: AuditQuery): Promise<AuditExportFile> {
     const response: HttpResponse<string> = await firstValueFrom(
-      this.auditLog.exportAuditLog(filtersOf(query), { observe: 'response' }),
+      this.auditLog.exportAuditLog(
+        { ...filtersOf(query), language: this.locale.current },
+        { observe: 'response' },
+      ),
     );
     return {
       fileName: fileNameOf(response.headers.get('Content-Disposition')) ?? 'audit-log.csv',
