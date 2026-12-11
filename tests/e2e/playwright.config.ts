@@ -23,6 +23,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   // Specs assert the English copy below /en/; `*.fr.spec.ts` assert the French build below /fr/.
+  // Each locale runs in Chromium and in WebKit: Safari and the WebKit webviews of the desktop
+  // application (macOS, Linux) render the same builds.
   projects: [
     {
       name: 'en',
@@ -33,6 +35,16 @@ export default defineConfig({
       name: 'fr',
       testMatch: '**/*.fr.spec.ts',
       use: { ...devices['Desktop Chrome'], baseURL: localeBase('fr') },
+    },
+    {
+      name: 'en-webkit',
+      testIgnore: '**/*.fr.spec.ts',
+      use: { ...devices['Desktop Safari'], baseURL: localeBase('en') },
+    },
+    {
+      name: 'fr-webkit',
+      testMatch: '**/*.fr.spec.ts',
+      use: { ...devices['Desktop Safari'], baseURL: localeBase('fr') },
     },
   ],
   // A running dev server is reused and left running: never stop a server you did not start.

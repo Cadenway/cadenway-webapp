@@ -91,9 +91,12 @@ without a locale segment, which only the image's nginx does (see the
 `src/locale/messages.spec.ts`, which fails on a missing, empty, orphan or placeholder-mismatched
 French text. Unit specs run in English, without translations.
 
-`pnpm e2e` (`tests/e2e/playwright.config.ts`) runs two Playwright projects: `en` runs every spec
+`pnpm e2e` (`tests/e2e/playwright.config.ts`) runs four Playwright projects: `en` runs every spec
 but the `*.fr.spec.ts` ones below `http://localhost:4200/en/`, and `fr` runs the `*.fr.spec.ts`
-specs, which assert the French build, below `http://localhost:4201/fr/`. It starts `pnpm start`
+specs, which assert the French build, below `http://localhost:4201/fr/`. `en-webkit` and
+`fr-webkit` run the same specs in WebKit, the engine of Safari and of the desktop application's
+webviews on macOS and Linux; `pnpm e2e --project en` keeps a run to one of them. The CI job
+Browser scenarios runs all four. It starts `pnpm start`
 and `pnpm serve:fr`, or reuses those already running. A spec that needs the nginx redirects of
 an address without a locale segment skips itself without `E2E_BASE_URL` (one in
 `locale.spec.ts`). Specs navigate to relative paths (`page.goto('login')`) so they stay below
