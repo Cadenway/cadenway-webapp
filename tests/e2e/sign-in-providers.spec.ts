@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Request, Route } from '@playwright/test';
 
+import { returnFromProvider } from './provider-return';
 import { workspaceRead } from './workspace-reads';
 
 const user = {
@@ -184,14 +185,10 @@ test('links GitHub through the provider, then unlinks it unless it is the last m
   // The gateway returns to the slug-less `/account/security/sign-in-providers/continue`, which the
   // web server sends below the chosen locale (`deploy/nginx.conf`); the dev server serves only
   // below it, so the provider stub returns there directly.
-  await page.route('https://oauth.provider.example/**', async (route: Route) => {
-    await route.fulfill({
-      status: 302,
-      headers: {
-        location: new URL('account/security/sign-in-providers/continue', baseURL).href,
-      },
-    });
-  });
+  await returnFromProvider(
+    page,
+    new URL('account/security/sign-in-providers/continue', baseURL).href,
+  );
 
   await page.goto('atelier-nord/account/security');
   const card = page.getByRole('region', { name: 'Sign-in providers' });

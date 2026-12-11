@@ -96,10 +96,12 @@ but the `*.fr.spec.ts` ones below `http://localhost:4200/en/`, and `fr` runs the
 specs, which assert the French build, below `http://localhost:4201/fr/`. `en-webkit` and
 `fr-webkit` run the same specs in WebKit, the engine of Safari and of the desktop application's
 webviews on macOS and Linux; `pnpm e2e --project en` keeps a run to one of them. The CI job
-Browser scenarios runs all four. It starts `pnpm start`
+Browser scenarios runs all four and, when one fails, keeps the report, traces and screenshots as
+its `playwright-report` artifact. It starts `pnpm start`
 and `pnpm serve:fr`, or reuses those already running. A spec that needs the nginx redirects of
 an address without a locale segment skips itself without `E2E_BASE_URL` (one in
-`locale.spec.ts`). Specs navigate to relative paths (`page.goto('login')`) so they stay below
+`locale.spec.ts`), and one that holds a finger on a touch screen runs in Chromium only, the one
+engine whose input protocol can send a held touch (`list-rows.spec.ts`). Specs navigate to relative paths (`page.goto('login')`) so they stay below
 the locale base. With `E2E_BASE_URL` set to the origin of an application that serves both locales
 (the image, or `cadenway-ops`), both projects run there without a dev server, for example
 `E2E_BASE_URL=http://localhost:8080 pnpm e2e`.

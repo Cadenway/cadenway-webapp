@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Page, Route } from '@playwright/test';
 
+import { returnFromProvider } from './provider-return';
+
 /** The French catalog the `fr` build is compiled with, so this spec holds no French text. */
 const french = JSON.parse(
   readFileSync(resolve(__dirname, '../../src/locale/messages.fr.json'), 'utf8'),
@@ -62,9 +64,7 @@ test('a provider sign-in comes back to the French build', async ({ page, context
     process.env['E2E_BASE_URL'] === undefined
       ? new URL('auth/federated/continue', baseURL).href
       : new URL('/auth/federated/continue', baseURL).href;
-  await page.route('https://oauth.provider.example/**', async (route: Route) => {
-    await route.fulfill({ status: 302, headers: { location: back } });
-  });
+  await returnFromProvider(page, back);
   await page.goto('login');
   await context.addCookies([
     { name: 'cw_locale', value: 'en', url: new URL(baseURL ?? '').origin },

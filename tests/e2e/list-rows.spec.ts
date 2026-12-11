@@ -864,7 +864,11 @@ test.describe('row context menu on a touch screen', () => {
 
   test('holding cell padding opens just the task menu and lifting the finger keeps it open', async ({
     page,
+    browserName,
   }) => {
+    // A finger held on the screen is a trusted touch only the Chromium protocol can send: Playwright
+    // offers WebKit a tap, which lifts at once. The hold itself is the brick's (`cwContextMenu`).
+    test.skip(browserName !== 'chromium', 'a held touch needs the Chromium input protocol');
     const gateway = await stubGateway(page);
     await page.goto(`atelier-nord/l/${sprint14.id}/list`);
     const cell = page.getByRole('gridcell').filter({ hasText: 'Organization quotas page' });

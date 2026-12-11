@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { Page, Request, Route } from '@playwright/test';
 
+import { returnFromProvider } from './provider-return';
+
 const email = 'camille.martin@ateliernord.fr';
 const password = 'atelier-nord-test-password';
 const challengeToken = 'ExampleOnlyChallengeToken00000000000000000';
@@ -355,12 +357,7 @@ test('a provider sign-in starts at the gateway and continues once on return', as
   // The gateway returns to `/auth/federated/continue`, which the web server sends below the
   // chosen locale (`deploy/nginx.conf`); the dev server serves only below it, so the provider
   // stub returns there directly.
-  await page.route('https://oauth.provider.example/**', async (route: Route) => {
-    await route.fulfill({
-      status: 302,
-      headers: { location: new URL('auth/federated/continue', baseURL).href },
-    });
-  });
+  await returnFromProvider(page, new URL('auth/federated/continue', baseURL).href);
 
   await page.goto('login');
   // Only the providers the deployment configures are offered.
