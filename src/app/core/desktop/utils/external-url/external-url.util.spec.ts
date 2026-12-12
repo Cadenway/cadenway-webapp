@@ -31,4 +31,25 @@ describe('externalUrlOf', () => {
     expect(externalUrlOf(42)).toBeNull();
     expect(externalUrlOf(`https://cadenway.example/${'a'.repeat(9_000)}`)).toBeNull();
   });
+
+  it('refuses an address that grows too long once normalized', () => {
+    const accented: string = `https://cadenway.example/${'é'.repeat(2_000)}`;
+
+    expect(accented.length).toBeLessThan(8_192);
+    expect(externalUrlOf(accented)).toBeNull();
+  });
+
+  it('keeps only the recipient, subject and body fields of a mailto address', () => {
+    expect(
+      externalUrlOf(
+        'mailto:support@cadenway.example?Subject=Hello%20there&attach=C:%5Csecret.txt&CC=a@b.example&body=Hi&x-evil=1',
+      ),
+    ).toBe('mailto:support@cadenway.example?Subject=Hello%20there&CC=a@b.example&body=Hi');
+    expect(externalUrlOf('mailto:support@cadenway.example?ATTACH=/etc/passwd')).toBe(
+      'mailto:support@cadenway.example',
+    );
+    expect(externalUrlOf('mailto:?to=a@b.example&bcc=c@d.example')).toBe(
+      'mailto:?to=a@b.example&bcc=c@d.example',
+    );
+  });
 });

@@ -11,6 +11,7 @@ import { leaveWhenCreationSettled } from './http/guards/creation-pending/creatio
 import {
   leaveDesktopWindow,
   matchDesktopSignIn,
+  stayInBrowser,
 } from './http/guards/desktop-window/desktop-window.guard';
 import { openInvitation } from './http/guards/invitation/invitation.guard';
 import { requireSession } from './http/guards/session/session.guard';
@@ -214,7 +215,7 @@ export const AUTH_ROUTES: Routes = [
           {
             path: 'auth/desktop/sign-in',
             title: $localize`:@@auth.desktop.title:Cadenway Desktop`,
-            canActivate: [requireSession],
+            canActivate: [stayInBrowser, requireSession],
             loadComponent: async (): Promise<Type<unknown>> =>
               (await import('./ui/pages/desktop-sign-in-page/desktop-sign-in-page.component'))
                 .DesktopSignInPage,
@@ -222,7 +223,7 @@ export const AUTH_ROUTES: Routes = [
           {
             path: 'auth/desktop/approve/continue',
             title: $localize`:@@auth.desktop.title:Cadenway Desktop`,
-            canActivate: [requireSession],
+            canActivate: [stayInBrowser, requireSession],
             loadComponent: async (): Promise<Type<unknown>> =>
               (
                 await import('./ui/pages/desktop-approval-continue-page/desktop-approval-continue-page.component')

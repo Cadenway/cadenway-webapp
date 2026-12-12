@@ -119,7 +119,18 @@
             <cw-alert-description>{{ alert }}</cw-alert-description>
           </cw-alert>
         }
-        @if (restart(); as restartUrl) {
+        @if (handoff.failure() === 'storage-unavailable') {
+          <button
+            cwButton
+            type="button"
+            class="w-full"
+            [disabled]="handoff.pending()"
+            (click)="resume()"
+          >
+            <ng-icon name="phosphorArrowClockwiseBold" aria-hidden="true" />
+            <span i18n="@@auth.desktop.sign-in.retry">Try again</span>
+          </button>
+        } @else if (restart(); as restartUrl) {
           <a
             cwButton
             class="w-full"

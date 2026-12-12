@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { type DesktopBridge, type DesktopCapability, DESKTOP_BRIDGE } from '@core/desktop';
 
-import { leaveDesktopWindow, matchDesktopSignIn } from './desktop-window.guard';
+import { leaveDesktopWindow, matchDesktopSignIn, stayInBrowser } from './desktop-window.guard';
 
 /**
  * Function setUp
@@ -30,7 +30,7 @@ describe('desktop window guards', () => {
   });
 
   it('match the desktop sign-in and send the other sign-in steps to it in a desktop window', () => {
-    setUp(['auth.begin-sign-in', 'shell.open-external']);
+    setUp(['auth.begin-sign-in', 'auth.take-verifier', 'shell.open-external']);
 
     expect(TestBed.runInInjectionContext(matchDesktopSignIn)).toBe(true);
     const redirect: true | UrlTree = TestBed.runInInjectionContext(leaveDesktopWindow);
@@ -44,10 +44,25 @@ describe('desktop window guards', () => {
     expect(TestBed.runInInjectionContext(leaveDesktopWindow)).toBe(true);
   });
 
-  it('keep the usual screens when the shell cannot open the browser', () => {
-    setUp(['auth.begin-sign-in']);
+  it('keep the usual screens when the shell cannot finish a sign-in through the browser', () => {
+    setUp(['auth.begin-sign-in', 'shell.open-external']);
+    expect(TestBed.runInInjectionContext(matchDesktopSignIn)).toBe(false);
+    expect(TestBed.runInInjectionContext(leaveDesktopWindow)).toBe(true);
+    TestBed.resetTestingModule();
+
+    setUp(['auth.begin-sign-in', 'auth.take-verifier']);
 
     expect(TestBed.runInInjectionContext(matchDesktopSignIn)).toBe(false);
     expect(TestBed.runInInjectionContext(leaveDesktopWindow)).toBe(true);
+  });
+
+  it('send the browser confirmation pages to the sign-in screen in any desktop window', () => {
+    setUp(['auth.take-verifier']);
+    const redirect: true | UrlTree = TestBed.runInInjectionContext(stayInBrowser);
+    expect(TestBed.inject(Router).serializeUrl(redirect as UrlTree)).toBe('/login');
+    TestBed.resetTestingModule();
+
+    setUp([]);
+    expect(TestBed.runInInjectionContext(stayInBrowser)).toBe(true);
   });
 });

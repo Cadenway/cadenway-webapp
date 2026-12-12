@@ -1,6 +1,15 @@
 import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  type MockInstance,
+  vi,
+} from 'vitest';
 
 import { DesktopHandoffApi } from '../../data-access/services/desktop-handoff-api/desktop-handoff-api.service';
 import { ssoReturnRecord } from '../../utils/desktop-handoff/desktop-handoff.util';
@@ -277,6 +286,17 @@ describe('DesktopHandoffStore', () => {
     expect(issue).toHaveBeenCalledTimes(2);
   });
 
+  it('never builds the callback for an issued value that is not a handoff code', async () => {
+    const store: DesktopHandoffStore = await opened();
+    approve.mockResolvedValueOnce(approval('approval-1'));
+    issue.mockResolvedValueOnce('not a code&state=forged');
+
+    await expect(store.approve({ password: 'secret' })).resolves.toBeNull();
+
+    expect(store.step()).toBe('identity');
+    expect(store.failure()).toBe('confirm-again');
+  });
+
   it('never sends an issue again on its own after an unknown outcome', async () => {
     const store: DesktopHandoffStore = await opened();
     approve.mockResolvedValueOnce(approval('approval-1'));
@@ -428,6 +448,41 @@ describe('DesktopHandoffStore', () => {
       expect(sessionStorage.getItem('cadenway-desktop-sso-return')).toBeNull();
       await store.finishSso('123456');
       expect(finishSso).toHaveBeenCalledTimes(1);
+    });
+
+    it('never builds the callback for an issued value that is not a handoff code', async () => {
+      keep('sso');
+      finishSso.mockResolvedValueOnce(approval('approval-2'));
+      issue.mockResolvedValueOnce('short');
+      const store: DesktopHandoffStore = TestBed.inject(DesktopHandoffStore);
+
+      await expect(store.resume()).resolves.toBeNull();
+
+      expect(store.step()).toBe('sso-refused');
+      expect(store.failure()).toBe('confirm-again');
+    });
+
+    it('sends no finish while the record cannot be removed, and may try again', async () => {
+      keep('sso');
+      const removeItem: MockInstance<Storage['removeItem']> = vi
+        .spyOn(Storage.prototype, 'removeItem')
+        .mockImplementation((): void => {
+          throw new DOMException('Storage is blocked.', 'SecurityError');
+        });
+      const store: DesktopHandoffStore = TestBed.inject(DesktopHandoffStore);
+
+      await expect(store.resume()).resolves.toBeNull();
+
+      expect(finishSso).not.toHaveBeenCalled();
+      expect(store.step()).toBe('sso-refused');
+      expect(store.failure()).toBe('storage-unavailable');
+      expect(sessionStorage.getItem('cadenway-desktop-sso-return')).not.toBeNull();
+
+      removeItem.mockRestore();
+      finishSso.mockResolvedValueOnce(approval('approval-2'));
+      issue.mockResolvedValueOnce(HANDOFF_CODE);
+      await expect(store.resume()).resolves.toMatchObject({ kind: 'callback' });
+      expect(finishSso).toHaveBeenCalledOnce();
     });
 
     it('maps an expired confirmation', async () => {

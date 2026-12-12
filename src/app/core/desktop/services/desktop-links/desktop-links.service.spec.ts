@@ -98,4 +98,60 @@ describe('DesktopLinks', () => {
     expect(clickLink('https://cadenway.example/')).toBe(false);
     expect(openExternal).not.toHaveBeenCalled();
   });
+
+  it('ignores a right click and opens a middle click in the browser', () => {
+    const openExternal: Mock = setUp();
+    const link: HTMLAnchorElement = document.createElement('a');
+    link.setAttribute('href', 'https://cadenway.example/');
+    document.body.append(link);
+    const right: MouseEvent = new MouseEvent('auxclick', { button: 2, cancelable: true });
+    const middle: MouseEvent = new MouseEvent('auxclick', { button: 1, cancelable: true });
+    const secondary: MouseEvent = new MouseEvent('click', { button: 2, cancelable: true });
+
+    link.dispatchEvent(right);
+    link.dispatchEvent(secondary);
+    expect(right.defaultPrevented).toBe(false);
+    expect(secondary.defaultPrevented).toBe(false);
+    expect(openExternal).not.toHaveBeenCalled();
+
+    link.dispatchEvent(middle);
+    link.remove();
+    expect(middle.defaultPrevented).toBe(true);
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith('https://cadenway.example/');
+  });
+
+  it('opens an SVG link to another origin in the browser', () => {
+    const openExternal: Mock = setUp();
+    const svg: SVGSVGElement = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    const link: SVGElement = document.createElementNS('http://www.w3.org/2000/svg', 'a');
+    link.setAttribute('href', 'https://cadenway.example/chart');
+    const shape: SVGRectElement = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    link.append(shape);
+    svg.append(link);
+    document.body.append(svg);
+    const event: MouseEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+
+    shape.dispatchEvent(event);
+    svg.remove();
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith('https://cadenway.example/chart');
+  });
+
+  it('reads a new-tab target in any case, and from the document base', () => {
+    const openExternal: Mock = setUp();
+
+    expect(clickLink(`${location.origin}/en/help`, '_BLANK')).toBe(true);
+    const base: HTMLBaseElement = document.createElement('base');
+    base.target = '_blank';
+    document.head.append(base);
+    try {
+      expect(clickLink(`${location.origin}/en/help`)).toBe(true);
+      expect(clickLink(`${location.origin}/en/atelier-nord`, '_self')).toBe(false);
+    } finally {
+      base.remove();
+    }
+    // The test page is served over http, which the browser hand-over refuses: cancelled only.
+    expect(openExternal).not.toHaveBeenCalled();
+  });
 });

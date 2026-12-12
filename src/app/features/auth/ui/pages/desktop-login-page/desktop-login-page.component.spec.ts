@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { type DesktopBridge, DESKTOP_BRIDGE } from '@core/desktop';
 
+import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { DesktopLoginPage } from './desktop-login-page.component';
 
 /**
@@ -74,6 +75,16 @@ interface Rendered {
    * @type {Mock}
    */
   openExternal: Mock;
+
+  /**
+   * Property setReturnUrl
+   *
+   * @description
+   * The flow store's return path keeper.
+   *
+   * @type {Mock}
+   */
+  setReturnUrl: Mock;
   // #endregion
 }
 
@@ -85,24 +96,35 @@ interface Rendered {
  *
  * @param {Mock} [beginSignIn] - The faked sign-in start.
  * @param {Mock} [openExternal] - The faked browser opening.
+ * @param {string} [next] - The `?next=` query parameter.
  * @returns {Promise<Rendered>} The page and its fakes.
  */
 async function render(
   beginSignIn: Mock = vi.fn(() => Promise.resolve({ codeChallenge: CHALLENGE, state: STATE })),
   openExternal: Mock = vi.fn(() => Promise.resolve()),
+  next?: string,
 ): Promise<Rendered> {
   const bridge: Partial<DesktopBridge> = { beginSignIn, openExternal };
+  const setReturnUrl: Mock = vi.fn();
   TestBed.configureTestingModule({
     imports: [DesktopLoginPage],
     providers: [
       provideRouter([]),
       provideCadenwayIcons(),
       { provide: DESKTOP_BRIDGE, useValue: bridge },
+      { provide: AuthFlowStore, useValue: { setReturnUrl } },
     ],
   });
   const fixture: ComponentFixture<DesktopLoginPage> = TestBed.createComponent(DesktopLoginPage);
+  if (next !== undefined) fixture.componentRef.setInput('next', next);
   await fixture.whenStable();
-  return { fixture, host: fixture.nativeElement as HTMLElement, beginSignIn, openExternal };
+  return {
+    fixture,
+    host: fixture.nativeElement as HTMLElement,
+    beginSignIn,
+    openExternal,
+    setReturnUrl,
+  };
 }
 
 /**
@@ -167,6 +189,9 @@ describe('DesktopLoginPage', () => {
 
     button(host, 'Cancel').click();
     await settle(fixture);
+    // The cancelled attempt is replaced in the shell; its answer is never shown nor opened.
+    expect(beginSignIn).toHaveBeenCalledTimes(2);
+    expect(openExternal).toHaveBeenCalledTimes(2);
     expect(host.textContent).toContain('Continue in the browser');
     expect(host.querySelector('[data-testid="confirmation-code"]')).toBeNull();
   });
@@ -215,5 +240,34 @@ describe('DesktopLoginPage', () => {
     await settle(fixture);
 
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(`${location.origin}/signup`);
+  });
+
+  it('still leaves the waiting screen when the shell refuses to replace the attempt', async () => {
+    const beginSignIn: Mock = vi
+      .fn()
+      .mockResolvedValueOnce({ codeChallenge: CHALLENGE, state: STATE })
+      .mockRejectedValueOnce(new Error('refused'));
+    const { fixture, host }: Rendered = await render(beginSignIn);
+    button(host, 'Continue in the browser').click();
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(host.textContent).toContain('Waiting for your browser…');
+    });
+
+    button(host, 'Cancel').click();
+    await settle(fixture);
+
+    expect(beginSignIn).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain('Continue in the browser');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('keeps the return path of the link, or forgets an older one', async () => {
+    const kept: Rendered = await render(undefined, undefined, '/atelier-nord/tasks/42');
+    expect(kept.setReturnUrl).toHaveBeenCalledExactlyOnceWith('/atelier-nord/tasks/42');
+    TestBed.resetTestingModule();
+
+    const cleared: Rendered = await render();
+    expect(cleared.setReturnUrl).toHaveBeenCalledExactlyOnceWith(undefined);
   });
 });

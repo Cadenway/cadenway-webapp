@@ -1,4 +1,13 @@
-import { Component, DestroyRef, inject, signal, type WritableSignal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  inject,
+  input,
+  type InputSignal,
+  type OnInit,
+  signal,
+  type WritableSignal,
+} from '@angular/core';
 import { CwAlert, CwAlertDescription } from '@cadenway/ui/components/alert';
 import { CwButton } from '@cadenway/ui/components/button';
 import { CwCard } from '@cadenway/ui/components/card';
@@ -8,6 +17,7 @@ import { NgIcon } from '@ng-icons/core';
 import { type DesktopBridge, DESKTOP_BRIDGE, type DesktopSignInStart } from '@core/desktop';
 import { AppLinkService } from '@core/routing';
 
+import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import {
   confirmationCodeOf,
   desktopSignInPath,
@@ -72,8 +82,30 @@ type DesktopLoginFailure = 'start' | 'browser';
   imports: [CwAlert, CwAlertDescription, CwButton, CwCard, CwSpinner, NgIcon],
   templateUrl: './desktop-login-page.component.html',
 })
-export class DesktopLoginPage {
+export class DesktopLoginPage implements OnInit {
   // #region Properties
+  /**
+   * Property next
+   *
+   * @description
+   * The `?next=` path to open once the desktop window is signed in, checked by the flow store.
+   *
+   * @type {InputSignal<string | undefined>}
+   * @readonly
+   */
+  public readonly next: InputSignal<string | undefined> = input<string | undefined>();
+
+  /**
+   * Property flow
+   *
+   * @description
+   * Sign-in flow, which keeps the return path the completion page opens.
+   *
+   * @type {AuthFlowStore}
+   * @readonly
+   */
+  private readonly flow: AuthFlowStore = inject(AuthFlowStore);
+
   /**
    * Property bridge
    *
@@ -143,6 +175,17 @@ export class DesktopLoginPage {
 
   // #region Methods
   /**
+   * Method ngOnInit
+   *
+   * @description
+   * Keeps the `?next=` path for after sign-in, or forgets an older one, as the browser's sign-in
+   * screen does: the completion page opens it once the window's session is open.
+   */
+  public ngOnInit(): void {
+    this.flow.setReturnUrl(this.next());
+  }
+
+  /**
    * Method start
    *
    * @description
@@ -190,12 +233,14 @@ export class DesktopLoginPage {
    * Method cancel
    *
    * @description
-   * Stops waiting; the browser page of that sign-in can no longer open this window's session
-   * once the shell starts another.
+   * Stops waiting and invalidates the pending attempt: a new `beginSignIn()`, whose answer is
+   * discarded, replaces the shell's verifier and state, so a browser that finishes the cancelled
+   * sign-in late hands over a state the shell no longer knows. A refusal changes nothing more.
    */
   protected cancel(): void {
     this.waiting.set(null);
     this.failure.set(null);
+    void this.bridge.beginSignIn().catch((): void => undefined);
   }
 
   /**

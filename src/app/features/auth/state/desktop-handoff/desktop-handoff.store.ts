@@ -18,6 +18,7 @@ import {
   desktopCallbackUrl,
   desktopSignInPath,
   isCodeChallenge,
+  isHandoffCode,
   isHandoffState,
   readSsoReturn,
   ssoReturnRecord,
@@ -452,7 +453,9 @@ export interface DesktopHandoffStoreInstance {
    * Method finishSso
    *
    * @description
-   * Finishes the confirmation at the company SSO once per return, then issues the code.
+   * Finishes the confirmation at the company SSO once per return, then issues the code. The kept
+   * record is removed first; when the tab's storage keeps it, nothing is sent and the page shows
+   * `storage-unavailable`, from which `resume()` may try again.
    *
    * @param {string | null} code - The authenticator code, or null for `sso`.
    * @returns {Promise<DesktopHandoffExit | null>} As `approve`.
@@ -679,6 +682,12 @@ function createDesktopHandoffStore(): Type<DesktopHandoffStoreInstance> {
               return null;
             }
             if (left()) return null;
+            if (!isHandoffCode(code)) {
+              // Never hand the desktop window something that is not a handoff code; the approval
+              // is spent, so the person confirms again.
+              confirmAgain('confirm-again', null);
+              return null;
+            }
             patchState(store, { step: 'done', pending: false, failure: null, _approval: null });
             return { kind: 'callback', url: desktopCallbackUrl(code, state) };
           };
@@ -688,8 +697,16 @@ function createDesktopHandoffStore(): Type<DesktopHandoffStoreInstance> {
         ): Promise<DesktopHandoffExit | null> => {
           if (store._finishing() || store._challenge() === null) return null;
           // Every outcome consumes the receipt, so this return is never finished twice, and a
-          // reload from now on reads no record.
-          storage.keepDesktopSsoReturn(null);
+          // reload from now on reads no record. A record that stays sends nothing: the person may
+          // try again once the tab's storage works.
+          if (!storage.keepDesktopSsoReturn(null)) {
+            patchState(store, {
+              step: 'sso-refused',
+              pending: false,
+              failure: 'storage-unavailable',
+            });
+            return null;
+          }
           patchState(store, {
             _finishing: true,
             step: 'finishing',

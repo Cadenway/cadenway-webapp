@@ -111,6 +111,7 @@ interface Rendered {
  * @param {string} [options.fragment] - The address fragment.
  * @param {readonly DesktopCapability[]} [options.capabilities] - What the shell offers.
  * @param {string | null} [options.verifier] - The verifier the shell hands over.
+ * @param {boolean} [options.clears] - Whether the navigation that clears the fragment succeeds.
  * @returns {Promise<Rendered>} The page and its fakes.
  */
 async function render(
@@ -119,10 +120,12 @@ async function render(
     fragment = `code=${CODE}`,
     capabilities = ['auth.take-verifier'],
     verifier = VERIFIER,
+    clears = true,
   }: {
     fragment?: string;
     capabilities?: readonly DesktopCapability[];
     verifier?: string | null;
+    clears?: boolean;
   } = {},
 ): Promise<Rendered> {
   const urlsAtRedeem: string[] = [];
@@ -156,6 +159,15 @@ async function render(
       return Promise.resolve(result);
     });
   }
+  if (!clears) {
+    const navigate: Router['navigateByUrl'] = router.navigateByUrl.bind(router);
+    vi.spyOn(router, 'navigateByUrl').mockImplementation(
+      (
+        url: Parameters<Router['navigateByUrl']>[0],
+        extras?: Parameters<Router['navigateByUrl']>[1],
+      ) => (url === '/auth/desktop/complete' ? Promise.resolve(false) : navigate(url, extras)),
+    );
+  }
   const harness: RouterTestingHarness = await RouterTestingHarness.create();
   await harness.navigateByUrl(`/auth/desktop/complete#${fragment}`);
   await harness.fixture.whenStable();
@@ -184,6 +196,15 @@ describe('DesktopCompletePage', () => {
     expect(redeem).toHaveBeenCalledExactlyOnceWith(CODE, VERIFIER);
     expect(urlsAtRedeem).toEqual(['/auth/desktop/complete']);
     expect(router.url).toBe('/atelier-nord');
+  });
+
+  it('takes and sends nothing when the code cannot leave the address', async () => {
+    const { host, redeem, takeVerifier, router }: Rendered = await render([], { clears: false });
+
+    expect(host.textContent).toContain('The sign-in link has expired');
+    expect(takeVerifier).not.toHaveBeenCalled();
+    expect(redeem).not.toHaveBeenCalled();
+    expect(router.url).toBe(`/auth/desktop/complete#code=${CODE}`);
   });
 
   it('shows a refused code as expired with a way to restart', async () => {

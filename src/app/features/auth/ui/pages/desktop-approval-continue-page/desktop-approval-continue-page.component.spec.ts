@@ -2,7 +2,7 @@ import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/comm
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
-import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { afterEach, describe, expect, it, type Mock, type MockInstance, vi } from 'vitest';
 
 import { DesktopHandoffApi } from '../../../data-access/services/desktop-handoff-api/desktop-handoff-api.service';
 import { DESKTOP_PAGE_EXIT } from '../../../state/desktop-handoff/desktop-page-exit.token';
@@ -217,5 +217,34 @@ describe('DesktopApprovalContinuePage', () => {
     );
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing while the record cannot be removed, then tries again', async () => {
+    keep('sso');
+    const removeItem: MockInstance<Storage['removeItem']> = vi
+      .spyOn(Storage.prototype, 'removeItem')
+      .mockImplementation((): void => {
+        throw new DOMException('Storage is blocked.', 'SecurityError');
+      });
+    const finishSso: Mock = vi.fn(() =>
+      Promise.resolve({ approvalId: 'approval-2', expiresAt: Date.now() + 300_000 }),
+    );
+    const issue: Mock = vi.fn(() => Promise.resolve(HANDOFF_CODE));
+    const { fixture, host, exit }: Rendered = await render({ finishSso, issue });
+
+    expect(finishSso).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+
+    removeItem.mockRestore();
+    const retry: HTMLButtonElement | undefined = Array.from(host.querySelectorAll('button')).find(
+      (item: HTMLButtonElement) => item.textContent.includes('Try again'),
+    );
+    retry?.click();
+    await settle(fixture);
+
+    expect(finishSso).toHaveBeenCalledExactlyOnceWith(null);
+    expect(exit).toHaveBeenCalledExactlyOnceWith(
+      `cadenway://auth/callback?code=${HANDOFF_CODE}&state=${STATE}`,
+    );
   });
 });

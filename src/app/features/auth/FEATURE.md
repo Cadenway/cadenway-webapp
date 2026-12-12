@@ -34,22 +34,30 @@ falls through to the next application route.
 | `/invite/link#token=…`                    | Join page of a reusable invitation link                           |                                              |
 | `/invite/:invitationId`                   | E-mail invitation link; renders nothing                           | `openInvitation`                             |
 | `/auth/federated/continue`                | Provider return imposed by the gateway                            |                                              |
-| `/auth/desktop/sign-in?challenge=&state=` | Browser confirmation of a desktop sign-in                         | `requireSession`                             |
-| `/auth/desktop/approve/continue`          | Company SSO return of that confirmation                           | `requireSession`                             |
+| `/auth/desktop/sign-in?challenge=&state=` | Browser confirmation of a desktop sign-in                         | `stayInBrowser`, `requireSession`            |
+| `/auth/desktop/approve/continue`          | Company SSO return of that confirmation                           | `stayInBrowser`, `requireSession`            |
 | `/auth/desktop/complete#code=…`           | Completion in the Cadenway Desktop window                         |                                              |
 
 `/login?next=<path>` keeps an application path (checked by `safeReturnUrl`) to open after sign-in.
 `invite/link` is declared before `invite/:invitationId`: an invitation id is a UUID, `link` never is
 (`members.yaml`, "Invitation link").
 
-In a Cadenway Desktop window whose shell offers `auth.begin-sign-in` and `shell.open-external`
-(`@core/desktop`), `/login` matches `DesktopLoginPage`: `Continue in the browser` asks the shell for
-a challenge and state (`beginSignIn()`), opens
+In a Cadenway Desktop window whose shell offers `auth.begin-sign-in`, `auth.take-verifier` and
+`shell.open-external` (`@core/desktop`; a shell missing one keeps the usual screens),
+`/login` matches `DesktopLoginPage`. It keeps or forgets `?next=` as the regular `/login` does
+(`AuthFlowStore.setReturnUrl`), so the completion opens the protected link and never an older one.
+`Continue in the browser` asks the shell for a challenge and state (`beginSignIn()`), opens
 `/auth/desktop/sign-in?challenge=&state=` in the person's browser (`AppLinkService.absolute`,
 `openExternal`) and shows the confirmation code while it waits (`Reopen the page in the browser`,
-`Cancel`); account creation opens `/signup` in the browser too. The other sign-in and sign-up steps
+`Cancel`). `Cancel` calls `beginSignIn()` again and discards the answer: a new attempt replaces the
+pending one in the shell, so a browser that finishes the cancelled sign-in late hands over a state
+the shell no longer knows (a refusal is ignored). Account creation opens `/signup` in the browser
+too. The other sign-in and sign-up steps
 need WebAuthn or an identity provider, which the window's webview lacks: `leaveDesktopWindow`
-redirects them to `/login`. A browser keeps the usual screens. The browser page compares the
+redirects them to `/login`, and `stayInBrowser` does the same for the browser confirmation pages
+(`/auth/desktop/sign-in`, `/auth/desktop/approve/continue`) in any desktop window, whose
+`DESKTOP_PAGE_EXIT` navigates nowhere, so the window never shows an identity provider nor assigns
+`cadenway://` itself. A browser keeps the usual screens. The browser page compares the
 confirmation code, confirms the person (`DesktopHandoffStore`) and hands a single-use code to the
 window through `cadenway://auth/callback?code=&state=`; the shell then opens
 `/auth/desktop/complete#code=…` in the window, which redeems the code with the verifier the shell
@@ -121,15 +129,18 @@ was scheduled, whose session the gateway already ended.
   probe would issue is discarded. The security key is not offered: the approval takes no WebAuthn
   proof (`DesktopHandoffApprovalRequest`), and an unknown method of `details.methods` is ignored.
   The proof goes to the approval, then the approval id to the issue; the issue is never sent again
-  on its own. Only `429` or a `503` that issued nothing (`organization.unavailable`,
-  `upstream.unavailable`, `upstream.unreachable`, `upstream.circuit-open`,
-  `upstream.unauthorized`) shows `Try again`, which reuses the unused approval until its
-  `expiresAt` and asks to confirm again after it; `403 auth.reauthentication-required` and any
-  other outcome ask the person to confirm again. `401` opens `/login?next=` back to the page.
+  on its own. An issued value that is not a handoff code (43 base64url characters encoding 32
+  bytes) never reaches a `cadenway://` address: the person confirms again. Only `429` or a `503`
+  that issued nothing (`organization.unavailable`, `upstream.unavailable`, `upstream.unreachable`,
+  `upstream.circuit-open`, `upstream.unauthorized`) shows `Try again`, which reuses the unused
+  approval until its `expiresAt` and asks to confirm again after it;
+  `403 auth.reauthentication-required` and any other outcome ask the person to confirm again. `401`
+  opens `/login?next=` back to the page.
 - The handoff code exists only in the `cadenway://auth/callback` address the page assigns: never in
   storage, an application URL, a log or the page's state. The approval id stays in page memory.
   The completion page reads `#code=`, removes the fragment from the address and the history with a
-  replacing navigation before any request, takes the verifier from the shell (`takeVerifier()`,
+  replacing navigation before any request (when that navigation does not succeed, it shows the
+  expired state and takes and sends nothing), takes the verifier from the shell (`takeVerifier()`,
   never stored) and redeems once; only `429 rate-limit.exceeded` (waited out, `Retry-After` up to
   60 s, three times at most) or one `403 auth.csrf-rejected` sends the same code and verifier
   again. `422 auth.desktop-handoff-refused`, no shell, no verifier or a malformed code show the
@@ -140,7 +151,8 @@ was scheduled, whose session the gateway already ended.
   `sessionStorage` (written and read back; a refused write keeps the page) and remembers the
   locale; `startedAt` is the `attemptSequence` it sent, `Date.now()` raised above the last one
   this tab sent. `/auth/desktop/approve/continue` reads the record (absent, malformed or older
-  than 10 minutes reads as expired), clears it before the finish, asks the authenticator code
+  than 10 minutes reads as expired), clears it before the finish (when the removal fails, nothing is
+  sent and `Try again` reads the record again once storage works), asks the authenticator code
   first for `sso-and-authenticator-app`, and sends the finish once only.
 - Only a `200` with a session means signed in; a `202` is a two-step challenge. Its token lives in
   the flow store and the tab's `sessionStorage` (read again after a reload), never in a URL.

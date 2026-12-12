@@ -186,14 +186,22 @@ export class DesktopCompletePage implements OnInit {
    * Method complete
    *
    * @description
-   * Reads and hides the code, takes the verifier, then redeems.
+   * Reads and hides the code, takes the verifier, then redeems. When the address keeps the code
+   * (the navigation that clears it fails or is cancelled), the page shows `expired` and takes and
+   * sends nothing.
    */
   private async complete(): Promise<void> {
     const fragment: string | null = this.route.snapshot.fragment;
     const code: string | null = handoffCodeFromFragment(fragment);
     if (fragment !== null) {
-      await this.router.navigateByUrl(COMPLETE_PATH, { replaceUrl: true });
+      // The code must leave the address before it is redeemed: when the router does not clear it,
+      // nothing is taken nor sent.
+      const cleared: boolean = await this.router.navigateByUrl(COMPLETE_PATH, { replaceUrl: true });
       if (this.left()) return;
+      if (!cleared) {
+        this.state.set('expired');
+        return;
+      }
     }
     if (code === null || !this.bridge.supports('auth.take-verifier')) {
       this.state.set('expired');

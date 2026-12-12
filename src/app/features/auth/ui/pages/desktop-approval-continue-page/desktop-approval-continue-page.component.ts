@@ -234,9 +234,9 @@ export class DesktopApprovalContinuePage implements OnInit {
    * Method resume
    *
    * @description
-   * Starts from the kept record.
+   * Starts from the kept record, on entry and again after the tab's storage refused to remove it.
    */
-  private async resume(): Promise<void> {
+  protected async resume(): Promise<void> {
     await this.follow(await this.handoff.resume());
   }
 

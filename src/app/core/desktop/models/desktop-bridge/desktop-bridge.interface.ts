@@ -100,8 +100,10 @@ export interface DesktopBridge {
    * Method beginSignIn
    *
    * @description
-   * Asks the shell for a fresh verifier and state, which replace any earlier ones, and returns
-   * their challenge and state (`auth.begin-sign-in`).
+   * Asks the shell for a fresh verifier and state and returns their challenge and state
+   * (`auth.begin-sign-in`). A new attempt replaces any pending one: the shell forgets the earlier
+   * verifier and state, so a late `cadenway://auth/callback` carrying the earlier state is never
+   * redeemed. Calling it and discarding the answer is how a sign-in is cancelled.
    *
    * @returns {Promise<DesktopSignInStart>} The challenge and state; rejects without the capability
    * or on a malformed answer.
