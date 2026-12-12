@@ -194,7 +194,7 @@ body{margin:0}
 
             <div class="flex w-full items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-card-foreground">
               <span class="ng-icon phosphorInfoBold mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true"></span>
-              <p class="leading-5 text-muted-foreground">Plan Gratuit au départ : 5 membres et 2 Go de stockage. Passez au plan Équipe à tout moment depuis Facturation.</p>
+              <p class="leading-5 text-muted-foreground">Plan Free au départ : 10 membres et 5 Go de stockage. Passez au plan Pro à tout moment depuis Facturation.</p>
             </div>
 
             <a href="App.dc.html" aria-disabled="{{nameMissing}}" onClick="{{guardCreate}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 aria-disabled:pointer-events-none aria-disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Créer l'organisation</a>
@@ -294,10 +294,10 @@ class Component extends DCLogic {
     const logo = s.logo || null;
     const fmtSize = (n) => n < 1024 ? n + ' octets' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1).replace('.', ',') + ' Mo';
     const orgs = [
-      { initials: 'AN', name: 'Atelier Nord', meta: 'Propriétaire · 18 membres · plan Équipe', last: 'Ouverte hier', isNew: false },
-      { initials: 'SP', name: 'Studio Pivot', meta: 'Membre · 6 membres · plan Gratuit', last: 'Il y a 3 semaines', isNew: false },
+      { initials: 'AN', name: 'Atelier Nord', meta: 'Propriétaire · 18 membres · plan Pro', last: 'Ouverte hier', isNew: false },
+      { initials: 'SP', name: 'Studio Pivot', meta: 'Membre · 6 membres · plan Free', last: 'Il y a 3 semaines', isNew: false },
     ];
-    if (invite === 'accepted') orgs.unshift({ initials: 'CL', name: 'Coopérative Lumen', meta: 'Membre · 41 membres · plan Entreprise', last: 'À l’instant', isNew: true });
+    if (invite === 'accepted') orgs.unshift({ initials: 'CL', name: 'Coopérative Lumen', meta: 'Membre · 41 membres · plan Business', last: 'À l’instant', isNew: true });
     return {
       theme,
       themeLabel: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre',

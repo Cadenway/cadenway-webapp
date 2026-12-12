@@ -20,6 +20,7 @@ description: "Where the mockup lives (docs/maquette/source and the live artifact
 | `Compte.dc.html` | Account (5 sections) | `account` |
 | `Organisation.dc.html` | Organization settings (7 sections) | `organization` |
 | `AppMobile.dc.html`, `OrganisationMobile.dc.html` | 390 px versions | same features, responsive |
+| `Bureau.dc.html` | Desktop app: sign-in through the browser, offline page, update, preferences, tray, download | `auth`, `core` (desktop bridge), `account` |
 | `StatutTache.dc.html`, `PrioriteTache.dc.html` | Status and priority icons | from `@cadenway/ui` |
 
 ## Reading a .dc.html
