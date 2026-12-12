@@ -1,0 +1,377 @@
+<div class="flex w-full max-w-[400px] flex-col gap-5">
+  <cw-card class="gap-6 p-6 sm:p-8">
+    @switch (handoff.step()) {
+      @case ('invalid') {
+        <div class="flex flex-col items-center gap-3 text-center">
+          <span class="flex size-12 items-center justify-center rounded-full bg-muted">
+            <ng-icon
+              name="phosphorLinkBreakBold"
+              size="1.5rem"
+              class="text-muted-foreground"
+              aria-hidden="true"
+            />
+          </span>
+          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.sign-in.invalid">
+            This link cannot be used
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.sign-in.invalid-text">
+            Start the sign-in again from Cadenway Desktop.
+          </p>
+        </div>
+      }
+      @case ('refused') {
+        <div class="flex flex-col items-center gap-3 text-center">
+          <span class="flex size-12 items-center justify-center rounded-full bg-grenat-soft">
+            <ng-icon
+              name="phosphorProhibitBold"
+              size="1.5rem"
+              class="text-grenat-text"
+              aria-hidden="true"
+            />
+          </span>
+          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.sign-in.refused">
+            Request refused
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.sign-in.refused-text">
+            No session was opened. If you did not start this sign-in, another program may have:
+            close this tab.
+          </p>
+        </div>
+      }
+      @case ('done') {
+        <div class="flex flex-col items-center gap-3 text-center" role="status">
+          <ng-icon
+            name="phosphorCheckCircleBold"
+            size="2.5rem"
+            class="text-jade"
+            aria-hidden="true"
+          />
+          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.sign-in.done">
+            Cadenway Desktop is connected
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.sign-in.done-text">
+            Go back to the application: your session opens there. You can close this tab; your
+            session in this browser stays open.
+          </p>
+        </div>
+      }
+      @case ('unavailable') {
+        <div class="flex flex-col gap-1">
+          <h1
+            class="text-2xl font-semibold tracking-tight"
+            i18n="@@auth.desktop.sign-in.unavailable"
+          >
+            Cadenway Desktop cannot be opened right now
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.sign-in.unavailable-text">
+            Cadenway is temporarily unavailable. Try again in a few moments.
+          </p>
+        </div>
+        <button
+          cwButton
+          type="button"
+          class="w-full"
+          [disabled]="handoff.pending()"
+          [loading]="handoff.pending()"
+          (click)="retry()"
+        >
+          <ng-icon name="phosphorArrowClockwiseBold" aria-hidden="true" />
+          <span i18n="@@auth.desktop.sign-in.retry">Try again</span>
+        </button>
+      }
+      @default {
+        <div class="flex flex-col gap-3">
+          @if (account(); as signedIn) {
+            <div class="flex items-center justify-between gap-2">
+              <div
+                class="flex min-w-0 items-center gap-2 rounded-full border border-border py-0.5 ps-0.5 pe-2.5"
+              >
+                <cw-avatar size="sm" [name]="signedIn.name" />
+                <span class="truncate text-xs text-muted-foreground">{{ signedIn.email }}</span>
+              </div>
+              @if (handoff.step() === 'code') {
+                <button
+                  type="button"
+                  class="shrink-0 cursor-pointer rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                  [disabled]="switching()"
+                  [attr.aria-busy]="switching()"
+                  (click)="changeAccount()"
+                  i18n="@@auth.desktop.sign-in.change-account"
+                >
+                  Change account
+                </button>
+              }
+            </div>
+          }
+          @if (handoff.step() === 'identity') {
+            <div class="flex flex-col gap-1">
+              <h1
+                class="text-2xl font-semibold tracking-tight"
+                i18n="@@auth.desktop.sign-in.identity"
+              >
+                Confirm your identity
+              </h1>
+              @switch (handoff.method()) {
+                @case ('password') {
+                  <p
+                    class="text-sm text-muted-foreground"
+                    i18n="@@auth.desktop.sign-in.password-description"
+                  >
+                    To open a session in Cadenway Desktop, enter your password again, even if you
+                    are already signed in in this browser.
+                  </p>
+                }
+                @case ('code') {
+                  <p
+                    class="text-sm text-muted-foreground"
+                    i18n="@@auth.desktop.sign-in.code-description"
+                  >
+                    To open a session in Cadenway Desktop, enter the 6-digit code from your
+                    authenticator app, even if you are already signed in in this browser.
+                  </p>
+                }
+                @case ('sso') {
+                  <p
+                    class="text-sm text-muted-foreground"
+                    i18n="@@auth.desktop.sign-in.sso-description"
+                  >
+                    To open a session in Cadenway Desktop, confirm with your company SSO, even if
+                    you are already signed in in this browser.
+                  </p>
+                }
+                @case ('sso-and-authenticator-app') {
+                  <p
+                    class="text-sm text-muted-foreground"
+                    i18n="@@auth.desktop.sign-in.sso-two-step-description"
+                  >
+                    To open a session in Cadenway Desktop, confirm with your company SSO, then enter
+                    the 6-digit code from your authenticator app.
+                  </p>
+                }
+                @default {
+                  <p
+                    class="text-sm text-muted-foreground"
+                    i18n="@@auth.desktop.sign-in.email-description"
+                  >
+                    To open a session in Cadenway Desktop, request a code sent to your verified
+                    email address, even if you are already signed in in this browser.
+                  </p>
+                }
+              }
+            </div>
+          } @else {
+            <div class="flex flex-col gap-1">
+              <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.sign-in.title">
+                Open Cadenway Desktop with this account
+              </h1>
+              <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.sign-in.subtitle">
+                A Cadenway Desktop window is asking to sign in.
+              </p>
+            </div>
+          }
+        </div>
+
+        @if (switchFailed()) {
+          <cw-alert variant="destructive" role="alert">
+            <cw-alert-description i18n="@@auth.organizations.sign-out-failed"
+              >The session could not be closed. Try again.</cw-alert-description
+            >
+          </cw-alert>
+        }
+
+        @if (handoff.step() === 'identity') {
+          @if (message(); as alert) {
+            <cw-alert variant="destructive" role="alert">
+              <cw-alert-description>{{ alert }}</cw-alert-description>
+            </cw-alert>
+          }
+          <form class="flex flex-col gap-4" novalidate (submit)="send($event)">
+            @if (handoff.method() === 'password') {
+              <div class="flex flex-col gap-2">
+                <label
+                  for="desktop-password"
+                  class="text-sm leading-none font-medium"
+                  i18n="@@auth.desktop.sign-in.password"
+                  >Password</label
+                >
+                <cw-auth-password-field [(revealed)]="showPassword">
+                  <input
+                    cwInputGroupInput
+                    id="desktop-password"
+                    autocomplete="current-password"
+                    placeholder="Your password"
+                    i18n-placeholder="@@auth.desktop.sign-in.password-placeholder"
+                    [type]="showPassword() ? 'text' : 'password'"
+                    [formField]="identityForm.password"
+                  />
+                </cw-auth-password-field>
+                @if (identityForm.password().touched() && identityForm.password().invalid()) {
+                  <p class="flex items-start gap-1 text-xs font-medium text-destructive">
+                    <ng-icon
+                      name="phosphorWarningCircleBold"
+                      class="mt-px shrink-0"
+                      size="0.875rem"
+                      aria-hidden="true"
+                    />
+                    {{ identityForm.password().errors()[0]?.message }}
+                  </p>
+                }
+              </div>
+            }
+            @if (needsEmailCode()) {
+              @if (handoff.emailDelivery(); as delivery) {
+                <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.sign-in.email-sent">
+                  A verification code was sent to {{ delivery.email }}.
+                </p>
+              }
+              @if (handoff.emailRequested()) {
+                <div class="flex flex-col gap-2">
+                  <label
+                    for="desktop-email-code"
+                    class="text-sm leading-none font-medium"
+                    i18n="@@auth.desktop.sign-in.email-code"
+                    >Email verification code</label
+                  >
+                  <cw-input-otp
+                    fullWidth
+                    [id]="'desktop-email-code'"
+                    ariaLabel="Email verification code"
+                    i18n-ariaLabel="@@auth.desktop.sign-in.email-code"
+                    [formField]="identityForm.emailCode"
+                  >
+                    <cw-input-otp-group>
+                      <cw-input-otp-slot [index]="0" />
+                      <cw-input-otp-slot [index]="1" />
+                      <cw-input-otp-slot [index]="2" />
+                    </cw-input-otp-group>
+                    <cw-input-otp-separator />
+                    <cw-input-otp-group>
+                      <cw-input-otp-slot [index]="3" />
+                      <cw-input-otp-slot [index]="4" />
+                      <cw-input-otp-slot [index]="5" />
+                    </cw-input-otp-group>
+                  </cw-input-otp>
+                </div>
+              }
+              <button
+                cwButton
+                type="button"
+                [variant]="handoff.emailRequested() ? 'outline' : 'default'"
+                class="w-full"
+                [disabled]="handoff.pending()"
+                (click)="requestEmailCode()"
+              >
+                <ng-icon name="phosphorEnvelopeSimpleBold" aria-hidden="true" />
+                @if (handoff.emailRequested()) {
+                  <span i18n="@@auth.desktop.sign-in.email-resend">Send a new code</span>
+                } @else {
+                  <span i18n="@@auth.desktop.sign-in.email-send">Send the code</span>
+                }
+              </button>
+            }
+            @if (needsCode() && (handoff.method() === 'code' || handoff.emailRequested())) {
+              <div class="flex flex-col gap-2">
+                <label
+                  for="desktop-code"
+                  class="text-sm leading-none font-medium"
+                  i18n="@@auth.desktop.sign-in.app-code"
+                  >Authentication code</label
+                >
+                <cw-input-otp
+                  fullWidth
+                  [id]="'desktop-code'"
+                  ariaLabel="Authentication code"
+                  i18n-ariaLabel="@@auth.desktop.sign-in.app-code"
+                  [formField]="identityForm.code"
+                >
+                  <cw-input-otp-group>
+                    <cw-input-otp-slot [index]="0" />
+                    <cw-input-otp-slot [index]="1" />
+                    <cw-input-otp-slot [index]="2" />
+                  </cw-input-otp-group>
+                  <cw-input-otp-separator />
+                  <cw-input-otp-group>
+                    <cw-input-otp-slot [index]="3" />
+                    <cw-input-otp-slot [index]="4" />
+                    <cw-input-otp-slot [index]="5" />
+                  </cw-input-otp-group>
+                </cw-input-otp>
+              </div>
+            }
+            @if (usesSso()) {
+              <button
+                cwButton
+                type="submit"
+                class="w-full"
+                [disabled]="handoff.pending()"
+                [loading]="handoff.pending()"
+              >
+                <ng-icon name="phosphorBuildingsBold" aria-hidden="true" />
+                <span i18n="@@auth.desktop.sign-in.sso">Continue with the company SSO</span>
+              </button>
+            } @else if (!needsEmailCode() || handoff.emailRequested()) {
+              <button
+                cwButton
+                type="submit"
+                class="w-full"
+                [disabled]="handoff.pending()"
+                [loading]="handoff.pending()"
+                i18n="@@auth.desktop.sign-in.confirm"
+              >
+                Confirm and open Cadenway Desktop
+              </button>
+            }
+          </form>
+        } @else if (handoff.step() === 'checking') {
+          <p role="status" class="flex items-center gap-2 text-sm text-muted-foreground">
+            <svg cwSpinner class="size-4" aria-hidden="true"></svg>
+            <span i18n="@@auth.desktop.sign-in.checking">Checking your account…</span>
+          </p>
+        } @else {
+          <div class="flex flex-col items-center gap-2 rounded-lg bg-muted px-4 py-5 text-center">
+            <span
+              class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+              i18n="@@auth.desktop.sign-in.code-label"
+              >Confirmation code</span
+            >
+            @if (handoff.confirmationCode(); as code) {
+              <span
+                class="font-mono text-3xl font-semibold tracking-[0.3em]"
+                data-testid="confirmation-code"
+                >{{ code }}</span
+              >
+            } @else {
+              <svg cwSpinner class="size-6" aria-hidden="true"></svg>
+            }
+          </div>
+          <p class="text-center text-sm font-medium" i18n="@@auth.desktop.sign-in.same-code">
+            Does the Cadenway Desktop window show the same code?
+          </p>
+          <div class="flex flex-col gap-2">
+            <button
+              cwButton
+              type="button"
+              class="w-full"
+              [disabled]="handoff.confirmationCode() === null || switching()"
+              (click)="confirmCode()"
+            >
+              <ng-icon name="phosphorCheckBold" aria-hidden="true" />
+              <span i18n="@@auth.desktop.sign-in.yes">Yes, it's the same code</span>
+            </button>
+            <button
+              cwButton
+              type="button"
+              variant="outline"
+              class="w-full"
+              [disabled]="switching()"
+              (click)="refuse()"
+              i18n="@@auth.desktop.sign-in.no"
+            >
+              No, the code is different
+            </button>
+          </div>
+        }
+      }
+    }
+  </cw-card>
+</div>

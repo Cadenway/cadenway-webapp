@@ -1,0 +1,92 @@
+<div class="flex w-full max-w-[400px] flex-col gap-5">
+  <cw-card class="gap-6 p-6 sm:p-8">
+    <div class="flex flex-col gap-1">
+      <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.login.heading">Sign in</h1>
+      @if (waiting() === null) {
+        <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.login.lead">
+          In the desktop application, you sign in in your browser, with your usual methods:
+          password, email code, Google, GitHub, Microsoft, GitLab, company SSO or security key.
+        </p>
+      }
+    </div>
+
+    @switch (failure()) {
+      @case ('start') {
+        <cw-alert variant="destructive" role="alert">
+          <cw-alert-description i18n="@@auth.desktop.login.start-failed"
+            >The sign-in could not start. Try again.</cw-alert-description
+          >
+        </cw-alert>
+      }
+      @case ('browser') {
+        <cw-alert variant="destructive" role="alert">
+          <cw-alert-description i18n="@@auth.desktop.login.browser-failed"
+            >Your browser could not be opened. Try again.</cw-alert-description
+          >
+        </cw-alert>
+      }
+    }
+
+    @if (waiting(); as started) {
+      <div class="flex flex-col items-center gap-2 rounded-lg bg-muted px-4 py-5 text-center">
+        <span
+          class="text-xs font-medium tracking-wide text-muted-foreground uppercase"
+          i18n="@@auth.desktop.login.code-label"
+          >Confirmation code</span
+        >
+        <span
+          class="font-mono text-3xl font-semibold tracking-[0.3em]"
+          data-testid="confirmation-code"
+          >{{ started.confirmationCode }}</span
+        >
+        <span class="text-xs text-muted-foreground" i18n="@@auth.desktop.login.code-hint"
+          >Confirm in your browser only if it shows the same code.</span
+        >
+      </div>
+      <p role="status" class="flex items-center justify-center gap-2 text-sm text-muted-foreground">
+        <svg cwSpinner class="size-4" aria-hidden="true"></svg>
+        <span i18n="@@auth.desktop.login.waiting">Waiting for your browser…</span>
+      </p>
+      <div class="flex flex-col gap-2">
+        <button cwButton type="button" variant="outline" class="w-full" (click)="reopen()">
+          <ng-icon name="phosphorArrowSquareOutBold" aria-hidden="true" />
+          <span i18n="@@auth.desktop.login.reopen">Reopen the page in the browser</span>
+        </button>
+        <button
+          cwButton
+          type="button"
+          variant="ghost"
+          class="w-full"
+          (click)="cancel()"
+          i18n="@@auth.desktop.login.cancel"
+        >
+          Cancel
+        </button>
+      </div>
+    } @else {
+      <button
+        cwButton
+        type="button"
+        class="w-full"
+        [disabled]="starting()"
+        [loading]="starting()"
+        (click)="start()"
+      >
+        <ng-icon name="phosphorArrowSquareOutBold" aria-hidden="true" />
+        <span i18n="@@auth.desktop.login.continue">Continue in the browser</span>
+      </button>
+    }
+  </cw-card>
+
+  <p class="text-center text-sm text-muted-foreground">
+    <span i18n="@@auth.login.no-account">No account yet?</span>&ngsp;
+    <button
+      type="button"
+      class="cursor-pointer rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      (click)="createAccount()"
+      i18n="@@auth.desktop.login.create-account"
+    >
+      Account creation also opens in your browser.
+    </button>
+  </p>
+</div>

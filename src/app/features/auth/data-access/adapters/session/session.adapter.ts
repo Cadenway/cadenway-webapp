@@ -1,5 +1,5 @@
 import type { HttpResponse } from '@angular/common/http';
-import type { SignedIn, SignInChallenge } from '@cadenway/api-client';
+import type { FederatedAuthorization, SignedIn, SignInChallenge } from '@cadenway/api-client';
 
 import type {
   SignedInAccount,
@@ -94,4 +94,28 @@ export function openedSession(response: HttpResponse<SignedIn>): SignedInAccount
     throw new Error('The gateway did not open a session.');
   }
   return signedInAccount(response.body);
+}
+
+/**
+ * Function providerDestination
+ *
+ * @description
+ * Accepts only the contracted HTTPS authorization URL without credentials before the browser is
+ * handed to it.
+ *
+ * @param {FederatedAuthorization} authorization - The gateway's answer.
+ * @returns {string} The normalized destination.
+ * @throws {Error} When the destination is not a bounded HTTPS URL without credentials.
+ */
+export function providerDestination({ authorizationUrl }: FederatedAuthorization): string {
+  const url: URL = new URL(authorizationUrl);
+  if (
+    authorizationUrl.length > 8_192 ||
+    url.protocol !== 'https:' ||
+    url.username !== '' ||
+    url.password !== ''
+  ) {
+    throw new Error('The gateway returned an invalid provider authorization URL.');
+  }
+  return url.href;
 }

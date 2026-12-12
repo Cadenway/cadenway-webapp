@@ -8,6 +8,10 @@ import { provideAuthLayoutSlots } from '@layouts/auth-layout/providers';
 import { provideCadenwayUiLabels } from '@core/ui-labels';
 
 import { leaveWhenCreationSettled } from './http/guards/creation-pending/creation-pending.guard';
+import {
+  leaveDesktopWindow,
+  matchDesktopSignIn,
+} from './http/guards/desktop-window/desktop-window.guard';
 import { openInvitation } from './http/guards/invitation/invitation.guard';
 import { requireSession } from './http/guards/session/session.guard';
 import {
@@ -42,7 +46,10 @@ async function loadAuthLayout(): Promise<Type<unknown>> {
  * `OrganizationCreateStore` its page and `Sign out` share; the other screens bind the theme
  * button. Both bind the footer legal links. A path neither branch matches falls through to the
  * next application route (the workspace under `/:org`). Paths are the ones e-mails and the gateway
- * link to. The join page of an invitation link, `invite/link`, is declared before the e-mail
+ * link to. In a Cadenway Desktop window that signs in through the browser, `/login` matches its
+ * desktop variant and the steps that need WebAuthn or an identity provider redirect to it; the
+ * `auth/desktop/*` pages confirm a desktop sign-in in the browser and complete it in the window.
+ * The join page of an invitation link, `invite/link`, is declared before the e-mail
  * invitations' `invite/:invitationId`, whose id is a UUID that `link` never is.
  *
  * @type {Routes}
@@ -112,17 +119,27 @@ export const AUTH_ROUTES: Routes = [
           {
             path: 'login',
             title: $localize`:@@auth.login.title:Sign in`,
+            canMatch: [matchDesktopSignIn],
+            loadComponent: async (): Promise<Type<unknown>> =>
+              (await import('./ui/pages/desktop-login-page/desktop-login-page.component'))
+                .DesktopLoginPage,
+          },
+          {
+            path: 'login',
+            title: $localize`:@@auth.login.title:Sign in`,
             loadComponent: async (): Promise<Type<unknown>> =>
               (await import('./ui/pages/login-page/login-page.component')).LoginPage,
           },
           {
             path: 'login/sso',
+            canActivate: [leaveDesktopWindow],
             title: $localize`:@@auth.sso.title:SSO sign-in`,
             loadComponent: async (): Promise<Type<unknown>> =>
               (await import('./ui/pages/sso-page/sso-page.component')).SsoPage,
           },
           {
             path: 'login/code',
+            canActivate: [leaveDesktopWindow],
             title: $localize`:@@auth.code-sign-in.title:One-time code`,
             loadComponent: async (): Promise<Type<unknown>> =>
               (await import('./ui/pages/code-sign-in-page/code-sign-in-page.component'))
@@ -130,18 +147,21 @@ export const AUTH_ROUTES: Routes = [
           },
           {
             path: 'login/two-step',
+            canActivate: [leaveDesktopWindow],
             title: $localize`:@@auth.two-step.title:Two-step verification`,
             loadComponent: async (): Promise<Type<unknown>> =>
               (await import('./ui/pages/two-step-page/two-step-page.component')).TwoStepPage,
           },
           {
             path: 'signup',
+            canActivate: [leaveDesktopWindow],
             title: $localize`:@@auth.signup.title:Sign up`,
             loadComponent: async (): Promise<Type<unknown>> =>
               (await import('./ui/pages/signup-page/signup-page.component')).SignupPage,
           },
           {
             path: 'signup/verify',
+            canActivate: [leaveDesktopWindow],
             title: $localize`:@@auth.signup-verify.title:One-time code`,
             loadComponent: async (): Promise<Type<unknown>> =>
               (await import('./ui/pages/signup-verify-page/signup-verify-page.component'))
@@ -190,6 +210,30 @@ export const AUTH_ROUTES: Routes = [
             loadComponent: async (): Promise<Type<unknown>> =>
               (await import('./ui/pages/federated-continue-page/federated-continue-page.component'))
                 .FederatedContinuePage,
+          },
+          {
+            path: 'auth/desktop/sign-in',
+            title: $localize`:@@auth.desktop.title:Cadenway Desktop`,
+            canActivate: [requireSession],
+            loadComponent: async (): Promise<Type<unknown>> =>
+              (await import('./ui/pages/desktop-sign-in-page/desktop-sign-in-page.component'))
+                .DesktopSignInPage,
+          },
+          {
+            path: 'auth/desktop/approve/continue',
+            title: $localize`:@@auth.desktop.title:Cadenway Desktop`,
+            canActivate: [requireSession],
+            loadComponent: async (): Promise<Type<unknown>> =>
+              (
+                await import('./ui/pages/desktop-approval-continue-page/desktop-approval-continue-page.component')
+              ).DesktopApprovalContinuePage,
+          },
+          {
+            path: 'auth/desktop/complete',
+            title: $localize`:@@auth.desktop.title:Cadenway Desktop`,
+            loadComponent: async (): Promise<Type<unknown>> =>
+              (await import('./ui/pages/desktop-complete-page/desktop-complete-page.component'))
+                .DesktopCompletePage,
           },
         ],
       },

@@ -4,7 +4,6 @@ import {
   AuthService,
   type EnabledSignInProvider,
   type EnabledSignInProviders,
-  type FederatedAuthorization,
   type PasswordResetCompleted,
   type PasswordResetLink as PasswordResetLinkDto,
   type SecurityKeyAssertion,
@@ -20,6 +19,7 @@ import { defer, firstValueFrom, fromEvent, map, type Observable, takeUntil, time
 import { readProblem } from '@core/api';
 import { LocaleService } from '@core/locale';
 
+import type { DesktopRedemption } from '../../../models/desktop-handoff/desktop-handoff.interface';
 import type {
   FederatedProvider,
   PasswordResetLink,
@@ -36,8 +36,10 @@ import {
 } from '../../../services/session-lock/session-lock.service';
 import { SessionUnconfirmedError } from '../../../services/session-lock/session-unconfirmed.error';
 import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
+import { desktopRedemptionFailure } from '../../adapters/desktop-handoff/desktop-handoff.adapter';
 import {
   openedSession,
+  providerDestination,
   signInOutcome,
   twoStepChallenge,
 } from '../../adapters/session/session.adapter';
@@ -110,30 +112,6 @@ function signInResult(opening: Opening<HttpResponse<SignedIn | SignInChallenge>>
  */
 function openedAccount(opening: Opening<HttpResponse<SignedIn>>): SignedInAccount {
   return 'answer' in opening ? openedSession(opening.answer) : opening.recovered;
-}
-
-/**
- * Function providerDestination
- *
- * @description
- * Accepts only the contracted HTTPS authorization URL without credentials before the browser is
- * handed to it.
- *
- * @param {FederatedAuthorization} authorization - The gateway's answer.
- * @returns {string} The normalized destination.
- * @throws {Error} When the destination is not a bounded HTTPS URL without credentials.
- */
-function providerDestination({ authorizationUrl }: FederatedAuthorization): string {
-  const url: URL = new URL(authorizationUrl);
-  if (
-    authorizationUrl.length > 8_192 ||
-    url.protocol !== 'https:' ||
-    url.username !== '' ||
-    url.password !== ''
-  ) {
-    throw new Error('The gateway returned an invalid provider authorization URL.');
-  }
-  return url.href;
 }
 
 /**
@@ -380,6 +358,38 @@ export class AuthApi {
     return signInResult(
       await this.opening(() => this.auth.finishFederatedSignIn({}, { observe: 'response' }), null),
     );
+  }
+
+  /**
+   * Method redeemDesktopHandoff
+   *
+   * @description
+   * Redeems a desktop handoff code with its verifier, in the desktop window, under the exclusive
+   * session lock like any sign-in step. Without an answer within the lock's bound, the session
+   * read again counts as the answer only when it shows a session the redemption opened; the code
+   * is never sent again by this method.
+   *
+   * @param {string} code - The single-use handoff code.
+   * @param {string} codeVerifier - The PKCE verifier the desktop shell handed over.
+   * @returns {Promise<DesktopRedemption>} The opened session, or how the redemption failed.
+   */
+  public async redeemDesktopHandoff(
+    code: string,
+    codeVerifier: string,
+  ): Promise<DesktopRedemption> {
+    try {
+      return {
+        kind: 'signed-in',
+        account: openedAccount(
+          await this.opening(
+            () => this.auth.redeemDesktopHandoff({ code, codeVerifier }, { observe: 'response' }),
+            null,
+          ),
+        ),
+      };
+    } catch (error: unknown) {
+      return desktopRedemptionFailure(error);
+    }
   }
 
   /**

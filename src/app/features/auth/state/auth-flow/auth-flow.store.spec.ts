@@ -270,6 +270,25 @@ describe('AuthFlowStore', () => {
     expect(second).toEqual(first);
   });
 
+  it('opens the session a desktop handoff redeems, and passes its failures on', async () => {
+    const redeemDesktopHandoff: Mock = vi
+      .fn()
+      .mockResolvedValueOnce({ kind: 'signed-in', account: camille })
+      .mockResolvedValueOnce({ kind: 'rate-limited', retryAfterMs: 2_000 });
+    const store: AuthFlowStore = setup({ redeemDesktopHandoff });
+
+    await expect(store.redeemDesktopHandoff('handoff-code', 'verifier')).resolves.toEqual({
+      kind: 'signed-in',
+      destination: '/atelier-nord',
+    });
+    expect(redeemDesktopHandoff).toHaveBeenCalledWith('handoff-code', 'verifier');
+    expect(store.account()).toEqual(camille);
+    await expect(store.redeemDesktopHandoff('handoff-code', 'verifier')).resolves.toEqual({
+      kind: 'rate-limited',
+      retryAfterMs: 2_000,
+    });
+  });
+
   it('starts SSO only for a domain with a SAML connection', async () => {
     const startFederatedSignIn: Mock = vi.fn(() =>
       Promise.resolve('https://idp.ateliernord.fr/sso'),

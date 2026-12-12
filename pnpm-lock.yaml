@@ -197,8 +197,8 @@ importers:
         specifier: ^22.3.0
         version: 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@cadenway/api-client':
-        specifier: 1.30.0
-        version: 1.30.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
+        specifier: 1.31.0
+        version: 1.31.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
       '@cadenway/contracts':
         specifier: 0.72.0
         version: 0.72.0
@@ -645,8 +645,8 @@ packages:
     peerDependencies:
       typescript: '>=6.0 <6.1'
 
-  '@cadenway/api-client@1.30.0':
-    resolution: {integrity: sha512-zVlRhnFJVwhMPA+OYD9d/kWptZacb1xv/sJ6l+ggHZ401oPAOdAeP/WjVyI4Ii6aA5Cw6yGHpD6MJcxuH8YSsA==, tarball: https://npm.pkg.github.com/download/@cadenway/api-client/1.30.0/83657d692913f4a72b8eaae0cda6fdb63a26e1ab}
+  '@cadenway/api-client@1.31.0':
+    resolution: {integrity: sha512-LR+0JVvRM4Wr0Bn77/y2fcoYcQ25n53B1NXMJ9Sq6Qx4aXDHiyaIlnBpR5smFEjdFbTSR/QSwQAJV52SNlJwNA==, tarball: https://npm.pkg.github.com/download/@cadenway/api-client/1.31.0/0bb9d3e81672675bbe741a6857993b2785f3cca5}
     peerDependencies:
       '@angular/common': ^22.3.0
       '@angular/core': ^22.3.0
@@ -4359,7 +4359,7 @@ snapshots:
     dependencies:
       typescript: 6.0.3
 
-  '@cadenway/api-client@1.30.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)':
+  '@cadenway/api-client@1.31.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)':
     dependencies:
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
