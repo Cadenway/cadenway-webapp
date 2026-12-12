@@ -326,7 +326,7 @@ body{margin:0}
               <div class="col-start-2 row-span-2 flex items-center gap-2 self-start">
                 <button type="button" onClick="{{openSeats}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Gérer les sièges</button>
               </div>
-              <p class="text-sm text-muted-foreground">[PRIX] € par siège et par mois, facturé chaque année · renouvellement le 1er mars 2027</p>
+              <p class="text-sm text-muted-foreground">5 € par membre et par mois, soit 60 € par membre et par an · renouvellement le 1er mars 2027</p>
             </div>
             <div class="grid grid-cols-1 divide-y divide-border border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               <div class="grid content-start gap-1 p-4"><span class="text-xs text-muted-foreground">Sièges</span><span class="text-2xl font-semibold tracking-tight tabular-nums whitespace-nowrap">{{seatsUsed}} / {{seats}}</span><span class="text-xs text-muted-foreground">{{seatsFree}} disponibles</span></div>
@@ -395,7 +395,7 @@ body{margin:0}
             </sc-for>
           </div>
           <section class="flex flex-col gap-5 rounded-xl border border-border bg-card p-4" aria-labelledby="q-limits">
-            <div class="flex flex-wrap items-center justify-between gap-2"><h2 id="q-limits" class="text-base leading-5 font-semibold">Limites du plan Équipe</h2><span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="h-3.5 w-0.5 bg-foreground" aria-hidden="true"></span>seuil d'alerte à 80 %</span></div>
+            <div class="flex flex-wrap items-center justify-between gap-2"><h2 id="q-limits" class="text-base leading-5 font-semibold">Limites du plan Pro</h2><span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="h-3.5 w-0.5 bg-foreground" aria-hidden="true"></span>seuil d'alerte à 80 %</span></div>
             <sc-for list="{{meters}}" as="mt" hint-placeholder-count="6">
               <div class="flex flex-col gap-1.5">
                 <div class="flex items-center justify-between gap-3"><span class="flex items-center gap-1.5 text-sm font-medium" id="{{mt.id}}">{{mt.label}}<sc-if value="{{mt.hasIcon}}" hint-placeholder-val="{{ false }}"><span class="ng-icon {{mt.icon}} size-3.5 shrink-0 {{mt.iconTone}}" aria-hidden="true"></span></sc-if></span><span class="text-sm text-muted-foreground tabular-nums whitespace-nowrap">{{mt.value}}</span></div>
@@ -686,7 +686,7 @@ body{margin:0}
         </div>
       </sc-if>
       <sc-if value="{{dlgDowngrade}}" hint-placeholder-val="{{ false }}">
-        <div class="flex flex-col items-center gap-3 text-center"><span class="ng-icon phosphorWarningCircleFill size-8 text-destructive" aria-hidden="true"></span><h2 id="odlg-title" class="text-base font-semibold">Passer au plan Gratuit ?</h2><p class="text-sm text-muted-foreground tabular-nums">{{downgradeDesc}}</p></div>
+        <div class="flex flex-col items-center gap-3 text-center"><span class="ng-icon phosphorWarningCircleFill size-8 text-destructive" aria-hidden="true"></span><h2 id="odlg-title" class="text-base font-semibold">Passer au plan Free ?</h2><p class="text-sm text-muted-foreground tabular-nums">{{downgradeDesc}}</p></div>
         <div class="grid grid-cols-2 gap-2">
           <button type="button" onClick="{{closeDialog}}" data-autofocus class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Garder Équipe</button>
           <button type="button" onClick="{{confirmDowngrade}}" disabled="{{downgradeBlocked}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-all hover:bg-grenat-text disabled:pointer-events-none disabled:opacity-50 dark:bg-grenat-soft dark:text-grenat-text dark:hover:bg-grenat-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Rétrograder</button>
@@ -1554,7 +1554,7 @@ class Component extends DCLogic {
     const inviteRole = s.inviteRole || 'member';
     const sessionTtl = s.sessionTtl || '12 heures';
     const inviteUrl = 'https://app.cadenway.example/rejoindre/' + (s.linkCode || 'an-7Kq2fP');
-    const freeBlocked = seatsUsed > 5 || storageUsed > 20;
+    const freeBlocked = seatsUsed > 10 || storageUsed > 50;
     const addDomain = () => {
       const v = ((this.state || {}).domainDraft || '').trim().toLowerCase().replace(/\.$/, '');
       if (!v) return;
@@ -1735,7 +1735,7 @@ class Component extends DCLogic {
         pick: () => this.setState({ presFilter: key, page: 0 }),
       })),
       orgName: GENERAL.name,
-      orgSubtitle: 'Plan Équipe · ' + plural(seatsUsed, 'membre', 'membres'),
+      orgSubtitle: 'Plan Pro · ' + plural(seatsUsed, 'membre', 'membres'),
       sections: defs.map((d) => ({
         label: d.label,
         icon: d.key === section ? d.fill : d.bold,
@@ -1886,7 +1886,7 @@ class Component extends DCLogic {
         this.toast(add.length + (add.length > 1 ? ' invitations envoyées' : ' invitation envoyée'), 'Elles expirent dans 7 jours.');
       },
 
-      planName: 'Équipe',
+      planName: 'Pro',
       seats, seatsUsed, seatsFree: seats - seatsUsed,
       openSeats: () => this.setState({ openSelect: null, dialog: 'seats', seatDraft: seats }),
       seatDraft,
@@ -1894,11 +1894,11 @@ class Component extends DCLogic {
       seatMinus: () => this.setState({ seatDraft: Math.max(seatsUsed, seatDraft - 1) }),
       seatPlus: () => this.setState({ seatDraft: seatDraft + 1 }),
       seatHint: seatDraft === seats ? 'Aucun changement.' : (seatDraft > seats ? '+' + (seatDraft - seats) + ' sièges, facturés au prorata dès aujourd’hui.' : (seats - seatDraft) + ' sièges retirés au prochain renouvellement.'),
-      saveSeats: () => { this.setState({ seats: seatDraft, dialog: null }); this.toast('Sièges mis à jour', seatDraft + ' sièges sur le plan Équipe.'); },
+      saveSeats: () => { this.setState({ seats: seatDraft, dialog: null }); this.toast('Sièges mis à jour', seatDraft + ' sièges sur le plan Pro.'); },
       plans: [
-        { key: 'free', name: 'Gratuit', price: '0 €', unit: '', features: ['5 membres', '2 Go de stockage', '10 000 appels d’API par mois', 'Connexion Google, GitHub, e-mail'], cta: 'Rétrograder' },
-        { key: 'team', name: 'Équipe', price: '[PRIX] €', unit: 'par siège et par mois', features: ['Sièges à la demande', '100 Go de stockage', '500 000 appels d’API par mois', '10 000 automatisations par mois', 'Vérification en deux étapes imposable'], cta: 'Plan actuel' },
-        { key: 'enterprise', name: 'Entreprise', price: '[PRIX] €', unit: 'sur devis', features: ['SSO SAML et provisionnement SCIM', '1 To de stockage', 'Journal d’audit sur 2 ans', 'Assistance prioritaire'], cta: 'Contacter l’équipe commerciale' },
+        { key: 'free', name: 'Free', price: '0 €', unit: 'pour toujours', features: ['Jusqu’à 10 membres', '5 Go de stockage', 'Toutes les vues, les documents et les objectifs', 'Vérification en deux étapes', 'Journal d’audit sur 90 jours', '10 000 appels d’API par mois'], cta: 'Rétrograder' },
+        { key: 'team', name: 'Pro', price: '5 €', unit: 'par membre et par mois en annuel (6 € en mensuel)', features: ['Membres illimités, sièges à la demande', '100 Go de stockage', '10 000 exécutions d’automatisations par mois', 'Rôles par espace', 'Vérification en deux étapes imposée', 'Journal d’audit sur 90 jours', '500 000 appels d’API par mois', 'Support par e-mail'], cta: 'Plan actuel' },
+        { key: 'enterprise', name: 'Business', price: 'Sur devis', unit: '', features: ['SSO SAML', '1 To de stockage', 'Journal d’audit sur 2 ans', 'Engagement de disponibilité (SLA)', 'Accompagnement de la migration', 'Support prioritaire'], cta: 'Contacter l’équipe commerciale' },
       ].map((p) => ({
         ...p, current: p.key === 'team',
         cls: p.key === 'team' ? 'border-primary/50 bg-primary/5' : 'border-border bg-card',
@@ -1913,10 +1913,10 @@ class Component extends DCLogic {
       ].map(([no, period, status]) => ({ no, period, status, icon: 'phosphorCheckCircleFill', tone: 'text-jade', dl: 'Télécharger la facture ' + no + ' en PDF', download: () => this.toast(no + '.pdf téléchargé', 'Facture ' + period.charAt(0).toLowerCase() + period.slice(1) + ', ' + status.toLowerCase() + '.') })),
       openPayment: () => this.setState({ openSelect: null, dialog: 'payment' }),
       goPaymentProvider: () => { this.setState({ dialog: null }); this.toast('Redirection vers le prestataire de paiement…', 'La page sécurisée s’ouvre ; vous reviendrez ici une fois le moyen de paiement enregistré.'); },
-      downgradeDesc: 'Le plan Gratuit accepte 5 membres et 2 Go : Atelier Nord en compte ' + seatsUsed + ' et utilise ' + gb(storageUsed) + ' Go. '
-        + (freeBlocked ? 'D’abord, ' + [seatsUsed > 5 ? 'retirez ' + plural(seatsUsed - 5, 'membre', 'membres') : '', storageUsed > 20 ? 'libérez ' + gb(storageUsed - 20) + ' Go' : ''].filter(Boolean).join(' et ') + '.' : 'Le changement prendra effet au renouvellement du 1er mars 2027.'),
+      downgradeDesc: 'Le plan Free accepte 10 membres et 5 Go : Atelier Nord en compte ' + seatsUsed + ' et utilise ' + gb(storageUsed) + ' Go. '
+        + (freeBlocked ? 'D’abord, ' + [seatsUsed > 10 ? 'retirez ' + plural(seatsUsed - 10, 'membre', 'membres') : '', storageUsed > 50 ? 'libérez ' + gb(storageUsed - 50) + ' Go' : ''].filter(Boolean).join(' et ') + '.' : 'Le changement prendra effet au renouvellement du 1er mars 2027.'),
       downgradeBlocked: freeBlocked,
-      confirmDowngrade: () => { this.setState({ dialog: null }); this.toast('Passage au plan Gratuit programmé', 'Il prendra effet au renouvellement du 1er mars 2027.'); },
+      confirmDowngrade: () => { this.setState({ dialog: null }); this.toast('Passage au plan Free programmé', 'Il prendra effet au renouvellement du 1er mars 2027.'); },
 
       goBilling: () => this.setState({ section: 'billing' }),
       stats,
@@ -1942,7 +1942,7 @@ class Component extends DCLogic {
       })),
       exportUsage: () => {
         const rows = [['Rubrique', 'Indicateur', 'Valeur', 'Limite', 'Utilisation ou évolution']];
-        meters.forEach((m) => rows.push(['Limites du plan Équipe', m.csvLabel || m.label, m.csvUsed || String(m.used), String(m.max), m.pctFr]));
+        meters.forEach((m) => rows.push(['Limites du plan Pro', m.csvLabel || m.label, m.csvUsed || String(m.used), String(m.max), m.pctFr]));
         rows.push(['Répartition du stockage', 'Pièces jointes (Go)', gb(st.att), '', '']);
         rows.push(['Répartition du stockage', 'Documents (Go)', gb(st.doc), '', '']);
         rows.push(['Répartition du stockage', 'Exports (Go)', gb(st.exp), '', '']);

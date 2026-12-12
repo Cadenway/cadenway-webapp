@@ -12,7 +12,7 @@ Read [product vocabulary and fixtures](references/product.md) for terms, demo da
 
 | Source | What it settles |
 | --- | --- |
-| [Interactive mockup](https://claude.ai/artifact/KYRM7AnsYLiBLBLKy8i4HE) (19 artboards) | Every screen, state and interaction. When this repository and the mockup disagree on behavior, the mockup wins until a decision says otherwise. |
+| [Interactive mockup](https://claude.ai/artifact/KYRM7AnsYLiBLBLKy8i4HE) (20 artboards) | Every screen, state and interaction. When this repository and the mockup disagree on behavior, the mockup wins until a decision says otherwise. |
 | [Integration guide](https://claude.ai/artifact/CpJHVCiFfF9j3KbHQ2S1Et) | Design tokens, data shapes, component names (`cw-*`), behaviors, Angular 22 mapping, what the mockup only simulates. |
 | [Repositories and packages](https://claude.ai/artifact/BPinmYxoF3mbK8w9BMB43N) | The 18 repositories, their data, APIs, events, deployment (Docker Compose, Traefik, Ansible, Terraform, GitOps agent) and open decisions. |
 | `../cadenway-api-contracts` | The only definition of public routes (OpenAPI) and events (AsyncAPI). |

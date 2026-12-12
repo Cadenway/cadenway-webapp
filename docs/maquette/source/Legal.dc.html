@@ -407,6 +407,7 @@ const BACK = {
   Main: { href: 'Main.dc.html', label: 'Retour à la connexion' },
   Inscription: { href: 'Inscription.dc.html', label: "Retour à l'inscription" },
   Organisations: { href: 'Organisations.dc.html', label: 'Retour aux organisations' },
+  Vitrine: { href: 'Vitrine.dc.html', label: 'Retour au site' },
 };
 const SUBJECTS = {
   login: 'Connexion ou mot de passe',
@@ -516,6 +517,7 @@ class Component extends DCLogic {
           if (SECTIONS.some((d) => d.key === n.section)) next.section = n.section;
           if (BACK[n.from]) next.from = n.from;
           this.setState(next);
+          if (n.contact) this.focusForm();
         }
         window.localStorage.removeItem('cadenway-nav');
       }
