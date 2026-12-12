@@ -20,6 +20,7 @@ configured in `api/client/`. The shell belongs to
 | `@core/routing`   | Route title, focus, reserved first segments, the slug rule and shareable addresses.    |
 | `@core/locale`    | Locale of the build, the switch to another one, its time parts and retry moments.      |
 | `@core/ui-labels` | The English texts of the `@cadenway/ui` bricks.                                        |
+| `@core/desktop`   | The Cadenway Desktop port (`DESKTOP_BRIDGE`), external links and the URL filter.       |
 
 ## Dependencies
 
@@ -71,6 +72,29 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
   cookie of this build only; Auth calls it before a provider sign-in leaves, since the gateway
   returns to `/auth/federated/continue` without a segment, and Account before it opens the window
   of a confirmation at the company SSO, which returns to `/auth/reauthentication/continue`.
+- `@core/desktop` detects the Cadenway Desktop shell once per application, from
+  `window.cadenwayDesktop = { version, capabilities, beginSignIn, takeVerifier, openExternal }`:
+  `version` must match `^\d+\.\d+\.\d+$` and `capabilities` must be an array of strings, or the
+  application runs as a browser. A method counts only when its capability is listed and the
+  property is a function: `beginSignIn()` (`auth.begin-sign-in`) resolves
+  `{ codeChallenge, state }` of a new attempt that replaces any pending one (the shell forgets the
+  earlier verifier and state, so calling it and discarding the answer cancels a sign-in),
+  `takeVerifier()` (`auth.take-verifier`) resolves the PKCE verifier
+  once or null, `openExternal(url)` (`shell.open-external`) opens an address in the person's
+  browser. The functions are read once at startup and called with the shell as `this`; answers are
+  checked (strings only), a throwing `takeVerifier` reads as null, and an unsupported capability
+  rejects. `DESKTOP_BRIDGE` falls back to a browser port: `beginSignIn` rejects, `takeVerifier`
+  resolves null and `openExternal` opens a `noopener,noreferrer` tab. `externalUrlOf` lets only
+  absolute `https:` and `mailto:` addresses without credentials through, at most 8,192 characters
+  before and after normalization, and keeps only the `to`, `cc`, `bcc`, `subject` and `body` fields
+  of a `mailto:` (names in any case; `attach` and any other field are dropped), so `openExternal`
+  never forwards another scheme or field to the shell. `provideDesktopExternalLinks()` (in
+  `app.config.ts`) listens in the capture phase, when the shell offers `shell.open-external`, to
+  main-button `click` and middle-button `auxclick` (a right click keeps the context menu): an HTML
+  or SVG link to another origin, to `mailto:`, or whose target, its own or the document's
+  `<base target>`, is `_blank` in any case opens in the browser through the shell, and its default
+  navigation is cancelled even when its scheme is refused. Nothing depends
+  on `@tauri-apps`; the shell owns its own bridge.
 - Before bootstrap, `main.ts` calls `restoreLegacyLocale`: without a valid `cw_locale` cookie, a
   supported locale the former single build kept in local storage (`cadenway-locale`) is written to
   the cookie, and the key is removed either way. It never navigates: the segment of this load wins,

@@ -98,7 +98,8 @@ feature owns its workflow under `features/` with its own `FEATURE.md`.
   one `<feature>.routes.ts` with one `<FEATURE>_ROUTES` constant; a constant may be mounted twice (the
   404 under the root and under the workspace).
 - Paths are English. Public entries belong to `auth` (`/login`, `/login/code`, `/signup`, `/forgot`,
-  `/reset`, `/invite/:invitationId`, `/organizations`, `/auth/federated/continue`) and to `intake`
+  `/reset`, `/invite/:invitationId`, `/organizations`, `/auth/federated/continue`,
+  `/auth/desktop/sign-in`, `/auth/desktop/approve/continue`, `/auth/desktop/complete`) and to `intake`
   (`/f/:publicKey`). The `workspace` feature owns `/:org` (the organization slug), its session and slug
   guards, the context resolver, and the redirects of slug-less e-mail links (`/home`, `/account`,
   `/account/:section`, `/org/:section`). Every fixed first segment is a reserved organization slug,

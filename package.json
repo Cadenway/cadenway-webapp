@@ -38,7 +38,7 @@
     "@angular/localize": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
-    "@cadenway/api-client": "1.30.0",
+    "@cadenway/api-client": "1.31.0",
     "@cadenway/contracts": "0.72.0",
     "@cadenway/icons": "^0.4.0",
     "@cadenway/tokens": "^0.5.0",

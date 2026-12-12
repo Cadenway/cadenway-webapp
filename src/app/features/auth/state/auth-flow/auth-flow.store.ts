@@ -14,6 +14,7 @@ import { authProblem } from '../../utils/auth-problem/auth-problem.util';
 import { AuthApi } from '../../data-access/services/auth-api/auth-api.service';
 import { OrganizationApi } from '../../data-access/services/organization-api/organization-api.service';
 import type { AuthProblem } from '../../models/auth-problem/auth-problem.interface';
+import type { DesktopRedemption } from '../../models/desktop-handoff/desktop-handoff.interface';
 import type {
   FederatedProvider,
   PasswordResetLink,
@@ -65,6 +66,19 @@ export type SsoResult =
   | { readonly kind: 'redirect'; readonly url: string }
   | { readonly kind: 'no-sso' }
   | { readonly kind: 'failed'; readonly problem: AuthProblem };
+
+/**
+ * Type DesktopCompletion
+ *
+ * @description
+ * Outcome of a desktop handoff redemption: the path to open once the session opened, or how the
+ * redemption failed (`DesktopRedemption`).
+ *
+ * @type {{ readonly kind: 'signed-in'; readonly destination: string } | Exclude<DesktopRedemption, { readonly kind: 'signed-in' }>}
+ */
+export type DesktopCompletion =
+  | { readonly kind: 'signed-in'; readonly destination: string }
+  | Exclude<DesktopRedemption, { readonly kind: 'signed-in' }>;
 
 /**
  * Type ChallengeAnswer
@@ -409,6 +423,19 @@ interface AuthFlowStoreInstance {
   finishFederatedSignIn(): Promise<SessionResult>;
 
   /**
+   * Method redeemDesktopHandoff
+   *
+   * @description
+   * Redeems a desktop handoff code in the desktop window; a session it opens is handled as any
+   * sign-in's (remembered account, `?next=` or the organization's path).
+   *
+   * @param {string} code - The handoff code, never kept.
+   * @param {string} codeVerifier - The verifier the desktop shell handed over, never kept.
+   * @returns {Promise<DesktopCompletion>} The destination, or how the redemption failed.
+   */
+  redeemDesktopHandoff(code: string, codeVerifier: string): Promise<DesktopCompletion>;
+
+  /**
    * Method requestSignInCode
    *
    * @description
@@ -745,6 +772,18 @@ function createAuthFlowStore(): Type<AuthFlowStoreInstance> {
           finishFederatedSignIn(): Promise<SessionResult> {
             finishing ??= settle(() => api.finishFederatedSignIn());
             return finishing;
+          },
+          async redeemDesktopHandoff(
+            code: string,
+            codeVerifier: string,
+          ): Promise<DesktopCompletion> {
+            const redemption: DesktopRedemption = await api.redeemDesktopHandoff(
+              code,
+              codeVerifier,
+            );
+            if (redemption.kind !== 'signed-in') return redemption;
+            const result: SessionResult = await opened(redemption.account);
+            return result.kind === 'signed-in' ? result : { kind: 'failed' };
           },
           requestSignInCode(email: string): Promise<StepResult> {
             patchState(store, { email, prefilled: false });

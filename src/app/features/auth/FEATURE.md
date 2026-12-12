@@ -3,10 +3,11 @@
 ## Purpose
 
 The public entry screens of the mockup (`Main`, `Otp`, `Mfa`, `Inscription`, `MotDePasseOublie`,
-`Reinitialisation`, `Deconnexion` and `Organisations`): sign-in by password, provider, company
-SSO or e-mail code, the two-step challenge, sign-up and its address verification, the forgotten
-and reset password, the signed-out screen with the accounts remembered on the device, and the
-choice or creation of an organization. Auth owns the `AuthLayout` slot contributions it binds
+`Reinitialisation`, `Deconnexion`, `Organisations` and `Bureau`): sign-in by password, provider,
+company SSO or e-mail code, the two-step challenge, sign-up and its address verification, the
+forgotten and reset password, the signed-out screen with the accounts remembered on the device,
+the choice or creation of an organization, and the Cadenway Desktop sign-in through the browser
+(the desktop variant of `/login`, the browser confirmation and the completion in the window). Auth owns the `AuthLayout` slot contributions it binds
 (theme button, creation `Sign out`, legal links). Its ownership ends once a session has an
 organization: `/:org` and everything below it belong to `workspace`.
 
@@ -16,26 +17,51 @@ organization: `/:org` and everything below it belong to `workspace`.
 and bind its slots: `/organizations/new` and every other screen. A path neither branch matches
 falls through to the next application route.
 
-| Path                       | Screen                                                            | Guard                                        |
-| -------------------------- | ----------------------------------------------------------------- | -------------------------------------------- |
-| `/login`                   | Configured providers, company SSO entry, password, e-mail code    |                                              |
-| `/login/sso`               | Work address checked with `discoverSignInMethods`                 |                                              |
-| `/login/code`              | E-mail code sign-in (`Otp`, sign-in usage)                        |                                              |
-| `/login/two-step`          | Two-step challenge: app, security key, backup code                |                                              |
-| `/signup`                  | Account creation                                                  |                                              |
-| `/signup/verify`           | Address verification (`Otp`, verification usage)                  |                                              |
-| `/forgot`                  | Reset link request                                                |                                              |
-| `/reset#token=…`           | New password from the e-mail link                                 |                                              |
-| `/logged-out?reason=`      | `signed-out` (default), `expired` or `all-devices`                |                                              |
-| `/organizations`           | Organizations and received invitations; `?invitation=` stands out | `requireSession`                             |
-| `/organizations/new`       | Organization creation; `?first=true` hides the way back           | `requireSession`, `leaveWhenCreationSettled` |
-| `/invite/link#token=…`     | Join page of a reusable invitation link                           |                                              |
-| `/invite/:invitationId`    | E-mail invitation link; renders nothing                           | `openInvitation`                             |
-| `/auth/federated/continue` | Provider return imposed by the gateway                            |                                              |
+| Path                                      | Screen                                                            | Guard                                        |
+| ----------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------- |
+| `/login`                                  | Desktop variant in a Cadenway Desktop window (see below)          | `matchDesktopSignIn` (`canMatch`)            |
+| `/login`                                  | Configured providers, company SSO entry, password, e-mail code    |                                              |
+| `/login/sso`                              | Work address checked with `discoverSignInMethods`                 | `leaveDesktopWindow`                         |
+| `/login/code`                             | E-mail code sign-in (`Otp`, sign-in usage)                        | `leaveDesktopWindow`                         |
+| `/login/two-step`                         | Two-step challenge: app, security key, backup code                | `leaveDesktopWindow`                         |
+| `/signup`                                 | Account creation                                                  | `leaveDesktopWindow`                         |
+| `/signup/verify`                          | Address verification (`Otp`, verification usage)                  | `leaveDesktopWindow`                         |
+| `/forgot`                                 | Reset link request                                                |                                              |
+| `/reset#token=…`                          | New password from the e-mail link                                 |                                              |
+| `/logged-out?reason=`                     | `signed-out` (default), `expired` or `all-devices`                |                                              |
+| `/organizations`                          | Organizations and received invitations; `?invitation=` stands out | `requireSession`                             |
+| `/organizations/new`                      | Organization creation; `?first=true` hides the way back           | `requireSession`, `leaveWhenCreationSettled` |
+| `/invite/link#token=…`                    | Join page of a reusable invitation link                           |                                              |
+| `/invite/:invitationId`                   | E-mail invitation link; renders nothing                           | `openInvitation`                             |
+| `/auth/federated/continue`                | Provider return imposed by the gateway                            |                                              |
+| `/auth/desktop/sign-in?challenge=&state=` | Browser confirmation of a desktop sign-in                         | `stayInBrowser`, `requireSession`            |
+| `/auth/desktop/approve/continue`          | Company SSO return of that confirmation                           | `stayInBrowser`, `requireSession`            |
+| `/auth/desktop/complete#code=…`           | Completion in the Cadenway Desktop window                         |                                              |
 
 `/login?next=<path>` keeps an application path (checked by `safeReturnUrl`) to open after sign-in.
 `invite/link` is declared before `invite/:invitationId`: an invitation id is a UUID, `link` never is
 (`members.yaml`, "Invitation link").
+
+In a Cadenway Desktop window whose shell offers `auth.begin-sign-in`, `auth.take-verifier` and
+`shell.open-external` (`@core/desktop`; a shell missing one keeps the usual screens),
+`/login` matches `DesktopLoginPage`. It keeps or forgets `?next=` as the regular `/login` does
+(`AuthFlowStore.setReturnUrl`), so the completion opens the protected link and never an older one.
+`Continue in the browser` asks the shell for a challenge and state (`beginSignIn()`), opens
+`/auth/desktop/sign-in?challenge=&state=` in the person's browser (`AppLinkService.absolute`,
+`openExternal`) and shows the confirmation code while it waits (`Reopen the page in the browser`,
+`Cancel`). `Cancel` calls `beginSignIn()` again and discards the answer: a new attempt replaces the
+pending one in the shell, so a browser that finishes the cancelled sign-in late hands over a state
+the shell no longer knows (a refusal is ignored). Account creation opens `/signup` in the browser
+too. The other sign-in and sign-up steps
+need WebAuthn or an identity provider, which the window's webview lacks: `leaveDesktopWindow`
+redirects them to `/login`, and `stayInBrowser` does the same for the browser confirmation pages
+(`/auth/desktop/sign-in`, `/auth/desktop/approve/continue`) in any desktop window, whose
+`DESKTOP_PAGE_EXIT` navigates nowhere, so the window never shows an identity provider nor assigns
+`cadenway://` itself. A browser keeps the usual screens. The browser page compares the
+confirmation code, confirms the person (`DesktopHandoffStore`) and hands a single-use code to the
+window through `cadenway://auth/callback?code=&state=`; the shell then opens
+`/auth/desktop/complete#code=…` in the window, which redeems the code with the verifier the shell
+holds and opens the session as any sign-in does (`AuthFlowStore.redeemDesktopHandoff`).
 
 ## Public entry points
 
@@ -74,7 +100,14 @@ was scheduled, whose session the gateway already ended.
   provider, so the return to `/auth/federated/continue` keeps the locale; `LocaleService.current`,
   the build's locale `signUp` sends as `language`), `@core/ui-labels`
   (`provideCadenwayUiLabels`, on the root route), `@shared/initials` (`initialsOf`, the
-  organization marks of `/organizations` and `/organizations/new`).
+  organization marks of `/organizations` and `/organizations/new`), `@core/routing`
+  (`AppLinkService.absolute`, the browser address the desktop sign-in opens) and `@core/desktop`
+  (`DESKTOP_BRIDGE`: `supports`, `beginSignIn`, `openExternal` and `takeVerifier`, for the desktop
+  variant of `/login`, its guards and `/auth/desktop/complete`).
+- The desktop handoff operations of `AuthService` (api-client 1.31.0): `issueDesktopHandoff`,
+  `approveDesktopHandoff`, `startDesktopHandoffSsoApproval`, `finishDesktopHandoffSsoApproval`
+  and `requestReauthenticationEmailCode` through `DesktopHandoffApi`, and `redeemDesktopHandoff`
+  through `AuthApi`, under the exclusive session lock like every sign-in step.
 
 ## Invariants
 
@@ -86,6 +119,41 @@ was scheduled, whose session the gateway already ended.
   the later emails, until the person changes it in Account › Preferences. No other auth call sends
   it. Rollout: this ships only once the gateway that forwards `language` unchanged
   (Cadenway/cadenway-api-gateway#78) is deployed.
+- Desktop sign-in (`auth.yaml`, "Desktop application sign-in"): the browser page checks the
+  link's challenge (`^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$`) and state
+  (`^[A-Za-z0-9_-]{16,128}$`) and sends nothing for a malformed link or when the person says the
+  confirmation codes differ. The confirmation code is the first 6 characters of the base32
+  (RFC 4648, upper case) of the SHA-256 of the challenge, the value both windows show. `Yes` sends
+  the issue without an approval to read `details.methods` of its `403`, then asks the first known
+  method (password, authenticator code, e-mail code, both codes, or the company SSO); a code that
+  probe would issue is discarded. The security key is not offered: the approval takes no WebAuthn
+  proof (`DesktopHandoffApprovalRequest`), and an unknown method of `details.methods` is ignored.
+  The proof goes to the approval, then the approval id to the issue; the issue is never sent again
+  on its own. An issued value that is not a handoff code (43 base64url characters encoding 32
+  bytes) never reaches a `cadenway://` address: the person confirms again. Only `429` or a `503`
+  that issued nothing (`organization.unavailable`, `upstream.unavailable`, `upstream.unreachable`,
+  `upstream.circuit-open`, `upstream.unauthorized`) shows `Try again`, which reuses the unused
+  approval until its `expiresAt` and asks to confirm again after it;
+  `403 auth.reauthentication-required` and any other outcome ask the person to confirm again. `401`
+  opens `/login?next=` back to the page.
+- The handoff code exists only in the `cadenway://auth/callback` address the page assigns: never in
+  storage, an application URL, a log or the page's state. The approval id stays in page memory.
+  The completion page reads `#code=`, removes the fragment from the address and the history with a
+  replacing navigation before any request (when that navigation does not succeed, it shows the
+  expired state and takes and sends nothing), takes the verifier from the shell (`takeVerifier()`,
+  never stored) and redeems once; only `429 rate-limit.exceeded` (waited out, `Retry-After` up to
+  60 s, three times at most) or one `403 auth.csrf-rejected` sends the same code and verifier
+  again. `422 auth.desktop-handoff-refused`, no shell, no verifier or a malformed code show the
+  expired state; any other outcome, or none, shows the unavailable one. Both offer
+  `Restart sign-in` (`/login`).
+- Before leaving for the company SSO, the browser page keeps
+  `{challenge, state, methods, startedAt}` under `cadenway-desktop-sso-return` in the tab's
+  `sessionStorage` (written and read back; a refused write keeps the page) and remembers the
+  locale; `startedAt` is the `attemptSequence` it sent, `Date.now()` raised above the last one
+  this tab sent. `/auth/desktop/approve/continue` reads the record (absent, malformed or older
+  than 10 minutes reads as expired), clears it before the finish (when the removal fails, nothing is
+  sent and `Try again` reads the record again once storage works), asks the authenticator code
+  first for `sso-and-authenticator-app`, and sends the finish once only.
 - Only a `200` with a session means signed in; a `202` is a two-step challenge. Its token lives in
   the flow store and the tab's `sessionStorage` (read again after a reload), never in a URL.
   Leaving `/login/two-step` without answering drops the challenge; an expired one keeps the
@@ -486,6 +554,11 @@ cancelled.`), the organizations and the deletions are read again. An ambiguous a
 
 ## Known gaps
 
+- The desktop sign-in does not offer the security key in the browser confirmation (see the
+  invariants); a confirmation whose `details.methods` lists no method this version knows shows the
+  unavailable state.
+- `openExternal` accepts `https:` and `mailto:` only, so a local `http://localhost` build cannot
+  open the browser page from a desktop window; local checks of that step need HTTPS.
 - When the creation succeeds but moving the session to the new organization fails, the page opens
   `/organizations`: the person reaches the workspace from the chooser, without
   `?onboarding=start`, so the assistant never opens for that
@@ -496,30 +569,34 @@ cancelled.`), the organizations and the deletions are read again. An ambiguous a
 
 These units have no mockup wording, or adapt it to the contract.
 
-| Unit                                                                                                                                                                                                                                                                                             | Reason                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `auth.login.unverified`, `auth.login.unavailable`, `auth.login.password-required`                                                                                                                                                                                                                | States the mockup does not draw: unverified address, unavailable gateway, empty password.                                                                       |
-| `auth.federated.refused`, `auth.federated.unconfirmed`, `auth.federated.title`, `auth.federated.heading`, `auth.federated.pending`                                                                                                                                                               | The provider return screen is not in the mockup.                                                                                                                |
-| `auth.two-step.code-invalid`, `auth.two-step.key-refused`, `auth.two-step.locked`, `auth.two-step.expired`                                                                                                                                                                                       | `Mfa.dc.html` draws no refused answer.                                                                                                                          |
-| `auth.two-step.key-one`, `auth.two-step.backup-left-one`, `auth.reset.device-one`, `auth.reset.done-closed-one`, `auth.login.invalid-attempt-one`                                                                                                                                                | Singular forms of mockup sentences written for several.                                                                                                         |
-| `auth.signup.name-required`, `auth.signup.password-short`, `auth.signup.password-compromised`, `auth.signup.replaced`                                                                                                                                                                            | Sign-up refusals of the contract the mockup does not draw.                                                                                                      |
-| `auth.forgot.unavailable`, `auth.reset.unavailable`, `auth.reset.loading`                                                                                                                                                                                                                        | Failure and loading states the mockup does not draw.                                                                                                            |
-| `auth.forgot.once`                                                                                                                                                                                                                                                                               | The mockup says the link works from this browser only; the contract lets any browser use it.                                                                    |
-| `auth.reset.devices`, `auth.reset.done-closed`                                                                                                                                                                                                                                                   | The mockup's "except this one" does not apply: the reset runs without a session.                                                                                |
-| `auth.organization-create.slug-invalid`, `auth.organization-create.slug-reserved`, `auth.organization-create.slug-taken`, `auth.organization-create.invites-invalid`, `auth.organization-create.invites-limit`, `auth.organization-create.name-required`                                         | Creation refusals the mockup does not draw.                                                                                                                     |
-| `auth.organization-create.logo-error`                                                                                                                                                                                                                                                            | The contract accepts PNG and SVG only; the mockup also names JPEG.                                                                                              |
-| `auth.organizations.mfa-required`, `auth.organizations.gone`, `auth.organizations.action-failed`, `auth.organizations.sign-out-failed`, `auth.organizations.loading`                                                                                                                             | Chooser failures and loading the mockup does not draw.                                                                                                          |
-| `auth.organizations.invitations-failed`                                                                                                                                                                                                                                                          | Wording of the section error of `Organisation.dc.html`.                                                                                                         |
-| `auth.logged-out.expired-body`, `auth.logged-out.all-body`                                                                                                                                                                                                                                       | The mockup names the organization, its inactivity policy and the session count, which the signed-out screen does not know.                                      |
-| `auth.logged-out.route-title`, `auth.two-step.sign-in-again`                                                                                                                                                                                                                                     | `Signed out` and `Sign in again` reuse mockup words in new places.                                                                                              |
-| `auth.code.help`, `auth.code.help-plain`                                                                                                                                                                                                                                                         | The mockup names the sender `no-reply@cadenway.example`, an address the runtime configuration does not provide.                                                 |
-| `auth.signup-verify.unavailable`                                                                                                                                                                                                                                                                 | A verification failure the mockup does not draw; the sign-in wording does not fit sign-up.                                                                      |
-| `auth.signup.email-invalid`                                                                                                                                                                                                                                                                      | `Inscription.dc.html` draws no invalid address; the sign-in wording names "your account".                                                                       |
-| `auth.sso.email-hint`                                                                                                                                                                                                                                                                            | The mockup lists the recognized domains, which the contract does not expose; email fields propose no example address.                                           |
-| `auth.organizations.transfer*`                                                                                                                                                                                                                                                                   | The mockup has no screen for the proposed owner; the line follows the contract's description of `ReceivedOwnershipTransfer`.                                    |
-| `auth.organizations.deletion-*`, `auth.organizations.deletions-*`                                                                                                                                                                                                                                | The mockup draws no picker state for a scheduled deletion; `Suppression programmée le`, `Annuler la suppression` and the not-found wording follow the contract. |
-| `auth.join-link.*`                                                                                                                                                                                                                                                                               | The mockup draws no join page for an invitation link; `Join <organization>` is the invitation e-mail's button.                                                  |
-| `auth.login.providers-failed`                                                                                                                                                                                                                                                                    | The mockup draws no failed read of the configured providers.                                                                                                    |
-| `auth.two-step.key-recognized-generic`                                                                                                                                                                                                                                                           | The key name is known only when the account has a single key.                                                                                                   |
-| `auth.organization-create.clock-wrong`, `auth.organization-create.creation-limit`, `auth.organization-create.retrying`, `auth.organization-create.sign-in-again-text`, `auth.organization-create.sign-in-again`, `auth.organization-create.held`, `auth.organization-create.storage-unavailable` | States of the keyed creation (contracts 0.68.0) the mockup does not draw.                                                                                       |
-| `auth.organizations.creation-may-exist`, `auth.organizations.creation-unknown`, `auth.organizations.creation-duplicate`, `auth.organization-create.unresolved`, `auth.organization-create.unresolved-check`                                                                                      | A creation whose outcome stays unknown, or that may have a duplicate; the mockup does not draw it.                                                              |
+| Unit                                                                                                                                                                                                                                                                                                                        | Reason                                                                                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.login.unverified`, `auth.login.unavailable`, `auth.login.password-required`                                                                                                                                                                                                                                           | States the mockup does not draw: unverified address, unavailable gateway, empty password.                                                                       |
+| `auth.federated.refused`, `auth.federated.unconfirmed`, `auth.federated.title`, `auth.federated.heading`, `auth.federated.pending`                                                                                                                                                                                          | The provider return screen is not in the mockup.                                                                                                                |
+| `auth.two-step.code-invalid`, `auth.two-step.key-refused`, `auth.two-step.locked`, `auth.two-step.expired`                                                                                                                                                                                                                  | `Mfa.dc.html` draws no refused answer.                                                                                                                          |
+| `auth.two-step.key-one`, `auth.two-step.backup-left-one`, `auth.reset.device-one`, `auth.reset.done-closed-one`, `auth.login.invalid-attempt-one`                                                                                                                                                                           | Singular forms of mockup sentences written for several.                                                                                                         |
+| `auth.signup.name-required`, `auth.signup.password-short`, `auth.signup.password-compromised`, `auth.signup.replaced`                                                                                                                                                                                                       | Sign-up refusals of the contract the mockup does not draw.                                                                                                      |
+| `auth.forgot.unavailable`, `auth.reset.unavailable`, `auth.reset.loading`                                                                                                                                                                                                                                                   | Failure and loading states the mockup does not draw.                                                                                                            |
+| `auth.forgot.once`                                                                                                                                                                                                                                                                                                          | The mockup says the link works from this browser only; the contract lets any browser use it.                                                                    |
+| `auth.reset.devices`, `auth.reset.done-closed`                                                                                                                                                                                                                                                                              | The mockup's "except this one" does not apply: the reset runs without a session.                                                                                |
+| `auth.organization-create.slug-invalid`, `auth.organization-create.slug-reserved`, `auth.organization-create.slug-taken`, `auth.organization-create.invites-invalid`, `auth.organization-create.invites-limit`, `auth.organization-create.name-required`                                                                    | Creation refusals the mockup does not draw.                                                                                                                     |
+| `auth.organization-create.logo-error`                                                                                                                                                                                                                                                                                       | The contract accepts PNG and SVG only; the mockup also names JPEG.                                                                                              |
+| `auth.organizations.mfa-required`, `auth.organizations.gone`, `auth.organizations.action-failed`, `auth.organizations.sign-out-failed`, `auth.organizations.loading`                                                                                                                                                        | Chooser failures and loading the mockup does not draw.                                                                                                          |
+| `auth.organizations.invitations-failed`                                                                                                                                                                                                                                                                                     | Wording of the section error of `Organisation.dc.html`.                                                                                                         |
+| `auth.logged-out.expired-body`, `auth.logged-out.all-body`                                                                                                                                                                                                                                                                  | The mockup names the organization, its inactivity policy and the session count, which the signed-out screen does not know.                                      |
+| `auth.logged-out.route-title`, `auth.two-step.sign-in-again`                                                                                                                                                                                                                                                                | `Signed out` and `Sign in again` reuse mockup words in new places.                                                                                              |
+| `auth.code.help`, `auth.code.help-plain`                                                                                                                                                                                                                                                                                    | The mockup names the sender `no-reply@cadenway.example`, an address the runtime configuration does not provide.                                                 |
+| `auth.signup-verify.unavailable`                                                                                                                                                                                                                                                                                            | A verification failure the mockup does not draw; the sign-in wording does not fit sign-up.                                                                      |
+| `auth.signup.email-invalid`                                                                                                                                                                                                                                                                                                 | `Inscription.dc.html` draws no invalid address; the sign-in wording names "your account".                                                                       |
+| `auth.sso.email-hint`                                                                                                                                                                                                                                                                                                       | The mockup lists the recognized domains, which the contract does not expose; email fields propose no example address.                                           |
+| `auth.organizations.transfer*`                                                                                                                                                                                                                                                                                              | The mockup has no screen for the proposed owner; the line follows the contract's description of `ReceivedOwnershipTransfer`.                                    |
+| `auth.organizations.deletion-*`, `auth.organizations.deletions-*`                                                                                                                                                                                                                                                           | The mockup draws no picker state for a scheduled deletion; `Suppression programmée le`, `Annuler la suppression` and the not-found wording follow the contract. |
+| `auth.join-link.*`                                                                                                                                                                                                                                                                                                          | The mockup draws no join page for an invitation link; `Join <organization>` is the invitation e-mail's button.                                                  |
+| `auth.login.providers-failed`                                                                                                                                                                                                                                                                                               | The mockup draws no failed read of the configured providers.                                                                                                    |
+| `auth.two-step.key-recognized-generic`                                                                                                                                                                                                                                                                                      | The key name is known only when the account has a single key.                                                                                                   |
+| `auth.organization-create.clock-wrong`, `auth.organization-create.creation-limit`, `auth.organization-create.retrying`, `auth.organization-create.sign-in-again-text`, `auth.organization-create.sign-in-again`, `auth.organization-create.held`, `auth.organization-create.storage-unavailable`                            | States of the keyed creation (contracts 0.68.0) the mockup does not draw.                                                                                       |
+| `auth.organizations.creation-may-exist`, `auth.organizations.creation-unknown`, `auth.organizations.creation-duplicate`, `auth.organization-create.unresolved`, `auth.organization-create.unresolved-check`                                                                                                                 | A creation whose outcome stays unknown, or that may have a duplicate; the mockup does not draw it.                                                              |
+| `auth.desktop.title`, `auth.desktop.sign-in.invalid*`, `auth.desktop.sign-in.checking`, `auth.desktop.sign-in.unavailable*`, `auth.desktop.sign-in.retry`, `auth.desktop.approve.*`                                                                                                                                         | States of the desktop sign-in the `Bureau` mockup does not draw: malformed link, methods being read, nothing issued, SSO return.                                |
+| `auth.desktop.sign-in.code-description`, `auth.desktop.sign-in.email-description`, `auth.desktop.sign-in.sso-description`, `auth.desktop.sign-in.sso-two-step-description`, `auth.desktop.sign-in.email-*`, `auth.desktop.sign-in.app-code`, `auth.desktop.sign-in.code-required`, `auth.desktop.sign-in.password-required` | The mockup draws the password confirmation only; the other methods follow its wording and the re-authentication dialog's.                                       |
+| `auth.desktop.failure.*`                                                                                                                                                                                                                                                                                                    | Refusals of the approval, the issue and the company SSO the mockup does not draw; they follow the re-authentication dialog.                                     |
+| `auth.desktop.login.start-failed`, `auth.desktop.login.browser-failed`                                                                                                                                                                                                                                                      | A shell that cannot start the sign-in or open the browser; the mockup does not draw it.                                                                         |

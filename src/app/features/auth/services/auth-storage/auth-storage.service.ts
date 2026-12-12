@@ -56,6 +56,17 @@ const RETURN_KEY: string = 'cadenway-sign-in-return';
 const LINK_TOKEN_KEY: string = 'cadenway-invitation-link-token';
 
 /**
+ * Constant DESKTOP_SSO_RETURN_KEY
+ *
+ * @description
+ * `sessionStorage` key of what the desktop sign-in page keeps while the person confirms at the
+ * company SSO: the challenge, state, methods and start, never a handoff code or an approval id.
+ *
+ * @type {string}
+ */
+const DESKTOP_SSO_RETURN_KEY: string = 'cadenway-desktop-sso-return';
+
+/**
  * Constant CREATED_ORGANIZATION_KEY
  *
  * @description
@@ -243,6 +254,33 @@ export class AuthStorageService {
    */
   public keepInvitationLinkToken(token: string | null): void {
     this.set(LINK_TOKEN_KEY, token);
+  }
+
+  /**
+   * Method desktopSsoReturn
+   *
+   * @description
+   * The record the desktop sign-in page kept before it left for the company SSO
+   * (`ssoReturnRecord`), read by the continuation page.
+   *
+   * @returns {string | null} The record, or null.
+   */
+  public desktopSsoReturn(): string | null {
+    return this.get(DESKTOP_SSO_RETURN_KEY);
+  }
+
+  /**
+   * Method keepDesktopSsoReturn
+   *
+   * @description
+   * Keeps or clears that record, and reads it back.
+   *
+   * @param {string | null} record - The record, or null to clear it.
+   * @returns {boolean} Whether the tab now holds exactly that record (or none, when cleared).
+   */
+  public keepDesktopSsoReturn(record: string | null): boolean {
+    this.set(DESKTOP_SSO_RETURN_KEY, record);
+    return this.get(DESKTOP_SSO_RETURN_KEY) === record;
   }
 
   /**

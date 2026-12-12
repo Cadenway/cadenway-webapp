@@ -1,0 +1,155 @@
+<div class="flex w-full max-w-[400px] flex-col gap-5">
+  <cw-card class="gap-6 p-6 sm:p-8">
+    @switch (handoff.step()) {
+      @case ('expired') {
+        <div class="flex flex-col items-center gap-3 text-center">
+          <span class="flex size-12 items-center justify-center rounded-full bg-muted">
+            <ng-icon
+              name="phosphorClockCountdownBold"
+              size="1.5rem"
+              class="text-muted-foreground"
+              aria-hidden="true"
+            />
+          </span>
+          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.approve.expired">
+            This confirmation has expired
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.approve.expired-text">
+            Start the sign-in again from Cadenway Desktop.
+          </p>
+        </div>
+      }
+      @case ('sso-code') {
+        <div class="flex flex-col gap-1">
+          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.sign-in.identity">
+            Confirm your identity
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.approve.code-description">
+            Your company SSO confirmed you. Enter the 6-digit code from your authenticator app to
+            open Cadenway Desktop.
+          </p>
+        </div>
+        <form class="flex flex-col gap-4" novalidate (submit)="sendCode($event)">
+          <div class="flex flex-col gap-2">
+            <label
+              for="desktop-sso-code"
+              class="text-sm leading-none font-medium"
+              i18n="@@auth.desktop.sign-in.app-code"
+              >Authentication code</label
+            >
+            <cw-input-otp
+              fullWidth
+              [id]="'desktop-sso-code'"
+              ariaLabel="Authentication code"
+              i18n-ariaLabel="@@auth.desktop.sign-in.app-code"
+              [formField]="codeForm.code"
+            >
+              <cw-input-otp-group>
+                <cw-input-otp-slot [index]="0" />
+                <cw-input-otp-slot [index]="1" />
+                <cw-input-otp-slot [index]="2" />
+              </cw-input-otp-group>
+              <cw-input-otp-separator />
+              <cw-input-otp-group>
+                <cw-input-otp-slot [index]="3" />
+                <cw-input-otp-slot [index]="4" />
+                <cw-input-otp-slot [index]="5" />
+              </cw-input-otp-group>
+            </cw-input-otp>
+          </div>
+          <button
+            cwButton
+            type="submit"
+            class="w-full"
+            [disabled]="handoff.pending()"
+            [loading]="handoff.pending()"
+            i18n="@@auth.desktop.sign-in.confirm"
+          >
+            Confirm and open Cadenway Desktop
+          </button>
+        </form>
+      }
+      @case ('done') {
+        <div class="flex flex-col items-center gap-3 text-center" role="status">
+          <ng-icon
+            name="phosphorCheckCircleBold"
+            size="2.5rem"
+            class="text-jade"
+            aria-hidden="true"
+          />
+          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.sign-in.done">
+            Cadenway Desktop is connected
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.sign-in.done-text">
+            Go back to the application: your session opens there. You can close this tab; your
+            session in this browser stays open.
+          </p>
+        </div>
+      }
+      @case ('unavailable') {
+        <div class="flex flex-col gap-1">
+          <h1
+            class="text-2xl font-semibold tracking-tight"
+            i18n="@@auth.desktop.sign-in.unavailable"
+          >
+            Cadenway Desktop cannot be opened right now
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.sign-in.unavailable-text">
+            Cadenway is temporarily unavailable. Try again in a few moments.
+          </p>
+        </div>
+        <button
+          cwButton
+          type="button"
+          class="w-full"
+          [disabled]="handoff.pending()"
+          [loading]="handoff.pending()"
+          (click)="retry()"
+        >
+          <ng-icon name="phosphorArrowClockwiseBold" aria-hidden="true" />
+          <span i18n="@@auth.desktop.sign-in.retry">Try again</span>
+        </button>
+      }
+      @case ('sso-refused') {
+        <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.sign-in.identity">
+          Confirm your identity
+        </h1>
+        @if (message(); as alert) {
+          <cw-alert variant="destructive" role="alert">
+            <cw-alert-description>{{ alert }}</cw-alert-description>
+          </cw-alert>
+        }
+        @if (handoff.failure() === 'storage-unavailable') {
+          <button
+            cwButton
+            type="button"
+            class="w-full"
+            [disabled]="handoff.pending()"
+            (click)="resume()"
+          >
+            <ng-icon name="phosphorArrowClockwiseBold" aria-hidden="true" />
+            <span i18n="@@auth.desktop.sign-in.retry">Try again</span>
+          </button>
+        } @else if (restart(); as restartUrl) {
+          <a
+            cwButton
+            class="w-full"
+            [routerLink]="restartUrl"
+            [replaceUrl]="true"
+            i18n="@@auth.desktop.approve.confirm-again"
+            >Confirm again</a
+          >
+        }
+      }
+      @default {
+        <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.sign-in.identity">
+          Confirm your identity
+        </h1>
+        <p role="status" class="flex items-center gap-2 text-sm text-muted-foreground">
+          <svg cwSpinner class="size-4" aria-hidden="true"></svg>
+          <span i18n="@@auth.desktop.approve.pending">Opening Cadenway Desktop…</span>
+        </p>
+      }
+    }
+  </cw-card>
+</div>

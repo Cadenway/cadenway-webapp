@@ -7,6 +7,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import type { DesktopRedemption } from '../../../models/desktop-handoff/desktop-handoff.interface';
 import type { SignInOutcome } from '../../../models/session/session.interface';
 import { SecurityKeyService } from '../../../services/security-key/security-key.service';
 import { WriteOutcomeUnknownError } from '../../../services/session-lock/write-outcome-unknown.error';
@@ -267,6 +268,42 @@ describe('AuthApi', () => {
     expect(request.request.body).toEqual({});
     request.flush(signedIn);
     await expect(result).resolves.toMatchObject({ kind: 'signed-in' });
+  });
+
+  it('redeems a desktop handoff code under the session lock and reads how it failed', async () => {
+    const api: AuthApi = TestBed.inject(AuthApi);
+    const verifier: string = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
+    const code: string = 'SPLxlOBeZQQYbYS6WxSbIA7xTd2RPa8mW0bCoQ-VbA0';
+
+    const opened: Promise<DesktopRedemption> = api.redeemDesktopHandoff(code, verifier);
+    await readBefore();
+    const request: TestRequest = http().expectOne('/v1/auth/desktop/handoffs/redemption');
+    expect(request.request.body).toEqual({ code, codeVerifier: verifier });
+    request.flush(signedIn);
+    await expect(opened).resolves.toMatchObject({
+      kind: 'signed-in',
+      account: { email: 'camille.martin@ateliernord.fr' },
+    });
+
+    const refused: Promise<DesktopRedemption> = api.redeemDesktopHandoff(code, verifier);
+    await readBefore();
+    http()
+      .expectOne('/v1/auth/desktop/handoffs/redemption')
+      .flush(
+        { code: 'auth.desktop-handoff-refused' },
+        { status: 422, statusText: 'Unprocessable Entity' },
+      );
+    await expect(refused).resolves.toEqual({ kind: 'refused' });
+
+    const limited: Promise<DesktopRedemption> = api.redeemDesktopHandoff(code, verifier);
+    await readBefore();
+    http()
+      .expectOne('/v1/auth/desktop/handoffs/redemption')
+      .flush(
+        { code: 'rate-limit.exceeded' },
+        { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '3' } },
+      );
+    await expect(limited).resolves.toEqual({ kind: 'rate-limited', retryAfterMs: 3_000 });
   });
 
   it('refuses a provider destination that is not HTTPS', async () => {

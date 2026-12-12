@@ -1,0 +1,73 @@
+<div class="flex w-full max-w-[400px] flex-col gap-5">
+  <cw-card class="gap-6 p-6 sm:p-8">
+    @switch (state()) {
+      @case ('expired') {
+        <div class="flex flex-col items-center gap-3 text-center">
+          <span class="flex size-12 items-center justify-center rounded-full bg-muted">
+            <ng-icon
+              name="phosphorClockCountdownBold"
+              size="1.5rem"
+              class="text-muted-foreground"
+              aria-hidden="true"
+            />
+          </span>
+          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.complete.expired">
+            The sign-in link has expired
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.complete.expired-text">
+            It is only valid for 2 minutes and can only be used once. Start the sign-in again from
+            the application.
+          </p>
+        </div>
+        <a
+          cwButton
+          class="w-full"
+          routerLink="/login"
+          [replaceUrl]="true"
+          i18n="@@auth.desktop.complete.restart"
+          >Restart sign-in</a
+        >
+      }
+      @case ('unavailable') {
+        <div class="flex flex-col items-center gap-3 text-center">
+          <span class="flex size-12 items-center justify-center rounded-full bg-grenat-soft">
+            <ng-icon
+              name="phosphorWarningCircleBold"
+              size="1.5rem"
+              class="text-grenat-text"
+              aria-hidden="true"
+            />
+          </span>
+          <h1
+            class="text-2xl font-semibold tracking-tight"
+            i18n="@@auth.desktop.complete.unavailable"
+          >
+            Sign-in is not possible right now
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.complete.unavailable-text">
+            Cadenway is temporarily unavailable. Start the sign-in again in a few moments.
+          </p>
+        </div>
+        <a
+          cwButton
+          class="w-full"
+          routerLink="/login"
+          [replaceUrl]="true"
+          i18n="@@auth.desktop.complete.restart"
+          >Restart sign-in</a
+        >
+      }
+      @default {
+        <div class="flex flex-col items-center gap-3 text-center" role="status">
+          <svg cwSpinner size="page" class="text-foreground" aria-hidden="true"></svg>
+          <h1 class="text-2xl font-semibold tracking-tight" i18n="@@auth.desktop.complete.progress">
+            Opening your session
+          </h1>
+          <p class="text-sm text-muted-foreground" i18n="@@auth.desktop.complete.progress-text">
+            Cadenway Desktop is signing in with the account confirmed in your browser.
+          </p>
+        </div>
+      }
+    }
+  </cw-card>
+</div>

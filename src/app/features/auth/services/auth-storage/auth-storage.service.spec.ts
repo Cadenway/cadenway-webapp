@@ -85,6 +85,19 @@ describe('AuthStorageService', () => {
     expect(storage.returnUrl()).toBeNull();
   });
 
+  it('keeps the desktop SSO record in this tab, reads it back and reports a refused write', () => {
+    const storage: AuthStorageService = TestBed.inject(AuthStorageService);
+
+    expect(storage.keepDesktopSsoReturn('{"challenge":"c"}')).toBe(true);
+    expect(storage.desktopSsoReturn()).toBe('{"challenge":"c"}');
+    expect(sessionStorage.getItem('cadenway-desktop-sso-return')).toBe('{"challenge":"c"}');
+    expect(storage.keepDesktopSsoReturn(null)).toBe(true);
+    expect(storage.desktopSsoReturn()).toBeNull();
+
+    refuse('cadenway-desktop-sso-return');
+    expect(storage.keepDesktopSsoReturn('{"challenge":"c"}')).toBe(false);
+  });
+
   it('keeps the lost logo records of the five most recent other accounts, and drops unreadable ones', () => {
     const storage: AuthStorageService = TestBed.inject(AuthStorageService);
     for (let index: number = 1; index <= 6; index += 1) {
