@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/Cadenway/cadenway-webapp/compare/v0.3.0...v0.4.0) (2026-12-12)
+
+
+### Features
+
+* **auth:** sign in to the desktop app through the browser ([#233](https://github.com/Cadenway/cadenway-webapp/issues/233)) ([1a483bb](https://github.com/Cadenway/cadenway-webapp/commit/1a483bba8126bcbf390be8e52e21d8ff24c91619))
+
 ## [0.3.0](https://github.com/Cadenway/cadenway-webapp/compare/v0.2.0...v0.3.0) (2026-12-10)
 
 
