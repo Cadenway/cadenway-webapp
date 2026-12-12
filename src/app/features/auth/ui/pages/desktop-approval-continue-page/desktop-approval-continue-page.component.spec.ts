@@ -4,6 +4,8 @@ import { provideRouter } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
 import { afterEach, describe, expect, it, type Mock, type MockInstance, vi } from 'vitest';
 
+import { RuntimeConfigStore } from '@core/config';
+
 import { DesktopHandoffApi } from '../../../data-access/services/desktop-handoff-api/desktop-handoff-api.service';
 import { DESKTOP_PAGE_EXIT } from '../../../state/desktop-handoff/desktop-page-exit.token';
 import { ssoReturnRecord } from '../../../utils/desktop-handoff/desktop-handoff.util';
@@ -123,6 +125,10 @@ async function render(api: Record<string, Mock>): Promise<Rendered> {
   TestBed.configureTestingModule({
     imports: [DesktopApprovalContinuePage],
     providers: [
+      {
+        provide: RuntimeConfigStore,
+        useValue: { config: () => ({ apiUrl: 'https://api.cadenway.test' }) },
+      },
       provideHttpClient(),
       provideRouter([]),
       provideCadenwayIcons(),

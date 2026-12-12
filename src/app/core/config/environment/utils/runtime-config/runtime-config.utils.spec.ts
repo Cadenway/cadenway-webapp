@@ -46,6 +46,20 @@ describe('parseRuntimeConfig', () => {
     }
   });
 
+  it('keeps an optional desktop scheme of the allowlist and refuses any other value', () => {
+    for (const desktopScheme of ['cadenway', 'cadenway-staging', 'cadenway-dev'] as const) {
+      expect(parseRuntimeConfig({ apiUrl: localConfig.apiUrl, desktopScheme })).toEqual({
+        apiUrl: localConfig.apiUrl,
+        desktopScheme,
+      });
+    }
+    for (const desktopScheme of ['', 'cadenway-prod', 'Cadenway', 'https', 'cadenway:', null, 4]) {
+      expect(() => parseRuntimeConfig({ apiUrl: localConfig.apiUrl, desktopScheme })).toThrow(
+        TypeError,
+      );
+    }
+  });
+
   it('keeps an optional status page address and refuses one that is not an HTTP URL', () => {
     expect(
       parseRuntimeConfig({

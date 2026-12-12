@@ -62,7 +62,7 @@ async function stubGateway(
 
   await page.route('**/config.json', async (route: Route) => {
     const origin = new URL(route.request().url()).origin;
-    await route.fulfill({ json: { apiUrl: origin } });
+    await route.fulfill({ json: { apiUrl: origin, desktopScheme: 'cadenway-staging' } });
   });
 
   await page.route('**/v1/**', async (route: Route) => {
@@ -162,12 +162,12 @@ test('the browser confirms a desktop sign-in and hands the code to the desktop w
   await expect(page.getByRole('heading', { name: 'Confirm your identity' })).toBeVisible();
   await page.getByLabel('Password', { exact: true }).fill(password);
   const callback = page.waitForRequest((request: Request) =>
-    request.url().startsWith('cadenway://'),
+    request.url().startsWith('cadenway-staging://'),
   );
   await page.getByRole('button', { name: 'Confirm and open Cadenway Desktop' }).click();
 
   expect((await callback).url()).toBe(
-    `cadenway://auth/callback?code=${handoffCode}&state=${state}`,
+    `cadenway-staging://auth/callback?code=${handoffCode}&state=${state}`,
   );
   expect(gateway.bodies.get('POST /v1/auth/desktop/handoffs/approvals')).toEqual([
     { codeChallenge: challenge, codeChallengeMethod: 'S256', password },
@@ -221,4 +221,14 @@ test('a refused code shows the expired link with a way to restart', async ({ pag
   await expect(page.getByRole('link', { name: 'Restart sign-in' })).toBeVisible();
   expect(page.url()).not.toContain(handoffCode);
   expect(gateway.bodies.get('POST /v1/auth/desktop/handoffs/redemption')).toHaveLength(1);
+});
+
+// Only the image's nginx sends the header of the desktop sign-in pages.
+test('the desktop sign-in page never sends a referrer', async ({ page }) => {
+  test.skip(process.env['E2E_BASE_URL'] === undefined, 'needs the nginx headers of the image');
+  const response = await page.request.get('auth/desktop/sign-in?challenge=c&state=s');
+
+  expect(response.ok()).toBe(true);
+  expect(response.headers()['referrer-policy']).toBe('no-referrer');
+  expect(await response.text()).toContain('<cw-root');
 });

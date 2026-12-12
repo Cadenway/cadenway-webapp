@@ -62,8 +62,14 @@ describe('desktop handoff utilities', () => {
   });
 
   it('builds the desktop callback and the sign-in page with encoded values', () => {
-    expect(desktopCallbackUrl('a+b/c', 'd e')).toBe(
+    expect(desktopCallbackUrl('cadenway', 'a+b/c', 'd e')).toBe(
       'cadenway://auth/callback?code=a%2Bb%2Fc&state=d%20e',
+    );
+    expect(desktopCallbackUrl('cadenway-staging', CHALLENGE, STATE)).toBe(
+      `cadenway-staging://auth/callback?code=${CHALLENGE}&state=${STATE}`,
+    );
+    expect(desktopCallbackUrl('cadenway-dev', CHALLENGE, STATE)).toBe(
+      `cadenway-dev://auth/callback?code=${CHALLENGE}&state=${STATE}`,
     );
     expect(desktopSignInPath(CHALLENGE, STATE)).toBe(
       `/auth/desktop/sign-in?challenge=${CHALLENGE}&state=${STATE}`,

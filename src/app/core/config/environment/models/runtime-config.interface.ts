@@ -1,8 +1,11 @@
+import type { DesktopScheme } from './desktop-scheme.type';
+
 /**
  * Interface RuntimeConfig
  *
  * @description
- * REST gateway address, with the optional Realtime gateway and public site addresses.
+ * REST gateway address, with the optional Realtime gateway and public site addresses and the
+ * scheme of the paired desktop build.
  */
 export interface RuntimeConfig {
   // #region Properties
@@ -51,5 +54,17 @@ export interface RuntimeConfig {
    * @readonly
    */
   readonly statusUrl?: string;
+
+  /**
+   * Property desktopScheme
+   *
+   * @description
+   * The scheme of the desktop build paired with this environment (`cadenway-staging` in staging,
+   * `cadenway-dev` with the local stack), when it is not the production `cadenway`.
+   *
+   * @type {DesktopScheme | undefined}
+   * @readonly
+   */
+  readonly desktopScheme?: DesktopScheme;
   // #endregion
 }

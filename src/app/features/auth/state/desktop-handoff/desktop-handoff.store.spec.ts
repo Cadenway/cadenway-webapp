@@ -11,6 +11,8 @@ import {
   vi,
 } from 'vitest';
 
+import { RuntimeConfigStore } from '@core/config';
+
 import { DesktopHandoffApi } from '../../data-access/services/desktop-handoff-api/desktop-handoff-api.service';
 import { ssoReturnRecord } from '../../utils/desktop-handoff/desktop-handoff.util';
 import { type DesktopHandoffExit, DesktopHandoffStore } from './desktop-handoff.store';
@@ -105,6 +107,10 @@ describe('DesktopHandoffStore', () => {
     );
     TestBed.configureTestingModule({
       providers: [
+        {
+          provide: RuntimeConfigStore,
+          useValue: { config: () => ({ apiUrl: 'https://api.cadenway.test' }) },
+        },
         provideHttpClient(),
         DesktopHandoffStore,
         {
@@ -195,6 +201,22 @@ describe('DesktopHandoffStore', () => {
     expect(JSON.stringify(sessionStorage)).not.toContain(HANDOFF_CODE);
     expect(JSON.stringify(sessionStorage)).not.toContain('approval-1');
     expect(JSON.stringify(localStorage)).not.toContain(HANDOFF_CODE);
+  });
+
+  it('hands the code to the desktop build of this environment', async () => {
+    TestBed.overrideProvider(RuntimeConfigStore, {
+      useValue: {
+        config: () => ({ apiUrl: 'https://api.cadenway.test', desktopScheme: 'cadenway-staging' }),
+      },
+    });
+    const store: DesktopHandoffStore = await opened();
+    approve.mockResolvedValueOnce(approval('approval-1'));
+    issue.mockResolvedValueOnce(HANDOFF_CODE);
+
+    await expect(store.approve({ password: 'secret' })).resolves.toEqual({
+      kind: 'callback',
+      url: `cadenway-staging://auth/callback?code=${HANDOFF_CODE}&state=${STATE}`,
+    });
   });
 
   it('shows a refused proof with the attempts left and issues nothing', async () => {

@@ -1,3 +1,5 @@
+import type { DesktopScheme } from '@core/config';
+
 import type {
   DesktopApprovalMethod,
   DesktopSsoReturn,
@@ -180,15 +182,18 @@ export async function confirmationCodeOf(
  * Function desktopCallbackUrl
  *
  * @description
- * The `cadenway://auth/callback` address that hands a code to the desktop window, the only
- * address that ever carries a handoff code.
+ * The `<scheme>://auth/callback` address that hands a code to the desktop window, the only
+ * address that ever carries a handoff code. The scheme is the desktop build paired with this
+ * environment (`desktopScheme` of `config.json`), so a staging page never wakes the production
+ * application.
  *
+ * @param {DesktopScheme} scheme - The scheme of the desktop build.
  * @param {string} code - The handoff code.
  * @param {string} state - The state the desktop window gave.
  * @returns {string} The address, both values encoded.
  */
-export function desktopCallbackUrl(code: string, state: string): string {
-  return `cadenway://auth/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+export function desktopCallbackUrl(scheme: DesktopScheme, code: string, state: string): string {
+  return `${scheme}://auth/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
 }
 
 /**

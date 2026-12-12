@@ -59,7 +59,9 @@ redirects them to `/login`, and `stayInBrowser` does the same for the browser co
 `DESKTOP_PAGE_EXIT` navigates nowhere, so the window never shows an identity provider nor assigns
 `cadenway://` itself. A browser keeps the usual screens. The browser page compares the
 confirmation code, confirms the person (`DesktopHandoffStore`) and hands a single-use code to the
-window through `cadenway://auth/callback?code=&state=`; the shell then opens
+window through `<scheme>://auth/callback?code=&state=`, where `<scheme>` is the desktop build
+paired with the environment (`desktopScheme` of `config.json`: `cadenway` when absent,
+`cadenway-staging` in staging, `cadenway-dev` with the local stack); the shell then opens
 `/auth/desktop/complete#code=…` in the window, which redeems the code with the verifier the shell
 holds and opens the session as any sign-in does (`AuthFlowStore.redeemDesktopHandoff`).
 
@@ -136,7 +138,10 @@ was scheduled, whose session the gateway already ended.
   approval until its `expiresAt` and asks to confirm again after it;
   `403 auth.reauthentication-required` and any other outcome ask the person to confirm again. `401`
   opens `/login?next=` back to the page.
-- The handoff code exists only in the `cadenway://auth/callback` address the page assigns: never in
+- The `/auth/desktop/` pages carry the challenge and state of a pending sign-in in their address:
+  the image serves them with `Referrer-Policy: no-referrer` (`deploy/nginx.conf`), and they load
+  no third-party script.
+- The handoff code exists only in the `<scheme>://auth/callback` address the page assigns: never in
   storage, an application URL, a log or the page's state. The approval id stays in page memory.
   The completion page reads `#code=`, removes the fragment from the address and the history with a
   replacing navigation before any request (when that navigation does not succeed, it shows the
