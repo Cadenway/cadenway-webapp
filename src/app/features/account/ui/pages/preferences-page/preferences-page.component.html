@@ -248,6 +248,20 @@
         </div>
       </cw-card>
     }
+    @if (desktopSettings.readable()) {
+      <cw-desktop-app-card
+        [preferences]="desktopSettings.preferences()"
+        [loading]="desktopSettings.loading()"
+        [failed]="desktopSettings.failed()"
+        [writable]="desktopSettings.writable()"
+        [version]="desktop.version"
+        [checkable]="desktop.supports('update.check')"
+        [update]="desktopUpdate()"
+        (changed)="changeDesktopSetting($event)"
+        (retried)="desktopSettings.load()"
+        (checked)="checkDesktopUpdates()"
+      />
+    }
   } @else {
     <div
       class="flex flex-col gap-6"

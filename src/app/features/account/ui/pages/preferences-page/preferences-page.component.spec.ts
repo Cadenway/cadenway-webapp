@@ -7,6 +7,12 @@ import { provideCadenwayIcons } from '@cadenway/icons';
 import { CwToastService } from '@cadenway/ui/components/toast';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import {
+  DESKTOP_BRIDGE,
+  type DesktopBridge,
+  type DesktopCapability,
+  DesktopPreferencesStore,
+} from '@core/desktop';
 import { type AppLocale, LocaleService } from '@core/locale';
 import { type ResolvedTheme, type ThemePreference, ThemeService } from '@core/theme';
 import {
@@ -655,5 +661,121 @@ describe('PreferencesPage', () => {
 
     await expect.poll(() => locale.use.mock.calls).toEqual([['en']]);
     await expect.poll(() => note()).toBeNull();
+  });
+
+  describe('Desktop app', () => {
+    let change: Mock;
+    let checkForUpdates: Mock;
+    let desktopLoad: Mock;
+
+    /**
+     * Function asDesktopWindow
+     *
+     * @description
+     * Opens the section in a faked desktop window whose shell offers its settings.
+     *
+     * @returns {Promise<RouterTestingHarness>} The harness.
+     */
+    async function asDesktopWindow(): Promise<RouterTestingHarness> {
+      change = vi.fn(() => Promise.resolve(false));
+      checkForUpdates = vi.fn(() => Promise.resolve('up-to-date'));
+      desktopLoad = vi.fn(() => Promise.resolve());
+      const bridge: Partial<DesktopBridge> = {
+        isDesktop: true,
+        version: '1.2.0',
+        supports: (capability: DesktopCapability): boolean =>
+          ['preferences.read', 'preferences.write', 'update.check'].includes(capability),
+        checkForUpdates,
+      };
+      TestBed.overrideProvider(DESKTOP_BRIDGE, { useValue: bridge });
+      TestBed.overrideProvider(DesktopPreferencesStore, {
+        useValue: {
+          readable: signal(true),
+          writable: signal(true),
+          preferences: signal({ notifications: true, badge: false, closeToTray: true }),
+          loading: signal(false),
+          failed: signal(false),
+          load: desktopLoad,
+          change,
+        },
+      });
+      return open();
+    }
+
+    it('shows a refused refresh with Retry over the settings read before', async () => {
+      const getPreferences: Mock = vi
+        .fn()
+        .mockResolvedValueOnce({ notifications: true, badge: true, closeToTray: false })
+        .mockRejectedValueOnce(new Error('Malformed.'))
+        .mockResolvedValue({ notifications: true, badge: false, closeToTray: false });
+      const bridge: Partial<DesktopBridge> = {
+        isDesktop: true,
+        version: '1.2.0',
+        supports: (capability: DesktopCapability): boolean => capability === 'preferences.read',
+        getPreferences,
+      };
+      TestBed.overrideProvider(DESKTOP_BRIDGE, { useValue: bridge });
+      await TestBed.inject(DesktopPreferencesStore).load();
+
+      const harness: RouterTestingHarness = await open();
+      const host: HTMLElement = hostOf(harness);
+      const alert: () => HTMLElement | null = (): HTMLElement | null => {
+        harness.detectChanges();
+        return host.querySelector('[data-testid="account-desktop-read-failed"]');
+      };
+
+      await expect.poll(() => alert()?.textContent).toContain('could not be read');
+      expect(switchNamed(host, 'Badge on the icon').getAttribute('aria-checked')).toBe('true');
+      alert()?.querySelector('button')?.click();
+      await expect.poll(() => alert()).toBeNull();
+      expect(getPreferences).toHaveBeenCalledTimes(3);
+      expect(switchNamed(host, 'Badge on the icon').getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('is absent from a browser', async () => {
+      const harness: RouterTestingHarness = await open();
+
+      expect(hostOf(harness).textContent).not.toContain('Desktop app');
+    });
+
+    it('reads the shell settings and reports a refused switch', async () => {
+      const harness: RouterTestingHarness = await asDesktopWindow();
+      const host: HTMLElement = hostOf(harness);
+
+      expect(desktopLoad).toHaveBeenCalledOnce();
+      expect(host.textContent).toContain('Desktop app');
+      expect(host.textContent).toContain('Cadenway Desktop 1.2.0');
+      switchNamed(host, 'System notifications').click();
+
+      await expect.poll(() => change.mock.calls).toEqual([['notifications', false]]);
+      await expect.poll(() => toasts.error.mock.calls.length).toBe(1);
+      expect(toasts.error).toHaveBeenCalledWith('Could not save', {
+        description: 'The previous setting is back. Try again in a moment.',
+      });
+    });
+
+    it('shows the outcome of the check for updates on the version line', async () => {
+      const harness: RouterTestingHarness = await asDesktopWindow();
+      const host: HTMLElement = hostOf(harness);
+
+      host.querySelector<HTMLButtonElement>('[data-testid="account-desktop-check"]')?.click();
+
+      await expect
+        .poll(() => {
+          harness.detectChanges();
+          return host.querySelector('[data-testid="account-desktop-version"]')?.textContent;
+        })
+        .toBe('Cadenway Desktop 1.2.0 · you have the latest version.');
+      expect(checkForUpdates).toHaveBeenCalledOnce();
+
+      checkForUpdates.mockRejectedValueOnce(new Error('Gone.'));
+      host.querySelector<HTMLButtonElement>('[data-testid="account-desktop-check"]')?.click();
+      await expect
+        .poll(() => {
+          harness.detectChanges();
+          return host.querySelector('[data-testid="account-desktop-version"]')?.textContent;
+        })
+        .toBe('Cadenway Desktop 1.2.0 · updates could not be checked.');
+    });
   });
 });

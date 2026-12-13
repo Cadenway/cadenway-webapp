@@ -1,9 +1,10 @@
-import { Component, input, type InputSignal } from '@angular/core';
+import { ApplicationRef, Component, input, type InputSignal } from '@angular/core';
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideCadenwayIcons } from '@cadenway/icons';
+import { CwToastService } from '@cadenway/ui/components/toast';
 import type { SlotContribution } from '@shared/layout-slot';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, type Mock, vi } from 'vitest';
 
 import { AuthLayout } from './auth-layout.component';
 import { provideAuthLayoutSlots, type AuthLayoutSlots } from './providers';
@@ -120,6 +121,24 @@ describe('AuthLayout', () => {
     const main: HTMLElement | null = host.querySelector('main');
     expect(main?.hasAttribute('aria-label')).toBe(false);
     expect(main?.querySelector(':scope > router-outlet')).not.toBeNull();
+  });
+
+  it('hosts the toasts of the sign-in screens, so a toast action is usable there', async () => {
+    const host: HTMLElement = await render({});
+    const restart: Mock = vi.fn();
+
+    TestBed.inject(CwToastService).show('Update ready', {
+      action: { label: 'Restart', run: restart },
+      duration: Infinity,
+    });
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(host.querySelectorAll('cw-toaster')).toHaveLength(1);
+    const button: HTMLButtonElement | undefined = Array.from(
+      host.querySelectorAll<HTMLButtonElement>('[data-testid="auth-layout-toasts"] button'),
+    ).find((candidate: HTMLButtonElement) => candidate.textContent.trim() === 'Restart');
+    button?.click();
+    expect(restart).toHaveBeenCalledOnce();
   });
 
   it('gives the routed screen host the full row so its max width is reached', async () => {

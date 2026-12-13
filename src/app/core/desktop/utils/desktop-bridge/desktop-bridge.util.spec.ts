@@ -171,3 +171,322 @@ describe('browserBridge', () => {
     expect(open).toHaveBeenCalledOnce();
   });
 });
+
+/**
+ * Function nativeGlobal
+ *
+ * @description
+ * A well-formed `window.cadenwayDesktop` offering the notification, badge, settings and update
+ * capabilities, with spies in place of the shell's commands.
+ *
+ * @param {Record<string, unknown>} [overrides] - Properties to replace.
+ * @returns {Record<string, unknown>} The global.
+ */
+function nativeGlobal(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    version: '1.2.0',
+    capabilities: [
+      'notify.show',
+      'badge.set',
+      'preferences.read',
+      'preferences.write',
+      'update.on-ready',
+      'update.restart',
+      'update.check',
+    ],
+    notify: vi.fn(() => Promise.resolve()),
+    setBadge: vi.fn(() => Promise.resolve()),
+    getPreferences: vi.fn(() =>
+      Promise.resolve({ notifications: true, badge: false, closeToTray: true }),
+    ),
+    setPreferences: vi.fn(() =>
+      Promise.resolve({ notifications: false, badge: false, closeToTray: true }),
+    ),
+    onUpdateReady: vi.fn(() => vi.fn()),
+    restartToUpdate: vi.fn(() => Promise.resolve()),
+    checkForUpdates: vi.fn(() => Promise.resolve('up-to-date')),
+    ...overrides,
+  };
+}
+
+/**
+ * Function bridgeOf
+ *
+ * @description
+ * The port of a global, which must be well-formed.
+ *
+ * @param {Record<string, unknown>} shell - The global.
+ * @returns {DesktopBridge} The port.
+ */
+function bridgeOf(shell: Record<string, unknown>): DesktopBridge {
+  const bridge: DesktopBridge | null = desktopBridgeOf(shell);
+  if (bridge === null) throw new Error('The global is not a bridge.');
+  return bridge;
+}
+
+describe('desktopBridgeOf, notifications and badge', () => {
+  it('hands a well-formed notification to the shell', async () => {
+    const shell: Record<string, unknown> = nativeGlobal();
+    const bridge: DesktopBridge = bridgeOf(shell);
+
+    await bridge.notify({
+      title: 'Lea Martin mentioned you',
+      body: 'CAD-142 Billing\nSee the excerpt',
+      path: '/atelier-nord?task=CAD-142',
+    });
+
+    expect(shell['notify']).toHaveBeenCalledExactlyOnceWith({
+      title: 'Lea Martin mentioned you',
+      body: 'CAD-142 Billing\nSee the excerpt',
+      path: '/atelier-nord?task=CAD-142',
+    });
+  });
+
+  it.each([
+    ['a scheme', 'https://evil.example/'],
+    ['a protocol-relative path', '//evil.example/'],
+    ['a backslash', '/\\evil.example'],
+    ['a relative path', 'atelier-nord'],
+    ['a control character', '/atelier-nord\u0000'],
+    ['a line break', '/atelier-nord\n'],
+    ['an overlong path', `/${'a'.repeat(2_048)}`],
+    ['a number', 42],
+  ])('never forwards a path with %s', async (_case: string, path: unknown) => {
+    const shell: Record<string, unknown> = nativeGlobal();
+    const bridge: DesktopBridge = bridgeOf(shell);
+
+    await expect(bridge.notify({ title: 'T', body: '', path } as never)).rejects.toThrow();
+    expect(shell['notify']).not.toHaveBeenCalled();
+  });
+
+  it('never forwards a malformed title or body', async () => {
+    const shell: Record<string, unknown> = nativeGlobal();
+    const bridge: DesktopBridge = bridgeOf(shell);
+
+    await expect(bridge.notify({ title: '', body: '', path: '/' })).rejects.toThrow();
+    await expect(bridge.notify({ title: 'a\nb', body: '', path: '/' })).rejects.toThrow();
+    await expect(bridge.notify({ title: 'T', body: 'a\tb', path: '/' })).rejects.toThrow();
+    await expect(
+      bridge.notify({ title: 'T', body: 'a'.repeat(1_025), path: '/' }),
+    ).rejects.toThrow();
+    await expect(bridge.notify(null as never)).rejects.toThrow();
+    expect(shell['notify']).not.toHaveBeenCalled();
+  });
+
+  it('sets a whole badge count and refuses any other number', async () => {
+    const shell: Record<string, unknown> = nativeGlobal();
+    const bridge: DesktopBridge = bridgeOf(shell);
+
+    await bridge.setBadge(3);
+    await bridge.setBadge(0);
+    for (const count of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53]) {
+      await expect(bridge.setBadge(count)).rejects.toThrow();
+    }
+
+    expect(shell['setBadge']).toHaveBeenNthCalledWith(1, 3);
+    expect(shell['setBadge']).toHaveBeenNthCalledWith(2, 0);
+    expect(shell['setBadge']).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects notifications and badges the shell does not offer', async () => {
+    const shell: Record<string, unknown> = nativeGlobal({ capabilities: [] });
+    const bridge: DesktopBridge = bridgeOf(shell);
+
+    await expect(bridge.notify({ title: 'T', body: '', path: '/' })).rejects.toThrow();
+    await expect(bridge.setBadge(1)).rejects.toThrow();
+    expect(shell['notify']).not.toHaveBeenCalled();
+    expect(shell['setBadge']).not.toHaveBeenCalled();
+  });
+});
+
+describe('desktopBridgeOf, settings', () => {
+  it('reads the settings, keeping the optional ones offered and dropping unknown keys', async () => {
+    const bridge: DesktopBridge = bridgeOf(
+      nativeGlobal({
+        getPreferences: vi.fn(() =>
+          Promise.resolve({
+            notifications: true,
+            badge: false,
+            closeToTray: true,
+            launchAtLogin: false,
+            theme: 'dark',
+          }),
+        ),
+      }),
+    );
+
+    await expect(bridge.getPreferences()).resolves.toEqual({
+      notifications: true,
+      badge: false,
+      closeToTray: true,
+      launchAtLogin: false,
+    });
+  });
+
+  it.each([
+    ['nothing', undefined],
+    ['a string', 'on'],
+    ['a missing setting', { notifications: true, badge: true }],
+    ['a setting that is not a boolean', { notifications: 1, badge: true, closeToTray: true }],
+    [
+      'an optional setting that is not a boolean',
+      { notifications: true, badge: true, closeToTray: true, globalShortcut: 'yes' },
+    ],
+  ])('rejects settings read as %s', async (_case: string, answer: unknown) => {
+    const bridge: DesktopBridge = bridgeOf(
+      nativeGlobal({ getPreferences: vi.fn(() => Promise.resolve(answer)) }),
+    );
+
+    await expect(bridge.getPreferences()).rejects.toThrow();
+  });
+
+  it('writes a known change and checks the settings the shell answers', async () => {
+    const shell: Record<string, unknown> = nativeGlobal();
+    const bridge: DesktopBridge = bridgeOf(shell);
+
+    await expect(bridge.setPreferences({ notifications: false })).resolves.toEqual({
+      notifications: false,
+      badge: false,
+      closeToTray: true,
+    });
+    expect(shell['setPreferences']).toHaveBeenCalledExactlyOnceWith({ notifications: false });
+  });
+
+  it('never forwards an empty, unknown or malformed change', async () => {
+    const shell: Record<string, unknown> = nativeGlobal();
+    const bridge: DesktopBridge = bridgeOf(shell);
+
+    await expect(bridge.setPreferences({})).rejects.toThrow();
+    await expect(bridge.setPreferences({ theme: true } as never)).rejects.toThrow();
+    await expect(bridge.setPreferences({ badge: 'on' } as never)).rejects.toThrow();
+    await expect(bridge.setPreferences(null as never)).rejects.toThrow();
+    expect(shell['setPreferences']).not.toHaveBeenCalled();
+  });
+
+  it('rejects a malformed answer to a change, and a change without the capability', async () => {
+    const malformed: DesktopBridge = bridgeOf(
+      nativeGlobal({ setPreferences: vi.fn(() => Promise.resolve({ notifications: false })) }),
+    );
+    const readOnly: Record<string, unknown> = nativeGlobal({ capabilities: ['preferences.read'] });
+
+    await expect(malformed.setPreferences({ notifications: false })).rejects.toThrow();
+    await expect(bridgeOf(readOnly).setPreferences({ badge: true })).rejects.toThrow();
+    expect(readOnly['setPreferences']).not.toHaveBeenCalled();
+  });
+});
+
+describe('desktopBridgeOf, updates', () => {
+  it('relays only well-formed versions, until unsubscribed', () => {
+    let relay: (update: unknown) => void = (): void => undefined;
+    const stop: Mock = vi.fn();
+    const shell: Record<string, unknown> = nativeGlobal({
+      onUpdateReady: vi.fn((listener: (update: unknown) => void) => {
+        relay = listener;
+        return stop;
+      }),
+    });
+    const listener: Mock = vi.fn();
+    const unsubscribe: () => void = bridgeOf(shell).onUpdateReady(listener);
+
+    relay({ version: '1.3.0' });
+    relay({ version: '1.3' });
+    relay('1.3.0');
+    relay(null);
+    unsubscribe();
+    unsubscribe();
+    relay({ version: '1.4.0' });
+
+    expect(listener).toHaveBeenCalledExactlyOnceWith({ version: '1.3.0' });
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('never throws when the shell fails to subscribe or to unsubscribe', () => {
+    const throwing: DesktopBridge = bridgeOf(
+      nativeGlobal({
+        onUpdateReady: vi.fn(() => {
+          throw new Error('No listener.');
+        }),
+      }),
+    );
+    const failingStop: DesktopBridge = bridgeOf(
+      nativeGlobal({
+        onUpdateReady: vi.fn(() => (): void => {
+          throw new Error('Already gone.');
+        }),
+      }),
+    );
+    const noStop: DesktopBridge = bridgeOf(nativeGlobal({ onUpdateReady: vi.fn(() => 'done') }));
+
+    expect((): void => {
+      throwing.onUpdateReady(vi.fn())();
+    }).not.toThrow();
+    const unsubscribe: () => void = failingStop.onUpdateReady(vi.fn());
+    expect(() => {
+      unsubscribe();
+      unsubscribe();
+    }).not.toThrow();
+    expect((): void => {
+      noStop.onUpdateReady(vi.fn())();
+    }).not.toThrow();
+  });
+
+  it('listens to nothing without the capability', () => {
+    const shell: Record<string, unknown> = nativeGlobal({ capabilities: [] });
+
+    expect((): void => {
+      bridgeOf(shell).onUpdateReady(vi.fn())();
+    }).not.toThrow();
+    expect(shell['onUpdateReady']).not.toHaveBeenCalled();
+  });
+
+  it('restarts to update, and reads every unknown check outcome as unavailable', async () => {
+    const shell: Record<string, unknown> = nativeGlobal();
+    const bridge: DesktopBridge = bridgeOf(shell);
+
+    await bridge.restartToUpdate();
+    expect(shell['restartToUpdate']).toHaveBeenCalledOnce();
+    await expect(bridge.checkForUpdates()).resolves.toBe('up-to-date');
+    for (const answer of ['downloading', 'ready', 'unavailable']) {
+      await expect(
+        bridgeOf(
+          nativeGlobal({ checkForUpdates: vi.fn(() => Promise.resolve(answer)) }),
+        ).checkForUpdates(),
+      ).resolves.toBe(answer);
+    }
+    for (const answer of ['later', 3, null]) {
+      await expect(
+        bridgeOf(
+          nativeGlobal({ checkForUpdates: vi.fn(() => Promise.resolve(answer)) }),
+        ).checkForUpdates(),
+      ).resolves.toBe('unavailable');
+    }
+    await expect(
+      bridgeOf(
+        nativeGlobal({ checkForUpdates: vi.fn(() => Promise.reject(new Error('x'))) }),
+      ).checkForUpdates(),
+    ).resolves.toBe('unavailable');
+  });
+
+  it('rejects restarting and checking without the capabilities', async () => {
+    const bridge: DesktopBridge = bridgeOf(nativeGlobal({ capabilities: [] }));
+
+    await expect(bridge.restartToUpdate()).rejects.toThrow();
+    await expect(bridge.checkForUpdates()).rejects.toThrow();
+  });
+});
+
+describe('browserBridge, native capabilities', () => {
+  it('offers none of them and calls nothing', async () => {
+    const bridge: DesktopBridge = browserBridge(null);
+
+    await expect(bridge.notify({ title: 'T', body: '', path: '/' })).rejects.toThrow();
+    await expect(bridge.setBadge(1)).rejects.toThrow();
+    await expect(bridge.getPreferences()).rejects.toThrow();
+    await expect(bridge.setPreferences({ badge: true })).rejects.toThrow();
+    await expect(bridge.restartToUpdate()).rejects.toThrow();
+    await expect(bridge.checkForUpdates()).rejects.toThrow();
+    expect((): void => {
+      bridge.onUpdateReady(vi.fn())();
+    }).not.toThrow();
+  });
+});

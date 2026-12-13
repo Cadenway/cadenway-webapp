@@ -10,17 +10,17 @@ configured in `api/client/`. The shell belongs to
 
 ## Public entry points
 
-| Entry point       | Responsibility                                                                         |
-| ----------------- | -------------------------------------------------------------------------------------- |
-| `@core/config`    | The root `RuntimeConfigStore` and the `RuntimeConfig` model.                           |
-| `@core/api`       | Transport, `OrganizationPin`, validated problem readers and write-outcome classifiers. |
-| `@core/realtime`  | Workspace-scoped connection, rooms, presence, and notices.                             |
-| `@core/theme`     | Theme preference, reduced motion (`MotionService`) and document synchronization.       |
-| `@core/shortcuts` | Scoped keyboard shortcut registration.                                                 |
-| `@core/routing`   | Route title, focus, reserved first segments, the slug rule and shareable addresses.    |
-| `@core/locale`    | Locale of the build, the switch to another one, its time parts and retry moments.      |
-| `@core/ui-labels` | The English texts of the `@cadenway/ui` bricks.                                        |
-| `@core/desktop`   | The Cadenway Desktop port (`DESKTOP_BRIDGE`), external links and the URL filter.       |
+| Entry point       | Responsibility                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `@core/config`    | The root `RuntimeConfigStore` and the `RuntimeConfig` model.                                                            |
+| `@core/api`       | Transport, `OrganizationPin`, validated problem readers and write-outcome classifiers.                                  |
+| `@core/realtime`  | Workspace-scoped connection, rooms, presence, and notices.                                                              |
+| `@core/theme`     | Theme preference, reduced motion (`MotionService`) and document synchronization.                                        |
+| `@core/shortcuts` | Scoped keyboard shortcut registration.                                                                                  |
+| `@core/routing`   | Route title, focus, reserved first segments, the slug rule and shareable addresses.                                     |
+| `@core/locale`    | Locale of the build, the switch to another one, its time parts and retry moments.                                       |
+| `@core/ui-labels` | The English texts of the `@cadenway/ui` bricks.                                                                         |
+| `@core/desktop`   | The Cadenway Desktop port (`DESKTOP_BRIDGE`), external links, the URL filter, the shell settings and the update notice. |
 
 ## Dependencies
 
@@ -76,7 +76,8 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
   returns to `/auth/federated/continue` without a segment, and Account before it opens the window
   of a confirmation at the company SSO, which returns to `/auth/reauthentication/continue`.
 - `@core/desktop` detects the Cadenway Desktop shell once per application, from
-  `window.cadenwayDesktop = { version, capabilities, beginSignIn, takeVerifier, openExternal }`:
+  `window.cadenwayDesktop = { version, capabilities, beginSignIn, takeVerifier, openExternal, notify,
+setBadge, getPreferences, setPreferences, onUpdateReady, restartToUpdate, checkForUpdates }`:
   `version` must match `^\d+\.\d+\.\d+$` and `capabilities` must be an array of strings, or the
   application runs as a browser. A method counts only when its capability is listed and the
   property is a function: `beginSignIn()` (`auth.begin-sign-in`) resolves
@@ -98,6 +99,40 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
   `<base target>`, is `_blank` in any case opens in the browser through the shell, and its default
   navigation is cancelled even when its scheme is refused. Nothing depends
   on `@tauri-apps`; the shell owns its own bridge.
+- The shell may also offer its native features, each a method of `window.cadenwayDesktop` behind
+  one capability (`DESKTOP_CAPABILITY_METHODS`): `notify({ title, body, path })` (`notify.show`),
+  `setBadge(count)` (`badge.set`), `getPreferences()` (`preferences.read`),
+  `setPreferences(patch)` (`preferences.write`), `onUpdateReady(listener)` (`update.on-ready`),
+  `restartToUpdate()` (`update.restart`) and `checkForUpdates()` (`update.check`). The port checks
+  both ways and calls nothing it refuses: a notification carries a title of 1 to 256 characters
+  without control characters, a body of at most 1,024 whose only control character is the line
+  feed, and an application `path` below the base without its locale segment (`/atelier-nord?task=CAD-482`:
+  one leading `/`, never `//`, no `\`, no control character, at most 2,048 characters); a badge
+  count is a non-negative safe integer and 0 clears it. The settings are
+  `{ notifications, badge, closeToTray, launchAtLogin?, globalShortcut? }`, all booleans: an
+  optional key the shell leaves out is a switch it does not offer; any other key is dropped, a
+  malformed answer rejects, and a patch names at least one known key. `setPreferences` resolves the
+  settings after the write. `onUpdateReady` returns its unsubscribe, which is safe to call twice
+  and never throws, and relays only `{ version }` with a `MAJOR.MINOR.PATCH` version.
+  `checkForUpdates` resolves `up-to-date`, `downloading`, `ready` or `unavailable`; any other answer,
+  or a throw, reads as `unavailable`. Without its capability each method rejects, except
+  `onUpdateReady`, which listens to nothing. `DesktopPreferencesStore` (root) reads the settings
+  on demand and sends its reads and writes to the shell one at a time, in the order asked (a read
+  asked for while another waits joins it), so an older answer never replaces a newer one. A
+  change shows at once; each answer replaces the settings, the setting's latest change still
+  shown until its own answer. A refused write, which may still have landed, puts the previous
+  value back and reads the settings again. The store is never reset on sign-out (they are the
+  device's). Its
+  `notifications` and `badge` read as on when the shell offers no settings.
+  `provideDesktopUpdateNotice()` (in `app.config.ts`) listens once for `update.on-ready` for the
+  application's lifetime and shows the "Update ready" toast, whose Restart calls
+  `restartToUpdate()` when `update.restart` is offered; a later update replaces the toast. The
+  toast never expires, so the toaster of the screen shown renders it: the application shell's, the
+  settings shell's or the sign-in layout's (`AuthLayout`); a screen without one (the public intake
+  form, the top-level not-found page) keeps it in `CwToastService` until a layout with a toaster
+  opens. The
+  `@cadenway/ui` toast holds one action, so its close button stands in for the mockup's `Later`
+  until the brick offers a second one.
 - Before bootstrap, `main.ts` calls `restoreLegacyLocale`: without a valid `cw_locale` cookie, a
   supported locale the former single build kept in local storage (`cadenway-locale`) is written to
   the cookie, and the key is removed either way. It never navigates: the segment of this load wins,

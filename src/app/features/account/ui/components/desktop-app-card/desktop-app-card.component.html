@@ -1,0 +1,194 @@
+<cw-card class="px-4" role="region" aria-labelledby="account-preferences-desktop">
+  <h2
+    id="account-preferences-desktop"
+    class="text-base leading-5 font-semibold"
+    i18n="@@account.preferences.desktop.title"
+  >
+    Desktop app
+  </h2>
+  @if (failed()) {
+    <cw-alert variant="destructive" role="alert" data-testid="account-desktop-read-failed">
+      <cw-alert-description i18n="@@account.preferences.desktop.read-failed"
+        >The desktop app settings could not be read.</cw-alert-description
+      >
+      <cw-alert-actions>
+        <button
+          cwButton
+          variant="outline"
+          size="sm"
+          type="button"
+          [disabled]="loading()"
+          (click)="retried.emit()"
+          i18n="@@account.preferences.read-retry"
+        >
+          Retry
+        </button>
+      </cw-alert-actions>
+    </cw-alert>
+  }
+  @if (preferences(); as current) {
+    <div class="flex items-start justify-between gap-4">
+      <div class="grid gap-0.5">
+        <label
+          class="text-sm leading-5 font-medium"
+          for="account-desktop-notifications"
+          i18n="@@account.preferences.desktop.notifications"
+          >System notifications</label
+        >
+        <span
+          class="text-xs text-muted-foreground"
+          i18n="@@account.preferences.desktop.notifications-hint"
+          >Shows new inbox notifications when the window is not in front.</span
+        >
+      </div>
+      <cw-switch
+        class="shrink-0"
+        data-testid="account-desktop-notifications"
+        [id]="'account-desktop-notifications'"
+        [formField]="settingsForm.notifications"
+        (checkedChange)="turn('notifications', $event)"
+      />
+    </div>
+    <div class="flex items-start justify-between gap-4 border-t border-border pt-4">
+      <div class="grid gap-0.5">
+        <label
+          class="text-sm leading-5 font-medium"
+          for="account-desktop-badge"
+          i18n="@@account.preferences.desktop.badge"
+          >Badge on the icon</label
+        >
+        <span class="text-xs text-muted-foreground" i18n="@@account.preferences.desktop.badge-hint"
+          >Number of unread inbox items, on the application icon.</span
+        >
+      </div>
+      <cw-switch
+        class="shrink-0"
+        data-testid="account-desktop-badge"
+        [id]="'account-desktop-badge'"
+        [formField]="settingsForm.badge"
+        (checkedChange)="turn('badge', $event)"
+      />
+    </div>
+    @if (current.launchAtLogin !== undefined) {
+      <div class="flex items-start justify-between gap-4 border-t border-border pt-4">
+        <div class="grid gap-0.5">
+          <label
+            class="text-sm leading-5 font-medium"
+            for="account-desktop-launch"
+            i18n="@@account.preferences.desktop.launch"
+            >Launch when the computer starts</label
+          >
+          <span
+            class="text-xs text-muted-foreground"
+            i18n="@@account.preferences.desktop.launch-hint"
+            >Cadenway opens in the system tray when you open your session.</span
+          >
+        </div>
+        <cw-switch
+          class="shrink-0"
+          data-testid="account-desktop-launch"
+          [id]="'account-desktop-launch'"
+          [formField]="settingsForm.launchAtLogin"
+          (checkedChange)="turn('launchAtLogin', $event)"
+        />
+      </div>
+    }
+    <div class="flex items-start justify-between gap-4 border-t border-border pt-4">
+      <div class="grid gap-0.5">
+        <label
+          class="text-sm leading-5 font-medium"
+          for="account-desktop-tray"
+          i18n="@@account.preferences.desktop.tray"
+          >Close to the system tray</label
+        >
+        <span class="text-xs text-muted-foreground" i18n="@@account.preferences.desktop.tray-hint"
+          >Closing the window leaves Cadenway open in the system tray, to receive
+          notifications.</span
+        >
+      </div>
+      <cw-switch
+        class="shrink-0"
+        data-testid="account-desktop-tray"
+        [id]="'account-desktop-tray'"
+        [formField]="settingsForm.closeToTray"
+        (checkedChange)="turn('closeToTray', $event)"
+      />
+    </div>
+    @if (current.globalShortcut !== undefined) {
+      <div class="flex items-start justify-between gap-4 border-t border-border pt-4">
+        <div class="grid gap-0.5">
+          <label
+            class="text-sm leading-5 font-medium"
+            for="account-desktop-shortcut"
+            i18n="@@account.preferences.desktop.shortcut"
+            >Global shortcut</label
+          >
+          <span
+            class="text-xs leading-5 text-muted-foreground"
+            i18n="@@account.preferences.desktop.shortcut-hint"
+            ><kbd cwKbd size="sm">Ctrl</kbd>&nbsp;<kbd cwKbd size="sm">Shift</kbd>&nbsp;<kbd
+              cwKbd
+              size="sm"
+              >Space</kbd
+            >
+            shows Cadenway from any application.</span
+          >
+        </div>
+        <cw-switch
+          class="shrink-0"
+          data-testid="account-desktop-shortcut"
+          [id]="'account-desktop-shortcut'"
+          [formField]="settingsForm.globalShortcut"
+          (checkedChange)="turn('globalShortcut', $event)"
+        />
+      </div>
+    }
+  } @else if (!failed()) {
+    <div
+      class="flex flex-col gap-4"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading the desktop app settings"
+      i18n-aria-label="@@account.preferences.desktop.loading"
+    >
+      @for (row of [1, 2, 3]; track row) {
+        <div class="flex items-center gap-4" aria-hidden="true">
+          <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+            <div cwSkeleton class="h-3 w-2/5"></div>
+            <div cwSkeleton class="h-2.5 w-3/4"></div>
+          </div>
+          <div cwSkeleton class="h-5 w-9 rounded-full"></div>
+        </div>
+      }
+    </div>
+  }
+  @if (versionLine(); as line) {
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+      <div class="grid gap-0.5">
+        <span class="text-sm leading-5 font-medium" i18n="@@account.preferences.desktop.version"
+          >Version</span
+        >
+        <span
+          class="text-xs text-muted-foreground"
+          aria-live="polite"
+          data-testid="account-desktop-version"
+          >{{ line }}</span
+        >
+      </div>
+      @if (checkable()) {
+        <button
+          cwButton
+          variant="outline"
+          size="sm"
+          type="button"
+          data-testid="account-desktop-check"
+          [disabled]="update() === 'checking'"
+          (click)="checked.emit()"
+        >
+          <ng-icon name="phosphorArrowsClockwiseBold" aria-hidden="true" />
+          <span i18n="@@account.preferences.desktop.check">Check for updates</span>
+        </button>
+      }
+    </div>
+  }
+</cw-card>
