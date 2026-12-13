@@ -40,6 +40,7 @@ import {
 import type { InboxNotification } from '../../../models/inbox-notification/inbox-notification.interface';
 import type { InboxReminder } from '../../../models/inbox-reminder/inbox-reminder.interface';
 import { InboxStore } from '../../../state/inbox/inbox.store';
+import { InboxDesktopStore } from '../../../state/inbox-desktop/inbox-desktop.store';
 import {
   overdueCount,
   reminderTime,
@@ -104,7 +105,7 @@ const CLOCK_MS: number = 60_000;
     NotificationRow,
     ReminderRow,
   ],
-  providers: [InboxStore],
+  providers: [InboxStore, InboxDesktopStore],
   host: { class: 'contents' },
   templateUrl: './inbox-rail-item.component.html',
 })
@@ -339,6 +340,31 @@ export class InboxRailItem {
       ? $localize`:@@inbox.rail.badge-overdue:${this.unread()}:count: unread, ${this.overdue()}:overdue: overdue reminders`
       : $localize`:@@inbox.rail.badge:${this.unread()}:count: unread`,
   );
+
+  /**
+   * Property desktop
+   *
+   * @description
+   * System notifications and the icon badge of the desktop window; nothing in a browser.
+   *
+   * @type {InstanceType<typeof InboxDesktopStore>}
+   * @readonly
+   */
+  private readonly desktop: InstanceType<typeof InboxDesktopStore> = inject(InboxDesktopStore);
+  // #endregion
+
+  // #region Constructor
+  /**
+   * Constructor
+   *
+   * @description
+   * Keeps the desktop window's icon badge on the rail badge's count.
+   *
+   * @constructor
+   */
+  public constructor() {
+    this.desktop.followBadge(computed((): number => this.badge() ?? 0));
+  }
   // #endregion
 
   // #region Methods

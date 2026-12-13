@@ -16,7 +16,7 @@ import {
 
 import { apiClientInterceptor, organizationPinInterceptor } from '@core/api';
 import { RuntimeConfigStore } from '@core/config';
-import { provideDesktopExternalLinks } from '@core/desktop';
+import { provideDesktopExternalLinks, provideDesktopUpdateNotice } from '@core/desktop';
 import { provideAppRouting } from '@core/routing';
 import { provideTheme } from '@core/theme';
 import { provideCadenwayToastLabels } from '@core/ui-labels';
@@ -63,6 +63,8 @@ export const appConfig: ApplicationConfig = {
     provideAppRouting(),
     // In the desktop window, links that leave the application open in the person's browser.
     provideDesktopExternalLinks(),
+    // In the desktop window, a downloaded update shows its notice in the toaster on screen.
+    provideDesktopUpdateNotice(),
     // `CwToastService` is provided in the root injector and reads its labels there, so the toast
     // texts (Undo above all) must be root providers: a shell or route provision never reaches it.
     provideCadenwayToastLabels(),

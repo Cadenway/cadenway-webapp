@@ -5,6 +5,8 @@ import {
   resource,
   type ResourceRef,
   type Signal,
+  signal,
+  type WritableSignal,
 } from '@angular/core';
 import { NgIcon } from '@ng-icons/core';
 import { CwAlert, CwAlertActions, CwAlertDescription } from '@cadenway/ui/components/alert';
@@ -14,8 +16,15 @@ import { CwKbd } from '@cadenway/ui/components/kbd';
 import { CwSelect, CwSelectOption } from '@cadenway/ui/components/select';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
 import { CwSwitch } from '@cadenway/ui/components/switch';
+import { CwToastService } from '@cadenway/ui/components/toast';
 import { CwToggleGroup, CwToggleGroupItem } from '@cadenway/ui/components/toggle-group';
 
+import {
+  DESKTOP_BRIDGE,
+  type DesktopBridge,
+  DesktopPreferencesStore,
+  type DesktopUpdateCheck,
+} from '@core/desktop';
 import { ThemeService } from '@core/theme';
 import {
   WORKSPACE_CONTEXT,
@@ -42,6 +51,11 @@ import type {
 } from '../../../models/account-preferences/account-preferences.interface';
 import { AccountLanguageSync } from '../../../services/account-language-sync/account-language-sync.service';
 import { AccountPreferencesStore } from '../../../state/account-preferences/account-preferences.store';
+import {
+  DesktopAppCard,
+  type DesktopSettingChange,
+  type DesktopUpdateState,
+} from '../../components/desktop-app-card/desktop-app-card.component';
 import { ThemeCards, type ThemePick } from '../../components/theme-cards/theme-cards.component';
 
 /**
@@ -99,6 +113,13 @@ const SKELETON_CARDS: readonly {
  *   (an older server neither returns nor saves them); a failed read of them shows an inline
  *   alert with `Retry`, the rest of the section staying usable.
  *
+ * - `Desktop app` (mockup `Bureau.dc.html`, screen `préférences`), only in a desktop window whose
+ *   shell offers `preferences.read`: `DesktopAppCard` over the root `DesktopPreferencesStore`,
+ *   which the page reads again when it opens. Each switch writes through `preferences.write` and
+ *   shows at once; a refusal puts it back with the `Could not save` toast. Without
+ *   `preferences.write` the switches are disabled. The version line comes from the bridge and
+ *   `Check for updates` (with `update.check`) shows the outcome on it.
+ *
  * While the account loads, the section skeleton shows (`role="status"`, lines 82-121); a failed
  * read of the language throws from the template into the route's error boundary, whose Retry runs
  * the route again. Below 640 px the cards and the selects stack.
@@ -112,6 +133,7 @@ const SKELETON_CARDS: readonly {
     CwButton,
     CwCard,
     CwKbd,
+    DesktopAppCard,
     CwSelect,
     CwSelectOption,
     CwSkeleton,
@@ -293,6 +315,52 @@ export class PreferencesPage {
    */
   protected readonly densityOptions: readonly AccountPreferenceOption<ListDensityPreference>[] =
     LIST_DENSITY_OPTIONS;
+
+  /**
+   * Property desktop
+   *
+   * @description
+   * The port to the desktop shell: its version and the check for updates.
+   *
+   * @type {DesktopBridge}
+   * @readonly
+   */
+  protected readonly desktop: DesktopBridge = inject(DESKTOP_BRIDGE);
+
+  /**
+   * Property desktopSettings
+   *
+   * @description
+   * The desktop shell's settings, shown in the `Desktop app` card when the shell offers them.
+   *
+   * @type {InstanceType<typeof DesktopPreferencesStore>}
+   * @readonly
+   */
+  protected readonly desktopSettings: InstanceType<typeof DesktopPreferencesStore> =
+    inject(DesktopPreferencesStore);
+
+  /**
+   * Property desktopUpdate
+   *
+   * @description
+   * Where the check for updates asked from the card stands.
+   *
+   * @type {WritableSignal<DesktopUpdateState>}
+   * @readonly
+   */
+  protected readonly desktopUpdate: WritableSignal<DesktopUpdateState> =
+    signal<DesktopUpdateState>('idle');
+
+  /**
+   * Property toasts
+   *
+   * @description
+   * Reports a desktop setting the shell refused.
+   *
+   * @type {CwToastService}
+   * @readonly
+   */
+  private readonly toasts: CwToastService = inject(CwToastService);
   // #endregion
 
   // #region Constructor
@@ -301,16 +369,48 @@ export class PreferencesPage {
    *
    * @description
    * Reads the preferences again when the page opens over a copy read earlier in the session, so
-   * a change made on another device shows; a first read still under way is not doubled.
+   * a change made on another device shows; a first read still under way is not doubled. In the
+   * desktop window it reads the shell's settings the same way.
    *
    * @constructor
    */
   public constructor() {
     if (this.preferences.loaded() || this.preferences.readFailed()) void this.preferences.load();
+    if (this.desktopSettings.readable()) void this.desktopSettings.load();
   }
   // #endregion
 
   // #region Methods
+  /**
+   * Method changeDesktopSetting
+   *
+   * @description
+   * Writes a desktop setting the person turned; a refusal puts the switch back and says so.
+   *
+   * @param {DesktopSettingChange} change - The setting and its new value.
+   */
+  protected async changeDesktopSetting(change: DesktopSettingChange): Promise<void> {
+    if (await this.desktopSettings.change(change.key, change.value)) return;
+    this.toasts.error($localize`:@@account.preferences.save-failed:Could not save`, {
+      description: $localize`:@@account.preferences.preference-failed-text:The previous setting is back. Try again in a moment.`,
+    });
+  }
+
+  /**
+   * Method checkDesktopUpdates
+   *
+   * @description
+   * Asks the shell to look for a newer version and shows the outcome on the version line; a
+   * failure reads as unavailable.
+   */
+  protected async checkDesktopUpdates(): Promise<void> {
+    if (this.desktopUpdate() === 'checking') return;
+    this.desktopUpdate.set('checking');
+    this.desktopUpdate.set(
+      await this.desktop.checkForUpdates().catch((): DesktopUpdateCheck => 'unavailable'),
+    );
+  }
+
   /**
    * Method chooseDateFormat
    *

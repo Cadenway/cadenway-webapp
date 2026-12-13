@@ -32,6 +32,8 @@ and, when realtime is on, `RealtimeConnection`.
   `markInboxNotificationsRead`, `markInboxNotificationRead`) and `RemindersService`
   (`getReminder`, `listReminders`, `snoozeReminder`, `completeReminder`) through `data-access/`.
 - `@core/realtime` for personal invalidations and reconnection.
+- `@core/desktop` (`DESKTOP_BRIDGE`, `DesktopPreferencesStore`) for the desktop notifications and
+  the badge on the application icon.
 - Account's `ports/presence` (do-not-disturb), Workspace's `ports/workspace-context`, Task's `.`
   entry (`TaskDetailOpener`).
 - `@cadenway/ui` (`app-rail`, `button`, `empty`, `popover`, `skeleton`, `tabs`, `toast`) and
@@ -99,6 +101,20 @@ and, when realtime is on, `RealtimeConnection`.
   `TaskDetailOpener`, `?task=<key>`).
 - The inbox automatic loads, badge polling and realtime refreshes are passive and wait for workspace verification
   when stale; opening and Retry are active.
+- In Cadenway Desktop, `InboxDesktopStore` (provided by the rail item beside `InboxStore`, so it
+  lives in the app shell and the settings shell) announces each new unread notification once
+  through `notify` when the shell offers `notify.show`, the System notifications setting is on,
+  the presence is not `Do not disturb` and the window is hidden or unfocused. On
+  `notification.created.v1` and on reconnection it reads the first page passively; the first read
+  of an organization, and the first after the setting comes back on, only records what is there.
+  It keeps the last 200 ids it saw and reads one at a time; an organization switch forgets them.
+  The notification uses the row's words (`<actor> <verb>`, then the task and the excerpt) and the
+  path `/<organization>?task=<key>`, which the shell opens below the base and locale.
+- The badge on the application icon follows the rail badge (unread notifications and overdue
+  reminders, 0 in `Do not disturb`) through `setBadge` when the shell offers `badge.set` and the
+  Badge setting is on. It is set to 0 when the setting goes off and when the rail item is destroyed
+  (sign-out, leaving the workspace), and a value is sent only when it changes. In a browser, or
+  without these capabilities, nothing is read or sent.
 
 ## Copy not taken word for word from the mockup
 
