@@ -4,6 +4,8 @@
 #
 # Static files served on app.<domain> through Traefik. The gateway addresses are not in the image:
 # the environment mounts them as config.json, so the same image runs in staging and in production.
+# DESKTOP_SCHEME names the desktop build paired with the environment (cadenway in production,
+# cadenway-staging in staging): the browser sign-in page hands its code to that build only.
 services:
   webapp:
     image: ghcr.io/${GHCR_OWNER}/cadenway-webapp:${WEBAPP_VERSION}
@@ -37,7 +39,8 @@ configs:
       {
         "apiUrl": "${PUBLIC_SCHEME:-https}://api.${DOMAIN}",
         "realtimeUrl": "${PUBLIC_SCHEME:-https}://realtime.${DOMAIN}",
-        "siteUrl": "${PUBLIC_SCHEME:-https}://${DOMAIN}"
+        "siteUrl": "${PUBLIC_SCHEME:-https}://${DOMAIN}",
+        "desktopScheme": "${DESKTOP_SCHEME:-cadenway}"
       }
 
 # Declared identically by cadenway-ops and by every definition it includes.

@@ -84,7 +84,9 @@ fails. Both serve `/config.json` from the site root, as the image does: the Angu
 assets middleware answers a `public/` file at its own path when the request is outside the serve
 path, so `public/config.json` is served at `/config.json` as well as at `/en/config.json`. The
 `smoke.spec.ts` and `smoke.fr.spec.ts` e2e specs load each build without a `config.json` stub and
-require a `200` at `/config.json`, so this cannot regress unnoticed. Neither redirects an address
+require a `200` at `/config.json`, so this cannot regress unnoticed. `public/config.json` sets
+`desktopScheme` to `cadenway-dev`, the scheme of the desktop shell's `pnpm dev`, so a desktop
+sign-in started from it returns to that build. Neither redirects an address
 without a locale segment, which only the image's nginx does (see the
 [architecture](architecture.md#localization)).
 `pnpm i18n:check` compares the extracted English catalog with `src/locale/messages.json`, then runs

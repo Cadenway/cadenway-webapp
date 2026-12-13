@@ -1,6 +1,8 @@
 import { DestroyRef, inject, type Signal, type Type } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 
+import { DEFAULT_DESKTOP_SCHEME, type DesktopScheme, RuntimeConfigStore } from '@core/config';
+
 import { DesktopHandoffApi } from '../../data-access/services/desktop-handoff-api/desktop-handoff-api.service';
 import type {
   DesktopApproval,
@@ -589,6 +591,7 @@ function createDesktopHandoffStore(): Type<DesktopHandoffStoreInstance> {
         api: DesktopHandoffApi = inject(DesktopHandoffApi),
         storage: AuthStorageService = inject(AuthStorageService),
         destroyRef: DestroyRef = inject(DestroyRef),
+        runtimeConfig: InstanceType<typeof RuntimeConfigStore> = inject(RuntimeConfigStore),
       ) => {
         const left: () => boolean = (): boolean => destroyRef.destroyed;
 
@@ -689,7 +692,9 @@ function createDesktopHandoffStore(): Type<DesktopHandoffStoreInstance> {
               return null;
             }
             patchState(store, { step: 'done', pending: false, failure: null, _approval: null });
-            return { kind: 'callback', url: desktopCallbackUrl(code, state) };
+            const scheme: DesktopScheme =
+              runtimeConfig.config().desktopScheme ?? DEFAULT_DESKTOP_SCHEME;
+            return { kind: 'callback', url: desktopCallbackUrl(scheme, code, state) };
           };
 
         const finishSso: (code: string | null) => Promise<DesktopHandoffExit | null> = async (

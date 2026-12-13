@@ -29,7 +29,10 @@ The root transport provides Angular HTTP to the generated `@cadenway/api-client`
 ## Invariants
 
 - The application initializer loads `/config.json`, mounted at the site root beside the locale
-  builds, once through the concern's private source service. The store fails an early read explicitly and retains the configuration across
+  builds, once through the concern's private source service. Its optional `desktopScheme` names the
+  desktop build paired with the environment, one of `DESKTOP_SCHEMES` (`cadenway`,
+  `cadenway-staging`, `cadenway-dev`; `DEFAULT_DESKTOP_SCHEME`, `cadenway`, when absent); any
+  other value fails the start-up like any invalid key. The store fails an early read explicitly and retains the configuration across
   session and organization changes.
 - The API transport resolves generated relative paths against the configured gateway origin and
   uses the browser's session cookie there.

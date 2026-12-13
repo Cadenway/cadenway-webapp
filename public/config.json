@@ -1,5 +1,6 @@
 {
   "apiUrl": "http://api.cadenway.localhost",
   "realtimeUrl": "http://realtime.cadenway.localhost",
-  "siteUrl": "http://cadenway.localhost"
+  "siteUrl": "http://cadenway.localhost",
+  "desktopScheme": "cadenway-dev"
 }

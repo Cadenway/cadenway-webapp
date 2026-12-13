@@ -8,6 +8,8 @@ import { afterEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import { LocaleService } from '@core/locale';
 
+import { RuntimeConfigStore } from '@core/config';
+
 import { DesktopHandoffApi } from '../../../data-access/services/desktop-handoff-api/desktop-handoff-api.service';
 import { AuthFlowStore } from '../../../state/auth-flow/auth-flow.store';
 import { DESKTOP_PAGE_EXIT } from '../../../state/desktop-handoff/desktop-page-exit.token';
@@ -160,6 +162,10 @@ async function render(url: string, api: Record<string, Mock> = {}): Promise<Rend
   const signOut: Mock = vi.fn(() => Promise.resolve({ ok: true, value: undefined }));
   TestBed.configureTestingModule({
     providers: [
+      {
+        provide: RuntimeConfigStore,
+        useValue: { config: () => ({ apiUrl: 'https://api.cadenway.test' }) },
+      },
       provideHttpClient(),
       provideRouter([
         { path: 'auth/desktop/sign-in', component: DesktopSignInPage },

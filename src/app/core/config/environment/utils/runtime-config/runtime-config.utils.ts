@@ -1,3 +1,5 @@
+import { DESKTOP_SCHEMES } from '../../constants/desktop-schemes/desktop-schemes.constants';
+import type { DesktopScheme } from '../../models/desktop-scheme.type';
 import type { RuntimeConfig } from '../../models/runtime-config.interface';
 
 /**
@@ -8,7 +10,7 @@ import type { RuntimeConfig } from '../../models/runtime-config.interface';
  *
  * @param {unknown} value - Parsed JSON of the file.
  * @returns {RuntimeConfig} The configuration, with exactly the known keys.
- * @throws {TypeError} When the REST address is missing or a supplied address is invalid.
+ * @throws {TypeError} When the REST address is missing or a supplied value is invalid.
  */
 export function parseRuntimeConfig(value: unknown): RuntimeConfig {
   if (typeof value !== 'object' || value === null) {
@@ -24,6 +26,9 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
     ...(source.statusUrl === undefined
       ? {}
       : { statusUrl: readWebAddress(source.statusUrl, 'statusUrl') }),
+    ...(source.desktopScheme === undefined
+      ? {}
+      : { desktopScheme: readDesktopScheme(source.desktopScheme) }),
   };
 }
 
@@ -70,4 +75,26 @@ function readWebAddress(value: unknown, key: 'siteUrl' | 'statusUrl'): string {
     throw new TypeError(`config.json: "${key}" must use HTTP or HTTPS without credentials.`);
   }
   return address.replace(/\/+$/u, '');
+}
+
+/**
+ * Function readDesktopScheme
+ *
+ * @description
+ * Checks that the desktop scheme names one of the desktop builds.
+ *
+ * @param {unknown} value - Scheme to validate.
+ * @returns {DesktopScheme} The validated scheme.
+ * @throws {TypeError} When the value is not one of `DESKTOP_SCHEMES`.
+ */
+function readDesktopScheme(value: unknown): DesktopScheme {
+  const scheme: DesktopScheme | undefined = DESKTOP_SCHEMES.find(
+    (known: DesktopScheme) => known === value,
+  );
+  if (scheme === undefined) {
+    throw new TypeError(
+      `config.json: "desktopScheme" must be one of ${DESKTOP_SCHEMES.join(', ')}.`,
+    );
+  }
+  return scheme;
 }
