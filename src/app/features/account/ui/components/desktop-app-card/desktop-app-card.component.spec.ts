@@ -278,6 +278,18 @@ describe('DesktopAppCard', () => {
     expect(failed.retried).toHaveBeenCalledOnce();
   });
 
+  it('shows a failed refresh with Retry above the settings read earlier', async () => {
+    const { host, retried }: Rendered = await render({ preferences: ALL, failed: true });
+
+    const alert: HTMLElement | null = host.querySelector(
+      '[data-testid="account-desktop-read-failed"]',
+    );
+    expect(alert?.textContent).toContain('The desktop app settings could not be read.');
+    expect(switchOf(host, 'notifications')).not.toBeNull();
+    alert?.querySelector('button')?.click();
+    expect(retried).toHaveBeenCalledOnce();
+  });
+
   it.each([
     ['idle', 'Cadenway Desktop 1.2.0'],
     ['checking', 'Cadenway Desktop 1.2.0 · checking for updates…'],

@@ -2,6 +2,7 @@ import { NgComponentOutlet } from '@angular/common';
 import { Component, inject, LOCALE_ID } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { CwLogo } from '@cadenway/ui/components/logo';
+import { CwToaster } from '@cadenway/ui/components/toast';
 import { provideCwLocale, provideCwPhoneSheets } from '@cadenway/ui/core';
 import { injectSlot, type SlotContribution } from '@shared/layout-slot';
 
@@ -17,11 +18,12 @@ import { AUTH_FOOTER_LINKS_SLOT, AUTH_HEADER_ACTIONS_SLOT } from './slots';
  * and any line below the card. Contributions render in ascending order; an empty slot renders
  * nothing, the footer landmark included. The layout provides the `@cadenway/ui` locale from
  * `LOCALE_ID` and the phone sheets to its subtree; with no tab bar here, a sheet sits 8 px above
- * the bottom of the screen.
+ * the bottom of the screen. It renders the one `cw-toaster` of the sign-in screens, at the bottom
+ * of the screen, so an application-wide toast (the desktop app's `Update ready`) shows there too.
  */
 @Component({
   selector: 'cw-auth-layout',
-  imports: [CwLogo, NgComponentOutlet, RouterLink, RouterOutlet],
+  imports: [CwLogo, CwToaster, NgComponentOutlet, RouterLink, RouterOutlet],
   providers: [provideCwLocale(() => inject(LOCALE_ID)), provideCwPhoneSheets({ bottom: 8 })],
   templateUrl: './auth-layout.component.html',
 })

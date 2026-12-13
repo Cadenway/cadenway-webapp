@@ -702,6 +702,36 @@ describe('PreferencesPage', () => {
       return open();
     }
 
+    it('shows a refused refresh with Retry over the settings read before', async () => {
+      const getPreferences: Mock = vi
+        .fn()
+        .mockResolvedValueOnce({ notifications: true, badge: true, closeToTray: false })
+        .mockRejectedValueOnce(new Error('Malformed.'))
+        .mockResolvedValue({ notifications: true, badge: false, closeToTray: false });
+      const bridge: Partial<DesktopBridge> = {
+        isDesktop: true,
+        version: '1.2.0',
+        supports: (capability: DesktopCapability): boolean => capability === 'preferences.read',
+        getPreferences,
+      };
+      TestBed.overrideProvider(DESKTOP_BRIDGE, { useValue: bridge });
+      await TestBed.inject(DesktopPreferencesStore).load();
+
+      const harness: RouterTestingHarness = await open();
+      const host: HTMLElement = hostOf(harness);
+      const alert: () => HTMLElement | null = (): HTMLElement | null => {
+        harness.detectChanges();
+        return host.querySelector('[data-testid="account-desktop-read-failed"]');
+      };
+
+      await expect.poll(() => alert()?.textContent).toContain('could not be read');
+      expect(switchNamed(host, 'Badge on the icon').getAttribute('aria-checked')).toBe('true');
+      alert()?.querySelector('button')?.click();
+      await expect.poll(() => alert()).toBeNull();
+      expect(getPreferences).toHaveBeenCalledTimes(3);
+      expect(switchNamed(host, 'Badge on the icon').getAttribute('aria-checked')).toBe('false');
+    });
+
     it('is absent from a browser', async () => {
       const harness: RouterTestingHarness = await open();
 

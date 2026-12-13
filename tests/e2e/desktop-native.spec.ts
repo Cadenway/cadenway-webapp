@@ -30,8 +30,11 @@ interface ShellCalls {
   readonly checkForUpdates: number;
 }
 
-/** Stubs `config.json` and the `/v1/**` reads of the shell and of Account › Preferences. */
-async function stubGateway(page: Page): Promise<void> {
+/**
+ * Stubs `config.json` and the `/v1/**` reads of the shell and of Account › Preferences; signed
+ * out, every `/v1/**` route answers `401`.
+ */
+async function stubGateway(page: Page, signedIn = true): Promise<void> {
   await page.route('**/config.json', async (route: Route) => {
     const origin = new URL(route.request().url()).origin;
     await route.fulfill({ json: { apiUrl: origin } });
@@ -39,6 +42,18 @@ async function stubGateway(page: Page): Promise<void> {
   await page.route('**/v1/**', async (route: Route) => {
     const request: Request = route.request();
     const key = `${request.method()} ${new URL(request.url()).pathname}`;
+    if (!signedIn) {
+      await route.fulfill({
+        status: 401,
+        json: {
+          type: 'about:blank',
+          title: 'Never shown',
+          status: 401,
+          code: 'auth.session-expired',
+        },
+      });
+      return;
+    }
     switch (key) {
       case 'GET /v1/me':
         await route.fulfill({ json: user });
@@ -164,6 +179,22 @@ test('the desktop window changes its settings and checks for updates', async ({ 
     card.getByText('Cadenway Desktop 1.2.0 · you have the latest version.'),
   ).toBeVisible();
   expect((await shellCalls(page)).checkForUpdates).toBe(1);
+});
+
+test('the update notice is usable on the sign-in screen too', async ({ page }) => {
+  await asDesktopWindow(page);
+  await stubGateway(page, false);
+  await page.goto('login');
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByTestId('auth-layout-toasts')).toBeAttached();
+
+  await page.evaluate(() => {
+    (window as unknown as { __readyUpdate: (version: string) => void }).__readyUpdate('1.3.0');
+  });
+
+  await expect(page.getByText('Update ready')).toBeVisible();
+  await page.getByRole('button', { name: 'Restart' }).click();
+  await expect.poll(async () => (await shellCalls(page)).restartToUpdate).toBe(1);
 });
 
 test('a downloaded update shows its notice, whose Restart restarts the shell', async ({ page }) => {

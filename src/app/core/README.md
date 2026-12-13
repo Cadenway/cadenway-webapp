@@ -117,12 +117,20 @@ setBadge, getPreferences, setPreferences, onUpdateReady, restartToUpdate, checkF
   `checkForUpdates` resolves `up-to-date`, `downloading`, `ready` or `unavailable`; any other answer,
   or a throw, reads as `unavailable`. Without its capability each method rejects, except
   `onUpdateReady`, which listens to nothing. `DesktopPreferencesStore` (root) reads the settings
-  once on demand, shows a change at once and keeps the shell's answer, puts the previous value back
-  when the shell refuses, and is never reset on sign-out (they are the device's). Its
+  on demand and sends its reads and writes to the shell one at a time, in the order asked (a read
+  asked for while another waits joins it), so an older answer never replaces a newer one. A
+  change shows at once; each answer replaces the settings, the setting's latest change still
+  shown until its own answer. A refused write, which may still have landed, puts the previous
+  value back and reads the settings again. The store is never reset on sign-out (they are the
+  device's). Its
   `notifications` and `badge` read as on when the shell offers no settings.
   `provideDesktopUpdateNotice()` (in `app.config.ts`) listens once for `update.on-ready` for the
   application's lifetime and shows the "Update ready" toast, whose Restart calls
   `restartToUpdate()` when `update.restart` is offered; a later update replaces the toast. The
+  toast never expires, so the toaster of the screen shown renders it: the application shell's, the
+  settings shell's or the sign-in layout's (`AuthLayout`); a screen without one (the public intake
+  form, the top-level not-found page) keeps it in `CwToastService` until a layout with a toaster
+  opens. The
   `@cadenway/ui` toast holds one action, so its close button stands in for the mockup's `Later`
   until the brick offers a second one.
 - Before bootstrap, `main.ts` calls `restoreLegacyLocale`: without a valid `cw_locale` cookie, a

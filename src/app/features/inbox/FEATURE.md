@@ -104,17 +104,24 @@ and, when realtime is on, `RealtimeConnection`.
 - In Cadenway Desktop, `InboxDesktopStore` (provided by the rail item beside `InboxStore`, so it
   lives in the app shell and the settings shell) announces each new unread notification once
   through `notify` when the shell offers `notify.show`, the System notifications setting is on,
-  the presence is not `Do not disturb` and the window is hidden or unfocused. On
-  `notification.created.v1` and on reconnection it reads the first page passively; the first read
-  of an organization, and the first after the setting comes back on, only records what is there.
-  It keeps the last 200 ids it saw and reads one at a time; an organization switch forgets them.
-  The notification uses the row's words (`<actor> <verb>`, then the task and the excerpt) and the
-  path `/<organization>?task=<key>`, which the shell opens below the base and locale.
+  the presence is known and not `Do not disturb` (an unknown presence, before the snapshot, may be
+  a saved `Do not disturb`), and the window is hidden or unfocused. On `notification.created.v1`
+  and on reconnection it reads the first page passively. The first read of an organization, and
+  the first each time announcements start again (the setting back on, a known presence other than
+  `Do not disturb`), only records what is there; a read under way when they pause records
+  nothing. It keeps the last 200 ids it saw and reads one at a time; an organization switch
+  forgets them. Once the rail item is destroyed (sign-out, leaving the workspace), a read under way
+  announces nothing and no read follows. The notification uses the row's words (`<actor> <verb>`,
+  then the task and the excerpt) and the path `/<organization>?task=<key>`, which the shell opens
+  below the base and locale.
 - The badge on the application icon follows the rail badge (unread notifications and overdue
   reminders, 0 in `Do not disturb`) through `setBadge` when the shell offers `badge.set` and the
   Badge setting is on. It is set to 0 when the setting goes off and when the rail item is destroyed
-  (sign-out, leaving the workspace), and a value is sent only when it changes. In a browser, or
-  without these capabilities, nothing is read or sent.
+  (sign-out, leaving the workspace), unless the shell already confirmed 0. Writes never overlap:
+  the latest count is sent once the shell answers the one under way, until the shell confirms it,
+  at most 3 times in a row when refused (a refused write leaves the shown count unknown, so the
+  next count, or the clear on destroy, is always sent). In a browser, or without these
+  capabilities, nothing is read or sent.
 
 ## Copy not taken word for word from the mockup
 

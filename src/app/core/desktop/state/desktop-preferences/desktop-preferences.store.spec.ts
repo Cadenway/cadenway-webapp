@@ -70,10 +70,12 @@ interface Fakes {
 function setUp(
   capabilities: readonly DesktopCapability[] = ['preferences.read', 'preferences.write'],
 ): Fakes {
-  const getPreferences: Mock = vi.fn(() => Promise.resolve(SETTINGS));
-  const setPreferences: Mock = vi.fn((patch: Partial<DesktopPreferences>) =>
-    Promise.resolve({ ...SETTINGS, ...patch }),
-  );
+  let held: DesktopPreferences = SETTINGS;
+  const getPreferences: Mock = vi.fn(() => Promise.resolve(held));
+  const setPreferences: Mock = vi.fn((patch: Partial<DesktopPreferences>) => {
+    held = { ...held, ...patch };
+    return Promise.resolve(held);
+  });
   const bridge: Partial<DesktopBridge> = {
     isDesktop: true,
     supports: (capability: DesktopCapability): boolean => capabilities.includes(capability),
@@ -82,6 +84,55 @@ function setUp(
   };
   TestBed.configureTestingModule({ providers: [{ provide: DESKTOP_BRIDGE, useValue: bridge }] });
   return { store: TestBed.inject(DesktopPreferencesStore), getPreferences, setPreferences };
+}
+
+/**
+ * Interface Deferred
+ *
+ * @description
+ * A promise the spec settles by hand.
+ *
+ * @template T
+ */
+interface Deferred<T> {
+  // #region Properties
+  /**
+   * Property promise
+   *
+   * @description
+   * The promise.
+   *
+   * @type {Promise<T>}
+   */
+  promise: Promise<T>;
+
+  /**
+   * Property resolve
+   *
+   * @description
+   * Fulfils it.
+   *
+   * @type {(value: T) => void}
+   */
+  resolve: (value: T) => void;
+  // #endregion
+}
+
+/**
+ * Function deferred
+ *
+ * @description
+ * Creates a promise the spec settles by hand.
+ *
+ * @template T
+ * @returns {Deferred<T>} The promise and its resolver.
+ */
+function deferred<T>(): Deferred<T> {
+  let resolve: (value: T) => void = (): void => undefined;
+  const promise: Promise<T> = new Promise<T>((done: (value: T) => void): void => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 describe('DesktopPreferencesStore', () => {
@@ -145,14 +196,85 @@ describe('DesktopPreferencesStore', () => {
     expect(store.badge()).toBe(false);
   });
 
-  it('puts the confirmed value back when the shell refuses a change', async () => {
-    const { store, setPreferences }: Fakes = setUp();
+  it('puts the confirmed value back when the shell refuses a change, then reads again', async () => {
+    const { store, getPreferences, setPreferences }: Fakes = setUp();
     await store.load();
     setPreferences.mockRejectedValueOnce(new Error('Refused.'));
+    getPreferences.mockResolvedValueOnce({ ...SETTINGS, closeToTray: true });
 
     await expect(store.change('notifications', false)).resolves.toBe(false);
 
     expect(store.preferences()?.notifications).toBe(true);
+    await expect.poll(() => getPreferences.mock.calls.length).toBe(2);
+    await expect.poll(() => store.preferences()?.closeToTray).toBe(true);
+  });
+
+  it('writes one setting at a time, so an earlier answer never replaces a later one', async () => {
+    const { store, setPreferences }: Fakes = setUp();
+    await store.load();
+    const first: Deferred<DesktopPreferences> = deferred<DesktopPreferences>();
+    const second: Deferred<DesktopPreferences> = deferred<DesktopPreferences>();
+    setPreferences.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+
+    const notifications: Promise<boolean> = store.change('notifications', false);
+    const badge: Promise<boolean> = store.change('badge', false);
+    await Promise.resolve();
+    expect(setPreferences).toHaveBeenCalledExactlyOnceWith({ notifications: false });
+    expect(store.preferences()).toMatchObject({ notifications: false, badge: false });
+
+    first.resolve({ ...SETTINGS, notifications: false });
+    await expect(notifications).resolves.toBe(true);
+    expect(store.preferences()).toMatchObject({ notifications: false, badge: false });
+    second.resolve({ ...SETTINGS, notifications: false, badge: false });
+    await expect(badge).resolves.toBe(true);
+
+    expect(setPreferences).toHaveBeenLastCalledWith({ badge: false });
+    expect(store.preferences()).toEqual({ ...SETTINGS, notifications: false, badge: false });
+  });
+
+  it('keeps the latest change of a setting shown until its own answer', async () => {
+    const { store, setPreferences }: Fakes = setUp();
+    await store.load();
+    const first: Deferred<DesktopPreferences> = deferred<DesktopPreferences>();
+    setPreferences.mockReturnValueOnce(first.promise);
+
+    const off: Promise<boolean> = store.change('badge', false);
+    const on: Promise<boolean> = store.change('badge', true);
+    const offAgain: Promise<boolean> = store.change('badge', false);
+    first.resolve({ ...SETTINGS, badge: false });
+    await off;
+    expect(store.preferences()?.badge).toBe(false);
+    await on;
+    expect(store.preferences()?.badge).toBe(false);
+    await offAgain;
+
+    expect(store.preferences()?.badge).toBe(false);
+    expect(setPreferences.mock.calls).toEqual([
+      [{ badge: false }],
+      [{ badge: true }],
+      [{ badge: false }],
+    ]);
+  });
+
+  it('reads on page open only after a write under way, so the read shows the write', async () => {
+    const { store, getPreferences, setPreferences }: Fakes = setUp();
+    await store.load();
+    const write: Deferred<DesktopPreferences> = deferred<DesktopPreferences>();
+    setPreferences.mockReturnValueOnce(write.promise);
+    getPreferences.mockResolvedValueOnce({ ...SETTINGS, badge: false });
+
+    const written: Promise<boolean> = store.change('badge', false);
+    const read: Promise<void> = store.load();
+    await Promise.resolve();
+    expect(getPreferences).toHaveBeenCalledOnce();
+
+    write.resolve({ ...SETTINGS, badge: false });
+    await written;
+    await read;
+
+    expect(getPreferences).toHaveBeenCalledTimes(2);
+    expect(store.preferences()?.badge).toBe(false);
+    expect(store.failed()).toBe(false);
   });
 
   it('changes nothing without preferences.write or before a read', async () => {

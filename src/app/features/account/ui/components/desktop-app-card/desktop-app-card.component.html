@@ -6,6 +6,26 @@
   >
     Desktop app
   </h2>
+  @if (failed()) {
+    <cw-alert variant="destructive" role="alert" data-testid="account-desktop-read-failed">
+      <cw-alert-description i18n="@@account.preferences.desktop.read-failed"
+        >The desktop app settings could not be read.</cw-alert-description
+      >
+      <cw-alert-actions>
+        <button
+          cwButton
+          variant="outline"
+          size="sm"
+          type="button"
+          [disabled]="loading()"
+          (click)="retried.emit()"
+          i18n="@@account.preferences.read-retry"
+        >
+          Retry
+        </button>
+      </cw-alert-actions>
+    </cw-alert>
+  }
   @if (preferences(); as current) {
     <div class="flex items-start justify-between gap-4">
       <div class="grid gap-0.5">
@@ -123,26 +143,7 @@
         />
       </div>
     }
-  } @else if (failed()) {
-    <cw-alert variant="destructive" role="alert" data-testid="account-desktop-read-failed">
-      <cw-alert-description i18n="@@account.preferences.desktop.read-failed"
-        >The desktop app settings could not be read.</cw-alert-description
-      >
-      <cw-alert-actions>
-        <button
-          cwButton
-          variant="outline"
-          size="sm"
-          type="button"
-          [disabled]="loading()"
-          (click)="retried.emit()"
-          i18n="@@account.preferences.read-retry"
-        >
-          Retry
-        </button>
-      </cw-alert-actions>
-    </cw-alert>
-  } @else {
+  } @else if (!failed()) {
     <div
       class="flex flex-col gap-4"
       role="status"

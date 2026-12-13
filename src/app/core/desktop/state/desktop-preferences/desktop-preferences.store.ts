@@ -154,8 +154,9 @@ export interface DesktopPreferencesStoreInstance {
    * Method load
    *
    * @description
-   * Reads the settings from the shell, unless they are being read; after a failure it reads again
-   * (`Retry`). Nothing without `preferences.read`.
+   * Reads the settings from the shell after the operations already asked for; a read asked for
+   * while another waits joins it. After a failure it reads again (`Retry`). Nothing without
+   * `preferences.read`.
    *
    * @returns {Promise<void>} Resolves once the read settles.
    */
@@ -165,8 +166,10 @@ export interface DesktopPreferencesStoreInstance {
    * Method change
    *
    * @description
-   * Writes one setting: it shows at once, then the shell's answer replaces all of them. A refusal
-   * shows the confirmed value again, unless a later change of that setting is pending.
+   * Writes one setting after the operations already asked for: it shows at once, then the shell's
+   * answer replaces all of them, the setting's latest change still shown until its own answer. A
+   * refusal shows the confirmed value again, unless a later change of that setting is pending, and
+   * reads the settings again, since the write may have landed.
    *
    * @param {DesktopPreferenceKey} key - The setting.
    * @param {boolean} value - Its new value.
@@ -188,22 +191,60 @@ export interface DesktopPreferencesStoreInstance {
 const initialState: DesktopPreferencesState = { _confirmed: null, _pending: {}, _status: 'idle' };
 
 /**
- * Function withoutPending
+ * Interface DesktopPreferencesQueue
  *
  * @description
- * The pending changes without one setting, when it still holds the given value.
+ * The shell operations, run one at a time in the order asked, so an answer never replaces a
+ * newer one.
+ */
+interface DesktopPreferencesQueue {
+  // #region Properties
+  /**
+   * Property tail
+   *
+   * @description
+   * Settles once the last operation asked for settles.
+   *
+   * @type {Promise<void>}
+   */
+  tail: Promise<void>;
+
+  /**
+   * Property read
+   *
+   * @description
+   * A read asked for that has not started yet, which a further read joins, or null.
+   *
+   * @type {Promise<void> | null}
+   */
+  read: Promise<void> | null;
+
+  /**
+   * Property changes
+   *
+   * @description
+   * The number of each setting's latest change, so only the answer to it ends the shown intent.
+   *
+   * @type {Partial<Record<DesktopPreferenceKey, number>>}
+   */
+  changes: Partial<Record<DesktopPreferenceKey, number>>;
+  // #endregion
+}
+
+/**
+ * Function withoutKey
+ *
+ * @description
+ * The pending changes without one setting.
  *
  * @param {Partial<DesktopPreferences>} pending - The pending changes.
  * @param {DesktopPreferenceKey} key - The setting.
- * @param {boolean} value - The value that was written.
  * @returns {Partial<DesktopPreferences>} The remaining changes.
  */
-function withoutPending(
+function withoutKey(
   pending: Partial<DesktopPreferences>,
   key: DesktopPreferenceKey,
-  value: boolean,
 ): Partial<DesktopPreferences> {
-  if (pending[key] !== value) return pending;
   return Object.fromEntries(
     Object.entries(pending).filter(([name]: [string, unknown]) => name !== key),
   );
@@ -243,33 +284,63 @@ function createDesktopPreferencesStore(): Type<DesktopPreferencesStoreInstance> 
         badge: computed((): boolean => !readable || preferences()?.badge === true),
       };
     }),
-    withMethods((store, bridge: DesktopBridge = inject(DESKTOP_BRIDGE)) => ({
-      async load(): Promise<void> {
-        if (!store.readable() || store._status() === 'loading') return;
+    withMethods((store, bridge: DesktopBridge = inject(DESKTOP_BRIDGE)) => {
+      const queue: DesktopPreferencesQueue = { tail: Promise.resolve(), read: null, changes: {} };
+      const enqueue: <T>(operation: () => Promise<T>) => Promise<T> = <T>(
+        operation: () => Promise<T>,
+      ): Promise<T> => {
+        const result: Promise<T> = queue.tail.then(operation);
+        queue.tail = result.then(
+          (): void => undefined,
+          (): void => undefined,
+        );
+        return result;
+      };
+      const read: () => Promise<void> = (): Promise<void> => {
+        if (!store.readable()) return Promise.resolve();
+        if (queue.read !== null) return queue.read;
         patchState(store, { _status: 'loading' });
-        try {
-          const confirmed: DesktopPreferences = await bridge.getPreferences();
-          patchState(store, { _confirmed: confirmed, _status: 'ready' });
-        } catch {
-          patchState(store, { _status: 'failed' });
-        }
-      },
-      async change(key: DesktopPreferenceKey, value: boolean): Promise<boolean> {
-        if (!store.writable() || store._confirmed() === null) return false;
-        patchState(store, { _pending: { ...store._pending(), [key]: value } });
-        try {
-          const confirmed: DesktopPreferences = await bridge.setPreferences({ [key]: value });
-          patchState(store, {
-            _confirmed: confirmed,
-            _pending: withoutPending(store._pending(), key, value),
+        const reading: Promise<void> = enqueue(async (): Promise<void> => {
+          queue.read = null;
+          patchState(store, { _status: 'loading' });
+          try {
+            const confirmed: DesktopPreferences = await bridge.getPreferences();
+            patchState(store, { _confirmed: confirmed, _status: 'ready' });
+          } catch {
+            patchState(store, { _status: 'failed' });
+          }
+        });
+        queue.read = reading;
+        return reading;
+      };
+      return {
+        load: read,
+        async change(key: DesktopPreferenceKey, value: boolean): Promise<boolean> {
+          if (!store.writable() || store._confirmed() === null) return false;
+          const number: number = (queue.changes[key] ?? 0) + 1;
+          queue.changes[key] = number;
+          patchState(store, { _pending: { ...store._pending(), [key]: value } });
+          const written: boolean = await enqueue(async (): Promise<boolean> => {
+            const latest: () => boolean = (): boolean => queue.changes[key] === number;
+            try {
+              const confirmed: DesktopPreferences = await bridge.setPreferences({ [key]: value });
+              patchState(store, {
+                _confirmed: confirmed,
+                _pending: latest() ? withoutKey(store._pending(), key) : store._pending(),
+              });
+              return true;
+            } catch {
+              if (latest()) patchState(store, { _pending: withoutKey(store._pending(), key) });
+              return false;
+            }
           });
-          return true;
-        } catch {
-          patchState(store, { _pending: withoutPending(store._pending(), key, value) });
-          return false;
-        }
-      },
-    })),
+          // A refused write, or one whose answer was malformed, may still have landed: the
+          // settings are read again from the shell.
+          if (!written) void read();
+          return written;
+        },
+      };
+    }),
   );
 }
 
@@ -279,8 +350,9 @@ function createDesktopPreferencesStore(): Type<DesktopPreferencesStoreInstance> 
  * @description
  * Root store of the desktop shell's settings (`preferences.read`, `preferences.write`), read by
  * Account's Preferences page, which shows and changes them, and by the inbox, which follows the
- * notifications and badge settings. The settings belong to the device, not to the person, so the
- * store is never reset. In a browser, or with a shell without `preferences.read`, it reads
+ * notifications and badge settings. Reads and writes reach the shell one at a time, in the order
+ * asked, so an older answer never replaces a newer one. The settings belong to the device, not to
+ * the person, so the store is never reset. In a browser, or with a shell without `preferences.read`, it reads
  * nothing.
  *
  * @type {ReturnType<typeof createDesktopPreferencesStore>}

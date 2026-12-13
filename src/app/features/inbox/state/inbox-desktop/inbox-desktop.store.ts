@@ -15,7 +15,7 @@ import { auditTime, EMPTY, filter, type Observable } from 'rxjs';
 import { DESKTOP_BRIDGE, type DesktopBridge, DesktopPreferencesStore } from '@core/desktop';
 import { RealtimeConnection, type PersonalNotice } from '@core/realtime';
 
-import { PRESENCE, type PresencePort } from '@features/account/ports/presence';
+import { PRESENCE, type PresencePort, type PresenceStatus } from '@features/account/ports/presence';
 import {
   WORKSPACE_CONTEXT,
   type WorkspaceContextPort,
@@ -106,13 +106,97 @@ interface InboxDesktopReads {
    * Property generation
    *
    * @description
-   * Organization switches so far; a read of an older generation changes nothing.
+   * Organization switches, pauses of the announcements and the store's end so far; a read of an
+   * older generation changes nothing.
    *
    * @type {number}
    */
   generation: number;
+
+  /**
+   * Property started
+   *
+   * @description
+   * The generation of the last read started (-1 before any).
+   *
+   * @type {number}
+   */
+  started: number;
+
+  /**
+   * Property destroyed
+   *
+   * @description
+   * Whether the store is destroyed (sign-out, leaving the workspace): nothing is read or announced
+   * any more.
+   *
+   * @type {boolean}
+   */
+  destroyed: boolean;
   // #endregion
 }
+
+/**
+ * Interface InboxDesktopBadge
+ *
+ * @description
+ * The icon badge: the count wanted, the count the shell last confirmed, and the write under way.
+ */
+interface InboxDesktopBadge {
+  // #region Properties
+  /**
+   * Property wanted
+   *
+   * @description
+   * The count the icon should show.
+   *
+   * @type {number}
+   */
+  wanted: number;
+
+  /**
+   * Property shown
+   *
+   * @description
+   * The count the shell last confirmed, or null while unknown: before the first write and after a
+   * refused one.
+   *
+   * @type {number | null}
+   */
+  shown: number | null;
+
+  /**
+   * Property sending
+   *
+   * @description
+   * Whether a write runs; writes never overlap.
+   *
+   * @type {boolean}
+   */
+  sending: boolean;
+
+  /**
+   * Property failures
+   *
+   * @description
+   * Refused writes of the wanted count in a row; the store stops retrying it at `BADGE_ATTEMPTS`.
+   *
+   * @type {number}
+   */
+  failures: number;
+  // #endregion
+}
+
+/**
+ * Constant BADGE_ATTEMPTS
+ *
+ * @description
+ * How many times in a row the store sends a count the shell refuses before it waits for the next
+ * count.
+ *
+ * @type {number}
+ */
+export const BADGE_ATTEMPTS: number = 3;
 
 /**
  * Interface InboxDesktopStoreInstance
@@ -127,7 +211,8 @@ export interface InboxDesktopStoreInstance {
    *
    * @description
    * Whether new notifications are announced: the shell offers `notify.show`, its notifications
-   * setting is on and the person is not in `Do not disturb`.
+   * setting is on and the person's presence is known and not `Do not disturb` (an unknown presence
+   * may still be a saved `Do not disturb`).
    *
    * @type {Signal<boolean>}
    * @readonly
@@ -153,8 +238,9 @@ export interface InboxDesktopStoreInstance {
    *
    * @description
    * Keeps the icon badge on a count (the rail badge's: unread notifications and overdue
-   * reminders, 0 while hidden) while the badge setting is on, and at 0 once it goes off. Each
-   * value is sent once. Call it once, in an injection context.
+   * reminders, 0 while hidden) while the badge setting is on, and at 0 once it goes off. A count
+   * is sent until the shell confirms it, one write at a time, at most `BADGE_ATTEMPTS` times in a
+   * row. Call it once, in an injection context.
    *
    * @param {Signal<number>} count - The count to show.
    */
@@ -206,7 +292,14 @@ function createInboxDesktopStore(): Type<InboxDesktopStoreInstance> {
   return signalStore(
     withState(initialState),
     withProps(() => {
-      const reads: InboxDesktopReads = { running: false, again: false, generation: 0 };
+      const reads: InboxDesktopReads = {
+        running: false,
+        again: false,
+        generation: 0,
+        started: -1,
+        destroyed: false,
+      };
+      const badge: InboxDesktopBadge = { wanted: 0, shown: null, sending: false, failures: 0 };
       return {
         _api: inject(InboxApi),
         _bridge: inject<DesktopBridge>(DESKTOP_BRIDGE),
@@ -216,16 +309,16 @@ function createInboxDesktopStore(): Type<InboxDesktopStoreInstance> {
         _realtime: inject(RealtimeConnection, { optional: true }),
         _document: inject(DOCUMENT),
         _reads: reads,
-        _badge: { sent: 0 },
+        _badge: badge,
       };
     }),
     withComputed((store) => ({
-      announcing: computed(
-        (): boolean =>
-          store._bridge.supports('notify.show') &&
-          store._settings.notifications() &&
-          store._presence?.ownStatus() !== 'do-not-disturb',
-      ),
+      announcing: computed((): boolean => {
+        if (!store._bridge.supports('notify.show') || !store._settings.notifications())
+          return false;
+        const status: PresenceStatus | null = store._presence?.ownStatus() ?? null;
+        return status !== null && status !== 'do-not-disturb';
+      }),
       badgeShown: computed(
         (): boolean => store._bridge.supports('badge.set') && store._settings.badge(),
       ),
@@ -233,12 +326,45 @@ function createInboxDesktopStore(): Type<InboxDesktopStoreInstance> {
     withMethods((store) => {
       const away: () => boolean = (): boolean =>
         store._document.hidden || !store._document.hasFocus();
-      const sendBadge: (count: number) => void = (count: number): void => {
-        if (!store._bridge.supports('badge.set') || count === store._badge.sent) return;
-        store._badge.sent = count;
-        store._bridge.setBadge(count).catch((): void => undefined);
+      const pushBadge: () => void = (): void => {
+        const badge: InboxDesktopBadge = store._badge;
+        if (badge.sending || badge.shown === badge.wanted || badge.failures >= BADGE_ATTEMPTS) {
+          return;
+        }
+        badge.sending = true;
+        const count: number = badge.wanted;
+        void store._bridge
+          .setBadge(count)
+          .then(
+            (): void => {
+              badge.shown = count;
+              badge.failures = 0;
+            },
+            (): void => {
+              // The icon may show anything now: the count is sent again.
+              badge.shown = null;
+              badge.failures += 1;
+            },
+          )
+          .finally((): void => {
+            badge.sending = false;
+            pushBadge();
+          });
       };
+      const wantBadge: (count: number) => void = (count: number): void => {
+        if (!store._bridge.supports('badge.set')) return;
+        if (count !== store._badge.wanted) store._badge.failures = 0;
+        store._badge.wanted = count;
+        pushBadge();
+      };
+      const stopReads: () => void = (): void => {
+        store._reads.generation += 1;
+        store._reads.again = false;
+      };
+      // Read through a function: the store may end while a read awaits its page.
+      const ended: () => boolean = (): boolean => store._reads.destroyed;
       const read: () => Promise<void> = async (): Promise<void> => {
+        if (ended()) return;
         if (store._reads.running) {
           store._reads.again = true;
           return;
@@ -247,11 +373,12 @@ function createInboxDesktopStore(): Type<InboxDesktopStoreInstance> {
         if (organizationId === null || !store.announcing()) return;
         store._reads.running = true;
         const generation: number = store._reads.generation;
+        store._reads.started = generation;
         try {
           const page: InboxNotificationPage = await store._api.notifications(true);
-          // A read of an earlier organization, or one that ends after announcements went off,
-          // records nothing.
-          if (generation !== store._reads.generation || !store.announcing()) return;
+          // A read of an earlier organization, one that ends after announcements paused, or after
+          // the store ended (sign-out), records and announces nothing.
+          if (ended() || generation !== store._reads.generation || !store.announcing()) return;
           const seen: readonly string[] | null = store._seen();
           if (seen !== null && away()) {
             const known: ReadonlySet<string> = new Set<string>(seen);
@@ -269,33 +396,42 @@ function createInboxDesktopStore(): Type<InboxDesktopStoreInstance> {
           // A failed read announces nothing; the next notice reads again.
         } finally {
           store._reads.running = false;
-          if (store._reads.again) {
+          if (store._reads.again && !ended()) {
             store._reads.again = false;
             void read();
           }
         }
       };
-      const followCount: ReturnType<typeof signalMethod<number>> = signalMethod<number>(sendBadge);
+      const followCount: ReturnType<typeof signalMethod<number>> = signalMethod<number>(wantBadge);
       return {
         _read: read,
         _followOrganization: signalMethod<string>((organizationId: string): void => {
           if (organizationId === store._organizationId()) return;
-          store._reads.generation += 1;
-          store._reads.again = false;
+          stopReads();
           patchState(store, { _organizationId: organizationId, _seen: null });
           void read();
         }),
         _announcing: signalMethod<boolean>((announcing: boolean): void => {
-          // Turning announcements on reads what is already there, so it is never announced; what
-          // arrived while they were off is forgotten the same way.
+          // Announcements that start (the setting turned on, a known presence other than
+          // `Do not disturb`) first read what is already there, so it is never announced; what
+          // arrived while they were paused is forgotten the same way, and a read under way when
+          // they pause records nothing.
           if (!announcing) {
+            stopReads();
             if (store._seen() !== null) patchState(store, { _seen: null });
             return;
           }
-          if (store._seen() === null && !store._reads.running) void read();
+          const current: boolean =
+            store._reads.running && store._reads.started === store._reads.generation;
+          if (store._seen() === null && !current) void read();
         }),
-        _clearBadge(): void {
-          sendBadge(0);
+        _end(): void {
+          store._reads.destroyed = true;
+          stopReads();
+          // Leaving the workspace (signing out included) leaves no count on the icon, even when
+          // a write is under way or an earlier clear was refused.
+          store._badge.failures = 0;
+          wantBadge(0);
         },
         followBadge(count: Signal<number>): void {
           followCount(computed((): number => (store.badgeShown() ? count() : 0)));
@@ -324,8 +460,7 @@ function createInboxDesktopStore(): Type<InboxDesktopStoreInstance> {
         });
       },
       onDestroy(store): void {
-        // Leaving the workspace (signing out included) leaves no count on the icon.
-        store._clearBadge();
+        store._end();
       },
     }),
   );
@@ -344,9 +479,13 @@ function createInboxDesktopStore(): Type<InboxDesktopStoreInstance> {
  * announced, the oldest first, when the window is hidden or not focused, then remembered (at most
  * `SEEN_MAX` ids), so none is announced twice. Reads never overlap: one asked for while another
  * runs follows it. An organization switch forgets the known ids and reads again; a read of an
- * earlier organization changes nothing. Announcements need the notifications setting on and no
- * `Do not disturb`; without them nothing is read. The badge shows the count while the badge setting
- * is on and 0 once it goes off or the store is destroyed. In a browser it reads and sends nothing.
+ * earlier organization changes nothing. Announcements need the notifications setting on and a
+ * known presence other than `Do not disturb`; without them nothing is read, a read under way
+ * records nothing, and when they start the page is read again only to record what is there. Once
+ * the store is destroyed (sign-out, leaving the workspace), a read under way announces nothing
+ * and no read follows. The badge shows the count while the badge setting is on and 0 once it goes
+ * off or the store is destroyed; each count is sent until the shell confirms it, one write at a
+ * time and at most `BADGE_ATTEMPTS` times in a row. In a browser it reads and sends nothing.
  *
  * @type {ReturnType<typeof createInboxDesktopStore>}
  */

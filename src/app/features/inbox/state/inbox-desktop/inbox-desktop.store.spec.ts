@@ -57,6 +57,69 @@ function page(...items: InboxNotification[]): InboxNotificationPage {
   return { items, unreadCount: items.filter((item: InboxNotification) => !item.read).length };
 }
 
+/**
+ * Interface Deferred
+ *
+ * @description
+ * A promise the spec settles by hand.
+ *
+ * @template T
+ */
+interface Deferred<T> {
+  // #region Properties
+  /**
+   * Property promise
+   *
+   * @description
+   * The promise.
+   *
+   * @type {Promise<T>}
+   */
+  promise: Promise<T>;
+
+  /**
+   * Property resolve
+   *
+   * @description
+   * Fulfils it.
+   *
+   * @type {(value: T) => void}
+   */
+  resolve: (value: T) => void;
+
+  /**
+   * Property reject
+   *
+   * @description
+   * Rejects it.
+   *
+   * @type {(reason: Error) => void}
+   */
+  reject: (reason: Error) => void;
+  // #endregion
+}
+
+/**
+ * Function deferred
+ *
+ * @description
+ * Creates a promise the spec settles by hand.
+ *
+ * @template T
+ * @returns {Deferred<T>} The promise and its settlers.
+ */
+function deferred<T>(): Deferred<T> {
+  let resolve: (value: T) => void = (): void => undefined;
+  let reject: (reason: Error) => void = (): void => undefined;
+  const promise: Promise<T> = new Promise<T>(
+    (done: (value: T) => void, fail: (reason: Error) => void): void => {
+      resolve = done;
+      reject = fail;
+    },
+  );
+  return { promise, resolve, reject };
+}
+
 describe('InboxDesktopStore', () => {
   let capabilities: DesktopCapability[];
   let notify: Mock;
@@ -66,7 +129,7 @@ describe('InboxDesktopStore', () => {
   let reconnected: Subject<void>;
   let notificationsOn: WritableSignal<boolean>;
   let badgeOn: WritableSignal<boolean>;
-  let presence: WritableSignal<PresenceStatus>;
+  let presence: WritableSignal<PresenceStatus | null>;
   let organization: WritableSignal<{ id: string; slug: string }>;
   let focused: boolean;
 
@@ -152,7 +215,7 @@ describe('InboxDesktopStore', () => {
     reconnected = new Subject<void>();
     notificationsOn = signal(true);
     badgeOn = signal(true);
-    presence = signal<PresenceStatus>('online');
+    presence = signal<PresenceStatus | null>('online');
     organization = signal({ id: 'o1', slug: 'atelier-nord' });
     focused = false;
   });
@@ -287,5 +350,119 @@ describe('InboxDesktopStore', () => {
 
     TestBed.resetTestingModule();
     expect(setBadge.mock.calls.map((call: unknown[]) => call[0])).toEqual([3, 5, 0, 6, 0]);
+  });
+
+  it('announces nothing from a read that ends after sign-out, and reads nothing more', async () => {
+    await create();
+    const pending: Deferred<InboxNotificationPage> = deferred<InboxNotificationPage>();
+    notifications.mockReturnValueOnce(pending.promise);
+    await notice();
+    notices.next({ type: 'notification.created.v1' });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(notifications).toHaveBeenCalledTimes(2);
+
+    TestBed.resetTestingModule();
+    pending.resolve(page(notification('n2'), notification('n1')));
+    await vi.advanceTimersByTimeAsync(0);
+    notices.next({ type: 'notification.created.v1' });
+    reconnected.next();
+    await vi.advanceTimersByTimeAsync(400);
+
+    expect(notify).not.toHaveBeenCalled();
+    expect(notifications).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for a known presence, and records what is there before announcing', async () => {
+    presence.set(null);
+    await create();
+    notifications.mockResolvedValue(page(notification('n2'), notification('n1')));
+    await notice();
+    expect(notifications).not.toHaveBeenCalled();
+
+    presence.set('do-not-disturb');
+    await settle();
+    await notice();
+    expect(notifications).not.toHaveBeenCalled();
+
+    presence.set('online');
+    await settle();
+    expect(notifications).toHaveBeenCalledOnce();
+    expect(notify).not.toHaveBeenCalled();
+
+    notifications.mockResolvedValue(
+      page(notification('n3'), notification('n2'), notification('n1')),
+    );
+    await notice();
+    expect(notify).toHaveBeenCalledOnce();
+  });
+
+  it('drops a read under way when Do not disturb arrives, then reads again only to record', async () => {
+    const pending: Deferred<InboxNotificationPage> = deferred<InboxNotificationPage>();
+    await create();
+    notifications.mockReturnValueOnce(pending.promise);
+    await notice();
+
+    presence.set('do-not-disturb');
+    await settle();
+    pending.resolve(page(notification('n2'), notification('n1')));
+    await settle();
+    presence.set('online');
+    await settle();
+
+    expect(notify).not.toHaveBeenCalled();
+    expect(notifications).toHaveBeenCalledTimes(3);
+  });
+
+  it('sends one badge write at a time, the latest count once the shell answers', async () => {
+    const first: Deferred<undefined> = deferred<undefined>();
+    setBadge.mockReturnValueOnce(first.promise);
+    const store: InstanceType<typeof InboxDesktopStore> = await create();
+    const count: WritableSignal<number> = signal(2);
+    TestBed.runInInjectionContext(() => {
+      store.followBadge(count);
+    });
+    await settle();
+    count.set(4);
+    await settle();
+    count.set(7);
+    await settle();
+    expect(setBadge.mock.calls).toEqual([[2]]);
+
+    first.resolve(undefined);
+    await settle();
+    expect(setBadge.mock.calls).toEqual([[2], [7]]);
+  });
+
+  it('sends a refused clear again, and clears on sign-out unless the shell confirmed 0', async () => {
+    setBadge.mockImplementation((count: number) =>
+      count === 0 ? Promise.reject(new Error('Refused.')) : Promise.resolve(),
+    );
+    const store: InstanceType<typeof InboxDesktopStore> = await create();
+    const count: WritableSignal<number> = signal(3);
+    TestBed.runInInjectionContext(() => {
+      store.followBadge(count);
+    });
+    await settle();
+    badgeOn.set(false);
+    await settle();
+    expect(setBadge.mock.calls.map((call: unknown[]) => call[0])).toEqual([3, 0, 0, 0]);
+
+    setBadge.mockResolvedValue(undefined);
+    TestBed.resetTestingModule();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(setBadge.mock.calls.map((call: unknown[]) => call[0])).toEqual([3, 0, 0, 0, 0]);
+  });
+
+  it('sends nothing on sign-out once the shell confirmed 0', async () => {
+    const store: InstanceType<typeof InboxDesktopStore> = await create();
+    TestBed.runInInjectionContext(() => {
+      store.followBadge(signal(0));
+    });
+    await settle();
+    expect(setBadge.mock.calls).toEqual([[0]]);
+
+    TestBed.resetTestingModule();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(setBadge.mock.calls).toEqual([[0]]);
   });
 });

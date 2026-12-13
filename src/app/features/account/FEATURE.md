@@ -554,11 +554,13 @@ preference`. A session held by another account stops the write silently, the sav
 accessibility` (`DesktopAppCard`), shown only in Cadenway Desktop when the shell offers
     `preferences.read`. It is a view over Core's root `DesktopPreferencesStore`, read when the
     page opens: skeleton rows while reading, `The desktop app settings could not be read.` with
-    `Retry` after a failure. The switches, in the mockup's order, are `System notifications`,
+    `Retry` after a failure, above the switches when settings were read before (they stay usable).
+    The switches, in the mockup's order, are `System notifications`,
     `Badge on the icon`, `Launch when the computer starts`, `Close to the system tray` and
     `Global shortcut`; the launch and shortcut switches show only when the shell returns their
     keys. Each switch writes alone through `setPreferences` and shows the change at once; they are
-    disabled without `preferences.write`. A refused write puts the previous value back with
+    disabled without `preferences.write`. Writes reach the shell one at a time, after the page-open
+    read when it runs. A refused write puts the previous value back, reads the settings again, and toasts
     `Could not save` and `The previous setting is back. Try again in a moment.`. The shortcut
     reads `Ctrl Shift Space` (the application exposes no platform detection, so no `Cmd`). The
     version row shows `Cadenway Desktop <version>` from the port, and `Check for updates`
