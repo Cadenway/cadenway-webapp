@@ -12,40 +12,56 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap" rel="stylesheet">
 <style>
 body{margin:0}
-</style>
-</helmet>
+.phosphorPersonArmsSpreadBold{--ng-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22currentColor%22%3E%3Cpath%20d%3D%22M235.4%2C86.85A23.55%2C23.55%2C0%2C0%2C0%2C212%2C68H150.59a36%2C36%2C0%2C1%2C0-45.18%2C0H44A24%2C24%2C0%2C0%2C0%2C34%2C113.79l.19.09%2C47.63%2C21L61.76%2C211a24%2C24%2C0%2C0%2C0%2C12.11%2C30.74A23.77%2C23.77%2C0%2C0%2C0%2C84%2C244a24%2C24%2C0%2C0%2C0%2C21.52-13.29L128%2C191.91l22.51%2C38.8A24%2C24%2C0%2C0%2C0%2C194.24%2C211l-20-76.15%2C47.63-21%2C.19-.09A23.55%2C23.55%2C0%2C0%2C0%2C235.4%2C86.85ZM128%2C28a12%2C12%2C0%2C1%2C1-12%2C12A12%2C12%2C0%2C0%2C1%2C128%2C28Zm27.16%2C89a12%2C12%2C0%2C0%2C0-6.77%2C14L171.26%2C218a11.87%2C11.87%2C0%2C0%2C0%2C.73%2C2c-.15-.32-.32-.64-.5-.95L138.38%2C162a12%2C12%2C0%2C0%2C0-20.76%2C0L84.51%2C219.05c-.18.31-.35.63-.5.95a11.87%2C11.87%2C0%2C0%2C0%2C.73-2l22.87-86.92a12%2C12%2C0%2C0%2C0-6.77-14L44%2C92H212Z%22%2F%3E%3C%2Fsvg%3E")}
+.cw-site-head{height:3.75rem;max-width:75rem}
+.cw-site-wrap{max-width:75rem}
+.cw-site-foot{padding-top:4rem}
+.cw-site-foot-bottom{margin-top:3.5rem}
+@media (min-width:64rem){.cw-site-foot-grid{grid-template-columns:1.6fr 1fr 1fr 1fr}}
+@media (min-width:48rem){.cw-legal-link:hover{background-color:var(--accent)}.cw-legal-aside{top:5rem}}
+.pt-6{padding-top:1.5rem}.pb-16{padding-bottom:4rem}.mb-3\.5{margin-bottom:.875rem}
+.hover\:text-accent-foreground:hover{color:var(--accent-foreground)}
+@media (min-width:40rem){.sm\:px-5{padding-inline:1.25rem}.sm\:gap-2{gap:.5rem}}
+@media (min-width:48rem){.md\:px-8{padding-inline:2rem}.md\:pt-10{padding-top:2.5rem}.md\:overflow-visible{overflow:visible}.md\:after\:inset-x-auto::after{left:auto;right:auto}}
+@media (min-width:64rem){.lg\:col-span-1{grid-column:span 1/span 1}}
+</style></helmet>
 <div data-theme="{{theme}}" class="min-h-screen flex flex-col bg-canvas font-sans text-sm text-foreground antialiased">
-  <header class="flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
-    <a href="Main.dc.html" aria-label="Cadenway, page de connexion" class="flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">
-      <svg class="size-6 text-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>
-      <span class="text-base font-bold tracking-[-0.035em]">Cadenway</span>
-    </a>
-    <div class="flex items-center gap-2">
-      <span class="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground"><span class="ng-icon phosphorGlobeSimpleBold size-3.5" aria-hidden="true"></span>app.cadenway.example</span>
-      <a href="{{backHref}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"><span class="ng-icon phosphorArrowLeftBold" aria-hidden="true"></span>{{backLabel}}</a>
-      <button type="button" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" class="relative isolate inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap">
-        <span class="ng-icon phosphorMoonBold dark:hidden" aria-hidden="true"></span>
-        <span class="ng-icon phosphorSunBold hidden dark:inline-block" aria-hidden="true"></span>
-      </button>
+  <header class="relative border-b border-border bg-canvas backdrop-blur-md">
+    <div class="cw-site-head mx-auto flex items-center gap-2 px-3 sm:gap-4 sm:px-5 md:gap-8 md:px-8">
+      <a href="Vitrine.dc.html" aria-label="Cadenway, accueil" class="flex shrink-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">
+        <svg class="size-6 text-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>
+        <span class="text-base font-bold tracking-[-0.035em]">Cadenway</span>
+      </a>
+      <nav aria-label="Sections" class="hidden items-center gap-1 lg:flex">
+        <a href="Vitrine.dc.html" class="inline-flex h-8 items-center rounded-md px-2.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Produit</a>
+        <a href="Vitrine.dc.html" class="inline-flex h-8 items-center rounded-md px-2.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Plateforme</a>
+        <a href="Vitrine.dc.html" class="inline-flex h-8 items-center rounded-md px-2.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Import</a>
+        <a href="Vitrine.dc.html" class="inline-flex h-8 items-center rounded-md px-2.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Tarifs</a>
+        <a href="Vitrine.dc.html" class="inline-flex h-8 items-center rounded-md px-2.5 text-sm whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">FAQ</a>
+      </nav>
+      <div class="ml-auto flex items-center gap-0.5 sm:gap-2">
+        <button type="button" aria-haspopup="dialog" aria-label="Paramètres d’accessibilité" class="relative isolate inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap"><span class="ng-icon phosphorPersonArmsSpreadBold" aria-hidden="true"></span></button>
+        <button type="button" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" class="relative isolate inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-muted-foreground transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap">
+          <span class="ng-icon phosphorMoonBold dark:hidden" aria-hidden="true"></span>
+          <span class="ng-icon phosphorSunBold hidden dark:inline-block" aria-hidden="true"></span>
+        </button>
+        <a href="Main.dc.html" class="relative isolate hidden h-7 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-2.5 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground sm:inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Se connecter</a>
+        <a href="Inscription.dc.html" class="relative isolate inline-flex h-7 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md bg-foreground px-2.5 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Créer un espace</a>
+      </div>
     </div>
   </header>
 
-  <main class="flex flex-1 justify-center px-4 pt-4 pb-10 sm:px-6 sm:pt-6">
-    <div class="flex w-full max-w-5xl flex-col gap-6">
-      <div class="flex flex-col gap-1">
-        <h1 class="text-2xl font-semibold tracking-tight">Confidentialité, conditions et aide</h1>
-        <p class="text-sm text-muted-foreground">Service Cadenway, espace de travail de l’organisation <span class="font-medium text-foreground">Atelier Nord</span>.</p>
-      </div>
-
+  <main class="flex-1">
+    <div class="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 pt-6 pb-16 sm:px-6 md:pt-10">
       <div class="flex flex-col gap-6 md:flex-row md:items-start md:gap-8">
-        <div class="flex shrink-0 flex-col gap-4 md:sticky md:top-6 md:w-56">
-          <div role="tablist" aria-orientation="vertical" aria-label="Rubriques" class="flex flex-wrap items-stretch gap-x-4 border-b border-border md:flex-col md:flex-nowrap md:gap-0.5 md:border-b-0 md:border-l">
+        <div class="cw-legal-aside flex shrink-0 flex-col gap-4 md:sticky md:w-56">
+          <nav aria-label="Mentions et aide" class="flex items-stretch gap-x-4 overflow-x-auto border-b border-border md:flex-col md:gap-0.5 md:overflow-visible md:border-b-0 md:border-l">
             <sc-for list="{{tabs}}" as="t" hint-placeholder-count="3">
-              <button type="button" role="tab" id="{{t.tabId}}" aria-selected="{{t.active}}" aria-controls="{{t.panelId}}" data-state="{{t.state}}" onClick="{{t.pick}}" onKeyDown="{{t.key}}" class="relative inline-flex h-9 items-center gap-1.5 rounded-md px-1 text-left text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:text-foreground after:pointer-events-none after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full data-[state=active]:after:bg-foreground md:h-8 md:px-3 md:after:inset-y-1 md:after:right-auto md:after:-left-px md:after:h-auto md:after:w-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas disabled:pointer-events-none disabled:opacity-50 whitespace-nowrap">
+              <button type="button" id="{{t.tabId}}" aria-current="{{t.currentPage}}" onClick="{{t.pick}}" class="cw-legal-link relative inline-flex h-9 items-center gap-1.5 rounded-md text-sm font-medium whitespace-nowrap transition-colors after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:px-3 md:after:inset-x-auto md:after:inset-y-1 md:after:-left-px md:after:h-auto md:after:w-0.5 {{t.tone}}">
                 <span class="ng-icon {{t.icon}} size-4 shrink-0 {{t.iconTone}}" aria-hidden="true"></span>{{t.label}}
               </button>
             </sc-for>
-          </div>
+          </nav>
           <div class="hidden flex-col gap-1.5 rounded-lg border border-border px-3 py-2.5 text-xs text-muted-foreground md:flex">
             <span class="flex items-center gap-1.5 font-medium text-foreground"><span class="ng-icon phosphorHardDrivesBold size-3.5" aria-hidden="true"></span>Hébergé en France</span>
             <span>Comptes, contenus et journaux sont hébergés en France, sur des serveurs exploités pour Cadenway.</span>
@@ -53,11 +69,20 @@ body{margin:0}
         </div>
 
         <div class="flex min-w-0 max-w-3xl flex-1 flex-col gap-6">
+          <sc-if value="{{isDraft}}" hint-placeholder-val="{{ true }}">
+            <div class="flex w-full items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-card-foreground">
+              <span class="ng-icon phosphorWarningBold mt-0.5 size-4 shrink-0 text-balise" aria-hidden="true"></span>
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <p class="leading-5 font-medium">Projet</p>
+                <p class="leading-5 text-muted-foreground">Ce document n'est pas encore en vigueur : les valeurs entre crochets restent à fixer.</p>
+              </div>
+            </div>
+          </sc-if>
 
           <sc-if value="{{isPrivacy}}" hint-placeholder-val="{{ true }}">
-            <article role="tabpanel" id="legal-panel-privacy" aria-labelledby="legal-tab-privacy" class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
+            <article id="legal-panel-privacy" aria-labelledby="privacy-title" class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-sm leading-6 sm:p-8">
               <header class="flex flex-col gap-1 border-b border-border pb-5">
-                <h2 class="text-lg font-semibold">Politique de confidentialité</h2>
+                <h1 id="privacy-title" class="text-lg font-semibold">Politique de confidentialité</h1>
                 <p class="text-sm text-muted-foreground">En vigueur le <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs text-foreground">[DATE D'ENTRÉE EN VIGUEUR]</span>. Elle s'applique au service Cadenway et à toutes les organisations qui l'utilisent.</p>
               </header>
 
@@ -65,12 +90,12 @@ body{margin:0}
                 <span class="ng-icon phosphorHardDrivesBold mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true"></span>
                 <div class="flex flex-col gap-0.5">
                   <p class="font-medium leading-5">Vos données restent en France</p>
-                  <p class="leading-5 text-muted-foreground">Cadenway est hébergé en France, sur des serveurs exploités pour son compte. Comptes, contenus et journaux y sont stockés ; ils ne sont pas transmis à l'éditeur du logiciel.</p>
+                  <p class="leading-5 text-muted-foreground">Cadenway est hébergé en France, sur des serveurs exploités pour son compte. Comptes, contenus et journaux y sont stockés.</p>
                 </div>
               </div>
 
               <section class="flex flex-col gap-3" aria-labelledby="pc-controller">
-                <h3 id="pc-controller" class="text-base font-semibold">1. Responsable du traitement</h3>
+                <h2 id="pc-controller" class="text-base font-semibold">1. Responsable du traitement</h2>
                 <p>Le responsable du traitement est l’éditeur de Cadenway, qui exploite le service. Pour les contenus de vos espaces, votre organisation est responsable du traitement et Cadenway agit comme sous-traitant.</p>
                 <dl class="grid grid-cols-1 gap-x-4 gap-y-1 rounded-lg border border-border px-4 py-3 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-y-2">
                   <dt class="text-muted-foreground">Raison sociale</dt>
@@ -85,27 +110,27 @@ body{margin:0}
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="pc-data">
-                <h3 id="pc-data" class="text-base font-semibold">2. Données traitées</h3>
+                <h2 id="pc-data" class="text-base font-semibold">2. Données traitées</h2>
                 <ul class="list-disc space-y-1.5 pl-5 marker:text-muted-foreground">
                   <li><span class="font-medium">Compte :</span> nom, adresse e-mail, photo, préférences (langue, thème, notifications), mot de passe conservé uniquement sous forme d'empreinte, méthodes de vérification en deux étapes (application d'authentification, clés de sécurité, codes de secours).</li>
                   <li><span class="font-medium">Contenu :</span> espaces, listes, tâches, commentaires, pièces jointes et fichiers que vous et vos collègues créez dans les organisations.</li>
                   <li><span class="font-medium">Journaux :</span> adresse IP, navigateur et appareil, date des connexions, sessions ouvertes, actions sensibles (changement de mot de passe, invitation, modification d'un rôle, suppression).</li>
-                  <li><span class="font-medium">Fournisseur de connexion :</span> si vous passez par Google, GitHub, Microsoft, GitLab ou le SSO de votre entreprise, ce fournisseur nous transmet votre nom et votre adresse e-mail ; il sait aussi que vous vous connectez à cette instance.</li>
+                  <li><span class="font-medium">Fournisseur de connexion :</span> si vous passez par Google, GitHub, Microsoft, GitLab ou le SSO de votre entreprise, ce fournisseur nous transmet votre nom et votre adresse e-mail ; il sait aussi que vous vous connectez à Cadenway.</li>
                 </ul>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="pc-purposes">
-                <h3 id="pc-purposes" class="text-base font-semibold">3. Finalités</h3>
+                <h2 id="pc-purposes" class="text-base font-semibold">3. Finalités</h2>
                 <ul class="list-disc space-y-1.5 pl-5 marker:text-muted-foreground">
                   <li>Vous donner accès au service : authentification, collaboration dans les organisations, notifications que vous avez choisies.</li>
-                  <li>Sécuriser l'instance : vérification en deux étapes, verrouillage temporaire après plusieurs échecs, journal d'audit des organisations.</li>
+                  <li>Sécuriser le service : vérification en deux étapes, verrouillage temporaire après plusieurs échecs, journal d'audit des organisations.</li>
                   <li>Envoyer les e-mails de service : codes de connexion, liens de réinitialisation, invitations, confirmations.</li>
-                  <li>Répondre aux demandes que vous adressez à l'administrateur.</li>
+                  <li>Répondre aux demandes que vous adressez au support de Cadenway.</li>
                 </ul>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="pc-basis">
-                <h3 id="pc-basis" class="text-base font-semibold">4. Bases légales</h3>
+                <h2 id="pc-basis" class="text-base font-semibold">4. Bases légales</h2>
                 <ul class="list-disc space-y-1.5 pl-5 marker:text-muted-foreground">
                   <li><span class="font-medium">Exécution du contrat</span> que forment les conditions d'utilisation : compte, contenu, e-mails de service.</li>
                   <li><span class="font-medium">Intérêt légitime</span> de Cadenway à protéger le service : journaux, détection des abus.</li>
@@ -115,7 +140,7 @@ body{margin:0}
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="pc-retention">
-                <h3 id="pc-retention" class="text-base font-semibold">5. Durées de conservation</h3>
+                <h2 id="pc-retention" class="text-base font-semibold">5. Durées de conservation</h2>
                 <div class="relative w-full overflow-x-auto rounded-lg border border-border">
                   <table class="w-full caption-bottom text-sm">
                     <thead>
@@ -127,7 +152,7 @@ body{margin:0}
                     <tbody class="[&_tr:last-child]:border-0">
                       <tr class="border-b border-border"><th scope="row" class="px-3 py-2 text-left align-top font-medium">Compte</th><td class="px-3 py-2 align-top">Tant que le compte est actif, puis <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[DÉLAI DE SUPPRESSION]</span> après sa clôture.</td></tr>
                       <tr class="border-b border-border"><th scope="row" class="px-3 py-2 text-left align-top font-medium">Contenu</th><td class="px-3 py-2 align-top">Tant que l'organisation existe. Si vous supprimez votre compte, vos tâches et commentaires restent, attribués à « Ancien membre ».</td></tr>
-                      <tr class="border-b border-border"><th scope="row" class="px-3 py-2 text-left align-top font-medium">Sessions</th><td class="px-3 py-2 align-top">Fermées après 12 heures d'inactivité, ou au bout de 30 jours avec « Rester connecté ».</td></tr>
+                      <tr class="border-b border-border"><th scope="row" class="px-3 py-2 text-left align-top font-medium">Sessions</th><td class="px-3 py-2 align-top">Fermées après l'inactivité que fixe la règle de connexion de votre organisation (1 heure, 12 heures, 7 jours ou 30 jours), 12 heures sans organisation.</td></tr>
                       <tr class="border-b border-border"><th scope="row" class="px-3 py-2 text-left align-top font-medium">Codes et liens</th><td class="px-3 py-2 align-top">Code de connexion : 10 minutes. Lien de réinitialisation : 30 minutes, usage unique.</td></tr>
                       <tr class="border-b border-border"><th scope="row" class="px-3 py-2 text-left align-top font-medium">Journaux</th><td class="px-3 py-2 align-top"><span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[DURÉE DE CONSERVATION DES JOURNAUX]</span></td></tr>
                       <tr class="border-b border-border"><th scope="row" class="px-3 py-2 text-left align-top font-medium">Sauvegardes</th><td class="px-3 py-2 align-top"><span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[DURÉE DE CONSERVATION DES SAUVEGARDES]</span></td></tr>
@@ -137,105 +162,109 @@ body{margin:0}
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="pc-hosting">
-                <h3 id="pc-hosting" class="text-base font-semibold">6. Hébergement et destinataires</h3>
+                <h2 id="pc-hosting" class="text-base font-semibold">6. Hébergement et destinataires</h2>
                 <p>Les données sont hébergées chez <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[HÉBERGEUR ET PAYS DES SERVEURS]</span>. Elles ne sont ni vendues ni utilisées à des fins publicitaires.</p>
                 <p>Y ont accès : les membres de vos organisations, selon leurs droits ; les administrateurs de votre organisation ; les équipes de Cadenway, pour l'exploitation et l'assistance ; les sous-traitants techniques de Cadenway, dans la limite de leur mission : <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[LISTE DES SOUS-TRAITANTS]</span>.</p>
                 <p>Transferts hors de l'Union européenne : <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[TRANSFERTS HORS UE ET GARANTIES]</span>.</p>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="pc-rights">
-                <h3 id="pc-rights" class="text-base font-semibold">7. Vos droits</h3>
+                <h2 id="pc-rights" class="text-base font-semibold">7. Vos droits</h2>
                 <p>Vous disposez d'un droit d'accès, de rectification, d'effacement, de limitation, d'opposition et de portabilité de vos données, ainsi que du droit de définir des directives sur leur sort après votre décès.</p>
                 <ul class="list-disc space-y-1.5 pl-5 marker:text-muted-foreground">
                   <li><span class="font-medium">Depuis votre profil :</span> modifier vos informations, fermer vos sessions, supprimer votre compte.</li>
-                  <li><span class="font-medium">Par écrit :</span> à <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[E-MAIL DU DPO]</span> ou avec le formulaire de l'onglet Aide. Une réponse vous parvient sous un mois au plus.</li>
+                  <li><span class="font-medium">Par écrit :</span> à <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[E-MAIL DU DPO]</span> ou avec le formulaire de la page Aide. Une réponse vous parvient sous un mois au plus.</li>
                   <li><span class="font-medium">Réclamation :</span> si la réponse ne vous satisfait pas, vous pouvez saisir l'autorité de contrôle, en France la CNIL.</li>
                 </ul>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="pc-cookies">
-                <h3 id="pc-cookies" class="text-base font-semibold">8. Cookies et stockage local</h3>
-                <p>Cadenway n'utilise que les cookies nécessaires au service : session, protection des formulaires, « Rester connecté » et appareil de confiance. Le thème clair ou sombre est mémorisé dans le stockage local de votre navigateur. Aucun traceur publicitaire ni de mesure d'audience n'est déposé : c'est pourquoi aucun bandeau de consentement ne s'affiche.</p>
+                <h2 id="pc-cookies" class="text-base font-semibold">8. Cookies et stockage local</h2>
+                <p>Cadenway n'utilise que les cookies nécessaires au service : session, protection des formulaires, « Rester connecté » et appareil de confiance. Sur ce site, un cookie mémorise pendant un an la langue dans laquelle vous l'avez lu en dernier, et le stockage local de votre navigateur conserve le thème clair ou sombre et les paramètres d'accessibilité que vous choisissez. Ces éléments sont strictement nécessaires et dispensés de consentement. Aucun traceur publicitaire ni de mesure d'audience n'est déposé : c'est pourquoi aucun bandeau de consentement ne s'affiche.</p>
+                <p>Le lien « Cookies » en bas de chaque page ouvre un panneau qui liste chacun de ces éléments avec sa finalité et sa durée de conservation. Si Cadenway proposait un jour un cookie facultatif, il ne serait déposé qu'après votre accord dans un bandeau, où refuser serait aussi simple qu'accepter, et vous pourriez retirer votre consentement à tout moment depuis ce panneau.</p>
               </section>
 
               <section class="flex flex-col gap-3 border-t border-border pt-5" aria-labelledby="pc-contact">
-                <h3 id="pc-contact" class="text-base font-semibold">9. Contact</h3>
-                <p>Pour toute question sur vos données, écrivez au délégué à la protection des données, <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[E-MAIL DU DPO]</span>, ou à l'administrateur de l'instance.</p>
-                <button type="button" onClick="{{focusForm}}" class="relative isolate inline-flex h-8 w-fit items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorEnvelopeSimpleBold" aria-hidden="true"></span>Contacter l'administrateur</button>
+                <h2 id="pc-contact" class="text-base font-semibold">9. Contact</h2>
+                <p>Pour toute question sur vos données, écrivez au délégué à la protection des données, <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[E-MAIL DU DPO]</span>, ou au support de Cadenway.</p>
+                <button type="button" onClick="{{focusForm}}" class="relative isolate inline-flex h-8 w-fit items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorEnvelopeSimpleBold" aria-hidden="true"></span>Contacter le support</button>
               </section>
             </article>
           </sc-if>
 
           <sc-if value="{{isTerms}}" hint-placeholder-val="{{ false }}">
-            <article role="tabpanel" id="legal-panel-terms" aria-labelledby="legal-tab-terms" class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
+            <article id="legal-panel-terms" aria-labelledby="terms-title" class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-sm leading-6 sm:p-8">
               <header class="flex flex-col gap-1 border-b border-border pb-5">
-                <h2 class="text-lg font-semibold">Conditions d'utilisation</h2>
+                <h1 id="terms-title" class="text-lg font-semibold">Conditions d'utilisation</h1>
                 <p class="text-sm text-muted-foreground">En vigueur le <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs text-foreground">[DATE D'ENTRÉE EN VIGUEUR]</span>. Créer un compte ou vous connecter vaut acceptation de ces conditions et de la politique de confidentialité.</p>
               </header>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-purpose">
-                <h3 id="cu-purpose" class="text-base font-semibold">1. Objet</h3>
+                <h2 id="cu-purpose" class="text-base font-semibold">1. Objet</h2>
                 <p>Ces conditions encadrent l'utilisation du service Cadenway, édité par <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[RAISON SOCIALE]</span> (« Cadenway »). Cadenway est un outil de gestion de projets : espaces, listes, tâches, tableaux, commentaires et fichiers partagés au sein d'organisations.</p>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-account">
-                <h3 id="cu-account" class="text-base font-semibold">2. Compte et sécurité</h3>
+                <h2 id="cu-account" class="text-base font-semibold">2. Compte et sécurité</h2>
                 <ul class="list-disc space-y-1.5 pl-5 marker:text-muted-foreground">
                   <li>Un compte correspond à une seule personne. Vous fournissez des informations exactes et les tenez à jour.</li>
-                  <li>Votre mot de passe reste confidentiel. Il compte au moins 12 caractères, avec majuscules, minuscules, chiffres et symboles.</li>
+                  <li>Votre mot de passe reste confidentiel. Il compte au moins 12 caractères.</li>
                   <li>Activez la vérification en deux étapes (application d'authentification ou clé de sécurité) et gardez vos codes de secours en lieu sûr : chacun ne sert qu'une fois. Une organisation peut l'imposer à ses membres.</li>
                   <li>Après plusieurs échecs de connexion, le compte est verrouillé 15 minutes.</li>
-                  <li>Signalez sans délai toute utilisation suspecte à l'administrateur, puis fermez vos autres sessions depuis votre profil.</li>
+                  <li>Signalez sans délai toute utilisation suspecte à l'administrateur de votre organisation, puis fermez vos autres sessions depuis votre profil.</li>
                 </ul>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-use">
-                <h3 id="cu-use" class="text-base font-semibold">3. Usage acceptable</h3>
+                <h2 id="cu-use" class="text-base font-semibold">3. Usage acceptable</h2>
                 <p>Vous vous engagez à ne pas :</p>
                 <ul class="list-disc space-y-1.5 pl-5 marker:text-muted-foreground">
                   <li>publier de contenu illicite, haineux ou diffamatoire, ni de contenu qui porte atteinte aux droits d'autrui ;</li>
                   <li>tenter d'accéder aux données d'une organisation dont vous n'êtes pas membre, ou contourner les mesures de sécurité ;</li>
                   <li>diffuser des logiciels malveillants ou des liens d'hameçonnage ;</li>
-                  <li>surcharger l'instance, par exemple par des appels d'API automatisés au-delà des quotas de votre organisation ;</li>
+                  <li>surcharger le service, par exemple par des appels d'API automatisés au-delà des quotas de votre organisation ;</li>
                   <li>partager votre compte ou vos jetons d'API.</li>
                 </ul>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-content">
-                <h3 id="cu-content" class="text-base font-semibold">4. Propriété des contenus</h3>
+                <h2 id="cu-content" class="text-base font-semibold">4. Propriété des contenus</h2>
                 <p>Vous restez titulaire des droits sur ce que vous publiez. Vous accordez à Cadenway le seul droit de l'héberger, de le sauvegarder et de l'afficher aux personnes autorisées, pour faire fonctionner le service.</p>
                 <p>Les contenus déposés dans une organisation sont visibles par ses membres selon leurs droits. Si vous quittez l'organisation ou supprimez votre compte, vos tâches et commentaires y restent, attribués à « Ancien membre ». Licence du logiciel Cadenway : <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[LICENCE DU LOGICIEL]</span>.</p>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-availability">
-                <h3 id="cu-availability" class="text-base font-semibold">5. Disponibilité</h3>
-                <p>Cadenway assure l'exploitation, les mises à jour et les sauvegardes quotidiennes du service. Cadenway s'efforce de le maintenir disponible sans garantir un fonctionnement ininterrompu ; engagement de disponibilité : <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[ENGAGEMENT DE DISPONIBILITÉ]</span>. Les maintenances prévues sont annoncées à l'avance par <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[CANAL D'ANNONCE]</span>.</p>
+                <h2 id="cu-availability" class="text-base font-semibold">5. Disponibilité</h2>
+                <p>Cadenway assure l'exploitation, les mises à jour et les sauvegardes du service. Cadenway s'efforce de le maintenir disponible sans garantir un fonctionnement ininterrompu ; engagement de disponibilité : <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[ENGAGEMENT DE DISPONIBILITÉ]</span>. Les maintenances prévues sont annoncées à l'avance par <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[CANAL D'ANNONCE]</span>.</p>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-liability">
-                <h3 id="cu-liability" class="text-base font-semibold">6. Responsabilité</h3>
+                <h2 id="cu-liability" class="text-base font-semibold">6. Responsabilité</h2>
                 <p>Cadenway met en œuvre des moyens raisonnables pour protéger le service et vos données. Dans les limites prévues par la loi, sa responsabilité ne peut être engagée pour les dommages indirects, ni pour un usage du service contraire à ces conditions. Vous répondez des contenus que vous publiez et de l'usage fait de votre compte.</p>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-suspension">
-                <h3 id="cu-suspension" class="text-base font-semibold">7. Suspension et clôture</h3>
+                <h2 id="cu-suspension" class="text-base font-semibold">7. Suspension et clôture</h2>
                 <p>En cas de manquement à ces conditions, un administrateur peut suspendre un compte ou l'accès à une organisation, après vous en avoir informé, sauf urgence. Vous pouvez clore votre compte à tout moment depuis votre profil.</p>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-changes">
-                <h3 id="cu-changes" class="text-base font-semibold">8. Modifications</h3>
+                <h2 id="cu-changes" class="text-base font-semibold">8. Modifications</h2>
                 <p>Cadenway peut faire évoluer ces conditions. Vous en êtes informé par e-mail ou par un bandeau dans l'application au moins <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[DÉLAI DE PRÉAVIS]</span> avant leur entrée en vigueur ; continuer à utiliser le service vaut acceptation.</p>
               </section>
 
               <section class="flex flex-col gap-3" aria-labelledby="cu-law">
-                <h3 id="cu-law" class="text-base font-semibold">9. Droit applicable</h3>
+                <h2 id="cu-law" class="text-base font-semibold">9. Droit applicable</h2>
                 <p>Ces conditions sont régies par <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[DROIT APPLICABLE]</span>. En cas de litige, et après une tentative de résolution amiable, compétence est attribuée à <span class="rounded-[4px] bg-muted px-1 py-px font-mono text-xs">[JURIDICTION COMPÉTENTE]</span>.</p>
               </section>
             </article>
           </sc-if>
 
           <sc-if value="{{isHelp}}" hint-placeholder-val="{{ false }}">
-            <div role="tabpanel" id="legal-panel-help" aria-labelledby="legal-tab-help" class="flex flex-col gap-6">
+            <div id="legal-panel-help" class="flex flex-col gap-6">
+              <div class="flex flex-col gap-1">
+                <h1 class="text-2xl font-semibold tracking-tight">Aide</h1>
+              </div>
               <section class="flex flex-col gap-4" aria-labelledby="faq-title">
                 <div class="flex flex-col gap-1">
                   <h2 id="faq-title" class="text-lg font-semibold">Questions fréquentes</h2>
@@ -250,18 +279,18 @@ body{margin:0}
                 </div>
 
                 <sc-if value="{{hasResults}}" hint-placeholder-val="{{ true }}">
-                  <ul class="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
+                  <ul class="flex flex-col overflow-hidden rounded-lg border border-border">
                     <sc-for list="{{faq}}" as="f" hint-placeholder-count="8">
                       <li data-state="{{f.state}}" class="group/faq border-b border-border last:border-b-0">
                         <h3>
-                          <button type="button" id="{{f.btnId}}" aria-expanded="{{f.open}}" aria-controls="{{f.panelId}}" onClick="{{f.toggle}}" class="flex w-full items-center gap-3 px-4 py-3 text-left text-base font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                          <button type="button" id="{{f.btnId}}" aria-expanded="{{f.open}}" aria-controls="{{f.panelId}}" onClick="{{f.toggle}}" class="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                             <span class="min-w-0 flex-1">{{f.q}}</span>
                             <span class="ng-icon phosphorCaretDownBold size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-snap group-data-[state=open]/faq:rotate-180 motion-reduce:transition-none" aria-hidden="true"></span>
                           </button>
                         </h3>
                         <div id="{{f.panelId}}" role="region" aria-labelledby="{{f.btnId}}" class="invisible grid grid-rows-[0fr] opacity-0 transition-[grid-template-rows,opacity,visibility] duration-300 ease-snap group-data-[state=open]/faq:visible group-data-[state=open]/faq:grid-rows-[1fr] group-data-[state=open]/faq:opacity-100 motion-reduce:transition-none">
                           <div class="min-h-0 overflow-hidden">
-                            <div class="flex flex-col items-start gap-2 px-4 pb-4 text-sm text-muted-foreground">
+                            <div class="flex flex-col items-start gap-2 px-3 pt-0.5 pb-3 text-sm text-muted-foreground">
                               <sc-for list="{{f.paras}}" as="para" hint-placeholder-count="2">
                                 <p>{{para.text}}</p>
                               </sc-for>
@@ -280,11 +309,11 @@ body{margin:0}
                 </sc-if>
 
                 <sc-if value="{{noResults}}" hint-placeholder-val="{{ false }}">
-                  <div class="flex min-w-0 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border p-4 text-center text-balance">
+                  <div class="flex min-w-0 flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-border p-6 text-center text-balance">
                     <div class="flex max-w-sm flex-col items-center gap-2">
-                      <div class="flex size-8 items-center justify-center rounded-lg bg-muted"><span class="ng-icon phosphorMagnifyingGlassBold size-4 text-muted-foreground" aria-hidden="true"></span></div>
+                      <div class="flex size-10 items-center justify-center rounded-lg bg-muted"><span class="ng-icon phosphorMagnifyingGlassBold size-4 text-muted-foreground" aria-hidden="true"></span></div>
                       <p class="text-sm font-medium">Aucune question ne correspond à « {{query}} »</p>
-                      <p class="text-sm/relaxed text-muted-foreground">Essayez un autre mot, ou écrivez à l'administrateur avec le formulaire ci-dessous.</p>
+                      <p class="text-sm/relaxed text-muted-foreground">Essayez un autre mot, ou écrivez au support avec le formulaire ci-dessous.</p>
                     </div>
                     <button type="button" onClick="{{clearSearch}}" class="relative isolate inline-flex h-7 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Effacer la recherche</button>
                   </div>
@@ -293,7 +322,7 @@ body{margin:0}
 
               <section id="contact" class="flex flex-col gap-5 rounded-xl border border-border bg-card p-6" aria-labelledby="contact-title">
                 <div class="flex flex-col gap-1">
-                  <h2 id="contact-title" class="text-lg font-semibold">Contacter l'administrateur</h2>
+                  <h2 id="contact-title" class="text-lg font-semibold">Contacter le support</h2>
                   <p class="text-sm text-muted-foreground">Votre message part vers l’équipe support de Cadenway. Pour une invitation, un rôle ou la facturation d'une organisation, adressez-vous plutôt à ses administrateurs.</p>
                 </div>
 
@@ -302,9 +331,9 @@ body{margin:0}
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <div class="flex flex-col gap-2">
                         <label for="contact-email" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Votre adresse e-mail</label>
-                        <input id="contact-email" data-field="email" type="text" inputmode="email" autocomplete="email" spellcheck="false" placeholder="camille.martin@ateliernord.fr" value="{{form.email}}" onChange="{{setField}}" aria-invalid="{{emailErr}}" aria-describedby="contact-email-help" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
+                        <input id="contact-email" data-field="email" type="text" inputmode="email" autocomplete="email" spellcheck="false" placeholder="camille.martin@example.com" value="{{form.email}}" onChange="{{setField}}" aria-invalid="{{emailErr}}" aria-describedby="contact-email-help" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
                         <sc-if value="{{emailErr}}" hint-placeholder-val="{{ false }}">
-                          <p id="contact-email-help" class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Saisissez une adresse valide, par exemple camille.martin@ateliernord.fr.</p>
+                          <p id="contact-email-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Saisissez une adresse valide, par exemple camille.martin@example.com.</p>
                         </sc-if>
                         <sc-if value="{{emailHint}}" hint-placeholder-val="{{ true }}">
                           <p id="contact-email-help" class="text-xs text-muted-foreground">La réponse arrivera à cette adresse.</p>
@@ -337,7 +366,7 @@ body{margin:0}
                           </sc-if>
                         </div>
                         <sc-if value="{{subjectErr}}" hint-placeholder-val="{{ false }}">
-                          <p id="contact-subject-help" class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Choisissez un sujet.</p>
+                          <p id="contact-subject-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Choisissez un sujet.</p>
                         </sc-if>
                       </div>
                     </div>
@@ -346,7 +375,7 @@ body{margin:0}
                       <textarea id="contact-message" data-field="message" rows="4" maxlength="2000" placeholder="Décrivez ce que vous cherchiez à faire et ce qui s'est passé." value="{{form.message}}" onChange="{{setField}}" aria-invalid="{{messageErr}}" aria-describedby="contact-message-help" class="flex field-sizing-content min-h-24 max-h-60 w-full resize-none rounded-lg border border-input bg-transparent px-2.5 py-2 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15"></textarea>
                       <div id="contact-message-help" class="flex justify-between gap-3 text-xs text-muted-foreground">
                         <sc-if value="{{messageErr}}" hint-placeholder-val="{{ false }}">
-                          <span class="flex items-center gap-1 font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Décrivez votre demande en 20 caractères au moins.</span>
+                          <span class="flex items-start gap-1 font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Décrivez votre demande en 20 caractères au moins.</span>
                         </sc-if>
                         <sc-if value="{{messageHint}}" hint-placeholder-val="{{ true }}">
                           <span>N'indiquez jamais votre mot de passe ni vos codes de secours.</span>
@@ -354,14 +383,21 @@ body{margin:0}
                         <span class="shrink-0 tabular-nums whitespace-nowrap">{{msgCount}}</span>
                       </div>
                     </div>
+                    <sc-if value="{{hasProblem}}" hint-placeholder-val="{{ false }}">
+                      <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+                        <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
+                        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <p class="leading-5 font-medium">{{problemTitle}}</p>
+                          <p class="leading-5 text-grenat-text">{{problemText}}</p>
+                        </div>
+                      </div>
+                    </sc-if>
                     <div class="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
                       <button type="submit" disabled="{{sending}}" aria-busy="{{sending}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 text-sm font-medium text-background transition-all hover:bg-foreground/90 disabled:pointer-events-none disabled:opacity-50 aria-busy:cursor-progress focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
                         <sc-if value="{{sending}}" hint-placeholder-val="{{ false }}">
                           <svg class="size-4 animate-spinner motion-reduce:animate-none" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" class="opacity-20"></circle><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" pathLength="100" class="animate-spinner-arc"></circle></svg>
                         </sc-if>
-                        <sc-if value="{{notSending}}" hint-placeholder-val="{{ true }}">
-                          <span class="ng-icon phosphorPaperPlaneTiltBold" aria-hidden="true"></span>
-                        </sc-if>
+                        <span class="ng-icon phosphorPaperPlaneTiltBold" aria-hidden="true"></span>
                         {{submitLabel}}
                       </button>
                     </div>
@@ -370,7 +406,7 @@ body{margin:0}
 
                 <sc-if value="{{isSent}}" hint-placeholder-val="{{ false }}">
                   <div role="status" class="flex w-full items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-card-foreground">
-                    <span class="ng-icon phosphorCheckCircleFill mt-0.5 size-4 shrink-0 text-jade" aria-hidden="true"></span>
+                    <span class="ng-icon phosphorCheckCircleBold mt-0.5 size-4 shrink-0 text-jade" aria-hidden="true"></span>
                     <div class="flex min-w-0 flex-col gap-0.5">
                       <p class="font-medium leading-5">Message envoyé</p>
                       <p class="leading-5 text-muted-foreground">Sujet : {{sentSubject}}. L'équipe support de Cadenway vous répondra à <span class="font-medium text-foreground">{{sentEmail}}</span>.</p>
@@ -388,15 +424,50 @@ body{margin:0}
     </div>
   </main>
 
-  <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 py-4 text-xs text-muted-foreground">
-    <span>Espace de travail Atelier Nord</span>
-    <sc-for list="{{tabs}}" as="ft" hint-placeholder-count="3">
-      <button type="button" onClick="{{ft.pick}}" aria-current="{{ft.current}}" class="rounded-sm hover:text-foreground aria-[current=true]:font-medium aria-[current=true]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">{{ft.label}}</button>
-    </sc-for>
+  <footer class="cw-site-foot border-t border-border pb-10">
+    <div class="cw-site-wrap mx-auto px-5 md:px-8">
+      <div class="cw-site-foot-grid grid grid-cols-2 gap-10 md:grid-cols-3">
+        <div class="col-span-full lg:col-span-1">
+          <a href="Vitrine.dc.html" aria-label="Cadenway, accueil" class="inline-flex items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">
+            <svg class="size-6 text-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>
+            <span class="text-base font-bold tracking-[-0.035em]">Cadenway</span>
+          </a>
+        </div>
+        <nav aria-labelledby="site-footer-product">
+          <h2 id="site-footer-product" class="mb-3.5 text-[13px] font-medium text-muted-foreground">Produit</h2>
+          <ul class="flex flex-col gap-2.5 text-sm">
+            <li><a href="Vitrine.dc.html" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Vues</a></li>
+            <li><a href="Vitrine.dc.html" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Statuts</a></li>
+            <li><a href="Vitrine.dc.html" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Documents et objectifs</a></li>
+            <li><a href="Vitrine.dc.html" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Tarifs</a></li>
+          </ul>
+        </nav>
+        <nav aria-labelledby="site-footer-resources">
+          <h2 id="site-footer-resources" class="mb-3.5 text-[13px] font-medium text-muted-foreground">Ressources</h2>
+          <ul class="flex flex-col gap-2.5 text-sm">
+            <li><a href="Vitrine.dc.html" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Importer vos projets</a></li>
+            <li><a href="Vitrine.dc.html" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Sécurité</a></li>
+            <li><button type="button" onClick="{{goHelp}}" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Aide</button></li>
+          </ul>
+        </nav>
+        <nav aria-labelledby="site-footer-legal">
+          <h2 id="site-footer-legal" class="mb-3.5 text-[13px] font-medium text-muted-foreground">Légal</h2>
+          <ul class="flex flex-col gap-2.5 text-sm">
+            <li><button type="button" onClick="{{goPrivacy}}" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Confidentialité</button></li>
+            <li><button type="button" onClick="{{goTerms}}" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Conditions d’utilisation</button></li>
+            <li><button type="button" onClick="{{goPrivacy}}" aria-haspopup="dialog" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Cookies</button></li>
+          </ul>
+        </nav>
+      </div>
+      <div class="cw-site-foot-bottom flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6 text-[13px] text-muted-foreground">
+        <span>© 2026 Cadenway</span>
+        <a href="Legal.dc.html" lang="en" hreflang="en" class="rounded-sm transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring inline-flex items-center gap-1.5"><span class="ng-icon flagGb size-4 shrink-0" aria-hidden="true"></span>English</a>
+      </div>
+    </div>
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"section":{"editor":"enum","options":["confidentialité","conditions","aide"],"default":"confidentialité"},"$preview":{"width":1280,"height":820}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"section":{"editor":"enum","options":["confidentialité","conditions","aide"],"default":"confidentialité"},"envoi":{"editor":"enum","options":["réussi","trop de messages","non confirmé","échec"],"default":"réussi"},"$preview":{"width":1280,"height":820}}'>
 const SECTIONS = [
   { key: 'privacy', tweak: 'confidentialité', label: 'Confidentialité', bold: 'phosphorShieldCheckBold', fill: 'phosphorShieldCheckFill' },
   { key: 'terms', tweak: 'conditions', label: "Conditions d'utilisation", bold: 'phosphorFileTextBold', fill: 'phosphorFileTextFill' },
@@ -422,7 +493,7 @@ const FAQ = [
     q: "Comment me connecter avec le SSO de mon entreprise ?",
     a: [
       "Sur la page de connexion, choisissez « Continuer avec le SSO de l'entreprise », puis saisissez votre adresse professionnelle. Cadenway vous redirige vers le fournisseur d'identité de votre organisation (SAML 2.0 ou OpenID Connect), puis vous ramène ici une fois identifié.",
-      "Domaines reconnus pour la connexion unique : ateliernord.fr et lumen.coop. Si le vôtre n'y figure pas, l'administrateur de votre organisation doit d'abord prouver la propriété du domaine et configurer le SSO.",
+      "La connexion unique fonctionne pour les domaines que votre organisation a vérifiés. Si le vôtre n'y figure pas, l'administrateur de votre organisation doit d'abord prouver la propriété du domaine et configurer le SSO.",
     ],
     k: 'saml oidc openid identite domaine entreprise',
     href: 'Main.dc.html', linkLabel: 'Aller à la connexion',
@@ -432,7 +503,7 @@ const FAQ = [
     q: 'Comment fonctionne la vérification en deux étapes ?',
     a: [
       "Après le mot de passe, Cadenway demande une deuxième preuve : le code à 6 chiffres de votre application d'authentification (il change toutes les 30 secondes), votre clé de sécurité ou la biométrie de l'appareil, ou l'un de vos codes de secours.",
-      "Plus d'accès à votre téléphone ? Utilisez un code de secours : chacun ne sert qu'une fois. Sans code, demandez une réinitialisation à l'administrateur de votre organisation. Cochez « Faire confiance à cet appareil » pour ne plus être sollicité pendant 30 jours sur ce navigateur.",
+      "Plus d'accès à votre téléphone ? Utilisez un code de secours : chacun ne sert qu'une fois. Cochez « Faire confiance à cet appareil » pour ne plus être sollicité pendant 30 jours sur ce navigateur.",
     ],
     k: 'mfa 2fa totp authentificateur authenticator cle securite yubikey webauthn biometrie code secours telephone perdu',
   },
@@ -440,7 +511,7 @@ const FAQ = [
     id: 'password',
     q: "J'ai oublié mon mot de passe : que faire ?",
     a: [
-      "Choisissez « Mot de passe oublié ? » au-dessus du champ du mot de passe et indiquez l'adresse de votre compte. Le lien reçu reste valable 30 minutes et ne fonctionne qu'une fois, depuis le même navigateur.",
+      "Choisissez « Mot de passe oublié ? » au-dessus du champ du mot de passe et indiquez l'adresse de votre compte. Le lien reçu reste valable 30 minutes et ne fonctionne qu'une fois, depuis n'importe quel navigateur.",
       "Après plusieurs essais infructueux, le compte est verrouillé 15 minutes ; réinitialiser le mot de passe le débloque aussitôt. Si vous vous connectez avec Google ou GitHub, aucun mot de passe n'est nécessaire.",
     ],
     k: 'reinitialiser reinitialisation verrouille bloque lien',
@@ -451,7 +522,7 @@ const FAQ = [
     q: 'Comment recevoir un code de connexion par e-mail ?',
     a: [
       "Sur la page de connexion, choisissez « Recevoir un code de connexion par e-mail ». Le code à 6 chiffres expire au bout de 10 minutes ; vous pouvez en demander un nouveau après 30 secondes.",
-      "Rien reçu ? Regardez dans les courriers indésirables, puis demandez à l'administrateur d'autoriser l'expéditeur no-reply@cadenway.example.",
+      "Rien reçu ? Regardez dans les courriers indésirables, puis demandez à l'administrateur d'autoriser l'expéditeur [ADRESSE D'EXPÉDITION].",
     ],
     k: 'otp sans mot de passe mail courriel spam indesirables',
     href: 'Otp.dc.html', linkLabel: 'Recevoir un code de connexion', nav: { to: 'Otp', section: 'login' },
@@ -470,7 +541,7 @@ const FAQ = [
     id: 'theme',
     q: 'Comment passer en thème sombre ?',
     a: [
-      "Utilisez le bouton lune ou soleil en haut à droite de chaque écran. Votre choix est mémorisé dans ce navigateur et s'applique aussitôt à tous les écrans de Cadenway, y compris dans vos autres onglets.",
+      "Utilisez le bouton lune ou soleil en haut à droite de la page. Votre choix est mémorisé dans ce navigateur et s'applique aussitôt à toutes les pages du site, y compris dans vos autres onglets.",
     ],
     k: 'theme sombre clair dark mode apparence couleur nuit',
     action: 'theme',
@@ -479,22 +550,28 @@ const FAQ = [
     id: 'sessions',
     q: 'Comment voir et fermer mes sessions ouvertes ?',
     a: [
-      "Une session se ferme après 12 heures d'inactivité, ou au bout de 30 jours si vous avez coché « Rester connecté ». Dans votre profil, rubrique Sécurité, la liste des sessions actives montre chaque appareil connecté : fermez-les une à une, ou toutes sauf celle-ci.",
+      "Une session se ferme après l'inactivité que fixe la règle de connexion de votre organisation (12 heures sans organisation). Cocher « Rester connecté » la conserve quand le navigateur se ferme, 30 jours au plus. Dans votre profil, rubrique Sécurité, la liste des sessions actives montre chaque appareil connecté : fermez-les une à une, ou toutes sauf celle-ci.",
       "Lorsque vous changez de mot de passe, Cadenway vous propose aussi de fermer vos autres sessions.",
     ],
     k: 'session appareil deconnexion deconnecter rester connecte expiree',
   },
   {
-    id: 'admin',
+    id: 'support',
     q: "Comment contacter le support ?",
     a: [
-      "Écrivez-lui avec le formulaire ci-dessous : votre message part vers l'équipe support de Cadenway, qui vous répond à l'adresse indiquée sous 24 h ouvrées.",
+      "Écrivez-lui avec le formulaire ci-dessous : votre message part vers l'équipe support de Cadenway, qui vous répond à l'adresse indiquée.",
       "Pour une question propre à une organisation (invitation, rôle, facturation), adressez-vous plutôt à ses propriétaires ou administrateurs.",
     ],
     k: 'support assistance contact aide probleme message',
     action: 'contact',
   },
 ];
+// Réponses du service d'envoi, choisies par le réglage « Envoi » des Tweaks.
+const PROBLEMS = {
+  'trop de messages': ['Trop de messages en peu de temps', 'Patientez une minute, puis renvoyez votre message.'],
+  'non confirmé': ["Le message n'est peut-être pas parti", "Renvoyez-le depuis cette page : s'il était déjà arrivé, il n'arrivera pas deux fois."],
+  'échec': ["Le message n'est pas parti", 'Vérifiez votre connexion, puis renvoyez-le.'],
+};
 const EMPTY_FORM = { email: '', subject: '', message: '' };
 const STAGGER = ['stagger-0', 'stagger-1', 'stagger-2', 'stagger-3', 'stagger-4', 'stagger-5', 'stagger-6', 'stagger-7', 'stagger-8'];
 const fold = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -639,6 +716,8 @@ class Component extends DCLogic {
           panelId: 'legal-panel-' + d.key,
           active,
           current: active ? 'true' : undefined,
+          currentPage: active ? 'page' : undefined,
+          tone: active ? 'text-foreground after:bg-foreground' : 'text-muted-foreground',
           state: active ? 'active' : 'inactive',
           icon: active ? d.fill : d.bold,
           iconTone: active ? 'text-primary' : '',
@@ -655,6 +734,13 @@ class Component extends DCLogic {
         };
       }),
       isPrivacy: section === 'privacy',
+      isDraft: section !== 'help',
+      goPrivacy: () => this.pick('privacy', false),
+      goTerms: () => this.pick('terms', false),
+      goHelp: () => this.pick('help', false),
+      hasProblem: !!s.problem,
+      problemTitle: s.problem ? PROBLEMS[s.problem][0] : '',
+      problemText: s.problem ? PROBLEMS[s.problem][1] : '',
       isTerms: section === 'terms',
       isHelp: section === 'help',
       focusForm: () => this.focusForm(),
@@ -686,8 +772,8 @@ class Component extends DCLogic {
           linkLabel: f.linkLabel || '',
           go: () => { if (f.nav) writeNav(f.nav.to, f.nav.section); },
           hasAction: !!f.action,
-          actionLabel: f.action === 'theme' ? themeLabel : "Écrire à l'administrateur",
-          actionIcon: f.action === 'theme' ? (theme === 'dark' ? 'phosphorSunBold' : 'phosphorMoonBold') : 'phosphorEnvelopeSimpleBold',
+          actionLabel: f.action === 'theme' ? 'Changer de thème' : 'Écrire au support',
+          actionIcon: f.action === 'theme' ? 'phosphorMoonBold' : 'phosphorEnvelopeSimpleBold',
           act: (e) => { if (f.action === 'theme') toggleTheme(e); else this.focusForm(); },
         };
       }),
@@ -730,10 +816,11 @@ class Component extends DCLogic {
           setTimeout(() => { const el = document.getElementById(id); if (el) el.focus(); }, 0);
           return;
         }
-        this.setState({ sending: true });
+        this.setState({ sending: true, problem: null });
         clearTimeout(this.sendTimer);
         const payload = { email: form.email.trim(), subject: SUBJECTS[form.subject] };
-        this.sendTimer = setTimeout(() => this.setState({ sending: false, sent: payload }), 700);
+        const outcome = this.props.envoi ?? 'réussi';
+        this.sendTimer = setTimeout(() => this.setState(PROBLEMS[outcome] ? { sending: false, problem: outcome } : { sending: false, sent: payload, problem: null }), 700);
       },
       isWriting: !sent,
       isSent: !!sent,

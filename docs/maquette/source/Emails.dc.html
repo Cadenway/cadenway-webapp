@@ -102,7 +102,7 @@ body{margin:0}
             <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden="true"><svg class="size-5" viewBox="0 0 24 24"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg></span>
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <div class="flex min-w-0 items-baseline gap-2">
-                <span class="shrink-0 font-medium whitespace-nowrap">Cadenway · Atelier Nord</span>
+                <span class="shrink-0 font-medium whitespace-nowrap">Cadenway</span>
                 <span class="min-w-0 truncate text-xs text-muted-foreground">&lt;{{mail.from}}&gt;</span>
                 <span class="ml-auto shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">{{mail.time}}</span>
               </div>
@@ -126,7 +126,7 @@ body{margin:0}
                     <svg class="size-5 text-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>
                     <span class="text-sm font-bold tracking-[-0.035em]">Cadenway</span>
                   </span>
-                  <span class="text-xs whitespace-nowrap text-muted-foreground">Atelier Nord</span>
+                  <span class="text-xs whitespace-nowrap text-muted-foreground">{{mail.headerNote}}</span>
                 </div>
                 <div class="flex flex-col gap-5 rounded-xl border border-border bg-card {{cardPad}}">
                   <sc-for list="{{mail.blocks}}" as="b" hint-placeholder-count="5">
@@ -140,7 +140,7 @@ body{margin:0}
                       <p class="text-sm leading-6 text-pretty text-foreground/85"><sc-for list="{{b.runs}}" as="r" hint-placeholder-count="2"><span class="{{r.cls}}">{{r.text}}</span></sc-for></p>
                     </sc-if>
                     <sc-if value="{{b.isBtn}}" hint-placeholder-val="{{ false }}">
-                      <a href="{{b.href}}" onClick="{{b.go}}" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg px-5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card {{b.btnCls}} {{btnWidth}}">{{b.label}}<span class="ng-icon phosphorArrowRightBold size-4" aria-hidden="true"></span></a>
+                      <a href="{{b.href}}" onClick="{{b.go}}" class="inline-flex h-10 items-center justify-center gap-2 rounded-lg px-5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card {{b.btnCls}} {{btnWidth}}">{{b.label}}</a>
                     </sc-if>
                     <sc-if value="{{b.isLink}}" hint-placeholder-val="{{ false }}">
                       <p class="text-xs leading-5 text-muted-foreground">Le bouton ne fonctionne pas ? Copiez ce lien dans votre navigateur :<br><span class="font-mono break-all text-foreground">{{b.text}}</span></p>
@@ -236,21 +236,30 @@ body{margin:0}
                     <sc-if value="{{b.isNote}}" hint-placeholder-val="{{ false }}">
                       <p class="flex items-start gap-2 text-xs leading-5 text-pretty text-muted-foreground"><span class="ng-icon {{b.icon}} mt-0.5 size-4 shrink-0 {{b.iconTone}}" aria-hidden="true"></span><span><sc-for list="{{b.runs}}" as="r" hint-placeholder-count="1"><span class="{{r.cls}}">{{r.text}}</span></sc-for></span></p>
                     </sc-if>
+                    <sc-if value="{{b.isSmall}}" hint-placeholder-val="{{ false }}">
+                      <p class="text-xs leading-5 text-pretty text-muted-foreground"><sc-for list="{{b.runs}}" as="r" hint-placeholder-count="1"><span class="{{r.cls}}">{{r.text}}</span></sc-for></p>
+                    </sc-if>
                     <sc-if value="{{b.isHr}}" hint-placeholder-val="{{ false }}">
                       <hr class="border-border">
                     </sc-if>
                   </sc-for>
                 </div>
                 <footer class="mt-6 flex flex-col items-center gap-2 px-2 text-center text-xs leading-5 text-muted-foreground">
-                  <p class="text-pretty">{{mail.foot}}</p>
+                  <sc-if value="{{mail.hasFoot}}" hint-placeholder-val="{{ true }}">
+                    <p class="text-pretty">{{mail.foot}}</p>
+                  </sc-if>
                   <sc-if value="{{mail.prefs}}" hint-placeholder-val="{{ false }}">
                     <p class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 whitespace-nowrap">
                       <a href="Compte.dc.html" onClick="{{goNotifs}}" class="rounded-sm font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Gérer mes notifications</a>
-                      <span aria-hidden="true">·</span>
-                      <button type="button" onClick="{{unsubscribe}}" class="rounded-sm font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Ne plus recevoir ce type d'e-mail</button>
+                      <sc-if value="{{mail.unsubscribe}}" hint-placeholder-val="{{ false }}">
+                        <span aria-hidden="true">·</span>
+                        <button type="button" onClick="{{unsubscribe}}" class="rounded-sm font-medium text-foreground underline decoration-border underline-offset-2 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">Ne plus recevoir ce type d'e-mail</button>
+                      </sc-if>
                     </p>
                   </sc-if>
-                  <p class="text-pretty">Cadenway · 12 rue de la Charité, 69002 Lyon · Vous recevez cet e-mail en tant que membre d’Atelier Nord</p>
+                  <sc-if value="{{mail.address}}" hint-placeholder-val="{{ true }}">
+                    <p class="text-pretty">Cadenway · 12 rue de la Charité, 69002 Lyon</p>
+                  </sc-if>
                 </footer>
               </div>
             </div>
@@ -273,7 +282,7 @@ body{margin:0}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"modele":{"editor":"enum","options":["Confirmation de l’adresse","Code de connexion","Réinitialisation du mot de passe","Mot de passe modifié","Nouvelle connexion","Vérification en deux étapes activée","Suppression du compte","Invitation","Stockage presque plein","Tâche assignée","Mention","Rappel d’échéance","Résumé quotidien"],"default":"Confirmation de l’adresse"},"$preview":{"width":1440,"height":900}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"modele":{"editor":"enum","options":["Confirmation de l’adresse","Code de connexion","Confirmation d’identité","Réinitialisation du mot de passe","Mot de passe modifié","Nouvelle adresse e-mail","Adresse e-mail modifiée","Nouvelle connexion","Vérification en deux étapes activée","Vérification en deux étapes désactivée","Application d’authentification remplacée","Codes de secours renouvelés","Clé de sécurité ajoutée","Clé de sécurité retirée","Fournisseur de connexion associé","Fournisseur de connexion dissocié","Suppression du compte","Suppression du compte annulée","Invitation","Suppression de l’organisation","Suppression de l’organisation annulée","Organisation supprimée","Stockage presque plein","Activité Cadenway","Tâche assignée","Mention","Rappel d’échéance","Résumé quotidien"],"default":"Confirmation de l’adresse"},"$preview":{"width":1440,"height":900}}'>
 // Lien profond entre écrans (protocole commun « cadenway-nav »).
 const writeNav = (target) => {
   try { window.localStorage.setItem('cadenway-nav', JSON.stringify({ ...target, at: Date.now(), from: 'Emails' })); } catch (e) {}
@@ -295,45 +304,67 @@ const ROWS = (rows) => ({ t: 'rows', rows });
 const NOTE = (icon, tone, ...runs) => ({ t: 'note', icon, tone, runs });
 const HR = { t: 'hr' };
 
-const DEVICE = [['Appareil', V('Firefox sur Windows 11', 'request.device')], ['Lieu (approximatif)', V('Lyon, France', 'request.location')], ['Date', V('9 novembre 2026 à 14:07 (heure de Paris)', 'request.date')]];
+const SMALL = (...runs) => ({ t: 'small', runs });
+
+// Lignes communes des e-mails de sécurité (partial « client-rows »).
+const DEVICE = [['Appareil', V('Firefox sur Windows 11', 'deviceLabel')], ['Adresse IP', V('86.247.12.30', 'ipAddress')], ['Date', V('9 novembre 2026 à 14:07 (heure de Paris)', 'dateLabel')]];
+const SECURITY_URL = BASE + '/account/security';
+const TO_SECURITY = { to: 'Compte', section: 'security' };
+const NOT_YOU = (doThis) => [
+  HR,
+  P(B('Ce n’était pas vous ?'), ' Quelqu’un a peut-être accès à votre compte. Si vous êtes encore connecté, ' + doThis + ', puis prévenez l’administrateur de votre organisation.'),
+];
+const MANAGE_2FA = BTN('Gérer la vérification en deux étapes', SECURITY_URL, 'Compte.dc.html', TO_SECURITY, true);
+const MANAGE_PROVIDERS = BTN('Gérer les fournisseurs de connexion', SECURITY_URL, 'Compte.dc.html', TO_SECURITY, true);
+const CHECK_SESSIONS = (secondary) => BTN('Vérifier mes sessions', SECURITY_URL, 'Compte.dc.html', TO_SECURITY, secondary);
+const CODE_VALIDITY = ['Valable ', V('10', 'validityMinutes'), ' minutes, une seule fois'];
 
 const MAILS = [
   {
     key: 'welcome', group: 'account', name: 'Confirmation de l’adresse', icon: 'phosphorEnvelopeSimpleBold', kind: 'security', time: '14:02',
     subject: 'Confirmez votre adresse pour activer votre compte',
-    preheader: 'Un clic pour finir votre inscription sur Cadenway. Le lien expire dans 24 heures.',
+    preheader: ['Un code pour finir votre inscription sur Cadenway, valable ', V('10', 'validityMinutes'), ' minutes.'],
     blocks: [
       H('Bienvenue sur Cadenway'),
-      P('Bonjour ', V('Camille', 'user.first_name'), ', votre compte a été créé dans l’espace de travail ', B(V('Atelier Nord', 'workspace.name')), '. Confirmez votre adresse pour commencer à organiser vos tâches et vos espaces.'),
-      BTN('Confirmer mon adresse', BASE + '/verify?token=8f2c41d0', 'Organisations.dc.html', null),
-      LINK(BASE + '/verify?token=8f2c41d0'),
-      NOTE('phosphorClockBold', '', 'Ce lien expire dans 24 heures. Vous n’avez pas créé de compte ? Ignorez cet e-mail : rien ne sera activé.'),
+      P('Bonjour ', V('Camille Martin', 'recipientName'), ', votre compte a été créé. Confirmez votre adresse avec ce code pour commencer à organiser vos tâches et vos espaces.'),
+      CODE(V('482913', 'code'), CODE_VALIDITY),
+      SMALL('Vous n’avez pas créé de compte ? Ignorez cet e-mail : rien ne sera activé.'),
     ],
   },
   {
     key: 'otp', group: 'account', name: 'Code de connexion', icon: 'phosphorPasswordBold', kind: 'security', time: '14:07',
-    subject: '482 913 est votre code de connexion Cadenway',
-    preheader: 'Code valable 10 minutes. Ne le communiquez à personne, même à l’assistance.',
+    subject: [V('482913', 'code'), ' est votre code de connexion Cadenway'],
+    preheader: ['Code valable ', V('10', 'validityMinutes'), ' minutes. Ne le communiquez à personne, même à l’assistance.'],
     blocks: [
       H('Votre code de connexion'),
-      P('Saisissez ce code sur la page de connexion pour accéder à ', B(V('Atelier Nord', 'workspace.name')), '.'),
-      CODE(V('482 913', 'otp.code'), 'Valable 10 minutes, une seule fois'),
-      ROWS(DEVICE),
-      NOTE('phosphorWarningBold', 'text-balise', B('Vous n’avez rien demandé ?'), ' Quelqu’un connaît peut-être votre mot de passe : changez-le depuis votre profil.'),
+      P('Saisissez ce code sur la page de connexion pour accéder à Cadenway.'),
+      CODE(V('482913', 'code'), CODE_VALIDITY),
+      SMALL(B('Vous n’avez rien demandé ?'), ' Ignorez cet e-mail et ne communiquez ce code à personne, même à l’assistance.'),
       BTN('Ouvrir la page de connexion', BASE + '/login/code', 'Otp.dc.html', null, true),
+    ],
+  },
+  {
+    key: 'reauth', group: 'account', name: 'Confirmation d’identité', icon: 'phosphorUserCircleBold', kind: 'security', time: '14:09',
+    subject: 'Votre code de confirmation d’identité Cadenway',
+    preheader: 'Utilisez ce code pour confirmer votre identité dans Cadenway.',
+    blocks: [
+      H('Confirmez votre identité'),
+      P('Pour continuer, saisissez ce code dans la fenêtre de Cadenway où vous l’avez demandé.'),
+      CODE(V('305718', 'code'), CODE_VALIDITY),
+      SMALL(B('Vous n’avez rien demandé ?'), ' Ignorez cet e-mail et ne communiquez ce code à personne, même à l’assistance.'),
     ],
   },
   {
     key: 'reset', group: 'account', name: 'Réinitialisation du mot de passe', icon: 'phosphorLockKeyBold', kind: 'security', time: '14:10',
     subject: 'Réinitialisez votre mot de passe Cadenway',
-    preheader: 'Lien valable 1 heure. Ignorez cet e-mail si la demande ne vient pas de vous.',
+    preheader: ['Lien valable ', V('60', 'validityMinutes'), ' minutes. Ignorez cet e-mail si la demande ne vient pas de vous.'],
     blocks: [
       H('Choisir un nouveau mot de passe'),
-      P('Une réinitialisation a été demandée pour ', B(V('camille.martin@ateliernord.fr', 'user.email')), '. Choisissez un nouveau mot de passe avec le bouton ci-dessous.'),
-      BTN('Choisir un nouveau mot de passe', BASE + '/reset?token=c91e07aa', 'Reinitialisation.dc.html', null),
-      LINK(BASE + '/reset?token=c91e07aa'),
+      P('Une réinitialisation a été demandée pour ', B(V('camille.martin@ateliernord.fr', 'recipientEmail')), '. Choisissez un nouveau mot de passe avec le bouton ci-dessous.'),
+      BTN('Choisir un nouveau mot de passe', BASE + '/reset#token=c91e07aa', 'Reinitialisation.dc.html', null),
+      LINK(BASE + '/reset#token=c91e07aa'),
       ROWS(DEVICE),
-      NOTE('phosphorClockBold', '', 'Le lien expire dans 1 heure. Votre mot de passe actuel reste valable tant que vous n’en choisissez pas un nouveau.'),
+      SMALL('Le lien expire dans ', V('60', 'validityMinutes'), ' minutes. Votre mot de passe actuel reste valable tant que vous n’en choisissez pas un nouveau.'),
     ],
   },
   {
@@ -342,7 +373,7 @@ const MAILS = [
     preheader: 'Si ce n’était pas vous, sécurisez votre compte maintenant.',
     blocks: [
       H('Mot de passe modifié'),
-      P('Le mot de passe de votre compte vient d’être modifié. Par sécurité, ', B('vos 3 autres sessions ont été fermées'), '.'),
+      P('Le mot de passe de votre compte vient d’être modifié. Par sécurité, ', B(V('vos 3 autres sessions ont été fermées', 'sessionsClosed')), '.'),
       ROWS(DEVICE),
       HR,
       P(B('Ce n’était pas vous ?'), ' Réinitialisez votre mot de passe tout de suite, puis prévenez l’administrateur de votre organisation.'),
@@ -350,64 +381,225 @@ const MAILS = [
     ],
   },
   {
+    key: 'emailChange', group: 'account', name: 'Nouvelle adresse e-mail', icon: 'phosphorAtBold', kind: 'security', time: '14:18',
+    subject: 'Confirmez votre nouvelle adresse e-mail',
+    preheader: ['Code valable ', V('10', 'validityMinutes'), ' minutes. Ne le communiquez à personne, même à l’assistance.'],
+    blocks: [
+      H('Confirmez votre nouvelle adresse'),
+      P('Bonjour ', V('Camille Martin', 'recipientName'), ', saisissez ce code dans Cadenway pour faire de cette adresse celle de votre compte.'),
+      CODE(V('671204', 'code'), CODE_VALIDITY),
+      SMALL(B('Vous n’avez rien demandé ?'), ' Ignorez cet e-mail : l’adresse du compte ne changera pas. Ne communiquez ce code à personne, même à l’assistance.'),
+    ],
+  },
+  {
+    key: 'emailChanged', group: 'account', name: 'Adresse e-mail modifiée', icon: 'phosphorEnvelopeSimpleOpenBold', kind: 'security', time: '14:20',
+    subject: 'L’adresse e-mail de votre compte a été modifiée',
+    preheader: 'Vos e-mails partent désormais vers une autre adresse. Ce n’était pas vous ? Agissez vite.',
+    blocks: [
+      H('Adresse e-mail modifiée'),
+      P('L’adresse e-mail de votre compte a été remplacée par ', B(V('c.martin@ateliernord.fr', 'newEmail')), ' : elle est vérifiée et reçoit désormais vos e-mails. Cette adresse-ci n’en recevra plus.'),
+      ROWS(DEVICE),
+      ...NOT_YOU('vérifiez vos sessions et changez votre mot de passe'),
+      CHECK_SESSIONS(true),
+    ],
+  },
+  {
     key: 'newLogin', group: 'account', name: 'Nouvelle connexion', icon: 'phosphorDevicesBold', kind: 'security', time: '08:42',
-    subject: 'Nouvelle connexion depuis Safari sur iPhone',
-    preheader: 'Lyon, France · 9 novembre à 08:42. Vérifiez vos sessions si ce n’était pas vous.',
+    subject: ['Nouvelle connexion depuis ', V('Safari sur iPhone', 'subjectDevice')],
+    preheader: [V('9 novembre à 08:42', 'shortDateLabel'), '. Vérifiez vos sessions si ce n’était pas vous.'],
     blocks: [
       H('Nouvelle connexion détectée'),
       P('Votre compte vient d’être utilisé sur un appareil que nous ne connaissions pas.'),
-      ROWS([['Appareil', V('Safari sur iPhone', 'session.device')], ['Lieu (approximatif)', V('Lyon, France', 'session.location')], ['Adresse IP', V('86.247.12.30', 'session.ip')], ['Date', V('9 novembre 2026 à 08:42 (heure de Paris)', 'session.date')]]),
+      ROWS([['Appareil', V('Safari sur iOS 18', 'deviceLabel')], ['Adresse IP', V('86.247.12.30', 'ipAddress')], ['Date', V('9 novembre 2026 à 08:42 (heure de Paris)', 'dateLabel')]]),
       P('Si c’était vous, vous n’avez rien à faire. Sinon, fermez cette session et changez votre mot de passe.'),
-      BTN('Vérifier mes sessions', BASE + '/account/security', 'Compte.dc.html', { to: 'Compte', section: 'security' }),
+      CHECK_SESSIONS(false),
     ],
   },
   {
     key: 'mfa', group: 'account', name: 'Vérification en deux étapes activée', icon: 'phosphorFingerprintBold', kind: 'security', time: '14:21',
     subject: 'La vérification en deux étapes est activée',
-    preheader: 'Gardez vos codes de récupération en lieu sûr : ils remplacent votre téléphone.',
+    preheader: 'Gardez vos codes de secours en lieu sûr : ils remplacent votre téléphone.',
     blocks: [
       H('Vérification en deux étapes activée'),
       P('À chaque connexion, Cadenway vous demandera un code de votre application d’authentification, en plus de votre mot de passe.'),
-      ROWS([['Méthode', V('Application d’authentification', 'mfa.method')], ['Codes de récupération', V('10 codes générés', 'mfa.recovery_count')], ['Activée le', V('9 novembre 2026 à 14:21', 'mfa.enabled_at')]]),
-      NOTE('phosphorKeyBold', 'text-primary', 'Vos codes de récupération sont le seul moyen d’accéder au compte si vous perdez votre téléphone. Imprimez-les ou rangez-les dans un gestionnaire de mots de passe.'),
-      BTN('Voir mes codes de récupération', BASE + '/account/security', 'Compte.dc.html', { to: 'Compte', section: 'security' }, true),
+      ROWS([['Méthode', 'Application d’authentification'], ['Codes de secours', V('10 codes générés', 'backupCodesLabel')], ['Appareil', V('Firefox sur Windows 11', 'deviceLabel')], ['Adresse IP', V('86.247.12.30', 'ipAddress')], ['Activée le', V('9 novembre 2026 à 14:21 (heure de Paris)', 'dateLabel')]]),
+      SMALL('Vos codes de secours sont le seul moyen d’accéder au compte si vous perdez votre téléphone. Imprimez-les ou rangez-les dans un gestionnaire de mots de passe : Cadenway ne les affichera plus.'),
+      ...NOT_YOU('vérifiez vos sessions et changez votre mot de passe'),
+      MANAGE_2FA,
+    ],
+  },
+  {
+    key: 'mfaOff', group: 'account', name: 'Vérification en deux étapes désactivée', icon: 'phosphorShieldBold', kind: 'security', time: '14:24',
+    subject: 'La vérification en deux étapes est désactivée',
+    preheader: 'Votre compte n’est protégé que par un mot de passe. Ce n’était pas vous ? Agissez vite.',
+    blocks: [
+      H('Vérification en deux étapes désactivée'),
+      P('La vérification en deux étapes de votre compte vient d’être désactivée : votre application d’authentification, vos clés de sécurité et vos codes de secours ont été supprimés, et vos appareils de confiance oubliés. Votre compte n’est protégé que par un mot de passe.'),
+      ROWS(DEVICE),
+      ...NOT_YOU('changez votre mot de passe, réactivez la vérification en deux étapes et vérifiez vos sessions'),
+      MANAGE_2FA,
+    ],
+  },
+  {
+    key: 'authApp', group: 'account', name: 'Application d’authentification remplacée', icon: 'phosphorDeviceMobileBold', kind: 'security', time: '14:26',
+    subject: 'Votre application d’authentification a été remplacée',
+    preheader: 'Seule la nouvelle application est acceptée. Ce n’était pas vous ? Agissez vite.',
+    blocks: [
+      H('Application d’authentification remplacée'),
+      P('Une nouvelle application d’authentification vient d’être configurée pour votre compte : les codes de l’ancienne ne sont plus acceptés. Vos codes de secours restent valables.'),
+      ROWS(DEVICE),
+      ...NOT_YOU('changez votre mot de passe, reconfigurez votre application et vérifiez vos sessions'),
+      MANAGE_2FA,
+    ],
+  },
+  {
+    key: 'backupCodes', group: 'account', name: 'Codes de secours renouvelés', icon: 'phosphorKeyBold', kind: 'security', time: '14:28',
+    subject: 'Vos codes de secours ont été renouvelés',
+    preheader: 'Les codes précédents ne fonctionnent plus. Ce n’était pas vous ? Agissez vite.',
+    blocks: [
+      H('Nouveaux codes de secours'),
+      P('De nouveaux codes de secours viennent d’être générés pour votre compte : les codes précédents ne fonctionnent plus.'),
+      ROWS([['Codes de secours', V('10 codes inutilisés sur 10', 'backupCodesLabel')], ...DEVICE]),
+      SMALL('Conservez ces codes de secours hors ligne, imprimés ou dans un gestionnaire de mots de passe : chacun ne sert qu’une fois, et Cadenway ne les affichera plus.'),
+      ...NOT_YOU('générez de nouveaux codes, changez votre mot de passe et vérifiez vos sessions'),
+      MANAGE_2FA,
+    ],
+  },
+  {
+    key: 'keyAdded', group: 'account', name: 'Clé de sécurité ajoutée', icon: 'phosphorPlugsConnectedBold', kind: 'security', time: '14:30',
+    subject: 'Une clé de sécurité a été ajoutée à votre compte',
+    preheader: 'Elle pourra servir dès la prochaine connexion. Ce n’était pas vous ? Agissez vite.',
+    blocks: [
+      H('Clé de sécurité ajoutée'),
+      P('La clé de sécurité ', B(V('YubiKey 5C', 'securityKeyName')), ' vient d’être ajoutée à votre compte : elle pourra servir dès la prochaine connexion.'),
+      ROWS(DEVICE),
+      ...NOT_YOU('retirez cette clé, changez votre mot de passe et vérifiez vos sessions'),
+      MANAGE_2FA,
+    ],
+  },
+  {
+    key: 'keyRemoved', group: 'account', name: 'Clé de sécurité retirée', icon: 'phosphorPlugsBold', kind: 'security', time: '14:32',
+    subject: 'Une clé de sécurité a été retirée de votre compte',
+    preheader: 'Elle ne servira plus à vous connecter. Ce n’était pas vous ? Agissez vite.',
+    blocks: [
+      H('Clé de sécurité retirée'),
+      P('La clé de sécurité ', B(V('YubiKey 5C', 'securityKeyName')), ' vient d’être retirée de votre compte : elle ne servira plus à vous connecter.'),
+      ROWS(DEVICE),
+      ...NOT_YOU('changez votre mot de passe et vérifiez vos sessions'),
+      MANAGE_2FA,
+    ],
+  },
+  {
+    key: 'providerLinked', group: 'account', name: 'Fournisseur de connexion associé', icon: 'phosphorLinkSimpleBold', kind: 'security', time: '14:34',
+    subject: [V('Google', 'providerName'), ' a été associé à votre compte Cadenway'],
+    preheader: 'Il pourra désormais servir à vous connecter. Ce n’était pas vous ? Agissez vite.',
+    blocks: [
+      H('Fournisseur de connexion associé'),
+      P('Le compte ', V('Google', 'providerName'), ' ', B(V('camille.martin@ateliernord.fr', 'accountLabel')), ' vient d’être associé à votre compte Cadenway : il pourra désormais servir à vous connecter.'),
+      ROWS(DEVICE),
+      ...NOT_YOU('dissociez ce compte, changez votre mot de passe et vérifiez vos sessions'),
+      MANAGE_PROVIDERS,
+    ],
+  },
+  {
+    key: 'providerUnlinked', group: 'account', name: 'Fournisseur de connexion dissocié', icon: 'phosphorLinkBreakBold', kind: 'security', time: '14:36',
+    subject: [V('Google', 'providerName'), ' a été dissocié de votre compte Cadenway'],
+    preheader: 'Il ne servira plus à vous connecter. Ce n’était pas vous ? Agissez vite.',
+    blocks: [
+      H('Fournisseur de connexion dissocié'),
+      P('Le compte ', V('Google', 'providerName'), ' ', B(V('camille.martin@ateliernord.fr', 'accountLabel')), ' vient d’être dissocié de votre compte Cadenway : il ne servira plus à vous connecter.'),
+      ROWS(DEVICE),
+      ...NOT_YOU('changez votre mot de passe et vérifiez vos sessions'),
+      MANAGE_PROVIDERS,
     ],
   },
   {
     key: 'deletion', group: 'account', name: 'Suppression du compte', icon: 'phosphorTrashBold', kind: 'security', time: '16:30',
     subject: 'La suppression de votre compte est programmée',
-    preheader: 'Votre compte sera supprimé le 9 décembre 2026. Vous pouvez encore annuler.',
+    preheader: ['Votre compte sera supprimé le ', V('9 décembre 2026', 'deleteDate'), '. Vous pouvez encore annuler.'],
     blocks: [
-      H('Suppression programmée le 9 décembre'),
-      P('Comme demandé, votre compte et vos données personnelles seront supprimés définitivement dans ', B(V('30 jours', 'deletion.delay')), '. Jusque-là, une connexion suffit pour annuler.'),
+      H(['Suppression programmée le ', V('9 décembre', 'deleteDayMonth')]),
+      P('Comme demandé, votre compte et vos données personnelles seront supprimés définitivement dans ', B(V('30 jours', 'delayLabel')), '. Jusque-là, une connexion suffit pour annuler.'),
       ROWS([['Supprimé', 'Profil, préférences, jetons d’API, sessions'], ['Conservé', 'Tâches et documents de l’organisation, attribués à « Ancien membre »']]),
       BTN('Annuler la suppression', BASE + '/account', 'Compte.dc.html', { to: 'Compte', section: 'profile' }),
-      NOTE('phosphorInfoBold', '', 'Pour récupérer vos données avant la suppression, exportez-les depuis Profil › Préférences.'),
+    ],
+  },
+  {
+    key: 'deletionCancelled', group: 'account', name: 'Suppression du compte annulée', icon: 'phosphorArrowCounterClockwiseBold', kind: 'security', time: '17:05',
+    subject: 'La suppression de votre compte est annulée',
+    preheader: 'Une connexion vient d’annuler la suppression de votre compte, qui reste actif.',
+    blocks: [
+      H('Suppression annulée'),
+      P('Une connexion à votre compte vient d’annuler sa suppression programmée : votre compte reste actif, avec vos données.'),
+      ROWS(DEVICE),
+      P('Vous souhaitez toujours supprimer votre compte ? Programmez de nouveau la suppression depuis votre profil.'),
+      HR,
+      P(B('Ce n’était pas vous ?'), ' Quelqu’un connaît peut-être votre mot de passe : changez-le depuis votre profil, puis vérifiez vos sessions.'),
+      CHECK_SESSIONS(true),
     ],
   },
   {
     key: 'invite', group: 'org', name: 'Invitation', icon: 'phosphorUserPlusBold', kind: 'org', time: '10:15',
-    subject: 'Hugo Durand vous invite à rejoindre Atelier Nord',
-    preheader: 'Rôle proposé : Membre. L’invitation expire le 16 novembre 2026.',
+    subject: [V('Hugo Durand', 'inviterName'), ' vous invite à rejoindre ', V('Atelier Nord', 'organizationName')],
+    preheader: ['Rôle proposé : ', V('Membre', 'roleLabel'), '. L’invitation expire le ', V('16 novembre 2026', 'expiryDate'), '.'],
     blocks: [
-      { t: 'invite', inv: { initials: 'HD', orgInitials: 'AN', org: 'Atelier Nord', meta: '18 membres · 6 espaces' } },
-      P(B(V('Hugo Durand', 'inviter.name')), ' vous invite à rejoindre l’organisation ', B(V('Atelier Nord', 'org.name')), ' sur Cadenway, avec le rôle ', B(V('Membre', 'invite.role')), '.'),
-      { t: 'quote', who: { initials: 'HD', name: 'Hugo Durand', time: 'message personnel' }, runs: ['Bienvenue ! On lance la refonte de l’onboarding lundi, je t’ai déjà ajoutée à l’espace Produit.'] },
-      BTN('Rejoindre Atelier Nord', BASE + '/invite/5d0b', 'Organisations.dc.html', null),
-      NOTE('phosphorClockBold', '', 'L’invitation expire le 16 novembre 2026. Vous ne connaissez pas Hugo ? Ignorez cet e-mail.'),
+      { t: 'invite', inv: { initials: 'HD', orgInitials: 'AN', org: 'Atelier Nord', meta: '18 membres' } },
+      P(B(V('Hugo Durand', 'inviterName')), ' vous invite à rejoindre l’organisation ', B(V('Atelier Nord', 'organizationName')), ' sur Cadenway, avec le rôle ', B(V('Membre', 'roleLabel')), '.'),
+      BTN(['Rejoindre ', V('Atelier Nord', 'organizationName')], BASE + '/invite/5d0b', 'Organisations.dc.html', null),
+      SMALL('L’invitation expire le ', V('16 novembre 2026', 'expiryDate'), '. Vous ne connaissez pas ', V('Hugo', 'inviterFirstName'), ' ? Ignorez cet e-mail.'),
+    ],
+  },
+  {
+    key: 'orgDeletion', group: 'org', name: 'Suppression de l’organisation', icon: 'phosphorTrashBold', kind: 'owner', time: '16:40',
+    subject: 'La suppression de votre organisation est programmée',
+    preheader: ['Votre organisation sera supprimée le ', V('9 décembre 2026', 'deleteDate'), '. Vous pouvez encore annuler.'],
+    blocks: [
+      H(['Suppression programmée le ', V('9 décembre', 'deleteDayMonth')]),
+      P('Comme demandé, l’organisation ', B(V('Atelier Nord', 'organizationName')), ' et ses données seront supprimées définitivement dans ', B(V('30 jours', 'delayLabel')), '. Jusque-là, personne ne peut l’ouvrir, et vous pouvez annuler la suppression depuis vos organisations.'),
+      ROWS([['Supprimé', 'Espaces, listes, tâches, documents, fichiers, membres et invitations'], ['Conservé', 'Factures, conservées par notre prestataire de paiement']]),
+      BTN('Annuler la suppression', BASE + '/organizations', 'Organisations.dc.html', null),
+    ],
+  },
+  {
+    key: 'orgDeletionCancelled', group: 'org', name: 'Suppression de l’organisation annulée', icon: 'phosphorArrowCounterClockwiseBold', kind: 'owner', time: '17:10',
+    subject: 'La suppression de votre organisation est annulée',
+    preheader: 'Votre organisation reste active, avec ses données, et ses membres peuvent l’ouvrir.',
+    blocks: [
+      H('Suppression annulée'),
+      P('Vous avez annulé la suppression programmée de ', V('Atelier Nord', 'organizationLabel'), ' : elle reste active, avec ses données, et ses membres peuvent de nouveau l’ouvrir.'),
+      P('Le lien d’invitation et un transfert de propriété en attente ont pris fin avec la programmation : recréez-les si besoin. Les jetons d’API personnels créés avant l’annulation ne fonctionnent plus.'),
+      BTN('Ouvrir mes organisations', BASE + '/organizations', 'Organisations.dc.html', null),
+    ],
+  },
+  {
+    key: 'orgDeleted', group: 'org', name: 'Organisation supprimée', icon: 'phosphorBuildingsBold', kind: 'owner', time: '09:00',
+    subject: 'Votre organisation a été supprimée',
+    preheader: 'Votre organisation et ses données ont été supprimées définitivement.',
+    blocks: [
+      H('Organisation supprimée'),
+      P('Comme prévu, l’organisation ', B(V('Atelier Nord', 'organizationName')), ' et ses données ont été supprimées définitivement. Elle ne peut plus être restaurée.'),
+      P('Votre compte reste actif, avec vos autres organisations.'),
+      BTN('Ouvrir mes organisations', BASE + '/organizations', 'Organisations.dc.html', null),
     ],
   },
   {
     key: 'quota', group: 'org', name: 'Stockage presque plein', icon: 'phosphorHardDrivesBold', kind: 'admin', time: '07:00',
-    subject: 'Atelier Nord a utilisé 90 % de son stockage',
-    preheader: '45 Go sur 50 Go. Libérez de l’espace ou augmentez le quota avant d’être bloqué.',
+    subject: V('Stockage presque plein', 'title'),
+    preheader: V('Stockage : 45 000 000 000 sur 50 000 000 000 octets utilisés.', 'preheader'),
     blocks: [
-      H('Stockage presque plein'),
-      P('Vous recevez cet e-mail en tant qu’administratrice d’', B(V('Atelier Nord', 'org.name')), '.'),
-      { t: 'meter', label: 'Stockage utilisé', value: '45 Go sur 50 Go · 90 %', pct: 90, fillCls: 'w-[90%]' },
-      ROWS([['Pièces jointes', '31,2 Go'], ['Documents', '8,4 Go'], ['Exports', '5,4 Go']]),
-      P('À 100 %, les membres ne pourront plus ajouter de fichiers. Les tâches et les documents restent modifiables.'),
-      BTN('Gérer les quotas', BASE + '/org/quotas', 'Organisation.dc.html', { to: 'Organisation', section: 'quotas' }),
+      H(V('Stockage presque plein', 'title')),
+      P(V('Le stockage a atteint le seuil de 90 % pour votre organisation (45 000 000 000 sur 50 000 000 000 octets).', 'summary')),
+      BTN(V('Gérer les quotas', 'openLabel'), BASE + '/org/quotas', 'Organisation.dc.html', { to: 'Organisation', section: 'quotas' }),
+    ],
+  },
+  {
+    key: 'activity', group: 'activity', name: 'Activité Cadenway', icon: 'phosphorBellBold', kind: 'activity', time: '18:00',
+    subject: V('Votre activité Cadenway', 'title'),
+    preheader: V('5 nouvelles activités dans Cadenway.', 'preview'),
+    blocks: [
+      H(V('Votre activité Cadenway', 'title')),
+      P(V('5 nouvelles activités dans Cadenway.', 'preview')),
+      BTN(V('Ouvrir Cadenway', 'openLabel'), BASE + '/home', 'App.dc.html', { to: 'App', page: 'home' }),
     ],
   },
   {
@@ -477,12 +669,16 @@ const GROUPS = [
   { key: 'org', label: 'Organisation' },
   { key: 'activity', label: 'Activité' },
 ];
+// En-tête, pied et liens de chaque famille, comme les partials des modèles MJML du service de notification.
 const KINDS = {
-  security: { label: 'Sécurité · toujours envoyé', icon: 'phosphorShieldBold', foot: 'E-mail de sécurité lié à votre compte : il ne peut pas être désactivé.' },
-  org: { label: 'Invitation', icon: 'phosphorEnvelopeSimpleBold', foot: 'Vous recevez cet e-mail car un membre d’Atelier Nord a invité votre adresse.' },
-  admin: { label: 'Administration', icon: 'phosphorCrownSimpleBold', foot: 'Envoyé aux administrateurs de l’organisation. Seuils réglables dans Organisation › Quotas.' },
-  activity: { label: 'Notification · désactivable', icon: 'phosphorBellBold', foot: '' },
+  security: { label: 'Sécurité · toujours envoyé', icon: 'phosphorShieldBold', header: 'Sécurité · toujours envoyé', foot: 'E-mail de sécurité lié à votre compte : il ne peut pas être désactivé.', address: true },
+  org: { label: 'Invitation', icon: 'phosphorEnvelopeSimpleBold', header: '', foot: 'Vous recevez cet e-mail car un membre d’Atelier Nord a invité votre adresse.', address: true },
+  owner: { label: 'Propriétaire · toujours envoyé', icon: 'phosphorCrownSimpleBold', header: '', foot: 'Envoyé au propriétaire de l’organisation : cet e-mail ne peut pas être désactivé.', address: true },
+  admin: { label: 'Administration', icon: 'phosphorCrownSimpleBold', header: '', foot: '', prefs: true },
+  activity: { label: 'Notification · désactivable', icon: 'phosphorBellBold', header: '', foot: '', prefs: true },
 };
+// Modèles de la maquette sans équivalent dans le service (notifications par événement).
+const DRAFT_KEYS = ['assigned', 'mention', 'due', 'digest'];
 const fold = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 class Component extends DCLogic {
@@ -550,14 +746,17 @@ class Component extends DCLogic {
       return { text: shown(inner), cls: isVar ? VAR_CLS : bold ? 'font-semibold text-foreground' : '' };
     });
     const plainRuns = (runs) => runs.map((r) => (typeof r === 'string' ? r : r.m ? r.m : shown(r.b !== undefined ? r.b : r))).join('');
+    // Un texte est une chaîne, une valeur { s, v } ou une suite de segments.
+    const txt = (x) => (Array.isArray(x) ? plainRuns(x) : shown(x));
+    const ex = (x) => (Array.isArray(x) ? x.map(ex).join('') : x && typeof x === 'object' ? ('s' in x ? x.s : ex(x.b)) : String(x || ''));
     const go = (b) => () => { if (b.nav) writeNav(b.nav); };
     const blocks = mail.blocks.map((b) => ({
       isH: b.t === 'h', isH2: b.t === 'h2', isP: b.t === 'p', isBtn: b.t === 'btn', isLink: b.t === 'link', isCode: b.t === 'code',
       isRows: b.t === 'rows', isTask: b.t === 'task', isQuote: b.t === 'quote', isTasks: b.t === 'tasks', isMeter: b.t === 'meter',
-      isStats: b.t === 'stats', isFeed: b.t === 'feed', isInvite: b.t === 'invite', isNote: b.t === 'note', isHr: b.t === 'hr',
-      text: b.t === 'link' ? b.url : b.t === 'code' ? shown(b.code) : b.t === 'meter' ? b.value : b.text || '',
+      isStats: b.t === 'stats', isFeed: b.t === 'feed', isInvite: b.t === 'invite', isNote: b.t === 'note', isHr: b.t === 'hr', isSmall: b.t === 'small',
+      text: b.t === 'link' ? b.url : b.t === 'code' ? shown(b.code) : b.t === 'meter' ? b.value : txt(b.text || ''),
       codeCls: b.t === 'code' && vars ? 'text-primary text-xl tracking-normal' : '',
-      label: b.label || '',
+      label: txt(b.label || ''),
       runs: b.runs ? runsOf(b.runs) : [],
       href: b.href || '',
       go: go(b),
@@ -573,17 +772,19 @@ class Component extends DCLogic {
       iconTone: b.tone || 'text-muted-foreground',
     }));
     const kind = KINDS[mail.kind];
+    const draft = DRAFT_KEYS.includes(mail.key);
     const foot = mail.foot || kind.foot;
-    const prefs = mail.kind === 'activity';
+    const prefs = !!kind.prefs;
+    const address = !!kind.address || draft;
 
-    // Version texte brut (multipart/alternative)
+    // Version texte brut (multipart/alternative), comme les modèles text.fr.hbs
     const lines = [];
     mail.blocks.forEach((b) => {
-      if (b.t === 'h') lines.push(b.text.toUpperCase(), '');
+      if (b.t === 'h') lines.push(txt(b.text).toUpperCase(), '');
       else if (b.t === 'h2') lines.push(b.text, '-'.repeat(b.text.length));
-      else if (b.t === 'p') lines.push(plainRuns(b.runs), '');
-      else if (b.t === 'btn') lines.push(b.label + ' : ' + b.url, '');
-      else if (b.t === 'code') lines.push('    ' + shown(b.code), '    ' + b.label, '');
+      else if (b.t === 'p' || b.t === 'small') lines.push(plainRuns(b.runs), '');
+      else if (b.t === 'btn') lines.push(txt(b.label) + ' : ' + b.url, '');
+      else if (b.t === 'code') lines.push('    ' + shown(b.code), '    ' + txt(b.label), '');
       else if (b.t === 'rows') { b.rows.forEach(([k, v]) => lines.push(k + ' : ' + shown(v))); lines.push(''); }
       else if (b.t === 'task') lines.push(b.task.id + ' · ' + b.task.title, b.task.status + ' · priorité ' + b.task.prio.toLowerCase() + ' · échéance ' + b.task.due, '');
       else if (b.t === 'quote') lines.push('« ' + plainRuns(b.runs) + ' »', '— ' + b.who.name, '');
@@ -595,15 +796,16 @@ class Component extends DCLogic {
       else if (b.t === 'note') lines.push(plainRuns(b.runs), '');
       else if (b.t === 'hr') lines.push('---', '');
     });
-    lines.push('--', foot);
-    if (prefs) lines.push('Gérer mes notifications : ' + BASE + '/account/notifications');
-    lines.push('Cadenway · 12 rue de la Charité, 69002 Lyon · Vous recevez cet e-mail en tant que membre d’Atelier Nord');
-    const plain = lines.join('\n').replace(/\n{3,}/g, '\n\n');
+    if (prefs) lines.push('Gérer mes notifications : ' + BASE + '/account/notifications', '');
+    if (foot || address) lines.push('--');
+    if (foot) lines.push(foot);
+    if (address) lines.push('Cadenway · 12 rue de la Charité, 69002 Lyon');
+    const plain = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 
-    const subject = shown(mail.subject);
-    const subjectLen = mail.subject.length;
-    const preLen = mail.preheader.length;
-    const visible = MAILS.filter((m) => !q || fold(m.name + ' ' + m.subject + ' ' + m.preheader).includes(q));
+    const subject = txt(mail.subject);
+    const subjectLen = ex(mail.subject).length;
+    const preLen = ex(mail.preheader).length;
+    const visible = MAILS.filter((m) => !q || fold(m.name + ' ' + ex(m.subject) + ' ' + ex(m.preheader)).includes(q));
     const order = visible.map((m) => m.key);
     const pickKey = (k) => this.setState({ pick: k });
     const focusItem = (k) => setTimeout(() => { const el = document.getElementById('mail-' + k); if (el) el.focus(); }, 0);
@@ -637,7 +839,7 @@ class Component extends DCLogic {
             return {
               id: 'mail-' + m.key,
               name: m.name,
-              subject: m.subject,
+              subject: ex(m.subject),
               icon: m.icon,
               current: cur ? 'true' : undefined,
               cls: cur ? 'bg-primary/5' : 'hover:bg-muted',
@@ -686,19 +888,23 @@ class Component extends DCLogic {
       mailTheme,
       widthCls: mobile ? 'max-w-[375px]' : 'max-w-[600px]',
       cardPad: mobile ? 'p-5' : 'p-8',
-      btnWidth: mobile ? 'w-full' : 'self-start',
+      btnWidth: 'self-start',
       rowCls: mobile ? 'flex-col gap-0.5' : 'gap-4',
-      dtCls: mobile ? 'text-xs' : 'w-40',
+      dtCls: mobile ? 'text-xs' : 'w-32',
       plain,
       mail: {
         name: mail.name,
         kindLabel: kind.label,
         kindIcon: kind.icon,
         articleLabel: 'Aperçu de l’e-mail « ' + mail.name + ' »',
-        from: mail.kind === 'security' ? 'securite@cadenway.example' : 'notifications@cadenway.example',
+        from: 'no-reply@cadenway.example',
         time: 'lun. 9 nov., ' + mail.time,
         subjectShown: subject,
-        preheaderShown: mail.preheader,
+        preheaderShown: txt(mail.preheader),
+        headerNote: kind.header,
+        hasFoot: !!foot,
+        address,
+        unsubscribe: draft,
         subjectLen,
         preLen,
         subjectTone: subjectLen > 60 ? 'text-balise' : '',

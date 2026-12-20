@@ -29,16 +29,29 @@ body{margin:0}
   <main class="flex flex-1 justify-center px-4 py-6 sm:items-center sm:py-10">
     <div class="flex w-full max-w-[400px] flex-col gap-5">
       <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
-
-        <sc-if value="{{isForm}}" hint-placeholder-val="{{ true }}">
-          <div class="flex flex-col gap-3">
-            <div class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"><span class="ng-icon phosphorLockKeyBold size-5" aria-hidden="true"></span></div>
-            <div class="flex flex-col gap-1">
-              <h1 class="text-2xl font-semibold tracking-tight">Choisir un nouveau mot de passe</h1>
-              <p class="text-sm text-muted-foreground">Pour le compte <span class="font-medium text-foreground">camille.martin@ateliernord.fr</span>.</p>
+        <sc-if value="{{unavailable}}" hint-placeholder-val="{{ false }}">
+          <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+            <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p class="leading-5 text-grenat-text">Le mot de passe n’a pas pu être modifié. Réessayez dans un instant.</p>
             </div>
           </div>
-          <form class="flex flex-col gap-4" onSubmit="{{save}}">
+        </sc-if>
+
+        <sc-if value="{{isLoading}}" hint-placeholder-val="{{ false }}">
+          <div role="status" class="flex flex-col gap-3">
+            <span class="sr-only">Vérification du lien</span>
+            <div class="h-10 w-10 rounded-lg bg-secondary"></div>
+            <div class="h-7 w-3/4 rounded-md bg-secondary"></div>
+            <div class="h-9 w-full rounded-md bg-secondary"></div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isForm}}" hint-placeholder-val="{{ true }}">
+          <div class="flex flex-col gap-1">
+            <h1 class="text-2xl font-semibold tracking-tight">Choisir un nouveau mot de passe</h1>
+            <p class="text-sm text-muted-foreground">Pour le compte <span class="font-medium text-foreground">camille.martin@ateliernord.fr</span>.</p>
+          </div>          <form class="flex flex-col gap-4" onSubmit="{{save}}">
             <div class="flex flex-col gap-2">
               <div class="flex h-4 items-center justify-between gap-3"><label for="rp-new" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Nouveau mot de passe</label><span aria-live="polite" aria-hidden="{{strengthHidden}}" class="block h-4 shrink-0 text-right text-xs leading-4 font-medium whitespace-nowrap transition-[color,opacity,translate] duration-300 ease-snap {{strengthTone}} {{strengthShow}}">{{strength}}</span></div>
               <div role="group" class="relative flex h-9 w-full min-w-0 items-center rounded-lg border border-input transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
@@ -60,20 +73,20 @@ body{margin:0}
                 </sc-for>
               </ul>
               <sc-if value="{{pwdErr}}" hint-placeholder-val="{{ false }}">
-                <p role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Choisissez un mot de passe qui respecte les 4 règles.</p>
+                <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Choisissez un mot de passe qui respecte les 4 règles.</p>
               </sc-if>
             </div>
             <div class="flex flex-col gap-2">
               <label for="rp-confirm" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Confirmer le mot de passe</label>
               <input id="rp-confirm" type="{{pwdType}}" autocomplete="new-password" onInput="{{onConfirm}}" aria-invalid="{{confirmInvalid}}" aria-describedby="rp-confirm-help" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
               <sc-if value="{{mismatch}}" hint-placeholder-val="{{ false }}">
-                <p id="rp-confirm-help" class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Les deux mots de passe diffèrent : saisissez le même.</p>
+                <p id="rp-confirm-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Les deux mots de passe diffèrent : saisissez le même.</p>
               </sc-if>
               <sc-if value="{{confirmMissing}}" hint-placeholder-val="{{ false }}">
-                <p id="rp-confirm-help" role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Saisissez de nouveau le mot de passe pour le confirmer.</p>
+                <p id="rp-confirm-help" role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Saisissez de nouveau le mot de passe pour le confirmer.</p>
               </sc-if>
               <sc-if value="{{match}}" hint-placeholder-val="{{ false }}">
-                <p id="rp-confirm-help" class="flex items-center gap-1 text-xs font-medium text-jade-text"><span class="ng-icon phosphorCheckCircleFill size-3.5" aria-hidden="true"></span>Les mots de passe correspondent.</p>
+                <p id="rp-confirm-help" class="flex items-start gap-1 text-xs font-medium text-jade-text"><span class="ng-icon phosphorCheckCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Les mots de passe correspondent.</p>
               </sc-if>
             </div>
             <div class="flex items-start gap-2">
@@ -82,7 +95,7 @@ body{margin:0}
               </button>
               <div class="flex flex-col gap-0.5">
                 <label for="rp-signout" class="text-sm leading-5 font-medium select-none">Fermer mes autres sessions</label>
-                <p class="text-xs text-muted-foreground">3 appareils connectés seront déconnectés, sauf celui-ci.</p>
+                <p class="text-xs text-muted-foreground">3 appareils connectés seront déconnectés.</p>
               </div>
             </div>
             <div class="flex flex-col gap-2">
@@ -94,7 +107,7 @@ body{margin:0}
 
         <sc-if value="{{isDone}}" hint-placeholder-val="{{ false }}">
           <div class="flex flex-col items-center gap-3 text-center" aria-live="polite">
-            <div class="flex size-10 items-center justify-center rounded-lg bg-muted"><span class="ng-icon phosphorCheckCircleFill size-5 text-jade" aria-hidden="true"></span></div>
+            <div class="flex size-10 items-center justify-center rounded-lg bg-muted"><span class="ng-icon phosphorCheckCircleBold size-5 text-jade" aria-hidden="true"></span></div>
             <div class="flex flex-col gap-1">
               <h1 class="text-2xl font-semibold tracking-tight">Mot de passe modifié</h1>
               <p class="text-sm text-muted-foreground">{{doneSessions}} Un e-mail de confirmation vient de partir vers camille.martin@ateliernord.fr.</p>
@@ -105,7 +118,7 @@ body{margin:0}
 
         <sc-if value="{{isExpired}}" hint-placeholder-val="{{ false }}">
           <div class="flex flex-col items-center gap-3 text-center">
-            <div class="flex size-10 items-center justify-center rounded-lg bg-muted"><span class="ng-icon phosphorWarningCircleFill size-5 text-destructive" aria-hidden="true"></span></div>
+            <div class="flex size-10 items-center justify-center rounded-lg bg-muted"><span class="ng-icon phosphorWarningCircleBold size-5 text-destructive" aria-hidden="true"></span></div>
             <div class="flex flex-col gap-1">
               <h1 class="text-2xl font-semibold tracking-tight">Ce lien a expiré</h1>
               <p class="text-sm text-muted-foreground">Un lien de réinitialisation reste valable 30 minutes et ne sert qu'une fois. Demandez-en un nouveau.</p>
@@ -121,14 +134,13 @@ body{margin:0}
   </main>
 
   <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 py-4 text-xs text-muted-foreground">
-    <span>Espace de travail Atelier Nord</span>
-    <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
+   <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
     <a href="Legal.dc.html" onClick="{{goTerms}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Conditions d'utilisation</a>
     <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Aide</a>
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"etat":{"editor":"enum","options":["formulaire","succès","lien expiré"],"default":"formulaire"},"$preview":{"width":1280,"height":820}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"etat":{"editor":"enum","options":["formulaire","vérification du lien","succès","lien expiré","indisponible"],"default":"formulaire"},"$preview":{"width":1280,"height":820}}'>
 // Lien profond entre écrans (protocole commun « cadenway-nav ») ; from = écran d'origine, pour le bouton Retour.
 const writeNav = (to, section) => {
   try { window.localStorage.setItem('cadenway-nav', JSON.stringify({ to, section, at: Date.now(), from: 'Reinitialisation' })); } catch (e) {}
@@ -195,7 +207,9 @@ class Component extends DCLogic {
       goPrivacy: () => writeNav('Legal', 'privacy'),
       goTerms: () => writeNav('Legal', 'terms'),
       goHelp: () => writeNav('Legal', 'help'),
-      isForm: !done && !expired,
+      isLoading: !done && etat === 'vérification du lien',
+      unavailable: !done && etat === 'indisponible',
+      isForm: !done && !expired && etat !== 'vérification du lien',
       isDone: done,
       isExpired: expired,
       save: (e) => {

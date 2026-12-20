@@ -14,344 +14,318 @@
 body{margin:0}
 html{scroll-behavior:smooth}
 @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}}
-.cv{min-height:100vh;background:var(--canvas);color:var(--foreground);font-family:var(--font-sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:clip}
+
+/* Changement de thème : un cercle net, sans flou (le flou sur toute la page faisait ramer) */
+html[data-cw-vt=circle-blur]:root::view-transition-old(root){animation:none}
+html[data-cw-vt=circle-blur]:root::view-transition-new(root){animation:cv-vt .42s cubic-bezier(.4,0,.2,1) both}
+@keyframes cv-vt{from{clip-path:circle(0 at var(--cw-vt-origin,50% 0%))}to{clip-path:circle(142% at var(--cw-vt-origin,50% 0%))}}
+
+.cv{--wrap:1200px;--hl:color-mix(in oklab,#fff 7%,transparent);min-height:100vh;background:var(--canvas);color:var(--foreground);font-family:var(--font-sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;overflow-x:clip}
+.cv[data-theme=dark]{--hl:color-mix(in oklab,#fff 9%,transparent)}
 .cv *,.cv *::before,.cv *::after{box-sizing:border-box}
 :where(.cv) a{color:inherit;text-decoration:none}
 :where(.cv) button{font:inherit;color:inherit}
 :where(.cv) :is(h1,h2,h3,h4,p){margin:0}
 .cv a:focus-visible,.cv button:focus-visible,.cv input:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
-.cv-wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+.cv-wrap{max-width:var(--wrap);margin:0 auto;padding:0 32px}
 .cv-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .cv-skip{position:absolute;left:16px;top:-60px;z-index:60;padding:10px 14px;border-radius:8px;background:var(--foreground);color:var(--background)}
 .cv-skip:focus{top:12px}
-.cv-id{font-family:var(--font-mono);font-size:12px;color:var(--muted-foreground)}
 
 /* Boutons */
-.cv-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 18px;border-radius:10px;border:1px solid transparent;font-size:15px;font-weight:500;white-space:nowrap;cursor:pointer;background:transparent;transition:background-color .2s,border-color .2s,color .2s}
-.cv-btn-sm{height:34px;padding:0 12px;border-radius:8px;font-size:14px}
-.cv-btn-ink{background:var(--foreground);color:var(--background)}
+.cv-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:9px;border:1px solid transparent;font-size:14.5px;font-weight:500;white-space:nowrap;cursor:pointer;background:transparent;transition:background-color .2s,border-color .2s,color .2s,box-shadow .2s}
+.cv-btn-sm{height:32px;padding:0 12px;border-radius:8px;font-size:13.5px}
+.cv-btn-ink{background:var(--foreground);color:var(--background);box-shadow:inset 0 1px 0 var(--hl)}
 .cv-btn-ink:hover{background:color-mix(in oklab,var(--foreground) 86%,var(--background))}
-.cv-btn-line{border-color:var(--line-strong);background:var(--background)}
-.cv-btn-line:hover{background:var(--hover)}
-.cv-btn-text{padding:0 4px;color:var(--foreground)}
-.cv-btn-text:hover{color:var(--primary)}
+.cv-btn-line{border-color:var(--line-strong);background:var(--background);box-shadow:inset 0 1px 0 var(--hl)}
+.cv-btn-line:hover{background:var(--hover);border-color:var(--line-control)}
+.cv-btn-text{padding:0 6px;color:var(--muted-foreground)}
+.cv-btn-text:hover{color:var(--foreground)}
+.cv-btn .ng-icon{width:14px;height:14px}
+.cv-btn-text .ng-icon{transition:transform .25s var(--ease-snap)}
+.cv-btn-text:hover .ng-icon{transform:translateX(2px)}
 .cv-link{color:var(--primary);font-weight:500}
 .cv-link:hover{text-decoration:underline;text-underline-offset:3px}
 
 /* En-tête */
-.cv-head{position:sticky;top:0;z-index:50;border-bottom:1px solid var(--line);background:color-mix(in oklab,var(--canvas) 90%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-.cv-head-in{position:relative;max-width:1200px;margin:0 auto;height:60px;display:flex;align-items:center;gap:32px;padding:0 32px}
-.cv-logo{display:inline-flex;align-items:center;gap:9px;font-size:16px;font-weight:650;letter-spacing:-.03em}
-.cv-logo svg{width:22px;height:22px;color:var(--primary)}
-.cv-nav{display:flex;gap:4px}
-.cv-nav a{display:inline-flex;align-items:center;height:32px;padding:0 10px;border-radius:7px;font-size:14px;color:var(--muted-foreground);transition:color .2s}
-.cv-nav a:hover,.cv-nav a[aria-current=true]{color:var(--foreground)}
-.cv-head-end{margin-left:auto;display:flex;align-items:center;gap:8px}
-.cv-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:8px;border:0;background:transparent;color:var(--muted-foreground);cursor:pointer}
+.cv-head{position:sticky;top:0;z-index:50;border-bottom:1px solid var(--line);background:color-mix(in oklab,var(--canvas) 82%,transparent);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px)}
+.cv-head-in{position:relative;max-width:var(--wrap);margin:0 auto;height:60px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:24px;padding:0 32px}
+.cv-logo{display:inline-flex;align-items:center;gap:9px;justify-self:start;font-size:15.5px;font-weight:650;letter-spacing:-.03em}
+.cv-logo svg{width:20px;height:20px;color:var(--primary)}
+.cv-nav{display:flex;gap:2px}
+.cv-nav a{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:8px;font-size:13.5px;color:var(--muted-foreground);transition:color .2s,background-color .2s}
+.cv-nav a:hover{color:var(--foreground);background:var(--hover)}
+.cv-nav a[aria-current=true]{color:var(--foreground)}
+.cv-head-end{justify-self:end;display:flex;align-items:center;gap:6px}
+.cv-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--muted-foreground);cursor:pointer;transition:color .2s,background-color .2s}
 .cv-icon-btn:hover{background:var(--hover);color:var(--foreground)}
 .cv-menu-btn{display:none}
 .cv-mnav{position:absolute;left:0;right:0;top:60px;display:flex;flex-direction:column;padding:8px 20px 20px;border-bottom:1px solid var(--line);background:var(--canvas)}
 .cv-mnav a{display:flex;align-items:center;height:46px;border-bottom:1px solid var(--line);font-size:16px}
 .cv-mnav-cta{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
 
-/* Hero */
-.cv-hero{padding:80px 0 120px}
-.cv-hero-top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:64px;align-items:end}
-.cv-h1{font-size:clamp(40px,5vw,68px);line-height:1.02;letter-spacing:-.042em;font-weight:600;text-wrap:balance}
-.cv-lede{max-width:46ch;font-size:17px;line-height:1.6;color:var(--muted-foreground);text-wrap:pretty}
-.cv-cta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:28px}
-.cv-fine{margin-top:14px;font-size:13px;color:var(--muted-foreground)}
-
-/* Fenêtre de l'app, en direct */
-.cv-win{display:grid;grid-template-columns:216px minmax(0,1fr) 272px;height:470px;margin-top:56px;border:1px solid var(--line-strong);border-radius:14px;background:var(--background);box-shadow:0 1px 2px var(--shadow-contact),0 40px 80px -48px var(--shadow-ambient);overflow:hidden;font-size:13px}
-.cv-side{display:flex;flex-direction:column;gap:1px;padding:10px;border-right:1px solid var(--line);background:var(--canvas)}
-.cv-ws{display:flex;align-items:center;gap:9px;height:36px;padding:0 6px;margin-bottom:6px;font-weight:600}
-.cv-ws i{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:var(--foreground);color:var(--background);font-style:normal;font-size:10px;font-weight:700}
-.cv-si{display:flex;align-items:center;gap:9px;height:30px;padding:0 8px;border-radius:7px;color:var(--muted-foreground);white-space:nowrap}
-.cv-si.cv-on{background:var(--selected);color:var(--foreground);font-weight:500}
-.cv-si.cv-sub{padding-left:30px}
-.cv-si b{margin-left:auto;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
-.cv-sh{margin:14px 8px 4px;font-size:11px;font-weight:500;color:var(--muted-foreground)}
-.cv-main{display:flex;flex-direction:column;min-width:0}
-.cv-mbar{display:flex;align-items:center;gap:14px;height:48px;padding:0 14px 0 18px;border-bottom:1px solid var(--line)}
-.cv-crumb{display:flex;align-items:center;gap:7px;font-weight:600;white-space:nowrap}
-.cv-crumb .cv-sep{color:var(--muted-foreground);font-weight:400}
-.cv-mtabs{display:flex;gap:2px}
-.cv-mtab{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:7px;color:var(--muted-foreground)}
-.cv-mtab.cv-on{background:var(--selected);color:var(--foreground);font-weight:500}
-.cv-pres{margin-left:auto;display:flex;align-items:center;gap:12px}
-.cv-online{display:flex}
-.cv-online span{position:relative;margin-left:-5px}
-.cv-online span:first-child{margin-left:0}
-.cv-online span::after{content:"";position:absolute;right:-1px;bottom:-1px;width:7px;height:7px;border-radius:50%;background:var(--jade);border:1.5px solid var(--background)}
-.cv-pause{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:transparent;font-size:12px;color:var(--muted-foreground);cursor:pointer}
-.cv-pause:hover{color:var(--foreground);border-color:var(--line-strong)}
-.cv-hlist{flex:1;overflow:hidden}
-.cv-group{display:flex;align-items:center;gap:8px;height:36px;padding:0 18px;border-bottom:1px solid var(--line);background:var(--muted);font-size:12px;font-weight:600}
-.cv-group > span:last-child{font-weight:400;color:var(--muted-foreground)}
-.cv-hrow{display:grid;grid-template-columns:16px 62px minmax(0,1fr) 52px 74px 16px;align-items:center;gap:12px;height:42px;padding:0 18px;border-bottom:1px solid var(--line);transition:background-color .4s}
-.cv-hrow.cv-hot{background:color-mix(in oklab,var(--cur) 7%,var(--background))}
-.cv-ttl{display:flex;align-items:center;gap:8px;min-width:0}
-.cv-ttl > span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cv-cur{display:inline-flex;flex-shrink:0;align-items:center;gap:4px;height:20px;padding:0 7px 0 5px;border-radius:3px 9px 9px 9px;background:var(--cur);color:#fff;font-size:11px;font-weight:600;animation:cv-pop .35s var(--ease-snap) both}
-.cv-cur svg{width:10px;height:10px}
-@keyframes cv-pop{from{opacity:0;transform:translate(-6px,-4px) scale(.9)}to{opacity:1;transform:none}}
-.cv-feed{display:flex;flex-direction:column;min-width:0;border-left:1px solid var(--line)}
-.cv-feed-h{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-weight:600}
-.cv-feed-h small{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted-foreground)}
-.cv-ev{display:flex;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);line-height:1.45}
-.cv-ev.cv-new{animation:cv-in .45s var(--ease-snap) both}
-.cv-ev b{font-weight:600}
-.cv-ev small{display:block;margin-top:2px;font-size:12px;color:var(--muted-foreground)}
+/* Titres */
+.cv-h2{max-width:22ch;font-size:clamp(30px,3.9vw,52px);line-height:1.04;letter-spacing:-.042em;font-weight:600;text-wrap:balance}
+.cv-sub{max-width:52ch;margin-top:18px;font-size:17px;line-height:1.55;color:var(--muted-foreground);text-wrap:pretty}
+/* Apparition au défilement : chaque bloc monte, se précise et s'éclaire en entrant dans l'écran ; les grilles se décalent par colonne */
+.cv-reveal{}
+@supports (animation-timeline: view()){@media (prefers-reduced-motion: no-preference){
+.cv-reveal{animation:cv-rise linear both;animation-timeline:view();animation-range:entry 0% cover 22%}
+.cv-hd > :nth-child(2),.cv-bento .cv-card:nth-child(3n+2) .cv-reveal,.cv-flow .cv-flow-s:nth-child(2),.cv-dl-r:nth-child(2){animation-range:entry 12% cover 28%}
+.cv-bento .cv-card:nth-child(3n) .cv-reveal,.cv-flow .cv-flow-s:nth-child(3),.cv-dl-r:nth-child(3){animation-range:entry 24% cover 34%}
+.cv-win-in{animation:cv-unfold linear both;animation-timeline:view();animation-range:entry 0% cover 40%}
+.cv-stack-a{animation:cv-drift-a linear both;animation-timeline:view();animation-range:cover}
+.cv-stack-b{animation:cv-drift-b linear both;animation-timeline:view();animation-range:cover}
+}}
+@keyframes cv-unfold{from{transform:perspective(1800px) rotateX(14deg) scale(.96);opacity:.4}to{transform:none;opacity:1}}
+@keyframes cv-rise{from{opacity:.001;transform:translateY(28px);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
+@keyframes cv-drift-a{from{transform:translateY(28px)}to{transform:translateY(-28px)}}
+@keyframes cv-drift-b{from{transform:translateY(90px)}to{transform:translateY(-70px)}}
+/* Arrivée sur la page : le haut de page apparaît par étapes */
+@media (prefers-reduced-motion: no-preference){
+.cv-hero-c > *{animation:cv-hero-in .9s var(--ease-snap) both}
+.cv-hero-c > :nth-child(2){animation-delay:.08s}
+.cv-hero-c > :nth-child(3){animation-delay:.16s}
+.cv-hero-c > :nth-child(4){animation-delay:.24s}
+.cv-hero-c > :nth-child(5){animation-delay:.32s}
+.cv-tilt{animation:cv-hero-in 1.2s .34s var(--ease-snap) both}
+.cv-hero > .cv-glow{animation:cv-fade 1.6s .5s ease both}
+}
+@keyframes cv-hero-in{from{opacity:0;transform:translateY(20px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
 @keyframes cv-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
-/* Avatars et étiquettes */
-.cv-avs{display:flex;align-items:center}
-.cv-av{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:-5px;border-radius:50%;border:2px solid var(--background);font-size:9px;font-weight:600;color:#fff;flex-shrink:0}
-.cv-av:first-child{margin-left:0}
-.cv-p-cm{background:#7c3aed}.cv-p-ir{background:#2563eb}.cv-p-hd{background:#475569}.cv-p-lp{background:#0f766e}
-.cv-due{font-size:12px;color:var(--muted-foreground);white-space:nowrap}
-.cv-due.cv-today{color:var(--primary);font-weight:500}
-.cv-tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:6px;border:1px solid var(--line-strong);font-size:12px;color:var(--muted-foreground);white-space:nowrap}
+/* Hero */
+.cv-hero{position:relative;isolation:isolate;padding:104px 0 0}
+.cv-hero > .cv-glow{top:auto;bottom:calc(min(640px,52vw) - 260px);z-index:-1}
+.cv-hero-c{display:flex;flex-direction:column;align-items:center;text-align:center}
+.cv-hero-c .cv-cta{justify-content:center}
+.cv-hero-c .cv-h1{max-width:28ch}
+.cv-hero-c .cv-lede{max-width:64ch}
+.cv-pill{display:inline-flex;align-items:center;gap:10px;height:30px;padding:0 6px 0 12px;border:1px solid var(--line-strong);border-radius:999px;background:var(--background);box-shadow:inset 0 1px 0 var(--hl);font-size:13px;color:var(--muted-foreground);transition:border-color .2s,color .2s}
+.cv-pill:hover{border-color:var(--line-control);color:var(--foreground)}
+.cv-pill b{font-weight:500;color:var(--foreground)}
+.cv-pill i{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--hover);font-style:normal}
+.cv-pill .ng-icon{width:11px;height:11px}
+.cv-h1{max-width:18ch;margin-top:28px;font-size:clamp(36px,4.6vw,64px);line-height:1.04;letter-spacing:-.045em;font-weight:600;text-wrap:balance;background:linear-gradient(170deg,var(--foreground) 45%,color-mix(in oklab,var(--foreground) 62%,var(--canvas)));-webkit-background-clip:text;background-clip:text;color:transparent}
+.cv-lede{max-width:46ch;margin-top:28px;font-size:19px;line-height:1.55;color:var(--muted-foreground);text-wrap:pretty}
+.cv-cta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:36px}
+.cv-fine{margin-top:16px;font-size:13px;color:var(--muted-foreground)}
+
+/* Hero : le tableau couché en perspective, qui se fond dans la page */
+.cv-wide{max-width:1440px;margin:0 auto;padding:0 32px}
+.cv-fig{margin:0}
+.cv-glow{position:absolute;left:50%;top:-140px;width:min(1100px,90%);height:520px;transform:translateX(-50%);background:radial-gradient(closest-side,color-mix(in oklab,var(--primary) 16%,transparent),transparent);pointer-events:none}
+.cv-tilt{position:relative;margin:88px auto 0;height:min(640px,52vw);overflow:hidden;perspective:2200px;-webkit-mask-image:linear-gradient(to bottom,#000 50%,transparent 94%),linear-gradient(to right,transparent 2%,#000 12%,#000 88%,transparent 98%);mask-image:linear-gradient(to bottom,#000 50%,transparent 94%),linear-gradient(to right,transparent 2%,#000 12%,#000 88%,transparent 98%);-webkit-mask-composite:source-in;mask-composite:intersect}
+.cv-tilt-in{position:relative;width:min(1376px,100%);margin:0 auto;transform-origin:50% 0;transform:rotateX(16deg) scale(.97)}
+.cv-tilt-in img{position:relative;display:block;width:100%;height:auto;border:1px solid var(--line-strong);border-radius:14px;box-shadow:inset 0 1px 0 var(--hl),0 1px 2px var(--shadow-contact),0 60px 120px -60px var(--shadow-ambient)}
+.cv-tilt-s{display:none !important}
+@supports (animation-timeline: view()){@media (prefers-reduced-motion: no-preference){
+.cv-tilt-in{animation:cv-lay linear both;animation-timeline:view();animation-range:entry 60% cover 70%}
+}}
+@keyframes cv-lay{from{transform:rotateX(30deg) scale(.92) translateY(32px)}to{transform:rotateX(8deg) scale(1)}}
 
 /* Sections */
-.cv-sec{padding:128px 0;border-top:1px solid var(--line)}
-.cv-intro{max-width:720px;margin-bottom:56px}
-.cv-h2{font-size:clamp(30px,3.5vw,46px);line-height:1.08;letter-spacing:-.036em;font-weight:600;text-wrap:balance}
-.cv-p{margin-top:18px;max-width:60ch;font-size:17px;line-height:1.6;color:var(--muted-foreground);text-wrap:pretty}
-.cv-note{margin-top:20px;font-size:14px;color:var(--muted-foreground)}
-.cv-reveal{}
-@supports (animation-timeline: view()){@media (prefers-reduced-motion: no-preference){.cv-reveal{animation:cv-rise linear both;animation-timeline:view();animation-range:entry 0% cover 22%}}}
-@keyframes cv-rise{from{opacity:.001;transform:translateY(18px)}to{opacity:1;transform:none}}
+.cv-sec{position:relative;padding:136px 0}
+.cv-sec + .cv-sec::before{content:"";position:absolute;top:0;left:50%;width:min(var(--wrap),100% - 64px);height:1px;transform:translateX(-50%);background:linear-gradient(to right,transparent,var(--line-strong) 20%,var(--line-strong) 80%,transparent)}
+.cv-hero + .cv-sec{padding-top:72px}
+.cv-hero + .cv-sec::before{display:none}
 
-/* Vues de l'app */
-.cv-app{border:1px solid var(--line-strong);border-radius:14px;background:var(--background);box-shadow:0 1px 2px var(--shadow-contact),0 30px 70px -50px var(--shadow-ambient);overflow:hidden}
-.cv-app-bar{display:flex;align-items:center;gap:16px;min-height:54px;padding:8px 12px 8px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.cv-tabs{display:flex;gap:2px;margin-left:auto;overflow-x:auto;max-width:100%}
-.cv-tab{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 11px;border:0;border-radius:8px;background:transparent;font-size:13px;font-weight:500;color:var(--muted-foreground);white-space:nowrap;cursor:pointer;transition:background-color .2s,color .2s}
-.cv-tab:hover{color:var(--foreground);background:var(--hover)}
-.cv-tab[aria-selected=true]{background:var(--selected);color:var(--foreground)}
-.cv-view{position:relative;height:470px;overflow:hidden;font-size:14px}
-.cv-view-in{height:100%;animation:cv-in .35s var(--ease-snap) both}
-.cv-row{display:grid;grid-template-columns:16px 64px minmax(0,1fr) auto 56px 84px 16px;align-items:center;gap:14px;height:44px;padding:0 18px;border-bottom:1px solid var(--line)}
-.cv-row .cv-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cv-tags{display:flex;gap:6px}
-.cv-board{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:14px;height:100%;padding:16px;background:var(--muted);overflow-x:auto}
-.cv-col{display:flex;flex-direction:column;gap:10px;min-width:0}
-.cv-col-h{display:flex;align-items:center;gap:8px;height:28px;font-size:13px;font-weight:600}
-.cv-card{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:10px;border:1px solid var(--line-strong);background:var(--background)}
-.cv-card-t{font-size:14px;line-height:1.35;font-weight:500}
-.cv-card-f{display:flex;align-items:center;gap:8px}
-.cv-card-f .cv-avs{margin-left:auto}
-.cv-card.cv-lift{transform:rotate(-1.2deg) translateY(-2px);box-shadow:0 16px 32px -16px var(--shadow-ambient),0 0 0 2px var(--primary)}
-.cv-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:34px repeat(6,minmax(0,1fr));height:100%}
-.cv-cal-h{display:flex;align-items:center;padding:0 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted-foreground)}
-.cv-cal-d{display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px}
-.cv-cal-d:nth-child(7n){border-right:0}
-.cv-cal-d.cv-off{color:var(--muted-foreground);background:var(--muted)}
-.cv-cal-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-variant-numeric:tabular-nums}
-.cv-cal-d.cv-now .cv-cal-n{background:var(--primary);color:var(--primary-foreground);font-weight:600}
-.cv-chip{display:flex;align-items:center;gap:6px;height:22px;padding:0 6px;border-radius:6px;font-size:11px;white-space:nowrap;overflow:hidden;background:color-mix(in oklab,var(--tone,var(--ink-muted)) 14%,var(--background));border:1px solid color-mix(in oklab,var(--tone,var(--ink-muted)) 30%,transparent)}
-.cv-chip i{width:6px;height:6px;flex-shrink:0;border-radius:50%;background:var(--tone,var(--ink-muted))}
-.cv-gantt{display:grid;grid-template-columns:230px minmax(0,1fr);height:100%}
-.cv-g-names{border-right:1px solid var(--line)}
-.cv-g-head,.cv-g-row{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));align-items:center}
-.cv-g-head{height:40px;border-bottom:1px solid var(--line)}
-.cv-g-head > span{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;font-family:var(--font-mono);font-size:10px;line-height:1.2;color:var(--muted-foreground)}
-.cv-g-head span.cv-we,.cv-g-cols span.cv-we{background:var(--muted)}
-.cv-g-head span.cv-now{color:var(--primary);font-weight:600}
-.cv-g-name{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-bottom:1px solid var(--line);font-size:13px;white-space:nowrap;overflow:hidden}
-.cv-g-name .cv-title{overflow:hidden;text-overflow:ellipsis}
-.cv-g-body{position:relative}
-.cv-g-cols{position:absolute;inset:0;display:grid;grid-template-columns:repeat(14,minmax(0,1fr))}
-.cv-g-cols span{border-right:1px solid var(--line)}
-.cv-g-row{position:relative;height:48px;border-bottom:1px solid var(--line)}
-.cv-bar{display:flex;align-items:center;gap:6px;height:28px;margin:0 3px;padding:0 10px;border-radius:7px;font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;background:color-mix(in oklab,var(--tone) 20%,var(--background));border:1px solid color-mix(in oklab,var(--tone) 45%,transparent);box-shadow:inset 3px 0 0 var(--tone)}
-.cv-g-now{position:absolute;top:0;bottom:0;width:2px;background:var(--primary);left:calc(100% / 14 * 8.5)}
-.cv-mile{justify-self:center;width:14px;height:14px;transform:rotate(45deg);border-radius:2px;background:var(--foreground)}
-.cv-load{display:grid;grid-template-columns:220px repeat(5,minmax(0,1fr)) 90px;height:100%;align-content:start}
-.cv-load > div{display:flex;align-items:center;height:76px;padding:0 14px;border-bottom:1px solid var(--line)}
-.cv-load .cv-lh{height:40px;font-size:12px;color:var(--muted-foreground)}
-.cv-who{gap:10px;font-size:14px;font-weight:500}
-.cv-cell{flex-direction:column;justify-content:flex-end;gap:6px;padding:10px 14px !important}
-.cv-cell-bar{position:relative;width:100%;height:36px;border-radius:5px;background:var(--muted);overflow:hidden}
-.cv-cell-bar i{position:absolute;left:0;right:0;bottom:0;border-radius:5px;background:var(--azur)}
-.cv-cell-bar.cv-over i{background:var(--grenat)}
-.cv-cell-bar::after{content:"";position:absolute;left:0;right:0;top:20%;border-top:1px dashed var(--line-strong)}
-.cv-cell small{font-size:11px;font-variant-numeric:tabular-nums;color:var(--muted-foreground)}
-.cv-cell small.cv-over{color:var(--grenat-text);font-weight:600}
-.cv-sheet{min-width:880px;font-size:13px}
-.cv-sh-r{display:grid;grid-template-columns:minmax(0,2.6fr) minmax(0,1.1fr) minmax(0,1fr) 100px 110px minmax(0,1fr)}
-.cv-sh-r > span{display:flex;align-items:center;gap:7px;min-width:0;height:44px;padding:0 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;overflow:hidden}
-.cv-sh-h > span{height:38px;font-weight:500;color:var(--muted-foreground);background:var(--muted)}
-.cv-sh-r > span.cv-sel{box-shadow:inset 0 0 0 2px var(--primary);background:color-mix(in oklab,var(--primary) 7%,var(--background))}
-.cv-sh-r > span.cv-num{justify-content:flex-end;font-variant-numeric:tabular-nums}
-.cv-caret{display:inline-block;width:1.5px;height:15px;margin-left:1px;vertical-align:-3px;background:var(--primary);animation:cv-blink 1s steps(1) infinite}
-@keyframes cv-blink{50%{opacity:0}}
+/* En-tête de section : le titre à gauche, la phrase d'appui à droite, alignés sur leur base */
+.cv-hd{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:end;gap:20px 72px}
+.cv-hd .cv-h2{max-width:17ch}
+.cv-hd .cv-sub{max-width:46ch;margin-top:0;padding-bottom:4px}
 
-/* Statuts */
-.cv-st-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:56px;align-items:start}
-.cv-task{padding:30px;border-radius:14px;border:1px solid var(--line-strong);background:var(--background);box-shadow:0 1px 2px var(--shadow-contact)}
-.cv-task-top{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted-foreground)}
-.cv-task-t{margin-top:14px;font-size:28px;line-height:1.18;letter-spacing:-.03em;font-weight:600;text-wrap:balance}
-.cv-props{display:grid;grid-template-columns:110px minmax(0,1fr);gap:2px 16px;margin:24px 0 0;font-size:14px}
-.cv-props dt{display:flex;align-items:center;min-height:40px;color:var(--muted-foreground)}
-.cv-props dd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:40px;padding:3px 0;margin:0}
-.cv-big-status{display:inline-flex;align-items:center;gap:9px;height:32px;padding:0 11px 0 9px;border-radius:8px;border:1px solid var(--line-strong);font-weight:500}
-.cv-hint{font-size:13px;color:var(--muted-foreground)}
-.cv-prios{display:flex;flex-wrap:wrap;gap:6px}
-.cv-prio{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:13px;color:var(--muted-foreground);cursor:pointer}
-.cv-prio:hover{color:var(--foreground);border-color:var(--line-strong)}
-.cv-prio[aria-pressed=true]{color:var(--foreground);border-color:var(--line-strong);background:var(--selected)}
-.cv-activity{display:flex;flex-direction:column;gap:10px;margin-top:22px;padding-top:20px;border-top:1px solid var(--line);font-size:13px;color:var(--muted-foreground)}
-.cv-activity p{display:flex;align-items:center;gap:8px}
-.cv-activity b{font-weight:500;color:var(--foreground)}
-.cv-cats{display:flex;flex-direction:column}
-.cv-cat{padding:20px 0;border-top:1px solid var(--line)}
-.cv-cat:last-child{border-bottom:1px solid var(--line)}
-.cv-cat-h{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
-.cv-cat-h h3{font-size:15px;font-weight:600}
-.cv-cat-h p{font-size:13px;color:var(--muted-foreground)}
-.cv-schips{display:flex;flex-wrap:wrap;gap:6px}
-.cv-schip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 11px 0 9px;border-radius:8px;border:1px solid var(--line);background:var(--background);font-size:14px;color:var(--muted-foreground);cursor:pointer;transition:border-color .2s,color .2s,background-color .2s}
-.cv-schip:hover{color:var(--foreground);border-color:var(--line-strong)}
-.cv-schip[aria-pressed=true]{color:var(--foreground);border-color:var(--foreground)}
+/* Captures : un fragment de l'app, bordé comme une fenêtre */
+.cv-frag{display:block;max-width:100%;height:auto;border:1px solid var(--line-strong);border-radius:10px;background:var(--background);box-shadow:inset 0 1px 0 var(--hl),0 1px 2px var(--shadow-contact),0 24px 48px -28px var(--shadow-ambient)}
+/* Trame de points posée sur le fond de la page, qui s'estompe vers les bords */
+.cv-stack::before{content:"";position:absolute;inset:0;background-image:radial-gradient(color-mix(in oklab,var(--foreground) 13%,transparent) 1px,transparent 1.4px);background-size:18px 18px;-webkit-mask-image:radial-gradient(closest-side,#000 45%,transparent);mask-image:radial-gradient(closest-side,#000 45%,transparent);pointer-events:none}
 
-/* Clavier */
-.cv-kb-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:56px;align-items:start}
-.cv-pal{border-radius:14px;border:1px solid var(--line-strong);background:var(--popover);box-shadow:0 1px 2px var(--shadow-contact),0 30px 70px -50px var(--shadow-ambient);overflow:hidden}
-.cv-pal-in{display:flex;align-items:center;gap:10px;height:56px;padding:0 18px;border-bottom:1px solid var(--line);font-size:17px}
-.cv-pal-in .ng-icon{color:var(--muted-foreground)}
-.cv-pal-in .cv-kbd{margin-left:auto}
-.cv-pal-g{padding:8px}
-.cv-pal-gh{padding:8px 10px 6px;font-size:12px;font-weight:500;color:var(--muted-foreground)}
-.cv-pal-r{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:8px;font-size:14px}
-.cv-pal-r .ng-icon{color:var(--muted-foreground)}
-.cv-pal-r.cv-on{background:var(--selected)}
-.cv-pal-m{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--muted-foreground);font-size:12px}
-.cv-pal-f{display:flex;gap:16px;height:42px;align-items:center;padding:0 18px;border-top:1px solid var(--line);font-size:12px;color:var(--muted-foreground)}
-.cv-pal-f > span{display:inline-flex;align-items:center;gap:6px}
-.cv-shortcuts{display:flex;flex-direction:column;border-top:1px solid var(--line)}
-.cv-sc{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:52px;border-bottom:1px solid var(--line);font-size:15px}
-.cv-kbds{display:flex;gap:4px}
-.cv-kbd{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 6px;border-radius:6px;border:1px solid var(--line-strong);border-bottom-width:2px;background:var(--background);font-family:var(--font-sans);font-size:12px;font-weight:500;color:var(--muted-foreground)}
+/* Vues : une grande fenêtre qui se fond vers le bas, et trois onglets qui l'expliquent */
+.cv-win{position:relative;margin-top:64px}
+.cv-win-in{position:relative;height:560px;overflow:hidden;border:1px solid var(--line-strong);border-radius:14px 14px 0 0;background:var(--background);box-shadow:inset 0 1px 0 var(--hl),0 1px 2px var(--shadow-contact),0 40px 90px -50px var(--shadow-ambient);-webkit-mask-image:linear-gradient(to bottom,#000 58%,transparent);mask-image:linear-gradient(to bottom,#000 58%,transparent);transform-origin:50% 100%}
+.cv-win-in img{position:absolute;left:0;top:0;width:100%;max-width:none;height:auto;opacity:0;transform:translateY(10px);transition:opacity .45s var(--ease-snap),transform .6s var(--ease-snap)}
+.cv-win-in img.cv-on{opacity:1;transform:none}
+.cv-win::after{content:"";position:absolute;left:50%;bottom:-40px;width:70%;height:180px;transform:translateX(-50%);background:radial-gradient(closest-side,color-mix(in oklab,var(--primary) 12%,transparent),transparent);z-index:-1;pointer-events:none}
+.cv-vtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px;margin-top:8px}
+.cv-vtab{position:relative;display:flex;flex-direction:column;gap:8px;padding:24px 0 0;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;cursor:pointer}
+.cv-vtab::before{content:"";position:absolute;left:0;right:0;top:-1px;height:1px;background:var(--primary);transform:scaleX(0);transform-origin:0 50%;transition:transform .5s var(--ease-snap)}
+.cv-vtab[aria-selected=true]::before{transform:none}
+.cv-vtab-t{display:inline-flex;align-items:center;gap:10px;font-size:15.5px;font-weight:600;letter-spacing:-.015em;color:var(--muted-foreground);transition:color .2s}
+.cv-vtab-t .ng-icon{width:16px;height:16px}
+.cv-vtab-d{max-width:38ch;font-size:14.5px;line-height:1.55;color:var(--muted-foreground);opacity:.75;transition:opacity .2s}
+.cv-vtab:hover .cv-vtab-t,.cv-vtab[aria-selected=true] .cv-vtab-t{color:var(--foreground)}
+.cv-vtab[aria-selected=true] .cv-vtab-t .ng-icon{color:var(--primary)}
+.cv-vtab:hover .cv-vtab-d,.cv-vtab[aria-selected=true] .cv-vtab-d{opacity:1}
 
-/* Plateforme : index */
-.cv-idx{border-top:1px solid var(--line)}
-.cv-idx-r{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr);gap:56px;align-items:center;padding:44px 0;border-bottom:1px solid var(--line)}
-.cv-idx-r h3{font-size:21px;line-height:1.25;letter-spacing:-.02em;font-weight:600}
-.cv-idx-r p{margin-top:10px;max-width:42ch;font-size:15px;line-height:1.6;color:var(--muted-foreground)}
-.cv-snip{position:relative;padding:20px 22px;border-radius:12px;border:1px solid var(--line-strong);background:var(--background);font-size:14px}
-.cv-doc{padding-right:250px}
-.cv-doc h4{font-size:18px;letter-spacing:-.02em}
-.cv-check{display:flex;align-items:center;gap:9px;margin-top:8px}
-.cv-box{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;border:1.5px solid var(--line-strong)}
-.cv-box.cv-on{background:var(--primary);border-color:var(--primary);color:var(--primary-foreground)}
-.cv-slash{position:absolute;right:22px;bottom:18px;width:210px;padding:5px;border-radius:10px;border:1px solid var(--line-strong);background:var(--popover);box-shadow:0 18px 40px -18px var(--shadow-ambient)}
-.cv-slash > div{display:flex;align-items:center;gap:9px;height:32px;padding:0 8px;border-radius:7px;font-size:13px}
-.cv-slash > div.cv-on{background:var(--selected)}
-.cv-kr{display:flex;flex-direction:column;gap:14px}
-.cv-kr-h{display:flex;justify-content:space-between;gap:12px;font-size:13px}
-.cv-meter{height:6px;margin-top:7px;border-radius:999px;background:var(--muted);overflow:hidden}
-.cv-meter i{display:block;height:100%;border-radius:999px;background:var(--tone)}
-.cv-badge{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;color:var(--tone);background:color-mix(in oklab,var(--tone) 12%,var(--background));white-space:nowrap}
-.cv-inbox{display:flex;flex-direction:column}
-.cv-msg{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.4}
-.cv-msg:last-child{border-bottom:0}
-.cv-msg small{display:block;margin-top:2px;color:var(--muted-foreground)}
-.cv-dot{width:7px;height:7px;margin:6px 0 0 auto;flex-shrink:0;border-radius:50%;background:var(--primary)}
-.cv-rule{display:flex;flex-direction:column;gap:8px;font-size:13px}
-.cv-rule-l{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.cv-rule-k{width:48px;font-size:12px;font-weight:500;color:var(--muted-foreground)}
-.cv-rule-v{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--line-strong);background:var(--background)}
-.cv-chart{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;font-size:12px}
-.cv-chart > span:nth-child(odd){color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px}
-.cv-hbar{display:flex;align-items:center;gap:8px}
-.cv-hbar i{display:block;height:14px;border-radius:3px;background:color-mix(in oklab,var(--chart-1) 40%,var(--background))}
-.cv-hbar.cv-cur-s i{background:var(--chart-1)}
-.cv-hbar b{font-weight:500;font-variant-numeric:tabular-nums}
-.cv-git{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.cv-git .cv-title{font-weight:500}
-.cv-gchip{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--line-strong);background:var(--background);font-size:12px;white-space:nowrap}
-.cv-gchip.cv-merged{color:var(--amethyste)}
-.cv-gchip.cv-open{color:var(--jade-text)}
-.cv-gchip code{font-family:var(--font-mono);font-size:12px;color:var(--foreground)}
-.cv-git-log{width:100%;display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--muted-foreground)}
-.cv-git-log p{display:flex;align-items:center;gap:8px}
-.cv-git-log b{font-weight:500;color:var(--foreground)}
+/* La tâche : le texte et ses trois points à gauche, deux fragments posés sur une trame à droite */
+.cv-split{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);align-items:center;gap:72px}
+.cv-split .cv-h2{max-width:14ch}
+.cv-facts{margin:44px 0 0;padding:0}
+.cv-facts > div{padding:20px 0;border-top:1px solid var(--line)}
+.cv-facts dt{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.cv-facts dt .ng-icon{width:16px;height:16px;color:var(--primary)}
+.cv-facts dd{max-width:48ch;margin:6px 0 0 26px;font-size:14.5px;line-height:1.6;color:var(--muted-foreground);text-wrap:pretty}
+.cv-stack{position:relative;height:600px}
+.cv-stack .cv-frag{position:absolute;z-index:1}
+.cv-stack-a{left:6%;top:36px;width:369px}
+.cv-stack-b{right:0;bottom:64px;width:364px;box-shadow:inset 0 1px 0 var(--hl),0 1px 2px var(--shadow-contact),0 28px 56px -20px var(--shadow-ambient)}
 
-/* Import */
-.cv-mig{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:56px;align-items:start}
-.cv-seg{display:inline-flex;gap:2px;margin-top:28px;padding:3px;border-radius:10px;background:var(--muted)}
-.cv-seg button{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:0;border-radius:8px;background:transparent;font-size:14px;font-weight:500;color:var(--muted-foreground);cursor:pointer}
-.cv-seg button[aria-pressed=true]{background:var(--background);color:var(--foreground);box-shadow:0 1px 2px var(--shadow-contact),0 0 0 1px var(--line)}
-.cv-import{border-radius:14px;border:1px solid var(--line-strong);background:var(--background);box-shadow:0 1px 2px var(--shadow-contact);overflow:hidden}
-.cv-import-f{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--line)}
-.cv-fic{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:9px;background:var(--muted);font-size:18px}
-.cv-import-f b{display:block;font-size:14px;font-weight:600}
-.cv-import-f small{font-size:13px;color:var(--muted-foreground)}
-.cv-ready{margin-left:auto}
-.cv-map{padding:8px 20px 14px}
-.cv-map-h{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:10px;padding:10px 0 6px;font-size:12px;font-weight:500;color:var(--muted-foreground)}
-.cv-map-r{display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:10px;align-items:center;height:42px;border-top:1px solid var(--line);font-size:14px}
-.cv-map-r code{font-family:var(--font-mono);font-size:13px;color:var(--muted-foreground)}
-.cv-map-r .ng-icon{color:var(--muted-foreground)}
-.cv-st{display:inline-flex;align-items:center;gap:7px}
-.cv-import-b{display:flex;align-items:center;gap:12px;padding:14px 20px;border-top:1px solid var(--line);background:var(--muted);font-size:13px;color:var(--muted-foreground)}
-.cv-import-b .cv-btn{margin-left:auto}
+/* Suivi : une grille à filets fins ; le texte d'abord, la capture dessous qui déborde de sa cellule */
+.cv-bento{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:64px;overflow:hidden}
+.cv-card{position:relative;display:flex;flex-direction:column;gap:32px;padding:40px 0 0 36px;overflow:hidden;box-shadow:-1px 0 0 var(--line),0 -1px 0 var(--line)}
+.cv-card-2{grid-column:span 2}
+.cv-card-3{grid-column:1 / -1}
+.cv-card-t{max-width:40ch;padding-right:36px;font-size:15px;line-height:1.55;color:var(--muted-foreground);text-wrap:pretty}
+.cv-card-t h3{margin-bottom:6px;font-size:16px;font-weight:600;letter-spacing:-.015em;color:var(--foreground)}
+.cv-card-v{position:relative;height:236px;margin-top:auto;-webkit-mask-image:linear-gradient(to bottom,#000 62%,transparent 98%),linear-gradient(to right,#000 calc(100% - 48px),transparent);mask-image:linear-gradient(to bottom,#000 62%,transparent 98%),linear-gradient(to right,#000 calc(100% - 48px),transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
+.cv-card-3 .cv-card-v{height:214px}
+.cv-card-v .cv-frag{position:absolute;left:0;top:0;max-width:none;transition:transform .5s var(--ease-snap)}
+.cv-card:hover .cv-card-v .cv-frag{transform:translateY(-4px)}
+
+/* Le reste de la plateforme : un index en lignes, sans tuiles */
+.cv-idx{margin:56px 0 0;padding:0;list-style:none;border-bottom:1px solid var(--line)}
+.cv-idx li{display:grid;grid-template-columns:28px minmax(0,260px) minmax(0,1fr);align-items:baseline;gap:20px;padding:22px 0;border-top:1px solid var(--line)}
+.cv-idx .ng-icon{position:relative;top:3px;width:17px;height:17px;color:var(--muted-foreground)}
+.cv-idx h3{font-size:16px;font-weight:600;letter-spacing:-.015em}
+.cv-idx p{max-width:66ch;font-size:15px;line-height:1.6;color:var(--muted-foreground);text-wrap:pretty}
+.cv-idx-go{display:inline-flex;align-items:center;gap:8px;margin-top:28px;font-size:15px;font-weight:600}
+.cv-idx-go .ng-icon{width:14px;height:14px;color:var(--primary);transition:transform .25s var(--ease-snap)}
+.cv-idx-go:hover .ng-icon{transform:translateX(3px)}
+
+/* Manifeste : les mots s'allument au fil du défilement */
+.cv-man-sec{padding-bottom:24px}
+.cv-man-sec + .cv-sec{padding-top:112px}
+.cv-man-sec + .cv-sec::before{display:none}
+.cv-man{display:flex;flex-wrap:wrap;justify-content:center;column-gap:.27em;max-width:24ch;margin:0 auto;font-size:clamp(28px,3.6vw,48px);line-height:1.2;letter-spacing:-.035em;font-weight:600;text-align:center}
+.cv-man-w{transition:opacity .15s linear}
+
+/* Import : trois étapes, la ligne se remplit au défilement */
+.cv-flow{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;margin:72px 0 0;padding:0;list-style:none}
+.cv-flow::before,.cv-flow::after{content:"";position:absolute;z-index:0;top:20px;left:20px;right:calc((100% - 80px) / 3 - 20px);height:1px;background:var(--line-strong)}
+.cv-flow::after{background:linear-gradient(to right,color-mix(in oklab,var(--primary) 40%,transparent),var(--primary));transform-origin:0 50%;transform:scaleX(var(--p,1))}
+.cv-flow-s{position:relative;z-index:1;--lit:clamp(0,calc((var(--p,1) * 2 - var(--s,0)) * 6 + 1),1)}
+.cv-flow-n{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;border:1px solid color-mix(in oklab,var(--primary) calc(var(--lit) * 100%),var(--line-strong));background:color-mix(in oklab,var(--primary) calc(var(--lit) * 12%),var(--canvas));color:color-mix(in oklab,var(--primary) calc(var(--lit) * 100%),var(--muted-foreground));font-family:var(--font-mono);font-size:14px;font-weight:500;box-shadow:0 0 0 calc(var(--lit) * 6px) color-mix(in oklab,var(--primary) 10%,transparent);transition:box-shadow .3s}
+.cv-flow-s h3{margin-top:26px;font-size:18px;font-weight:600;letter-spacing:-.02em}
+.cv-flow-s p{margin-top:8px;max-width:34ch;font-size:15px;line-height:1.6;color:var(--muted-foreground);text-wrap:pretty}
+
+/* App de bureau : le texte et l'icône à gauche, les téléchargements en lignes à droite */
+.cv-dk{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center;gap:72px}
+.cv-dk > .cv-glow{top:-120px;left:22%;width:640px;height:440px;z-index:-1}
+.cv-dk-icon{display:grid;place-items:center;width:88px;height:88px;border-radius:22px;background:linear-gradient(160deg,color-mix(in oklab,var(--primary) 62%,#fff),var(--primary) 52%,color-mix(in oklab,var(--primary) 72%,#000));color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -2px 0 rgba(0,0,0,.18),0 2px 4px var(--shadow-contact),0 26px 50px -22px color-mix(in oklab,var(--primary) 65%,transparent)}
+.cv-dk-icon svg{width:44px;height:44px}
+@media (prefers-reduced-motion: no-preference){.cv-dk-icon{animation:cv-float 6s ease-in-out infinite}}
+@keyframes cv-float{0%,100%{transform:none}50%{transform:translateY(-6px)}}
+.cv-dk .cv-h2{max-width:14ch;margin-top:36px}
+.cv-dk-f{display:flex;flex-direction:column;margin:40px 0 0;padding:0;list-style:none}
+.cv-dk-f li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:2px 0;padding:16px 0;border-top:1px solid var(--line)}
+.cv-dk-f .ng-icon{grid-row:span 2;position:relative;top:2px;width:16px;height:16px;color:var(--primary)}
+.cv-dk-f b{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.cv-dk-f span:last-child{font-size:14.5px;line-height:1.55;color:var(--muted-foreground);text-wrap:pretty}
+.cv-hero-note{margin-top:18px;font-size:13.5px;color:var(--muted-foreground)}
+.cv-dl{border-top:1px solid var(--line-strong)}
+.cv-dl-r{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 28px;padding:26px 0;border-bottom:1px solid var(--line)}
+.cv-dl-h{display:flex;align-items:center;gap:8px}
+.cv-dl-h .cv-tag{height:20px;padding:0 7px;font-size:11.5px}
+.cv-tag-me{background:color-mix(in oklab,var(--primary) 12%,var(--background));color:var(--primary)}
+.cv-dl-h h3{font-size:17px;font-weight:600;letter-spacing:-.02em}
+.cv-dl-r p{grid-column:1;max-width:44ch;font-size:14px;line-height:1.55;color:var(--muted-foreground);text-wrap:pretty}
+.cv-dl-b{grid-column:2;grid-row:1 / span 2;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.cv-dl-foot{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:20px;font-size:13px;color:var(--muted-foreground)}
+.cv-dl-foot a{font-weight:500;color:var(--primary)}
+.cv-dl-foot a:hover{text-decoration:underline;text-underline-offset:3px}
 
 /* Tarifs */
-.cv-pr-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:40px}
-.cv-pr-top .cv-intro{margin-bottom:0}
-.cv-bill{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--muted)}
-.cv-bill button{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border:0;border-radius:8px;background:transparent;font-size:14px;font-weight:500;color:var(--muted-foreground);cursor:pointer}
-.cv-bill button[aria-pressed=true]{background:var(--background);color:var(--foreground);box-shadow:0 1px 2px var(--shadow-contact),0 0 0 1px var(--line)}
-.cv-bill em{font-style:normal;font-size:12px;font-weight:400;color:var(--muted-foreground)}
-.cv-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch}
-.cv-plan{display:flex;flex-direction:column;gap:22px;padding:32px 30px;border:1px solid var(--line-strong);border-radius:14px;background:var(--background);box-shadow:0 1px 2px var(--shadow-contact)}
-.cv-plan-team{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary),0 1px 2px var(--shadow-contact)}
-.cv-plan h3{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.cv-pr-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:28px;margin-bottom:48px}
+.cv-pr-top .cv-p{margin-top:18px;max-width:58ch;font-size:16px;line-height:1.6;color:var(--muted-foreground);text-wrap:pretty}
+.cv-bill{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--background)}
+.cv-bill button{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 14px;border:0;border-radius:8px;background:transparent;font-size:13.5px;font-weight:500;color:var(--muted-foreground);cursor:pointer}
+.cv-bill button[aria-pressed=true]{background:var(--muted);color:var(--foreground);box-shadow:inset 0 1px 0 var(--hl),0 0 0 1px var(--line)}
+.cv-bill em{font-style:normal;font-size:12px;font-weight:400;color:var(--jade-text)}
+.cv-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+.cv-plan{position:relative;display:flex;flex-direction:column;gap:22px;padding:30px 28px;border:1px solid var(--line);border-radius:18px;background:color-mix(in oklab,var(--foreground) 2.5%,var(--background));box-shadow:inset 0 1px 0 var(--hl)}
+.cv-plan-team{border-color:color-mix(in oklab,var(--primary) 45%,var(--line));background:color-mix(in oklab,var(--primary) 5%,var(--background))}
+.cv-plan-team::before{content:"";position:absolute;left:24px;right:24px;top:-1px;height:1px;background:linear-gradient(to right,transparent,var(--primary),transparent)}
+.cv-plan h3{font-size:17px;font-weight:600;letter-spacing:-.02em}
 .cv-plan-for{margin-top:6px;min-height:42px;font-size:14px;line-height:1.5;color:var(--muted-foreground)}
 .cv-price{display:flex;align-items:baseline;gap:8px;min-height:48px}
-.cv-price b{font-size:44px;line-height:1;letter-spacing:-.045em;font-weight:600;font-variant-numeric:tabular-nums}
-.cv-price > span{font-size:14px;line-height:1.35;color:var(--muted-foreground)}
+.cv-price b{font-size:42px;line-height:1;letter-spacing:-.045em;font-weight:600;font-variant-numeric:tabular-nums}
+.cv-price > span{font-size:13.5px;line-height:1.35;color:var(--muted-foreground)}
 .cv-billed{margin-top:8px;min-height:20px;font-size:13px;color:var(--muted-foreground)}
 .cv-plan .cv-btn{width:100%}
 .cv-feats{display:flex;flex-direction:column;gap:9px;margin:0;padding:18px 0 0;border-top:1px solid var(--line);list-style:none;font-size:14px}
 .cv-feats li{display:flex;gap:10px;line-height:1.45}
 .cv-feats .ng-icon{flex-shrink:0;margin-top:3px;width:14px;height:14px;color:var(--jade)}
 .cv-feats-h{font-size:13px;color:var(--muted-foreground)}
-.cv-calc{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:10px;background:var(--muted)}
+.cv-calc{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--background)}
 .cv-calc-r{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .cv-calc label{font-size:14px;font-weight:500}
-.cv-step{display:inline-flex;align-items:center;gap:2px;height:36px;padding:2px;border-radius:9px;border:1px solid var(--line-strong);background:var(--background)}
-.cv-step button{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:var(--muted-foreground);cursor:pointer}
+.cv-step{display:inline-flex;align-items:center;gap:2px;height:34px;padding:2px;border-radius:9px;border:1px solid var(--line-strong);background:var(--background)}
+.cv-step button{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:7px;background:transparent;color:var(--muted-foreground);cursor:pointer}
 .cv-step button:hover{background:var(--hover);color:var(--foreground)}
-.cv-step input{width:52px;height:30px;border:0;background:transparent;color:var(--foreground);font:inherit;font-size:15px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
+.cv-step input{width:52px;height:28px;border:0;background:transparent;color:var(--foreground);font:inherit;font-size:15px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums}
 .cv-total{font-size:13px;color:var(--muted-foreground)}
-.cv-cmp{margin-top:72px}
-.cv-cmp h3{font-size:21px;letter-spacing:-.02em;font-weight:600}
-.cv-cmp-scroll{margin-top:20px;overflow-x:auto}
-.cv-cmp-t{min-width:720px;font-size:14px}
+
+/* Comparatif */
+.cv-cmp{margin-top:96px}
+.cv-cmp h3{font-size:24px;letter-spacing:-.03em;font-weight:600}
+.cv-cmp-scroll{margin-top:24px}
+.cv-cmp-t{font-size:14px}
 .cv-cmp-r{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
-.cv-cmp-r > span{display:flex;align-items:center;gap:8px;min-height:48px;padding:10px 16px 10px 0;line-height:1.4}
-.cv-cmp-r > span:first-child{color:var(--muted-foreground)}
-.cv-cmp-head > span{min-height:44px;font-weight:600;color:var(--foreground) !important}
-.cv-cmp-r > span.cv-us{font-weight:500}
+.cv-cmp-r > span{display:flex;align-items:center;gap:8px;min-height:50px;padding:12px 16px;line-height:1.4}
+.cv-cmp-r > span:first-child{padding-left:0;color:var(--muted-foreground)}
+.cv-cmp-r > span.cv-us{position:relative;font-weight:500;background:color-mix(in oklab,var(--primary) 5%,transparent)}
+.cv-cmp-r > span.cv-us::after,.cv-cmp-head > span:nth-child(2)::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:color-mix(in oklab,var(--primary) 32%,transparent)}
+.cv-cmp-head > span{min-height:46px;font-weight:600;color:var(--foreground) !important}
+.cv-cmp-logo{flex-shrink:0;width:16px;height:16px}
+.cv-cmp-logo-us{color:var(--primary)}
+.cv-mk{width:15px;height:15px}
+.cv-mk-y{color:var(--jade)}
+.cv-mk-n{color:var(--grenat)}
+.cv-mk-m{color:var(--muted-foreground);opacity:.7}
+.cv-mk-0{display:none}
+.cv-cmp-head > span:nth-child(2){position:relative;border-radius:10px 10px 0 0;background:color-mix(in oklab,var(--primary) 5%,transparent)}
 .cv-cmp-foot{margin-top:16px;max-width:90ch;font-size:13px;line-height:1.55;color:var(--muted-foreground)}
-.cv-cmp-src{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px;font-size:13px;color:var(--muted-foreground)}
+.cv-cmp-src{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:24px;font-size:13px;color:var(--muted-foreground)}
 .cv-cmp-src a{font-weight:500;color:var(--primary);text-underline-offset:3px}
 .cv-cmp-src a:hover{text-decoration:underline}
 .cv-price-note{display:flex;flex-direction:column;gap:6px;margin-top:28px;font-size:14px;color:var(--muted-foreground)}
 
+/* FAQ */
+.cv-faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:56px;align-items:start}
+.cv-faq .cv-p{margin-top:18px;max-width:40ch;font-size:16px;line-height:1.6;color:var(--muted-foreground)}
+.cv-qa{border-bottom:1px solid var(--line)}
+.cv-qa:first-child{border-top:1px solid var(--line)}
+.cv-q{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:60px;padding:16px 0;border:0;background:transparent;text-align:left;font-size:15.5px;font-weight:500;cursor:pointer}
+.cv-q .ng-icon{flex-shrink:0;color:var(--muted-foreground);transition:transform .3s var(--ease-snap)}
+.cv-q[aria-expanded=true] .ng-icon{transform:rotate(45deg)}
+.cv-a{padding:0 48px 22px 0;font-size:15px;line-height:1.65;color:var(--muted-foreground);animation:cv-in .3s var(--ease-snap) both}
 
-/* Accessibilité, cookies, langue */
-.phosphorPersonArmsSpreadBold{--ng-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22currentColor%22%3E%3Cpath%20d%3D%22M235.4%2C86.85A23.55%2C23.55%2C0%2C0%2C0%2C212%2C68H150.59a36%2C36%2C0%2C1%2C0-45.18%2C0H44A24%2C24%2C0%2C0%2C0%2C34%2C113.79l.19.09%2C47.63%2C21L61.76%2C211a24%2C24%2C0%2C0%2C0%2C12.11%2C30.74A23.77%2C23.77%2C0%2C0%2C0%2C84%2C244a24%2C24%2C0%2C0%2C0%2C21.52-13.29L128%2C191.91l22.51%2C38.8A24%2C24%2C0%2C0%2C0%2C194.24%2C211l-20-76.15%2C47.63-21%2C.19-.09A23.55%2C23.55%2C0%2C0%2C0%2C235.4%2C86.85ZM128%2C28a12%2C12%2C0%2C1%2C1-12%2C12A12%2C12%2C0%2C0%2C1%2C128%2C28Zm27.16%2C89a12%2C12%2C0%2C0%2C0-6.77%2C14L171.26%2C218a11.87%2C11.87%2C0%2C0%2C0%2C.73%2C2c-.15-.32-.32-.64-.5-.95L138.38%2C162a12%2C12%2C0%2C0%2C0-20.76%2C0L84.51%2C219.05c-.18.31-.35.63-.5.95a11.87%2C11.87%2C0%2C0%2C0%2C.73-2l22.87-86.92a12%2C12%2C0%2C0%2C0-6.77-14L44%2C92H212Z%22%2F%3E%3C%2Fsvg%3E")}
-.cv-foot-b{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+/* Fin de page */
+.cv-close{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center}
+.cv-close .cv-glow{top:-60px;height:420px;opacity:.8}
+.cv-close .cv-h2{position:relative;max-width:18ch;font-size:clamp(34px,4.6vw,64px)}
+.cv-close .cv-p{position:relative;max-width:52ch;margin-top:20px;font-size:17px;line-height:1.6;color:var(--muted-foreground)}
+.cv-close .cv-cta{position:relative;justify-content:center;margin-top:36px}
+.cv-foot{padding:64px 0 40px;border-top:1px solid var(--line)}
+.cv-foot-grid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:40px}
+.cv-foot h4{margin-bottom:14px;font-size:13px;font-weight:500}
+.cv-foot ul{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none;font-size:13.5px;color:var(--muted-foreground)}
+.cv-foot ul a:hover,.cv-foot ul button:hover{color:var(--foreground)}
+.cv-news{display:flex;flex-direction:column;gap:8px;max-width:380px;margin-top:20px}
+.cv-news label{font-size:13.5px;color:var(--muted-foreground)}
+.cv-news-r{display:flex;gap:8px}
+.cv-news input{flex:1;min-width:0;height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--input);background:var(--background);color:var(--foreground);font:inherit;font-size:14px}
+.cv-news input[aria-invalid=true]{border-color:var(--grenat)}
+.cv-news-msg{min-height:20px;font-size:13px;color:var(--muted-foreground)}
+.cv-news-msg.cv-err{color:var(--grenat-text)}
+.cv-news-msg.cv-ok{color:var(--jade-text)}
+.cv-foot-b{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:56px;padding-top:24px;border-top:1px solid var(--line);font-size:13px;color:var(--muted-foreground)}
 .cv-lang{display:inline-flex;align-items:center;gap:7px}
-.cv-lang:hover{color:var(--primary)}
+.cv-lang:hover{color:var(--foreground)}
 .cv-linkbtn{padding:0;border:0;background:transparent;font:inherit;color:inherit;cursor:pointer;text-align:left}
-.cv-linkbtn:hover{color:var(--primary)}
+
+/* Accessibilité, cookies */
+.phosphorPersonArmsSpreadBold{--ng-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20256%20256%22%20fill%3D%22currentColor%22%3E%3Cpath%20d%3D%22M235.4%2C86.85A23.55%2C23.55%2C0%2C0%2C0%2C212%2C68H150.59a36%2C36%2C0%2C1%2C0-45.18%2C0H44A24%2C24%2C0%2C0%2C0%2C34%2C113.79l.19.09%2C47.63%2C21L61.76%2C211a24%2C24%2C0%2C0%2C0%2C12.11%2C30.74A23.77%2C23.77%2C0%2C0%2C0%2C84%2C244a24%2C24%2C0%2C0%2C0%2C21.52-13.29L128%2C191.91l22.51%2C38.8A24%2C24%2C0%2C0%2C0%2C194.24%2C211l-20-76.15%2C47.63-21%2C.19-.09A23.55%2C23.55%2C0%2C0%2C0%2C235.4%2C86.85ZM128%2C28a12%2C12%2C0%2C1%2C1-12%2C12A12%2C12%2C0%2C0%2C1%2C128%2C28Zm27.16%2C89a12%2C12%2C0%2C0%2C0-6.77%2C14L171.26%2C218a11.87%2C11.87%2C0%2C0%2C0%2C.73%2C2c-.15-.32-.32-.64-.5-.95L138.38%2C162a12%2C12%2C0%2C0%2C0-20.76%2C0L84.51%2C219.05c-.18.31-.35.63-.5.95a11.87%2C11.87%2C0%2C0%2C0%2C.73-2l22.87-86.92a12%2C12%2C0%2C0%2C0-6.77-14L44%2C92H212Z%22%2F%3E%3C%2Fsvg%3E")}
 .cv-scrim{position:fixed;inset:0;z-index:80;background:rgb(0 0 0 / .45);animation:cv-fade .2s ease both}
 .cv-drawer{position:fixed;top:0;right:0;bottom:0;z-index:81;display:flex;flex-direction:column;width:calc(min(400px,100vw) / var(--z,1));background:var(--background);border-left:1px solid var(--line);box-shadow:var(--shadow-lg, 0 20px 50px rgb(0 0 0 / .25));animation:cv-slide .3s var(--ease-snap) both}
 .cv-drawer-h{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 20px 18px 24px;border-bottom:1px solid var(--line)}
@@ -378,7 +352,6 @@ html{scroll-behavior:smooth}
 .cv-switch[aria-checked=true]{background:var(--primary)}
 .cv-switch[aria-checked=true] i{transform:translateX(16px)}
 .cv-btn[aria-disabled=true]{opacity:.5;pointer-events:none}
-.cv-btn .ng-icon{width:15px;height:15px}
 .cv-dlg{position:fixed;left:50%;top:50%;z-index:81;display:flex;flex-direction:column;width:calc(min(580px,100vw - 32px) / var(--z,1));max-height:calc(min(680px,100vh - 48px) / var(--z,1));transform:translate(-50%,-50%);background:var(--background);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg, 0 20px 50px rgb(0 0 0 / .25));overflow:hidden;animation:cv-fade .2s ease both}
 .cv-dlg-h{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:22px 20px 18px 24px;border-bottom:1px solid var(--line)}
 .cv-dlg-b{overflow-y:auto;display:flex;flex-direction:column;gap:24px;padding:22px 24px 24px;background:var(--canvas)}
@@ -387,9 +360,9 @@ html{scroll-behavior:smooth}
 .cv-sec-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .cv-sec-h h3{font-size:14px;font-weight:600}
 .cv-sec-p{margin-top:-4px;font-size:13px;line-height:1.5;color:var(--muted-foreground)}
-.cv-pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--muted);color:var(--muted-foreground)}
-.cv-pill-ok{background:color-mix(in oklab,var(--jade) 14%,var(--background));color:var(--jade-text)}
-.cv-pill .ng-icon{width:13px;height:13px}
+.cv-tag{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap;background:var(--muted);color:var(--muted-foreground)}
+.cv-tag-ok{background:color-mix(in oklab,var(--jade) 14%,var(--background));color:var(--jade-text)}
+.cv-tag .ng-icon{width:13px;height:13px}
 .cv-none{display:flex;gap:12px;padding:14px 16px}
 .cv-none > .ng-icon{flex-shrink:0;width:18px;height:18px;margin-top:1px;color:var(--jade)}
 .cv-none b{display:block;font-size:14px;font-weight:500}
@@ -407,102 +380,96 @@ html{scroll-behavior:smooth}
 .cv.a-t130{zoom:1.3;--z:1.3}
 .cv.a-contrast{--muted-foreground:var(--foreground);--line:var(--line-strong)}
 .cv.a-motion *,.cv.a-motion *::before,.cv.a-motion *::after{animation:none !important;transition:none !important;scroll-behavior:auto !important}
-.cv.a-underline a:not(.cv-btn):not(.cv-logo){text-decoration:underline;text-underline-offset:3px}
-.cv.a-spacing p,.cv.a-spacing li,.cv.a-spacing .cv-a{line-height:1.9 !important;letter-spacing:.06em;word-spacing:.16em}
+.cv.a-underline a:not(.cv-btn):not(.cv-logo):not(.cv-pill):not(.cv-tile){text-decoration:underline;text-underline-offset:3px}
+.cv.a-spacing p,.cv.a-spacing li,.cv.a-spacing dd,.cv.a-spacing .cv-a{line-height:1.9 !important;letter-spacing:.06em;word-spacing:.16em}
 .cv.a-font,.cv.a-font *{font-family:Verdana,Tahoma,"Segoe UI",sans-serif !important}
 .cv.a-focus :focus-visible{outline:3px solid var(--primary) !important;outline-offset:3px}
-
-/* FAQ */
-.cv-faq{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:56px;align-items:start}
-.cv-qa{border-bottom:1px solid var(--line)}
-.cv-qa:first-child{border-top:1px solid var(--line)}
-.cv-q{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:62px;padding:16px 0;border:0;background:transparent;text-align:left;font-size:16px;font-weight:500;cursor:pointer}
-.cv-q .ng-icon{flex-shrink:0;color:var(--muted-foreground);transition:transform .3s var(--ease-snap)}
-.cv-q[aria-expanded=true] .ng-icon{transform:rotate(45deg)}
-.cv-a{padding:0 48px 22px 0;font-size:15px;line-height:1.65;color:var(--muted-foreground);animation:cv-in .3s var(--ease-snap) both}
-
-/* Fin de page */
-.cv-close{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:40px;align-items:end}
-.cv-close .cv-cta{margin-top:0}
-.cv-foot{padding:64px 0 40px;border-top:1px solid var(--line)}
-.cv-foot-grid{display:grid;grid-template-columns:minmax(0,1.6fr) repeat(3,minmax(0,1fr));gap:40px}
-.cv-foot h4{margin-bottom:14px;font-size:13px;font-weight:500;color:var(--muted-foreground)}
-.cv-foot ul{display:flex;flex-direction:column;gap:10px;margin:0;padding:0;list-style:none;font-size:14px}
-.cv-foot ul a:hover{color:var(--primary)}
-.cv-news{display:flex;flex-direction:column;gap:8px;max-width:380px;margin-top:20px}
-.cv-news label{font-size:14px;font-weight:500}
-.cv-news-r{display:flex;gap:8px}
-.cv-news input{flex:1;min-width:0;height:40px;padding:0 12px;border-radius:9px;border:1px solid var(--input);background:var(--background);color:var(--foreground);font:inherit;font-size:14px}
-.cv-news input[aria-invalid=true]{border-color:var(--grenat)}
-.cv-news-msg{min-height:20px;font-size:13px;color:var(--muted-foreground)}
-.cv-news-msg.cv-err{color:var(--grenat-text)}
-.cv-news-msg.cv-ok{color:var(--jade-text)}
-.cv-foot-b{margin-top:56px;padding-top:24px;border-top:1px solid var(--line);font-size:13px;color:var(--muted-foreground)}
+.cv.a-motion [data-scrollp]{--p:1 !important}
+.cv.a-motion .cv-man-w{opacity:1 !important}
 
 @media (prefers-reduced-motion: reduce){
-.cv-view-in,.cv-a,.cv-ev.cv-new,.cv-cur{animation:none}
-.cv-caret{animation:none}
-.cv-pause{display:none}
+[data-scrollp]{--p:1 !important}
+.cv-man-w{opacity:1 !important}
+.cv-a{animation:none}
+.cv-win-in img,.cv-vtab::before,.cv-card-v .cv-frag,.cv-btn-text .ng-icon,.cv-idx-go .ng-icon{transition:none}
+.cv-card:hover .cv-card-v .cv-frag{transform:none}
 }
 
 @media (max-width: 1100px){
-.cv-win{grid-template-columns:200px minmax(0,1fr)}
-.cv-feed{display:none}
+.cv-bento{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cv-card-2{grid-column:auto}
+.cv-bento .cv-card:nth-child(5){grid-column:1 / -1}
+.cv-dk{grid-template-columns:minmax(0,1fr);gap:48px}
 }
 @media (max-width: 1000px){
+.cv-head-in{grid-template-columns:auto 1fr}
 .cv-nav{display:none}
 .cv-menu-btn{display:inline-flex}
-.cv-hero-top,.cv-st-grid,.cv-kb-grid,.cv-mig,.cv-faq,.cv-idx-r,.cv-close{grid-template-columns:minmax(0,1fr);gap:32px}
+.cv-faq{grid-template-columns:minmax(0,1fr);gap:32px}
+.cv-hd{grid-template-columns:minmax(0,1fr)}
+.cv-hd .cv-sub{padding-bottom:0}
+.cv-win-in{height:440px}
+.cv-win-in img{width:1000px}
+.cv-split{grid-template-columns:minmax(0,1fr);gap:40px}
+.cv-stack-a{left:32px}
+.cv-stack-b{right:32px}
+.cv-idx li{grid-template-columns:28px minmax(0,1fr)}
+.cv-idx p{grid-column:2}
 .cv-plans{grid-template-columns:minmax(0,1fr)}
 .cv-foot-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .cv-foot-brand{grid-column:1 / -1}
 }
 @media (max-width: 384px){.cv-head-end .cv-btn-ink{display:none}}
 @media (max-width: 760px){
-.cv-wrap,.cv-head-in{padding:0 20px}
+.cv-wrap{padding:0 20px}
 .cv-head-end .cv-hide-s{display:none}
 .cv-head-in{gap:8px;padding:0 12px}
 .cv-head-end{gap:2px}
 .cv-head-end .cv-btn-ink{padding:0 8px}
-.cv-hero{padding:48px 0 72px}
-.cv-hero-top{gap:24px}
+.cv-hero{padding:56px 0 0}
+.cv-hero > .cv-glow{display:none}
+.cv-h1{margin-top:22px}
+.cv-lede{font-size:17px}
 .cv-cta .cv-btn-ink{flex:1 1 100%}
-.cv-win{grid-template-columns:minmax(0,1fr);height:auto;margin-top:48px}
-.cv-side,.cv-mtabs,.cv-online{display:none}
-.cv-hlist{flex:none}
-.cv-hrow{grid-template-columns:16px minmax(0,1fr) auto;gap:10px;padding:0 14px}
-.cv-hrow .cv-id,.cv-hrow .cv-due,.cv-hrow .cv-hp{display:none}
-.cv-group{padding:0 14px}
-.cv-mbar{padding:0 10px 0 14px}
-.cv-sec{padding:88px 0}
-.cv-intro{margin-bottom:36px}
-.cv-app-bar{padding:10px}
-.cv-tabs{margin-left:0;width:100%}
-.cv-view{height:470px}
-.cv-row{grid-template-columns:16px minmax(0,1fr) 16px;gap:10px}
-.cv-row .cv-id,.cv-row .cv-tags,.cv-row .cv-due,.cv-row .cv-avs{display:none}
-.cv-gantt{grid-template-columns:120px minmax(0,1fr)}
-.cv-g-name .cv-id{display:none}
-.cv-load{grid-template-columns:110px repeat(5,minmax(0,1fr))}
-.cv-load .cv-tot{display:none}
-.cv-load > div{padding:0 6px}
-.cv-who span.cv-wn{display:none}
-.cv-cell{padding:8px 4px !important}
-.cv-task{padding:22px}
-.cv-task-t{font-size:23px}
-.cv-props{grid-template-columns:92px minmax(0,1fr)}
-.cv-pal-f{display:none}
-.cv-idx-r{padding:32px 0;gap:20px}
-.cv-slash{display:none}
-.cv-doc{padding-right:22px}
-.cv-map-r{font-size:13px}
-.cv-import-b{flex-wrap:wrap}
-.cv-ready{display:none}
-.cv-cmp-t{min-width:600px;font-size:13px}
-.cv-import-b .cv-btn{margin-left:0;width:100%}
+.cv-sec{padding:96px 0}
+.cv-sec + .cv-sec::before{width:calc(100% - 40px)}
+.cv-wide{padding:0 20px}
+.cv-tilt{height:auto;margin-top:48px;perspective:none;-webkit-mask-image:linear-gradient(to bottom,#000 70%,transparent);mask-image:linear-gradient(to bottom,#000 70%,transparent)}
+.cv-tilt-in{transform:none;animation:none}
+.cv-tilt-l{display:none !important}
+.cv-tilt-s{display:block !important}
+.cv-win{margin-top:40px}
+.cv-win-in{height:320px}
+.cv-win-in img{width:640px}
+.cv-vtabs{grid-template-columns:minmax(0,1fr);gap:0}
+.cv-vtab{padding:16px 0}
+.cv-vtab-d{display:none}
+.cv-vtab[aria-selected=true] .cv-vtab-d{display:block}
+.cv-stack{height:auto;padding:24px 20px;display:flex;flex-direction:column;gap:16px;align-items:center}
+.cv-stack .cv-frag{position:relative;left:auto;right:auto;top:auto;bottom:auto}
+.cv-bento,.cv-idx{margin-top:36px}
+.cv-bento{grid-template-columns:minmax(0,1fr)}
+.cv-bento .cv-card:nth-child(5){grid-column:auto}
+.cv-card{gap:22px;padding:32px 0 0}
+.cv-card-t{padding-right:0}
+.cv-card-v,.cv-card-3 .cv-card-v{height:200px;-webkit-mask-image:linear-gradient(to bottom,#000 60%,transparent),linear-gradient(to right,#000 82%,transparent);mask-image:linear-gradient(to bottom,#000 60%,transparent),linear-gradient(to right,#000 82%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect}
+.cv-idx li{gap:4px 12px;padding:18px 0}
 .cv-plan{padding:26px 22px}
 .cv-plan-for{min-height:0}
+.cv-cmp-t{font-size:12.5px}
+.cv-cmp-r{grid-template-columns:minmax(0,1.15fr) repeat(3,minmax(0,1fr))}
+.cv-cmp-r > span{gap:5px;padding:10px 6px;flex-wrap:wrap;overflow-wrap:anywhere}
+.cv-cmp-logo{width:13px;height:13px}
+.cv-mk{width:12px;height:12px}
 .cv-foot-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cv-dk-icon{width:72px;height:72px;border-radius:18px}
+.cv-dk-icon svg{width:36px;height:36px}
+.cv-dl-r{grid-template-columns:minmax(0,1fr)}
+.cv-dl-b{grid-column:1;grid-row:auto;justify-content:flex-start;margin-top:10px}
+.cv-man-sec + .cv-sec{padding-top:72px}
+.cv-flow{grid-template-columns:minmax(0,1fr);gap:36px;margin-top:40px}
+.cv-flow::before,.cv-flow::after{display:none}
+.cv-flow-s h3{margin-top:16px}
 }
 </style>
 </helmet>
@@ -516,7 +483,7 @@ html{scroll-behavior:smooth}
         <span>Cadenway</span>
       </a>
       <nav class="cv-nav" aria-label="Sections">
-        <sc-for list="{{navLinks}}" as="l" hint-placeholder-count="5">
+        <sc-for list="{{navLinks}}" as="l" hint-placeholder-count="4">
           <a href="{{l.href}}" aria-current="{{l.current}}">{{l.label}}</a>
         </sc-for>
       </nav>
@@ -524,17 +491,17 @@ html{scroll-behavior:smooth}
         <button type="button" class="cv-icon-btn" onClick="{{openA11y}}" aria-haspopup="dialog" aria-label="Paramètres d’accessibilité"><span class="ng-icon phosphorPersonArmsSpreadBold" aria-hidden="true"></span></button>
         <button type="button" class="cv-icon-btn" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}"><span class="ng-icon {{themeIcon}}" aria-hidden="true"></span></button>
         <a href="Main.dc.html" class="cv-btn cv-btn-sm cv-btn-text cv-hide-s">Se connecter</a>
-        <a href="Inscription.dc.html" class="cv-btn cv-btn-sm cv-btn-ink">Créer un espace</a>
+        <a href="#bureau" class="cv-btn cv-btn-sm cv-btn-ink"><span class="ng-icon phosphorDownloadSimpleBold" aria-hidden="true"></span>Télécharger</a>
         <button type="button" class="cv-icon-btn cv-menu-btn" onClick="{{toggleMenu}}" aria-expanded="{{menuOpen}}" aria-controls="cv-mnav" aria-label="{{menuLabel}}"><span class="ng-icon {{menuIcon}}" aria-hidden="true"></span></button>
       </div>
       <sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}">
         <nav id="cv-mnav" class="cv-mnav" aria-label="Sections">
-          <sc-for list="{{navLinks}}" as="l" hint-placeholder-count="5">
+          <sc-for list="{{navLinks}}" as="l" hint-placeholder-count="4">
             <a href="{{l.href}}" onClick="{{closeMenu}}">{{l.label}}</a>
           </sc-for>
           <div class="cv-mnav-cta">
             <a href="Main.dc.html" class="cv-btn cv-btn-sm cv-btn-line">Se connecter</a>
-            <a href="Inscription.dc.html" class="cv-btn cv-btn-sm cv-btn-ink">Créer un espace</a>
+            <a href="#bureau" class="cv-btn cv-btn-sm cv-btn-ink" onClick="{{closeMenu}}">Télécharger l’app</a>
           </div>
         </nav>
       </sc-if>
@@ -542,369 +509,157 @@ html{scroll-behavior:smooth}
   </header>
 
   <main id="contenu">
-    <!-- Hero : la promesse, puis l'app qui bouge en direct -->
+    <!-- Hero : une seule colonne, puis le produit couché en perspective -->
     <section id="top" data-spy="top" class="cv-hero" aria-labelledby="cv-h1">
+      <div class="cv-wrap cv-hero-c">
+        <a href="#migrer" class="cv-pill"><b>Import</b><span>Trello, Jira ou CSV, jusqu’à 5 000 tâches</span><i><span class="ng-icon phosphorArrowRightBold" aria-hidden="true"></span></i></a>
+        <h1 id="cv-h1" class="cv-h1">Savoir où en est chaque tâche, sans avoir à demander.</h1>
+        <p class="cv-lede">Cadenway réunit les tâches, les sprints, les documents et les objectifs de l’équipe. Quand quelqu’un change un statut, tout le monde le voit aussitôt.</p>
+        <div class="cv-cta">
+          <a href="#bureau" class="cv-btn cv-btn-ink"><span class="ng-icon phosphorDownloadSimpleBold" aria-hidden="true"></span>Télécharger pour {{dlOs}}</a>
+          <a href="Inscription.dc.html" class="cv-btn cv-btn-text">Ou commencer dans le navigateur<span class="ng-icon phosphorArrowRightBold" aria-hidden="true"></span></a>
+        </div>
+        <p class="cv-hero-note">Gratuit jusqu’à 10 membres · macOS, Windows, Linux et web</p>
+      </div>
+      <div class="cv-glow" aria-hidden="true"></div>
+      <figure class="cv-wide cv-fig cv-tilt">
+        <div class="cv-tilt-in">
+          <img class="cv-tilt-l" src="{{img.board}}" width="2560" height="1529" alt="Le sprint 14 de l’équipe Atelier Nord dans la vue Tableau : cinq colonnes de statut, de À trier à En validation, et la colonne En cours qui signale sa limite de deux tâches dépassée.">
+          <img class="cv-tilt-s" src="{{img.boardCrop}}" width="1860" height="1060" alt="La vue Tableau du sprint 14, de À trier à En revue.">
+        </div>
+      </figure>
+    </section>
+
+    <!-- Manifeste -->
+    <section class="cv-sec cv-man-sec" data-scrollp="words" aria-labelledby="cv-man-h">
       <div class="cv-wrap">
-        <div class="cv-hero-top">
-          <h1 id="cv-h1" class="cv-h1">Savoir où en est chaque tâche, sans avoir à demander.</h1>
-          <div>
-            <p class="cv-lede">Cadenway réunit les tâches, les sprints, les spécifications et les objectifs de l’équipe. Quand quelqu’un change un statut, tout le monde le voit aussitôt, et presque tout se fait au clavier.</p>
-            <div class="cv-cta">
-              <a href="Inscription.dc.html" class="cv-btn cv-btn-ink">Créer un espace gratuit</a>
-              <a href="#vues" class="cv-btn cv-btn-text">Voir le produit<span class="ng-icon phosphorArrowRightBold" aria-hidden="true"></span></a>
-            </div>
-            <p class="cv-fine">{{heroFine}}</p>
+        <h2 id="cv-man-h" class="cv-man">
+          <sc-for list="{{manifWords}}" as="w" hint-placeholder-count="20"><span class="cv-man-w">{{w.w}}</span></sc-for>
+        </h2>
+      </div>
+    </section>
+
+    <!-- Vues : une grande fenêtre, et trois onglets qui l'expliquent -->
+    <section id="vues" data-spy="vues" class="cv-sec" aria-labelledby="cv-vues-h">
+      <div class="cv-wrap">
+        <div class="cv-hd">
+          <h2 id="cv-vues-h" class="cv-h2 cv-reveal">Chacun travaille dans sa vue, sur les mêmes tâches.</h2>
+          <p class="cv-sub cv-reveal">Le produit planifie dans le Gantt, les développeurs avancent dans le tableau. Une tâche n’existe qu’une fois : modifiée dans une vue, elle l’est dans toutes.</p>
+        </div>
+        <div class="cv-win">
+          <div id="cv-views" class="cv-win-in" role="tabpanel" aria-labelledby="{{stepTid}}">
+            <sc-for list="{{steps}}" as="st" hint-placeholder-count="3">
+              <img class="{{st.cls}}" src="{{st.crop}}" width="{{st.cw}}" height="{{st.ch}}" alt="{{st.alt}}" aria-hidden="{{st.hidden}}" loading="lazy">
+            </sc-for>
           </div>
         </div>
+        <div class="cv-vtabs" role="tablist" aria-label="Vues d’un espace">
+          <sc-for list="{{steps}}" as="st" hint-placeholder-count="3">
+            <button type="button" role="tab" class="cv-vtab" id="{{st.tid}}" aria-selected="{{st.on}}" aria-controls="cv-views" tabindex="{{st.tab}}" onClick="{{st.select}}" onKeyDown="{{tabKey}}"><span class="cv-vtab-t"><span class="ng-icon {{st.icon}}" aria-hidden="true"></span>{{st.title}}</span><span class="cv-vtab-d">{{st.text}}</span></button>
+          </sc-for>
+        </div>
+      </div>
+    </section>
 
-        <figure class="cv-win" style="margin-left: 0; margin-right: 0; margin-bottom: 0">
-          <figcaption class="cv-sr">Aperçu de l’app : Inès, Hugo et Camille changent des statuts dans le sprint 14, et la liste se met à jour en direct.</figcaption>
-          <div class="cv-side" aria-hidden="true">
-            <div class="cv-ws"><i>AN</i>Atelier Nord</div>
-            <sc-for list="{{sideTop}}" as="it" hint-placeholder-count="3">
-              <div class="cv-si"><span class="ng-icon {{it.icon}}"></span><span>{{it.t}}</span><b>{{it.n}}</b></div>
+    <!-- La tâche : le texte à gauche, deux fragments à droite -->
+    <section id="tache" data-spy="tache" class="cv-sec" aria-labelledby="cv-tk-h">
+      <div class="cv-wrap cv-split">
+        <div>
+          <h2 id="cv-tk-h" class="cv-h2 cv-reveal">Tout sur une tâche, sur un seul écran.</h2>
+          <p class="cv-sub cv-reveal">Statut, personnes, échéance, temps passé et blocages, au même endroit.</p>
+          <dl class="cv-facts">
+            <sc-for list="{{facts}}" as="f" hint-placeholder-count="3">
+              <div class="cv-reveal"><dt><span class="ng-icon {{f.icon}}" aria-hidden="true"></span>{{f.t}}</dt><dd>{{f.d}}</dd></div>
             </sc-for>
-            <div class="cv-sh">Espaces</div>
-            <sc-for list="{{sideSpaces}}" as="it" hint-placeholder-count="7">
-              <div class="cv-si {{it.cls}}"><span class="ng-icon {{it.icon}}"></span><span>{{it.t}}</span></div>
-            </sc-for>
-          </div>
-          <div class="cv-main">
-            <div class="cv-mbar">
-              <span class="cv-crumb" aria-hidden="true"><span>Produit</span><span class="cv-sep">/</span><span>Sprint 14</span></span>
-              <span class="cv-mtabs" aria-hidden="true">
-                <span class="cv-mtab cv-on"><span class="ng-icon phosphorListBulletsBold"></span>Liste</span>
-                <span class="cv-mtab"><span class="ng-icon phosphorKanbanBold"></span>Tableau</span>
-                <span class="cv-mtab"><span class="ng-icon phosphorChartBarHorizontalBold"></span>Gantt</span>
-              </span>
-              <span class="cv-pres">
-                <span class="cv-online" aria-hidden="true"><span class="cv-av cv-p-cm">CM</span><span class="cv-av cv-p-ir">IR</span><span class="cv-av cv-p-hd">HD</span><span class="cv-av cv-p-lp">LP</span></span>
-                <button type="button" class="cv-pause" onClick="{{togglePause}}" aria-pressed="{{paused}}">{{pauseLabel}}</button>
-              </span>
-            </div>
-            <div class="cv-hlist" aria-hidden="true">
-              <sc-for list="{{heroGroups}}" as="g" hint-placeholder-count="4">
-                <div>
-                  <div class="cv-group"><dc-import name="StatutTache" status="{{g.status}}" dim="4" hint-size="16px,16px"></dc-import><span>{{g.label}}</span><span>{{g.count}}</span></div>
-                  <sc-for list="{{g.rows}}" as="t" hint-placeholder-count="2">
-                    <div class="cv-hrow {{t.hotCls}}" style="--cur: {{t.curColor}}">
-                      <dc-import name="StatutTache" status="{{t.status}}" from="{{t.from}}" dim="4" hint-size="16px,16px"></dc-import>
-                      <span class="cv-id">{{t.id}}</span>
-                      <span class="cv-ttl"><span>{{t.title}}</span><sc-if value="{{t.isHot}}" hint-placeholder-val="{{ false }}"><span class="cv-cur"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 3.2-3.4 1.2L4.4 9z" fill="currentColor"></path></svg>{{t.curName}}</span></sc-if></span>
-                      <span class="cv-avs cv-hp"><sc-for list="{{t.people}}" as="p" hint-placeholder-count="1"><span class="cv-av {{p.cls}}">{{p.i}}</span></sc-for></span>
-                      <span class="cv-due {{t.dueCls}}">{{t.due}}</span>
-                      <dc-import name="PrioriteTache" priority="{{t.prio}}" dim="4" hint-size="16px,16px"></dc-import>
-                    </div>
-                  </sc-for>
-                </div>
-              </sc-for>
-            </div>
-          </div>
-          <div class="cv-feed" aria-hidden="true">
-            <div class="cv-feed-h"><span class="ng-icon phosphorPulseBold"></span><span>Activité</span><small>Sprint 14</small></div>
-            <sc-for list="{{feed}}" as="e" hint-placeholder-count="4">
-              <div class="cv-ev {{e.cls}}"><span class="cv-av {{e.pcls}}">{{e.who}}</span><span><b>{{e.name}}</b> {{e.text}}<small>{{e.time}}</small></span></div>
-            </sc-for>
-          </div>
+          </dl>
+        </div>
+        <figure class="cv-fig cv-stack">
+          <img class="cv-frag cv-stack-a" src="{{img.props}}" width="369" height="535" alt="Les propriétés de la tâche CAD-482 : statut En cours, deux assignés, échéance le 12 novembre, priorité haute, 4 h 50 passées sur 8 h estimées, étiquettes, dépendances." loading="lazy">
+          <img class="cv-frag cv-stack-b" src="{{img.time}}" width="364" height="146" alt="Le temps par statut de la tâche : 2 j 8 h À faire, 1 j 15 h En cours, et une sous-tâche terminée sur trois." loading="lazy">
         </figure>
       </div>
     </section>
 
-    <!-- Vues -->
-    <section id="vues" data-spy="vues" class="cv-sec" aria-labelledby="cv-vues-h">
-      <div class="cv-wrap">
-        <div class="cv-intro cv-reveal">
-          <h2 id="cv-vues-h" class="cv-h2">Chacun travaille dans sa vue, sur les mêmes tâches.</h2>
-          <p class="cv-p">Le produit planifie dans le Gantt, les développeurs avancent dans le tableau, la direction lit la charge. Une tâche n’existe qu’une fois : modifiée dans une vue, elle l’est dans toutes.</p>
-        </div>
-        <div class="cv-app cv-reveal">
-          <div class="cv-app-bar">
-            <span class="cv-crumb"><span class="ng-icon phosphorRocketBold" style="color: var(--amethyste)" aria-hidden="true"></span><span>Produit</span><span class="cv-sep">/</span><span>Sprint 14</span></span>
-            <div class="cv-tabs" role="tablist" aria-label="Vue de la liste">
-              <sc-for list="{{viewTabs}}" as="v" hint-placeholder-count="6">
-                <button type="button" class="cv-tab" role="tab" id="{{v.tabId}}" aria-selected="{{v.sel}}" aria-controls="cv-view" tabindex="{{v.tab}}" onClick="{{v.pick}}" onKeyDown="{{tabKey}}"><span class="ng-icon {{v.icon}}" aria-hidden="true"></span>{{v.label}}</button>
-              </sc-for>
-            </div>
-          </div>
-          <div id="cv-view" class="cv-view" role="tabpanel" aria-labelledby="{{viewTabId}}">
-
-            <sc-if value="{{isList}}" hint-placeholder-val="{{ true }}">
-              <div class="cv-view-in">
-                <sc-for list="{{listGroups}}" as="g" hint-placeholder-count="3">
-                  <div>
-                    <div class="cv-group"><dc-import name="StatutTache" status="{{g.status}}" dim="4" hint-size="16px,16px"></dc-import><span>{{g.label}}</span><span>{{g.count}}</span></div>
-                    <sc-for list="{{g.rows}}" as="t" hint-placeholder-count="2">
-                      <div class="cv-row">
-                        <dc-import name="StatutTache" status="{{t.status}}" dim="4" hint-size="16px,16px"></dc-import>
-                        <span class="cv-id">{{t.id}}</span>
-                        <span class="cv-title">{{t.title}}</span>
-                        <span class="cv-tags"><sc-for list="{{t.tags}}" as="tg" hint-placeholder-count="2"><span class="cv-tag">{{tg.t}}</span></sc-for></span>
-                        <span class="cv-avs"><sc-for list="{{t.people}}" as="p" hint-placeholder-count="1"><span class="cv-av {{p.cls}}">{{p.i}}</span></sc-for></span>
-                        <span class="cv-due {{t.dueCls}}">{{t.due}}</span>
-                        <dc-import name="PrioriteTache" priority="{{t.prio}}" dim="4" hint-size="16px,16px"></dc-import>
-                      </div>
-                    </sc-for>
-                  </div>
-                </sc-for>
-              </div>
-            </sc-if>
-
-            <sc-if value="{{isBoard}}" hint-placeholder-val="{{ false }}">
-              <div class="cv-view-in cv-board">
-                <sc-for list="{{boardCols}}" as="c" hint-placeholder-count="4">
-                  <div class="cv-col">
-                    <div class="cv-col-h"><dc-import name="StatutTache" status="{{c.status}}" dim="4" hint-size="16px,16px"></dc-import><span>{{c.label}}</span><span class="cv-id">{{c.count}}</span></div>
-                    <sc-for list="{{c.cards}}" as="t" hint-placeholder-count="2">
-                      <div class="cv-card {{t.lift}}">
-                        <span class="cv-id">{{t.id}}</span>
-                        <span class="cv-card-t">{{t.title}}</span>
-                        <div class="cv-card-f"><dc-import name="PrioriteTache" priority="{{t.prio}}" dim="4" hint-size="16px,16px"></dc-import><span class="cv-due {{t.dueCls}}">{{t.due}}</span><span class="cv-avs"><sc-for list="{{t.people}}" as="p" hint-placeholder-count="1"><span class="cv-av {{p.cls}}">{{p.i}}</span></sc-for></span></div>
-                      </div>
-                    </sc-for>
-                  </div>
-                </sc-for>
-              </div>
-            </sc-if>
-
-            <sc-if value="{{isCal}}" hint-placeholder-val="{{ false }}">
-              <div class="cv-view-in cv-cal">
-                <sc-for list="{{calHead}}" as="h" hint-placeholder-count="7"><span class="cv-cal-h">{{h.l}}</span></sc-for>
-                <sc-for list="{{calDays}}" as="d" hint-placeholder-count="42">
-                  <div class="cv-cal-d {{d.cls}}">
-                    <span class="cv-cal-n">{{d.n}}</span>
-                    <sc-for list="{{d.chips}}" as="ch" hint-placeholder-count="1"><span class="cv-chip" style="--tone: {{ch.tone}}"><i></i>{{ch.t}}</span></sc-for>
-                  </div>
-                </sc-for>
-              </div>
-            </sc-if>
-
-            <sc-if value="{{isGantt}}" hint-placeholder-val="{{ false }}">
-              <div class="cv-view-in cv-gantt">
-                <div class="cv-g-names">
-                  <div class="cv-g-head" style="display: flex; padding: 0 16px; font-size: 12px; color: var(--muted-foreground)">Tâche</div>
-                  <sc-for list="{{ganttRows}}" as="r" hint-placeholder-count="7">
-                    <div class="cv-g-name"><dc-import name="StatutTache" status="{{r.status}}" dim="4" hint-size="16px,16px"></dc-import><span class="cv-id">{{r.id}}</span><span class="cv-title">{{r.title}}</span></div>
-                  </sc-for>
-                </div>
-                <div class="cv-g-body">
-                  <div class="cv-g-cols" aria-hidden="true"><sc-for list="{{ganttDays}}" as="gd" hint-placeholder-count="14"><span class="{{gd.cls}}"></span></sc-for></div>
-                  <div class="cv-g-head" style="position: relative"><sc-for list="{{ganttDays}}" as="gd" hint-placeholder-count="14"><span class="{{gd.cls}}">{{gd.l}}<b style="font-weight: 500">{{gd.n}}</b></span></sc-for></div>
-                  <sc-for list="{{ganttRows}}" as="r" hint-placeholder-count="7">
-                    <div class="cv-g-row">
-                      <sc-if value="{{r.isMile}}" hint-placeholder-val="{{ false }}"><span class="cv-mile" style="grid-column: {{r.span}}"></span></sc-if>
-                      <sc-if value="{{r.isBar}}" hint-placeholder-val="{{ true }}"><span class="cv-bar" style="grid-column: {{r.span}}; --tone: {{r.tone}}">{{r.bar}}</span></sc-if>
-                    </div>
-                  </sc-for>
-                  <span class="cv-g-now" aria-hidden="true"></span>
-                </div>
-              </div>
-            </sc-if>
-
-            <sc-if value="{{isLoad}}" hint-placeholder-val="{{ false }}">
-              <div class="cv-view-in cv-load">
-                <div class="cv-lh">Personne</div>
-                <sc-for list="{{loadHead}}" as="h" hint-placeholder-count="5"><div class="cv-lh">{{h.l}}</div></sc-for>
-                <div class="cv-lh cv-tot">Semaine</div>
-                <sc-for list="{{loadRows}}" as="r" hint-placeholder-count="4">
-                  <div class="cv-who"><span class="cv-av {{r.cls}}" style="width: 30px; height: 30px; font-size: 11px">{{r.i}}</span><span class="cv-wn">{{r.name}}</span></div>
-                  <sc-for list="{{r.cells}}" as="c" hint-placeholder-count="5">
-                    <div class="cv-cell"><span class="cv-cell-bar {{c.over}}"><i style="height: {{c.pct}}"></i></span><small class="{{c.over}}">{{c.h}}</small></div>
-                  </sc-for>
-                  <div class="cv-tot" style="font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums">{{r.total}}</div>
-                </sc-for>
-              </div>
-            </sc-if>
-
-            <sc-if value="{{isSheet}}" hint-placeholder-val="{{ false }}">
-              <div class="cv-view-in" style="overflow-x: auto">
-                <div class="cv-sheet" role="table" aria-label="Sprint 14 en feuille">
-                  <div class="cv-sh-r cv-sh-h" role="row"><span role="columnheader">Tâche</span><span role="columnheader">Statut</span><span role="columnheader">Priorité</span><span role="columnheader" class="cv-num">Estimation</span><span role="columnheader">Échéance</span><span role="columnheader">Assigné</span></div>
-                  <sc-for list="{{sheetRows}}" as="r" hint-placeholder-count="7">
-                    <div class="cv-sh-r" role="row">
-                      <span role="cell"><span class="cv-id">{{r.id}}</span><span>{{r.title}}</span></span>
-                      <span role="cell"><dc-import name="StatutTache" status="{{r.status}}" dim="4" hint-size="16px,16px"></dc-import><span>{{r.statusLabel}}</span></span>
-                      <span role="cell"><dc-import name="PrioriteTache" priority="{{r.prio}}" dim="4" hint-size="16px,16px"></dc-import><span>{{r.prioLabel}}</span></span>
-                      <span role="cell" class="cv-num {{r.selCls}}"><span>{{r.est}}</span><sc-if value="{{r.editing}}" hint-placeholder-val="{{ false }}"><span class="cv-caret"></span></sc-if></span>
-                      <span role="cell">{{r.due}}</span>
-                      <span role="cell">{{r.who}}</span>
-                    </div>
-                  </sc-for>
-                </div>
-              </div>
-            </sc-if>
-          </div>
-        </div>
-        <p class="cv-note">Aussi dans chaque espace : un formulaire de demande public, le fil d’activité et la feuille de temps.</p>
-      </div>
-    </section>
-
-    <!-- Statuts -->
-    <section id="statuts" data-spy="statuts" class="cv-sec" aria-labelledby="cv-st-h">
-      <div class="cv-wrap">
-        <div class="cv-intro cv-reveal">
-          <h2 id="cv-st-h" class="cv-h2">Un statut qui dit vraiment où en est la tâche.</h2>
-          <p class="cv-p">« En revue » n’est pas « En validation », et « En attente » n’est pas « Bloqué ». Cadenway garde ces nuances et range les dix statuts en trois catégories, que les compteurs, les échéances et les tableaux de bord savent lire.</p>
-        </div>
-        <div class="cv-st-grid">
-          <div class="cv-task cv-reveal">
-            <div class="cv-task-top"><span class="ng-icon phosphorRocketBold" style="color: var(--amethyste)" aria-hidden="true"></span><span>Produit</span><span>/</span><span class="cv-id">CAD-479</span></div>
-            <p class="cv-task-t">Limiter le débit des jetons d’API</p>
-            <dl class="cv-props">
-              <dt>Statut</dt>
-              <dd><span class="cv-big-status" aria-live="polite"><dc-import name="StatutTache" status="{{stCur}}" from="{{stFrom}}" dim="5" hint-size="20px,20px"></dc-import><span>{{stLabel}}</span></span><span class="cv-hint">{{stHint}}</span></dd>
-              <dt>Priorité</dt>
-              <dd><div class="cv-prios"><sc-for list="{{prios}}" as="p" hint-placeholder-count="4"><button type="button" class="cv-prio" aria-pressed="{{p.sel}}" onClick="{{p.pick}}"><dc-import name="PrioriteTache" priority="{{p.key}}" from="{{p.from}}" dim="4" hint-size="16px,16px"></dc-import><span>{{p.label}}</span></button></sc-for></div></dd>
-              <dt>Assignée à</dt>
-              <dd><span class="cv-av cv-p-hd">HD</span><span>Hugo Dubois</span></dd>
-              <dt>Échéance</dt>
-              <dd style="color: var(--primary); font-weight: 500">Aujourd’hui</dd>
-            </dl>
-            <div class="cv-activity">
-              <p><span class="ng-icon phosphorClockCounterClockwiseBold" aria-hidden="true"></span><span><b>Vous</b> avez passé la tâche à <b>{{stLabel}}</b>, à l’instant</span></p>
-              <p><span class="ng-icon phosphorChatCircleBold" aria-hidden="true"></span><span><b>Inès Roux</b> : « Je relis dès que la PR est prête. »</span></p>
-            </div>
-          </div>
-          <div class="cv-cats cv-reveal">
-            <sc-for list="{{stCats}}" as="cat" hint-placeholder-count="3">
-              <div class="cv-cat" role="group" aria-labelledby="{{cat.hid}}">
-                <div class="cv-cat-h"><h3 id="{{cat.hid}}">{{cat.label}}</h3><p>{{cat.desc}}</p></div>
-                <div class="cv-schips">
-                  <sc-for list="{{cat.items}}" as="s" hint-placeholder-count="3">
-                    <button type="button" class="cv-schip" aria-pressed="{{s.sel}}" onClick="{{s.pick}}"><dc-import name="StatutTache" status="{{s.key}}" dim="4" hint-size="16px,16px"></dc-import><span>{{s.label}}</span></button>
-                  </sc-for>
-                </div>
-              </div>
-            </sc-for>
-            <p class="cv-note">Choisissez un statut : la tâche change à côté.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Clavier -->
-    <section id="clavier" data-spy="clavier" class="cv-sec" aria-labelledby="cv-kb-h">
-      <div class="cv-wrap">
-        <div class="cv-intro cv-reveal">
-          <h2 id="cv-kb-h" class="cv-h2">Ctrl K, trois lettres, Entrée.</h2>
-          <p class="cv-p">La palette ouvre une liste, une tâche ou une commande sans passer par la souris. Les raccourcis s’affichent avec la touche « ? », et la Feuille se parcourt comme un tableur.</p>
-        </div>
-        <div class="cv-kb-grid">
-          <div class="cv-pal cv-reveal" aria-hidden="true" inert="">
-            <div class="cv-pal-in"><span class="ng-icon phosphorMagnifyingGlassBold"></span><span>spr<span class="cv-caret"></span></span><kbd class="cv-kbd">Échap</kbd></div>
-            <sc-for list="{{palette}}" as="pg" hint-placeholder-count="2">
-              <div class="cv-pal-g">
-                <div class="cv-pal-gh">{{pg.label}}</div>
-                <sc-for list="{{pg.rows}}" as="r" hint-placeholder-count="2">
-                  <div class="cv-pal-r {{r.cls}}"><span class="ng-icon {{r.icon}}"></span><span>{{r.t}}</span><span class="cv-pal-m"><span>{{r.meta}}</span><sc-if value="{{r.hasKey}}" hint-placeholder-val="{{ false }}"><kbd class="cv-kbd">{{r.key}}</kbd></sc-if></span></div>
-                </sc-for>
-              </div>
-            </sc-for>
-            <div class="cv-pal-f"><span><kbd class="cv-kbd">↑</kbd><kbd class="cv-kbd">↓</kbd>Naviguer</span><span><kbd class="cv-kbd">Entrée</kbd>Ouvrir</span></div>
-          </div>
-          <div class="cv-shortcuts cv-reveal">
-            <sc-for list="{{shortcuts}}" as="sc" hint-placeholder-count="6">
-              <div class="cv-sc"><span>{{sc.label}}</span><span class="cv-kbds"><sc-for list="{{sc.keys}}" as="k" hint-placeholder-count="1"><kbd class="cv-kbd">{{k.k}}</kbd></sc-for></span></div>
-            </sc-for>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Plateforme : un index, pas une grille d'icônes -->
+    <!-- Suivi : grille à filets, le texte puis la capture qui déborde -->
     <section id="plateforme" data-spy="plateforme" class="cv-sec" aria-labelledby="cv-pf-h">
       <div class="cv-wrap">
-        <div class="cv-intro cv-reveal">
-          <h2 id="cv-pf-h" class="cv-h2">Le reste du travail, à côté des tâches.</h2>
-          <p class="cv-p">Les spécifications, les objectifs, les notifications, les règles automatiques et le lien avec le code font partie de Cadenway. Personne n’a à recopier une tâche d’un outil à l’autre.</p>
+        <div class="cv-hd">
+          <h2 id="cv-pf-h" class="cv-h2 cv-reveal">Les détails qui évitent de relancer quelqu’un.</h2>
+          <p class="cv-sub cv-reveal">Limites, dépendances, mentions et charge, lisibles sur chaque tâche et sans tableur à remplir.</p>
         </div>
-        <div class="cv-idx">
-          <article class="cv-idx-r cv-reveal">
-            <div><h3>Documents</h3><p>Spécifications, comptes rendus et wikis vivent dans l’espace du projet. « / » insère un titre, une liste à cocher ou un bloc de code.</p></div>
-            <div class="cv-snip cv-doc" aria-hidden="true">
-              <h4>Spécification : page des quotas</h4>
-              <p style="margin-top: 8px">Chaque organisation voit sa consommation du mois et reçoit une alerte à 80 %.</p>
-              <div class="cv-check"><span class="cv-box cv-on"><span class="ng-icon phosphorCheckBold" style="width: 10px; height: 10px"></span></span><span style="text-decoration: line-through; color: var(--muted-foreground)">Jauges de stockage et d’API</span></div>
-              <div class="cv-check"><span class="cv-box"></span><span>Export CSV de l’usage</span><span class="cv-id">CAD-488</span></div>
-              <div class="cv-slash">
-                <div class="cv-on"><span class="ng-icon phosphorTextHTwoBold"></span>Titre</div>
-                <div><span class="ng-icon phosphorCheckSquareBold"></span>Liste à cocher</div>
-                <div><span class="ng-icon phosphorCodeBlockBold"></span>Bloc de code</div>
-              </div>
-            </div>
-          </article>
-          <article class="cv-idx-r cv-reveal">
-            <div><h3>Objectifs</h3><p>Reliez les tâches aux résultats attendus. L’avancement se calcule à partir des tâches, et un objectif qui dérape se voit avant la fin du trimestre.</p></div>
-            <div class="cv-snip cv-kr" aria-hidden="true">
-              <div><div class="cv-kr-h"><span>Lancer la facturation Pro</span><span class="cv-badge" style="--tone: var(--jade-text)">En bonne voie</span></div><div class="cv-meter" style="--tone: var(--jade)"><i style="width: 72%"></i></div></div>
-              <div><div class="cv-kr-h"><span>Réponse support sous 24 h</span><span class="cv-badge" style="--tone: var(--cornaline)">À risque</span></div><div class="cv-meter" style="--tone: var(--cornaline)"><i style="width: 41%"></i></div></div>
-              <div><div class="cv-kr-h"><span>Migrer 20 équipes pilotes</span><span class="cv-badge" style="--tone: var(--amethyste)">Atteint</span></div><div class="cv-meter" style="--tone: var(--amethyste)"><i style="width: 100%"></i></div></div>
-            </div>
-          </article>
-          <article class="cv-idx-r cv-reveal">
-            <div><h3>Boîte de réception</h3><p>Les mentions, les changements sur vos tâches et les échéances arrivent au même endroit. Vous choisissez ce qui part aussi par e-mail.</p></div>
-            <div class="cv-snip cv-inbox" aria-hidden="true">
-              <div class="cv-msg"><span class="cv-av cv-p-ir">IR</span><span><b>Inès Roux</b> vous a mentionné dans CAD-482<small>il y a 4 min</small></span><i class="cv-dot"></i></div>
-              <div class="cv-msg"><dc-import name="StatutTache" status="review" dim="4" hint-size="16px,16px"></dc-import><span>CAD-475 est passée à En revue<small>il y a 1 h</small></span></div>
-              <div class="cv-msg"><span class="ng-icon phosphorAlarmBold" style="color: var(--primary); margin-top: 2px"></span><span>CAD-479 arrive à échéance aujourd’hui<small>Échéance</small></span></div>
-            </div>
-          </article>
-          <article class="cv-idx-r cv-reveal">
-            <div><h3>Automatisations</h3><p>Des règles « Quand… alors… » pour les gestes que l’équipe répète : assigner une relecture, changer la priorité, prévenir quelqu’un.</p></div>
-            <div class="cv-snip cv-rule" aria-hidden="true">
-              <div class="cv-rule-l"><span class="cv-rule-k">Quand</span><span class="cv-rule-v"><dc-import name="StatutTache" status="review" dim="4" hint-size="16px,16px"></dc-import>le statut devient En revue</span></div>
-              <div class="cv-rule-l"><span class="cv-rule-k">Alors</span><span class="cv-rule-v"><span class="cv-av cv-p-lp" style="width: 18px; height: 18px; border: 0">LP</span>assigner à Léa Petit</span></div>
-            </div>
-          </article>
-          <article class="cv-idx-r cv-reveal">
-            <div><h3>Tableaux de bord et rapports</h3><p>Vélocité, charge et retards, calculés sur les tâches telles qu’elles sont. Personne ne remplit de tableur le vendredi soir.</p></div>
-            <div class="cv-snip" aria-hidden="true">
-              <p style="font-size: 13px; font-weight: 600; margin-bottom: 12px">Points livrés par sprint</p>
-              <div class="cv-chart">
-                <sc-for list="{{velocity}}" as="vl" hint-placeholder-count="5">
-                  <span>{{vl.s}}</span><span class="cv-hbar {{vl.cls}}"><i style="width: {{vl.w}}"></i><b>{{vl.v}}</b></span>
-                </sc-for>
-              </div>
-            </div>
-          </article>
-          <article class="cv-idx-r cv-reveal">
-            <div><h3>GitHub et GitLab</h3><p>Les branches, pull requests et merge requests qui citent l’identifiant d’une tâche s’affichent sur la tâche. À la fusion, la tâche peut avancer d’elle-même.</p></div>
-            <div class="cv-snip cv-git" aria-hidden="true">
-              <dc-import name="StatutTache" status="testing" from="review" dim="4" hint-size="16px,16px"></dc-import><span class="cv-id">CAD-482</span><span class="cv-title">Refondre l’écran de connexion SSO</span>
-              <span class="cv-gchip"><span class="ng-icon phosphorGitBranchBold"></span><code>feat/cad-482-sso-screen</code></span>
-              <span class="cv-gchip cv-merged"><span class="ng-icon svglGithubLight" style="color: var(--foreground)"></span><span class="ng-icon phosphorGitMergeBold"></span>#128 fusionnée</span>
-              <span class="cv-gchip cv-open"><span class="ng-icon svglGitlab"></span><span class="ng-icon phosphorGitPullRequestBold"></span>!42 ouverte</span>
-              <div class="cv-git-log"><p><span class="ng-icon phosphorGitMergeBold"></span><span>La fusion de <b>#128</b> a passé la tâche à <b>Terminé</b>.</span></p></div>
-            </div>
-          </article>
+        <div class="cv-bento">
+          <sc-for list="{{cards}}" as="c" hint-placeholder-count="6">
+            <article class="cv-card {{c.cls}}" aria-labelledby="{{c.hid}}">
+              <div class="cv-card-t cv-reveal"><h3 id="{{c.hid}}">{{c.title}}</h3><p>{{c.text}}</p></div>
+              <div class="cv-card-v cv-reveal"><img class="cv-frag" src="{{c.src}}" width="{{c.w}}" height="{{c.h}}" alt="{{c.alt}}" loading="lazy"></div>
+            </article>
+          </sc-for>
         </div>
+      </div>
+    </section>
+
+    <!-- Le reste de la plateforme : un index en lignes -->
+    <section id="fiche" data-spy="fiche" class="cv-sec" aria-labelledby="cv-fi-h">
+      <div class="cv-wrap">
+        <div class="cv-hd">
+          <h2 id="cv-fi-h" class="cv-h2 cv-reveal">Le reste du travail, à côté des tâches.</h2>
+          <p class="cv-sub cv-reveal">Les spécifications, les règles automatiques et le lien avec le code font partie de Cadenway. Personne n’a à recopier une tâche d’un outil à l’autre.</p>
+        </div>
+        <ul class="cv-idx">
+          <sc-for list="{{specs}}" as="sp" hint-placeholder-count="7">
+            <li class="cv-reveal"><span class="ng-icon {{sp.icon}}" aria-hidden="true"></span><h3>{{sp.t}}</h3><p>{{sp.d}}</p></li>
+          </sc-for>
+        </ul>
+        <a href="#comparer" class="cv-idx-go">Comparer avec Linear et ClickUp<span class="ng-icon phosphorArrowRightBold" aria-hidden="true"></span></a>
       </div>
     </section>
 
     <!-- Import -->
-    <section id="import" data-spy="import" class="cv-sec" aria-labelledby="cv-mg-h">
-      <div class="cv-wrap cv-mig">
-        <div class="cv-reveal">
-          <h2 id="cv-mg-h" class="cv-h2">Arrivez avec votre historique.</h2>
-          <p class="cv-p">Déposez un export Trello, Jira ou n’importe quel fichier CSV avec une ligne d’en-tête. Cadenway fait correspondre les statuts et les personnes de lui-même, puis tout est créé d’un coup.</p>
-          <div class="cv-seg" role="group" aria-label="Outil d’origine">
-            <sc-for list="{{migTabs}}" as="m" hint-placeholder-count="3">
-              <button type="button" aria-pressed="{{m.sel}}" onClick="{{m.pick}}"><span class="ng-icon {{m.icon}}" aria-hidden="true"></span><span>{{m.label}}</span></button>
-            </sc-for>
-          </div>
+    <section id="migrer" class="cv-sec" aria-labelledby="cv-mg-h">
+      <div class="cv-wrap">
+        <div class="cv-hd">
+          <h2 id="cv-mg-h" class="cv-h2 cv-reveal">Arrivez avec votre historique.</h2>
+          <p class="cv-sub cv-reveal">Déposez un export Trello, Jira ou n’importe quel fichier CSV. Cadenway fait correspondre les statuts et les personnes de lui-même, puis tout est créé d’un coup.</p>
         </div>
-        <div class="cv-import cv-reveal" aria-live="polite">
-          <div class="cv-import-f">
-            <span class="cv-fic"><span class="ng-icon {{mig.icon}}" aria-hidden="true"></span></span>
-            <span><b>{{mig.file}}</b><small>{{mig.size}}</small></span>
-            <span class="cv-badge cv-ready" style="--tone: var(--jade-text)"><span class="ng-icon phosphorCheckBold" aria-hidden="true"></span>Analyse prête</span>
+        <ol class="cv-flow" data-scrollp="">
+          <li class="cv-flow-s cv-reveal" style="--s: 0"><span class="cv-flow-n" aria-hidden="true">1</span><h3>Déposez l’export</h3><p>Un export Trello (JSON) ou Jira (CSV), ou un fichier CSV avec une ligne d’en-tête : jusqu’à 5 000 tâches par import.</p></li>
+          <li class="cv-flow-s cv-reveal" style="--s: 1"><span class="cv-flow-n" aria-hidden="true">2</span><h3>Vérifiez la correspondance</h3><p>Chaque colonne ou statut d’origine trouve son statut Cadenway, et chaque personne son compte. Commentaires et listes de contrôle suivent.</p></li>
+          <li class="cv-flow-s cv-reveal" style="--s: 2"><span class="cv-flow-n" aria-hidden="true">3</span><h3>Invitez l’équipe</h3><p>Gratuit jusqu’à 10 membres. Chaque nouvel arrivant suit le parcours d’accueil du projet.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- App de bureau -->
+    <section id="bureau" class="cv-sec" aria-labelledby="cv-dk-h">
+      <div class="cv-wrap cv-dk">
+        <div class="cv-glow" aria-hidden="true"></div>
+        <div>
+          <div class="cv-dk-icon cv-reveal" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg></div>
+          <h2 id="cv-dk-h" class="cv-h2 cv-reveal">Cadenway sur votre ordinateur.</h2>
+          <p class="cv-sub cv-reveal">L’app de bureau ouvre votre espace dans sa propre fenêtre, avec le même compte et les mêmes tâches qu’en ligne.</p>
+          <ul class="cv-dk-f">
+            <li class="cv-reveal"><span class="ng-icon phosphorBellBold" aria-hidden="true"></span><b>Notifications du système</b><span>Mentions, assignations et échéances arrivent comme une notification de votre ordinateur.</span></li>
+            <li class="cv-reveal"><span class="ng-icon phosphorTrayBold" aria-hidden="true"></span><b>Pastille de non-lus</b><span>L’icône de l’app compte ce qui vous attend dans la boîte de réception.</span></li>
+            <li class="cv-reveal"><span class="ng-icon phosphorKeyboardBold" aria-hidden="true"></span><b>Raccourci global</b><span>Un raccourci clavier fait apparaître Cadenway depuis n’importe quelle autre app.</span></li>
+          </ul>
+        </div>
+        <div class="cv-dl">
+          <div class="cv-dl-r cv-reveal {{dlMeMac}}">
+            <div class="cv-dl-h"><h3>macOS</h3><sc-if value="{{osMac}}" hint-placeholder-val="{{ true }}"><span class="cv-tag cv-tag-me">Votre système</span></sc-if></div>
+            <p>Une image disque pour les Mac à puce Apple, une autre pour les Mac Intel.</p>
+            <div class="cv-dl-b"><a href="#bureau" class="cv-btn cv-btn-sm {{dlMacCls}}"><span class="ng-icon phosphorDownloadSimpleBold" aria-hidden="true"></span>Puce Apple</a><a href="#bureau" class="cv-btn cv-btn-sm cv-btn-line">Intel</a></div>
           </div>
-          <div class="cv-map">
-            <div class="cv-map-h"><span>{{mig.srcHead}}</span><span></span><span>Dans Cadenway</span></div>
-            <sc-for list="{{mig.rows}}" as="r" hint-placeholder-count="5">
-              <div class="cv-map-r"><code>{{r.from}}</code><span class="ng-icon phosphorArrowRightBold" aria-hidden="true"></span><span class="cv-st"><sc-if value="{{r.isStatus}}" hint-placeholder-val="{{ true }}"><dc-import name="StatutTache" status="{{r.status}}" dim="4" hint-size="16px,16px"></dc-import></sc-if><sc-if value="{{r.isPerson}}" hint-placeholder-val="{{ false }}"><span class="cv-av {{r.cls}}" style="width: 20px; height: 20px; border: 0">{{r.i}}</span></sc-if><span>{{r.to}}</span></span></div>
-            </sc-for>
+          <div class="cv-dl-r cv-reveal {{dlMeWin}}">
+            <div class="cv-dl-h"><h3>Windows</h3><sc-if value="{{osWin}}" hint-placeholder-val="{{ false }}"><span class="cv-tag cv-tag-me">Votre système</span></sc-if></div>
+            <p>Installateur signé, avec les mises à jour automatiques. Un paquet .msi pour les déploiements gérés.</p>
+            <div class="cv-dl-b"><a href="#bureau" class="cv-btn cv-btn-sm {{dlWinCls}}"><span class="ng-icon phosphorDownloadSimpleBold" aria-hidden="true"></span>Télécharger (.exe)</a><a href="#bureau" class="cv-btn cv-btn-sm cv-btn-line">.msi</a></div>
           </div>
-          <div class="cv-import-b"><span>{{mig.note}}</span><span class="cv-btn cv-btn-sm cv-btn-ink">{{mig.btn}}</span></div>
+          <div class="cv-dl-r cv-reveal {{dlMeLinux}}">
+            <div class="cv-dl-h"><h3>Linux</h3><span class="cv-tag">Bêta</span><sc-if value="{{osLinux}}" hint-placeholder-val="{{ false }}"><span class="cv-tag cv-tag-me">Votre système</span></sc-if></div>
+            <p>AppImage, paquets .deb et .rpm. En bêta tant que tous les écrans n’ont pas été validés sous WebKitGTK.</p>
+            <div class="cv-dl-b"><a href="#bureau" class="cv-btn cv-btn-sm {{dlLinuxCls}}"><span class="ng-icon phosphorDownloadSimpleBold" aria-hidden="true"></span>AppImage</a><a href="#bureau" class="cv-btn cv-btn-sm cv-btn-line">.deb</a><a href="#bureau" class="cv-btn cv-btn-sm cv-btn-line">.rpm</a></div>
+          </div>
+          <p class="cv-dl-foot"><span>Sans installation :</span><a href="Main.dc.html">ouvrir l’app web</a><a href="#bureau">Notes de version</a><a href="#bureau">Sommes de contrôle SHA-256</a></p>
         </div>
       </div>
     </section>
@@ -913,8 +668,8 @@ html{scroll-behavior:smooth}
     <section id="tarifs" data-spy="tarifs" class="cv-sec" aria-labelledby="cv-pr-h">
       <div class="cv-wrap">
         <div class="cv-pr-top">
-          <div class="cv-intro cv-reveal">
-            <h2 id="cv-pr-h" class="cv-h2">Tarifs</h2>
+          <div class="cv-reveal">
+            <h2 id="cv-pr-h" class="cv-h2">Un prix par membre, rien en option.</h2>
             <p class="cv-p">{{pricingLede}}</p>
           </div>
           <div class="cv-bill" role="group" aria-label="Facturation">
@@ -929,7 +684,7 @@ html{scroll-behavior:smooth}
             <div><div class="cv-price"><b>0 €</b></div><p class="cv-billed">Sans limite de durée, sans carte bancaire.</p></div>
             <a href="Inscription.dc.html" class="cv-btn cv-btn-line">Créer un espace</a>
             <ul class="cv-feats">
-              <sc-for list="{{featFree}}" as="f" hint-placeholder-count="4"><li><span class="ng-icon phosphorCheckBold" aria-hidden="true"></span><span>{{f.t}}</span></li></sc-for>
+              <sc-for list="{{featFree}}" as="f" hint-placeholder-count="3"><li><span class="ng-icon phosphorCheckBold" aria-hidden="true"></span><span>{{f.t}}</span></li></sc-for>
             </ul>
           </article>
 
@@ -947,9 +702,9 @@ html{scroll-behavior:smooth}
               </div>
               <p id="cv-seats-total" class="cv-total" aria-live="polite">{{seatsTotal}}</p>
             </div>
-            <a href="Inscription.dc.html" class="cv-btn cv-btn-ink"><span>Passer à {{nTeam}}</span></a>
+            <a href="Inscription.dc.html" class="cv-btn cv-btn-ink"><span>Passer au plan {{nTeam}}</span></a>
             <ul class="cv-feats">
-              <li class="cv-feats-h"><span>Tout {{nFree}}, plus :</span></li>
+              <li class="cv-feats-h"><span>Tout le plan {{nFree}}, plus :</span></li>
               <sc-for list="{{featTeam}}" as="f" hint-placeholder-count="4"><li><span class="ng-icon phosphorCheckBold" aria-hidden="true"></span><span>{{f.t}}</span></li></sc-for>
             </ul>
           </article>
@@ -959,7 +714,7 @@ html{scroll-behavior:smooth}
             <div><div class="cv-price"><b>Sur devis</b></div><p class="cv-billed">Contrat annuel, selon la taille de l’organisation.</p></div>
             <a href="Legal.dc.html" onClick="{{goHelp}}" class="cv-btn cv-btn-line">Contacter l’équipe</a>
             <ul class="cv-feats">
-              <li class="cv-feats-h"><span>Tout {{nTeam}}, plus :</span></li>
+              <li class="cv-feats-h"><span>Tout le plan {{nTeam}}, plus :</span></li>
               <sc-for list="{{featEnt}}" as="f" hint-placeholder-count="4"><li><span class="ng-icon phosphorCheckBold" aria-hidden="true"></span><span>{{f.t}}</span></li></sc-for>
             </ul>
           </article>
@@ -969,22 +724,18 @@ html{scroll-behavior:smooth}
           <h3 id="cv-cmp-h">Cadenway face à Linear et ClickUp</h3>
           <div class="cv-cmp-scroll">
             <div class="cv-cmp-t" role="table" aria-labelledby="cv-cmp-h" aria-describedby="cv-cmp-foot">
-              <div class="cv-cmp-r cv-cmp-head" role="row"><span role="columnheader"><span class="cv-sr">Critère</span></span><span role="columnheader">Cadenway</span><span role="columnheader">Linear</span><span role="columnheader">ClickUp</span></div>
-              <sc-for list="{{cmpRows}}" as="cr" hint-placeholder-count="9">
+              <div class="cv-cmp-r cv-cmp-head" role="row"><span role="columnheader"><span class="cv-sr">Critère</span></span><span role="columnheader"><svg class="cv-cmp-logo cv-cmp-logo-us" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>Cadenway</span><span role="columnheader"><svg class="cv-cmp-logo" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z"></path></svg>Linear</span><span role="columnheader"><svg class="cv-cmp-logo" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 18.439l3.69-2.828c1.961 2.56 4.044 3.739 6.363 3.739 2.307 0 4.33-1.166 6.203-3.704L22 18.405C19.298 22.065 15.941 24 12.053 24 8.178 24 4.788 22.078 2 18.439zM12.04 6.15l-6.568 5.66-3.036-3.52L12.055 0l9.543 8.296-3.05 3.509z"></path></svg>ClickUp</span></div>
+              <sc-for list="{{cmpRows}}" as="cr" hint-placeholder-count="11">
                 <div class="cv-cmp-r" role="row">
                   <span role="rowheader">{{cr.label}}</span>
-                  <span role="cell" class="cv-us">{{cr.us}}</span>
-                  <span role="cell">{{cr.linear}}</span>
-                  <span role="cell">{{cr.clickup}}</span>
+                  <span role="cell" class="cv-us"><span class="ng-icon cv-mk {{cr.m0}}" aria-hidden="true"></span>{{cr.us}}</span>
+                  <span role="cell"><span class="ng-icon cv-mk {{cr.m1}}" aria-hidden="true"></span>{{cr.linear}}</span>
+                  <span role="cell"><span class="ng-icon cv-mk {{cr.m2}}" aria-hidden="true"></span>{{cr.clickup}}</span>
                 </div>
               </sc-for>
             </div>
           </div>
-          <p id="cv-cmp-foot" class="cv-cmp-foot">Prix publics et pages des offres de chaque éditeur, consultés le 11 décembre 2026. Les prix de Linear et de ClickUp sont en dollars américains, tels que publiés ; les prix de Cadenway s’entendent hors TVA. Linear et ClickUp sont des marques de leurs propriétaires respectifs.</p>
-          <p class="cv-cmp-src"><span>Sources :</span><a href="https://linear.app/pricing" target="_blank" rel="external noopener">Tarifs de Linear</a><a href="https://linear.app/docs" target="_blank" rel="external noopener">Documentation de Linear</a><a href="https://clickup.com/pricing" target="_blank" rel="external noopener">Tarifs de ClickUp</a><a href="https://clickup.com/plans/enterprise" target="_blank" rel="external noopener">Offre Enterprise de ClickUp</a></p>
-        </div>
-        <div class="cv-price-note">
-          <p>Prix hors taxes. Les sièges ajoutés sont facturés au prorata ; les sièges retirés partent au prochain renouvellement, sans avoir. Les invités, limités aux listes que vous leur partagez, ne comptent pas.</p>
+          <p id="cv-cmp-foot" class="cv-cmp-src"><span>Pages publiques consultées le 11 décembre 2026 :</span><a href="https://linear.app/pricing" target="_blank" rel="external noopener">Linear</a><a href="https://clickup.com/pricing" target="_blank" rel="external noopener">ClickUp</a></p>
         </div>
       </div>
     </section>
@@ -1010,13 +761,12 @@ html{scroll-behavior:smooth}
     <!-- Fin de page -->
     <section class="cv-sec" aria-labelledby="cv-close-h">
       <div class="cv-wrap cv-close cv-reveal">
-        <div>
-          <h2 id="cv-close-h" class="cv-h2">Essayez-le sur votre prochain sprint.</h2>
-          <p class="cv-p">Importez un export Trello, Jira ou CSV, invitez l’équipe et travaillez un sprint dans Cadenway. Gratuit jusqu’à 10 membres.</p>
-        </div>
+        <div class="cv-glow" aria-hidden="true"></div>
+        <h2 id="cv-close-h" class="cv-h2">Essayez-le sur votre prochain sprint.</h2>
+        <p class="cv-p">Importez un export Trello, Jira ou CSV, invitez l’équipe et travaillez un sprint dans Cadenway. Gratuit jusqu’à 10 membres.</p>
         <div class="cv-cta">
-          <a href="Inscription.dc.html" class="cv-btn cv-btn-ink">Créer un espace gratuit</a>
-          <a href="#comparer" class="cv-btn cv-btn-line">Comparer avec Linear et ClickUp</a>
+          <a href="#bureau" class="cv-btn cv-btn-ink"><span class="ng-icon phosphorDownloadSimpleBold" aria-hidden="true"></span>Télécharger pour {{dlOs}}</a>
+          <a href="Inscription.dc.html" class="cv-btn cv-btn-line">Créer un espace gratuit</a>
         </div>
       </div>
     </section>
@@ -1031,13 +781,13 @@ html{scroll-behavior:smooth}
             <label for="cv-news">Les nouveautés du produit, une fois par mois</label>
             <div class="cv-news-r">
               <input id="cv-news" type="email" autocomplete="email" placeholder="vous@exemple.com" value="{{newsEmail}}" onInput="{{onNews}}" aria-invalid="{{newsInvalid}}" aria-describedby="cv-news-msg">
-              <button type="submit" class="cv-btn cv-btn-sm cv-btn-ink" style="height: 40px">S’abonner</button>
+              <button type="submit" class="cv-btn cv-btn-sm cv-btn-ink" style="height: 36px">S’abonner</button>
             </div>
             <p id="cv-news-msg" class="cv-news-msg {{newsCls}}" role="status">{{newsMsg}}</p>
           </form>
         </div>
-        <div><h4>Produit</h4><ul><li><a href="#vues">Vues</a></li><li><a href="#statuts">Statuts</a></li><li><a href="#plateforme">Documents et objectifs</a></li><li><a href="#tarifs">Tarifs</a></li></ul></div>
-        <div><h4>Ressources</h4><ul><li><a href="#import">Importer vos projets</a></li><li><a href="#comparer">Sécurité</a></li><li><a href="Legal.dc.html" onClick="{{goHelp}}">Aide</a></li></ul></div>
+        <div><h4>Produit</h4><ul><li><a href="#vues">Vues</a></li><li><a href="#tache">Tâches</a></li><li><a href="#plateforme">Suivi</a></li><li><a href="#bureau">App de bureau</a></li><li><a href="#tarifs">Tarifs</a></li></ul></div>
+        <div><h4>Ressources</h4><ul><li><a href="#migrer">Importer vos projets</a></li><li><a href="#comparer">Comparatif</a></li><li><a href="Legal.dc.html" onClick="{{goHelp}}">Aide</a></li></ul></div>
         <div><h4>Légal</h4><ul><li><a href="Legal.dc.html" onClick="{{goPrivacy}}">Confidentialité</a></li><li><a href="Legal.dc.html" onClick="{{goTerms}}">Conditions d’utilisation</a></li><li><button type="button" class="cv-linkbtn" aria-haspopup="dialog" onClick="{{openCookies}}">Cookies</button></li></ul></div>
       </div>
       <div class="cv-foot-b"><span>© 2026 Cadenway</span><a href="#top" class="cv-lang" lang="en" hreflang="en"><span class="ng-flag flagGb" aria-hidden="true"></span>English</a></div>
@@ -1097,10 +847,10 @@ html{scroll-behavior:smooth}
           </div>
         </section>
         <section class="cv-grp" aria-labelledby="cv-ck-nec">
-          <div class="cv-sec-h"><h3 id="cv-ck-nec">Strictement nécessaires</h3><span class="cv-pill cv-pill-ok"><span class="ng-icon phosphorCheckBold" aria-hidden="true"></span>Toujours actifs</span></div>
+          <div class="cv-sec-h"><h3 id="cv-ck-nec">Strictement nécessaires</h3><span class="cv-tag cv-tag-ok"><span class="ng-icon phosphorCheckBold" aria-hidden="true"></span>Toujours actifs</span></div>
           <p class="cv-sec-p">Ils ne mémorisent que vos propres choix sur ce site et ne sont jamais partagés.</p>
           <div class="cv-list cv-store">
-            <sc-for list="{{storedItems}}" as="it" hint-placeholder-count="4"><div><span class="cv-store-t"><code>{{it.name}}</code><span class="cv-pill">{{it.kind}}</span></span><p>{{it.purpose}}</p><small>Durée : <b>{{it.life}}</b></small></div></sc-for>
+            <sc-for list="{{storedItems}}" as="it" hint-placeholder-count="4"><div><span class="cv-store-t"><code>{{it.name}}</code><span class="cv-tag">{{it.kind}}</span></span><p>{{it.purpose}}</p><small>Durée : <b>{{it.life}}</b></small></div></sc-for>
           </div>
         </section>
       </div>
@@ -1117,146 +867,68 @@ html{scroll-behavior:smooth}
 const writeNav = (section, contact) => {
   try { window.localStorage.setItem('cadenway-nav', JSON.stringify({ to: 'Legal', section, contact: !!contact, from: 'Vitrine', at: Date.now() })); } catch (e) {}
 };
-// Noms des plans, choisis le 11 déc. 2026 (clés du catalogue : free, team, enterprise).
-const PLAN_NAMES = ['Free', 'Pro', 'Business'];
+// Noms des plans, les mêmes que dans l'app (choix du 20 déc. 2026 ; clés du catalogue : free, team, enterprise).
+const PLAN_NAMES = ['Gratuit', 'Équipe', 'Entreprise'];
 // Prix et limites du catalogue de facturation (cadenway-api-contracts, components/billing-plans.yaml).
 const PRICE = { month: 6, year: 5, yearTotal: 60 };
 const SEATS_MIN = 1;
 const SEATS_MAX = 5000;
 
-const STATUS = {
-  triage: ['À trier', 'Demande reçue, pas encore qualifiée'],
-  backlog: ['À planifier', 'Retenue, sans date de travail'],
-  todo: ['À faire', 'Prête à commencer'],
-  progress: ['En cours', 'Quelqu’un travaille dessus'],
-  review: ['En revue', 'Relecture par un pair'],
-  testing: ['En validation', 'Vérification par le demandeur'],
-  waiting: ['En attente', 'Attend une réponse extérieure'],
-  blocked: ['Bloqué', 'Un obstacle empêche d’avancer'],
-  done: ['Terminé', 'Livrée et validée'],
-  cancelled: ['Annulé', 'Ne sera pas faite'],
+// Captures de l'app (maquette App.dc.html, 1600 x 956 à l'échelle 2), une par thème ; la fenêtre des vues les affiche en pleine largeur
+// Envois de l'artboard (/_blob/<id>), par nom de capture et thème
+const BLOBS = {
+  'board-crop-dark': '295320995495c9ffce8ce7cf910b16d9',
+  'board-crop-light': 'b2e925af225ce44ab214f409af12919d',
+  'board-dark': 'a0c3f9dae8630613189b035775218d53',
+  'board-light': '00bf442e4086ceb836335eb9b554610f',
+  'check-dark': '85cf53e277c7a533a4b878959cedeae0',
+  'check-light': 'dc2529889da5b8c958fa58b03e9e73cb',
+  'deps-dark': 'd5ccca16c3e27223c05decce0a8d1be2',
+  'deps-light': 'd4235dd8df9a035b070c90712a1b9c27',
+  'gantt-crop-dark': 'fb730d491527912b787bc5a0d90b78b3',
+  'gantt-crop-light': '6b7e034cce8da7bc2c7af0f871bf7855',
+  'goals-dark': 'cdd08665ddbc3ddfe2414654b07320a2',
+  'goals-light': '743dae94f49a670bb88b4d0d4f159a1b',
+  'list-crop-dark': '3048f271a8f813818e0a181fb7221573',
+  'list-crop-light': 'a91392eb2967bd05e0c3a0a6af50fd0f',
+  'load-dark': 'c7e07487724d2b9e1007d0f73bc2f027',
+  'load-light': '99a168cb0a9d4c024baf5c8bb3b749f3',
+  'mention-dark': '46f00266b26b52844a1bcc7915ba72d9',
+  'mention-light': '1fb5495a95e27ec91d5b6ba078511673',
+  'props-dark': '7df8cff97fe6e3b03ddae454c4da2c96',
+  'props-light': 'ac59acbe1772953bc3317c6d2934bffa',
+  'time-dark': '86eb97775b909d05e5c019d9f9e4aa66',
+  'time-light': '097027761dc5593886f755b01a536066',
+  'wip-dark': 'a0490b7475f7d4390adf2194b1aa3948',
+  'wip-light': '1af8a11c0fb7d642bd33913677c1b468',
 };
-const CATS = [
-  { label: 'Pas commencées', desc: 'comptent dans le reste à faire', keys: ['triage', 'backlog', 'todo'] },
-  { label: 'En cours', desc: 'comptent dans la charge', keys: ['progress', 'review', 'testing', 'waiting', 'blocked'] },
-  { label: 'Fermées', desc: 'sortent des compteurs', keys: ['done', 'cancelled'] },
+const STEPS = [
+  { key: 'list', icon: 'phosphorListBulletsBold', title: 'Liste', text: 'Le sprint groupé par statut, avec les sous-tâches, les branches et les pull requests sur chaque ligne.', alt: 'La vue Liste du sprint 14 : tâches groupées par statut, avec assignés, échéances, priorités et étiquettes.', cw: 920, ch: 510 },
+  { key: 'board', icon: 'phosphorKanbanBold', title: 'Tableau', text: 'Une colonne par statut et une limite de travail en cours, qui se signale quand l’équipe la dépasse.', alt: 'La vue Tableau du sprint 14, colonne En cours au-dessus de sa limite de deux tâches.', cw: 930, ch: 530 },
+  { key: 'gantt', icon: 'phosphorChartBarHorizontalBold', title: 'Gantt', text: 'Les barres se glissent pour replanifier, et les dépendances relient ce qui doit attendre.', alt: 'La vue Gantt du sprint 14 en octobre et novembre 2026, avec barres de tâches et flèches de dépendance.', cw: 1080, ch: 570 },
 ];
-const PRIO = { urgente: 'Urgente', haute: 'Haute', moyenne: 'Moyenne', basse: 'Basse' };
-const PEOPLE = {
-  CM: ['Camille Martin', 'cv-p-cm', '#7c3aed'],
-  IR: ['Inès Roux', 'cv-p-ir', '#2563eb'],
-  HD: ['Hugo Dubois', 'cv-p-hd', '#475569'],
-  LP: ['Léa Petit', 'cv-p-lp', '#0f766e'],
-};
-const ppl = (list) => list.map((i) => ({ i, cls: PEOPLE[i][1] }));
-
-// Les tâches du sprint 14, communes à toutes les vues
-const TASKS = [
-  { id: 'CAD-482', title: 'Refondre l’écran de connexion SSO', status: 'progress', prio: 'haute', who: ['CM', 'IR'], due: '12 nov.', tags: ['Auth', 'Front'], est: '8 pts' },
-  { id: 'CAD-479', title: 'Limiter le débit des jetons d’API', status: 'progress', prio: 'urgente', who: ['HD'], due: 'Aujourd’hui', today: true, tags: ['Back', 'Sécurité'], est: '5 pts' },
-  { id: 'CAD-475', title: 'Export CSV des tâches filtrées', status: 'review', prio: 'moyenne', who: ['LP'], due: '14 nov.', tags: ['Back'], est: '3 pts' },
-  { id: 'CAD-484', title: 'Notifications de mention par e-mail', status: 'review', prio: 'basse', who: ['LP', 'CM'], due: '13 nov.', tags: ['Notifications'], est: '3 pts' },
-  { id: 'CAD-488', title: 'Page des quotas de l’organisation', status: 'todo', prio: 'haute', who: ['CM'], due: '18 nov.', tags: ['Front', 'Facturation'], est: '5 pts' },
-  { id: 'CAD-490', title: 'Régénérer les codes de secours MFA', status: 'todo', prio: 'moyenne', who: ['HD'], due: '20 nov.', tags: ['Sécurité'], est: '2 pts' },
-  { id: 'CAD-471', title: 'Gantt : glisser pour replanifier', status: 'done', prio: 'haute', who: ['IR'], due: '6 nov.', tags: ['Front'], est: '8 pts' },
+const FACTS = [
+  ['phosphorCircleHalfBold', 'Dix statuts, trois catégories', '« En revue » n’est pas « En validation », et « En attente » n’est pas « Bloqué ». Les compteurs, les échéances et les tableaux de bord savent les lire.'],
+  ['phosphorTimerBold', 'Le temps passé par statut', 'Combien de temps la tâche a attendu, avancé ou patienté en relecture, calculé depuis sa création, sans minuteur à lancer.'],
+  ['phosphorTreeStructureBold', 'Dépendances et pièces jointes', 'Ce que la tâche bloque et ce qui la bloque, avec les maquettes, les PDF et les archives à portée de clic.'],
 ];
-const byId = Object.fromEntries(TASKS.map((t) => [t.id, t]));
-const taskView = (t) => ({ ...t, people: ppl(t.who), tags: t.tags.map((x) => ({ t: x })), dueCls: t.today ? 'cv-today' : '' });
-
-// Hero : trois changements faits par d'autres membres, rejoués en boucle
-const LIVE = [
-  { who: 'IR', id: 'CAD-475', from: 'review', to: 'testing' },
-  { who: 'HD', id: 'CAD-479', from: 'progress', to: 'review' },
-  { who: 'CM', id: 'CAD-488', from: 'todo', to: 'progress' },
+const CARDS = [
+  { key: 'wip', w: 262, h: 195, title: 'Une limite par colonne', text: 'Le tableau signale la colonne qui dépasse sa limite de travail en cours, avant que tout le monde s’y mette en même temps.', alt: 'La colonne En cours du tableau : 18 tâches pour une limite de 2, avec l’alerte Limite de 2 dépassée.' },
+  { key: 'deps', w: 590, h: 132, wide: 2, title: 'Ce qui attend quoi', text: 'Dans le Gantt, une flèche relie chaque tâche à celle qu’elle attend. Les retards en chaîne se voient avant la revue de sprint.', alt: 'Trois barres du Gantt, dont deux reliées par une flèche de dépendance.' },
+  { key: 'mention', w: 374, h: 158, title: 'Les mentions arrivent au bon endroit', text: 'Une mention, un changement de statut ou une assignation arrive dans la boîte de réception, avec la tâche concernée.', alt: 'Deux notifications : Inès Robert mentionne Camille sur CAD-482, Hugo Dubois passe CAD-470 à Bloqué.' },
+  { key: 'load', w: 351, h: 229, title: 'La charge de chacun', text: 'Le tableau de bord compare les tâches ouvertes de chaque personne à sa capacité par sprint.', alt: 'La charge par personne : quatre membres au-dessus de leur capacité de 6 tâches.' },
+  { key: 'check', w: 400, h: 180, title: 'Les petites étapes dans la tâche', text: 'Une checklist se coche ligne à ligne, sans créer de sous-tâche pour trois vérifications.', alt: 'La checklist de CAD-482 : trois éléments cochés sur trois.' },
+  { key: 'goals', w: 975, h: 182, wide: 3, title: 'Des objectifs reliés aux tâches', text: 'Un résultat clé peut compter les tâches terminées d’un sprint. L’avancement se calcule seul et se compare au temps écoulé du trimestre.', alt: 'L’objectif Lancer le SSO pour les entreprises, en retard à 19 %, avec ses résultats clés : 80 tâches sur 235 et 4 organisations sur 10.' },
 ];
-const LIVE_STEPS = 8;
-const LIVE_MS = 2200;
-const FEED_OLD = [
-  { who: 'LP', text: 'a commenté CAD-475', time: 'il y a 12 min' },
-  { who: 'CM', text: 'a créé CAD-490', time: 'il y a 1 h' },
+const SPECS = [
+  ['phosphorFileTextBold', 'Documents', 'Spécifications, comptes rendus et wikis vivent dans l’espace du projet. « / » insère un titre, une liste à cocher ou un bloc de code.'],
+  ['phosphorFlowArrowBold', 'Automatisations', 'Des règles « Quand… alors… » pour les gestes que l’équipe répète : assigner une relecture, changer la priorité, prévenir quelqu’un.'],
+  ['phosphorGitPullRequestBold', 'GitHub et GitLab', 'Les branches, pull requests et merge requests qui citent l’identifiant d’une tâche s’affichent sur la tâche. À la fusion, la tâche peut avancer d’elle-même.'],
+  ['phosphorChartBarBold', 'Tableaux de bord et rapports', 'Vélocité, charge et retards, calculés sur les tâches telles qu’elles sont. Personne ne remplit de tableur le vendredi soir.'],
+  ['phosphorFlagBold', 'Parcours d’accueil', 'Chaque projet a son parcours d’accueil, personnalisable, pour mettre les nouveaux arrivants au courant sans réunion de passation.'],
+  ['phosphorLightningBold', 'Temps réel', 'Un changement fait par un collègue apparaît chez vous sans recharger la page.'],
+  ['phosphorSquaresFourBold', 'Dans chaque espace', 'Un formulaire de demande public, le fil d’activité et la feuille de temps.'],
 ];
-const HERO_ORDER = [['progress', 'En cours'], ['review', 'En revue'], ['testing', 'En validation'], ['todo', 'À faire']];
-const HERO_IDS = ['CAD-482', 'CAD-479', 'CAD-475', 'CAD-484', 'CAD-488', 'CAD-490'];
-
-const VIEWS = [
-  ['list', 'Liste', 'phosphorListBulletsBold'],
-  ['board', 'Tableau', 'phosphorKanbanBold'],
-  ['cal', 'Calendrier', 'phosphorCalendarBlankBold'],
-  ['gantt', 'Gantt', 'phosphorChartBarHorizontalBold'],
-  ['load', 'Charge', 'phosphorUsersThreeBold'],
-  ['sheet', 'Feuille', 'phosphorTableBold'],
-];
-
-// Calendrier de novembre 2026 (du lundi 26 octobre au dimanche 29 novembre)
-const CAL_CHIPS = { 6: ['CAD-471'], 10: ['CAD-479'], 12: ['CAD-482'], 13: ['CAD-484'], 14: ['CAD-475'], 18: ['CAD-488'], 20: ['CAD-490'] };
-const TONE = { todo: 'var(--ink-muted)', progress: 'var(--balise)', review: 'var(--cornaline)', testing: 'var(--jade)', done: 'var(--jade)' };
-
-// Gantt : 2 au 15 novembre, aujourd'hui le mardi 10 (neuvième colonne)
-const GANTT = [
-  { id: 'CAD-471', span: '1 / span 5' },
-  { id: 'CAD-482', span: '3 / span 9' },
-  { id: 'CAD-479', span: '8 / span 2' },
-  { id: 'CAD-475', span: '5 / span 9' },
-  { id: 'CAD-484', span: '8 / span 5' },
-  { id: 'CAD-488', span: '10 / span 5' },
-  { mile: true, title: 'Gel des fonctionnalités', span: '12 / span 1' },
-];
-
-const LOAD = [
-  ['CM', [6, 8, 7, 9, 5]],
-  ['IR', [4, 6, 8, 6, 3]],
-  ['HD', [8, 8, 10, 7, 6]],
-  ['LP', [3, 5, 4, 6, 2]],
-];
-
-const SHORTCUTS = [
-  ['Palette de commandes et recherche', ['Ctrl', 'K']],
-  ['Créer une tâche', ['N']],
-  ['Insérer un bloc dans un document', ['/']],
-  ['Menu contextuel d’une ligne', ['Maj', 'F10']],
-  ['Se déplacer dans la Feuille', ['↑', '↓']],
-  ['Afficher tous les raccourcis', ['?']],
-];
-const PALETTE = [
-  { label: 'Listes', rows: [
-    { icon: 'phosphorListBulletsBold', t: 'Sprint 14', meta: 'Produit', on: true },
-    { icon: 'phosphorListBulletsBold', t: 'Sprint 15', meta: 'Produit' },
-  ] },
-  { label: 'Commandes', rows: [
-    { icon: 'phosphorPlusBold', t: 'Créer une tâche dans Sprint 14', key: 'N' },
-    { icon: 'phosphorChartBarHorizontalBold', t: 'Ouvrir Sprint 14 en Gantt' },
-    { icon: 'phosphorUsersThreeBold', t: 'Voir la charge du sprint' },
-  ] },
-];
-
-const VELOCITY = [['S10', 31], ['S11', 36], ['S12', 34], ['S13', 41], ['S14', 44]];
-
-const MIG = {
-  trello: {
-    label: 'Trello', icon: 'phosphorKanbanBold', file: 'atelier-nord-produit.json', size: 'Export JSON Trello · 1 tableau, 486 cartes', srcHead: 'Colonne Trello',
-    rows: [
-      { from: 'À planifier', status: 'backlog' }, { from: 'À faire', status: 'todo' }, { from: 'En cours', status: 'progress' },
-      { from: 'En revue', status: 'review' }, { from: 'Terminé', status: 'done' },
-    ],
-    note: 'Commentaires récents et listes de contrôle conservés.', btn: 'Importer 486 tâches',
-  },
-  jira: {
-    label: 'Jira', icon: 'phosphorBugBold', file: 'jira-export-cad.csv', size: 'Export CSV Jira · 912 tickets', srcHead: 'Statut ou personne Jira',
-    rows: [
-      { from: 'To Do', status: 'todo' }, { from: 'In Progress', status: 'progress' }, { from: 'Code Review', status: 'review' },
-      { from: 'Done', status: 'done' }, { from: 'hugo.dubois', person: 'HD' },
-    ],
-    note: 'Sous-tâches et commentaires conservés.', btn: 'Importer 912 tâches',
-  },
-  csv: {
-    label: 'CSV', icon: 'phosphorFileCsvBold', file: 'projets-2026.csv', size: 'Fichier CSV · 214 lignes, 7 colonnes', srcHead: 'Valeur du fichier',
-    rows: [
-      { from: 'À trier', status: 'triage' }, { from: 'À faire', status: 'todo' }, { from: 'En cours', status: 'progress' },
-      { from: 'Terminé', status: 'done' }, { from: 'camille@atelier-nord.fr', person: 'CM' },
-    ],
-    note: 'Colonnes reconnues : titre, statut, échéance, assigné.', btn: 'Importer 214 tâches',
-  },
-};
 
 const FEAT_FREE = ['10 membres', '5 Go de stockage', 'Toutes les vues et les documents'];
 const FEAT_TEAM = ['Membres illimités, invités gratuits', '100 Go de stockage', 'Vérification en deux étapes imposée', 'Support par e-mail sous 48 h'];
@@ -1264,15 +936,17 @@ const FEAT_ENT = ['SSO SAML', '1 To de stockage', 'Journal d’audit sur 2 ans',
 
 // Comparatif avec Linear et ClickUp, relevé le 11 décembre 2026 sur leurs pages publiques (voir les sources sous le tableau)
 const CMP = [
-  ['Premier plan payant, par membre et par mois, facturé à l’année', 'Pro : 5 €', 'Basic : 10 $US', 'Core : 9 $US'],
-  ['Membres sur le plan gratuit', 'Jusqu’à 10', 'Illimités', 'Illimités'],
-  ['Stockage sur le plan gratuit', '5 Go', 'Aucun total publié (envoi de fichiers : 10 Mo)', '60 Mo'],
-  ['Vues Gantt et Charge sur le plan gratuit', 'Inclus', 'Timeline seulement, sans vue de charge', 'Essai avec un nombre d’utilisations limité'],
-  ['Vérification en deux étapes imposée à tout l’espace de travail', 'Pro', 'Non proposée dans sa documentation', 'Business'],
-  ['Invités', 'Gratuits dès Pro', 'Dès Business, facturés comme des membres', 'Illimités sur Free Forever ; sur les plans payants, invités en lecture seule illimités et un nombre de sièges invités qui dépend du plan'],
-  ['Authentification unique SAML', 'Business', 'Enterprise', 'Enterprise'],
-  ['Journal d’audit', 'Tous les plans, 90 jours ; 2 ans sur Business', 'Enterprise, 90 jours', 'Enterprise'],
-  ['Engagement de disponibilité', '99,9 % sur Business', 'Enterprise (taux non publié)', '99,9 % sur Enterprise'],
+  ['Parcours d’accueil par projet, personnalisables', 'Tous les plans', 'Non documenté', 'Modèles seulement', 'ynn'],
+  ['Temps passé dans chaque statut', 'Tous les plans', 'Non documenté', 'Dès Business', 'yn-'],
+  ['Limite de travail en cours par colonne', 'Tous les plans', 'Non documentée', 'Dès Business', 'yn-'],
+  ['Membres sur le plan gratuit', 'Jusqu’à 10', 'Illimités', 'Illimités', '-yy'],
+  ['Stockage sur le plan gratuit', '5 Go', 'Non publié, fichiers de 10 Mo max', '60 Mo', 'y--'],
+  ['Vues Gantt et Charge sur le plan gratuit', 'Incluses', 'Timeline seulement', 'Essai limité', 'ynn'],
+  ['Double authentification imposée à l’espace', 'Équipe', 'Non documentée', 'Business', 'yny'],
+  ['Invités', 'Gratuits dès Équipe', 'Dès Business, payants', 'Quota selon le plan', 'y--'],
+  ['Authentification unique SAML', 'Entreprise', 'Enterprise', 'Enterprise', 'yyy'],
+  ['Journal d’audit', 'Tous les plans (2 ans sur Entreprise)', 'Enterprise', 'Enterprise', 'yyy'],
+  ['Engagement de disponibilité', '99,9 % sur Entreprise', 'Enterprise', '99,9 % sur Enterprise', 'yyy'],
 ];
 
 // Accessibilité et stockage, comme sur le site
@@ -1298,6 +972,9 @@ const STORED = [
   ['cadenway-consent', 'Stockage local', '6 mois', 'Mémorise vos choix en matière de cookies et leur date, une fois que vous les avez faits.'],
 ];
 
+// Manifeste, mot par mot (espaces insécables autour des guillemets et avant la ponctuation haute)
+const MANIF = 'Moins de « tu en es où ? ». Plus de temps pour avancer : chaque tâche dit d’elle-même où elle en est.'.split(' ');
+
 const nf = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
 class Component extends DCLogic {
@@ -1316,12 +993,16 @@ class Component extends DCLogic {
     const r = el ? el.getBoundingClientRect() : null;
     root.style.setProperty('--cw-vt-origin', r ? Math.round(r.left + r.width / 2) + 'px ' + Math.round(r.top + r.height / 2) + 'px' : '50% 0%');
     root.dataset.cwVt = 'circle-blur';
-    const vt = document.startViewTransition(() => new Promise((resolve) => { apply(resolve); setTimeout(resolve, 80); }));
+    const vt = document.startViewTransition(() => new Promise((resolve) => { apply(resolve); setTimeout(resolve, 300); }));
     const end = () => { delete root.dataset.cwVt; };
     vt.finished.then(end, end);
     vt.ready.catch(() => {});
   }
   componentDidMount() {
+    const preload = () => {
+      this.preloaded = Object.keys(BLOBS).map((k) => { const im = new Image(); im.decoding = 'async'; im.src = '/_blob/' + BLOBS[k]; return im; });
+    };
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(preload, { timeout: 2500 }); else setTimeout(preload, 1200);
     try {
       const raw = JSON.parse(window.localStorage.getItem(A11Y_KEY) || 'null');
       if (raw && typeof raw === 'object') this.setState({ a11y: Object.assign({}, A11Y_DEFAULT, raw) });
@@ -1334,28 +1015,45 @@ class Component extends DCLogic {
       if (e.key === 'cadenway-theme' && (e.newValue === 'dark' || e.newValue === 'light')) this.setState({ stored: e.newValue, theme: null });
     };
     window.addEventListener('storage', this.onStorage);
+    // Plateforme du visiteur, pour proposer le bon téléchargement
+    try {
+      const ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
+      this.setState({ os: /win/i.test(ua) ? 'win' : /linux|x11|cros/i.test(ua) && !/android/i.test(ua) ? 'linux' : 'mac' });
+    } catch (e) {}
+    // Défilement : --p (0 à 1) sur chaque élément [data-scrollp], et l'opacité des mots du manifeste
+    const tick = () => {
+      this.raf = 0;
+      const h = window.innerHeight || 900;
+      document.querySelectorAll('[data-scrollp]').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        const p = Math.max(0, Math.min(1, (h * 0.85 - r.top) / (h * 0.4 + r.height)));
+        el.style.setProperty('--p', p.toFixed(3));
+        if (el.getAttribute('data-scrollp') === 'words') {
+          const words = el.querySelectorAll('.cv-man-w');
+          const n = words.length;
+          words.forEach((w, i) => { w.style.opacity = String(Math.max(0.14, Math.min(1, p * n * 1.25 - i))); });
+        }
+      });
+    };
+    this.onScroll = () => { if (!this.raf) this.raf = requestAnimationFrame(tick); };
+    document.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
+    window.addEventListener('resize', this.onScroll);
+    this.onScroll();
+    this.scrollT = setTimeout(this.onScroll, 400);
     try {
       this.spy = new IntersectionObserver((entries) => {
         entries.forEach((en) => { if (en.isIntersecting) this.setState({ active: en.target.getAttribute('data-spy') }); });
       }, { rootMargin: '-45% 0px -50% 0px' });
       document.querySelectorAll('[data-spy]').forEach((el) => this.spy.observe(el));
     } catch (e) {}
-    let reduced = false;
-    try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-    if (reduced) {
-      this.setState({ live: 7, still: true });
-    } else {
-      this.timer = setInterval(() => {
-        const s = this.state || {};
-        if (s.paused || document.hidden || (s.a11y && s.a11y.motion)) return;
-        this.setState({ live: ((s.live || 0) + 1) % LIVE_STEPS });
-      }, LIVE_MS);
-    }
   }
   componentWillUnmount() {
     window.removeEventListener('storage', this.onStorage);
+    document.removeEventListener('scroll', this.onScroll, { capture: true });
+    window.removeEventListener('resize', this.onScroll);
+    if (this.raf) cancelAnimationFrame(this.raf);
+    clearTimeout(this.scrollT);
     try { if (this.spy) this.spy.disconnect(); } catch (e) {}
-    if (this.timer) clearInterval(this.timer);
   }
   componentDidUpdate(prev) {
     if (prev.theme !== this.props.theme) this.setState({ theme: null });
@@ -1373,163 +1071,70 @@ class Component extends DCLogic {
     const billing = s.billing || (this.props.facturation === 'mensuelle' ? 'month' : 'year');
     const yearly = billing === 'year';
     const seats = s.seats || 12;
-    const view = s.view || 'list';
-    const st = s.st || 'progress';
-    const pr = s.pr || 'urgente';
-    const mig = MIG[s.mig || 'jira'];
     const openFaq = s.faq === undefined ? 0 : s.faq;
     const menuOpen = !!s.menuOpen;
-    const paused = !!s.paused;
     const active = s.active || 'top';
-    const live = s.live || 0;
-
-    // Hero en direct : un changement est d'abord « en cours » (curseur), puis appliqué
-    const applied = (i) => live >= 2 * i + 2;
-    const pending = (i) => live === 2 * i + 1;
-    const heroTasks = HERO_IDS.map((id) => {
-      const t = byId[id];
-      let status = t.status;
-      let from = t.status;
-      let hot = null;
-      LIVE.forEach((ev, i) => {
-        if (ev.id !== id) return;
-        if (applied(i)) { status = ev.to; from = live === 2 * i + 2 ? ev.from : ev.to; }
-        if (pending(i) || live === 2 * i + 2) hot = ev.who;
-      });
-      return {
-        ...taskView(t), status, from,
-        isHot: !!hot, hotCls: hot ? 'cv-hot' : '',
-        curName: hot ? PEOPLE[hot][0].split(' ')[0] : '', curColor: hot ? PEOPLE[hot][2] : 'transparent',
-      };
-    });
-    const feedNew = LIVE.map((ev, i) => ({ ev, i })).filter(({ i }) => applied(i)).reverse().map(({ ev, i }) => {
-      const age = (live - (2 * i + 2)) * Math.round(LIVE_MS / 1000);
-      return {
-        who: ev.who, pcls: PEOPLE[ev.who][1], name: PEOPLE[ev.who][0],
-        text: 'a passé ' + ev.id + ' à ' + STATUS[ev.to][0],
-        time: s.still ? 'il y a 3 min' : age === 0 ? 'à l’instant' : 'il y a ' + age + ' s',
-        cls: age === 0 && !s.still ? 'cv-new' : '',
-      };
-    });
+    const step = Math.max(0, Math.min(STEPS.length - 1, s.step || 0));
+    const shot = (name) => '/_blob/' + BLOBS[name + '-' + theme];
 
     const setSeats = (n) => this.setState({ seats: Math.max(SEATS_MIN, Math.min(SEATS_MAX, Math.round(n) || SEATS_MIN)) });
     const teamMonthly = seats * (yearly ? PRICE.year : PRICE.month);
     const plural = (n, one, many) => nf(n) + ' ' + (n > 1 ? many : one);
 
-    const viewIndex = VIEWS.findIndex((v) => v[0] === view);
-    const pickView = (k) => this.setState({ view: k });
-
     const newsEmail = s.newsEmail || '';
     const newsState = s.newsState || '';
-    const vmax = Math.max(...VELOCITY.map((v) => v[1]));
-
+    const os = s.os === 'win' || s.os === 'linux' ? s.os : 'mac';
+    const dlCls = (k) => (os === k ? 'cv-btn-ink' : 'cv-btn-line');
     return {
       theme,
+      dlOs: os === 'win' ? 'Windows' : os === 'linux' ? 'Linux' : 'macOS',
+      dlMacCls: dlCls('mac'),
+      dlWinCls: dlCls('win'),
+      dlLinuxCls: dlCls('linux'),
+      osMac: os === 'mac', osWin: os === 'win', osLinux: os === 'linux',
+      dlMeMac: os === 'mac' ? 'cv-dl-me' : '',
+      dlMeWin: os === 'win' ? 'cv-dl-me' : '',
+      dlMeLinux: os === 'linux' ? 'cv-dl-me' : '',
       themeLabel: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre',
       themeIcon: theme === 'dark' ? 'phosphorSunBold' : 'phosphorMoonBold',
       toggleTheme: (e) => {
         const next = theme === 'dark' ? 'light' : 'dark';
         try { window.localStorage.setItem('cadenway-theme', next); } catch (err) {}
-        this.themeTransition(e, (done) => this.setState({ theme: next, stored: next }, done));
+        this.themeTransition(e, (done) => this.setState({ theme: next, stored: next }, () => {
+          const h = window.innerHeight || 900;
+          const vis = Array.from(document.querySelectorAll('.cv img')).filter((im) => { const r = im.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < h; });
+          Promise.all(vis.map((im) => (im.decode ? im.decode().catch(() => {}) : null))).then(() => done(), () => done());
+        }));
       },
       menuOpen,
       menuLabel: menuOpen ? 'Fermer le menu' : 'Ouvrir le menu',
       menuIcon: menuOpen ? 'phosphorXBold' : 'phosphorListBold',
       toggleMenu: () => this.setState({ menuOpen: !menuOpen }),
       closeMenu: () => this.setState({ menuOpen: false }),
-      navLinks: [['#vues', 'Produit', ['vues', 'statuts', 'clavier']], ['#plateforme', 'Plateforme', ['plateforme']], ['#import', 'Import', ['import']], ['#tarifs', 'Tarifs', ['tarifs']], ['#faq', 'FAQ', ['faq']]]
+      navLinks: [['#vues', 'Produit', ['vues', 'tache']], ['#plateforme', 'Plateforme', ['plateforme', 'fiche']], ['#tarifs', 'Tarifs', ['tarifs']], ['#faq', 'FAQ', ['faq']]]
         .map(([href, label, keys]) => ({ href, label, current: keys.includes(active) })),
 
-      heroFine: 'Gratuit jusqu’à 10 membres. Ensuite ' + PRICE.year + ' € par membre et par mois en annuel, ou ' + PRICE.month + ' € au mois.',
-      paused,
-      pauseLabel: paused ? 'Reprendre l’animation' : 'Mettre en pause',
-      togglePause: () => this.setState({ paused: !paused }),
-      sideTop: [['phosphorHouseBold', 'Accueil', ''], ['phosphorCheckSquareBold', 'Mes tâches', '4'], ['phosphorTrayBold', 'Boîte de réception', '3']].map(([icon, t, n]) => ({ icon, t, n })),
-      sideSpaces: [
-        ['phosphorRocketBold', 'Produit', ''], ['phosphorListBulletsBold', 'Sprint 14', 'cv-sub cv-on'], ['phosphorListBulletsBold', 'Sprint 15', 'cv-sub'],
-        ['phosphorFileTextBold', 'Spécifications', 'cv-sub'], ['phosphorMegaphoneBold', 'Marketing', ''], ['phosphorChatsCircleBold', 'Support', ''],
-      ].map(([icon, t, cls]) => ({ icon, t, cls })),
-      heroGroups: HERO_ORDER.map(([status, label]) => {
-        const rows = heroTasks.filter((t) => t.status === status);
-        return { status, label, count: rows.length, rows };
-      }).filter((g) => g.count > 0),
-      feed: [...feedNew, ...FEED_OLD.map((f) => ({ ...f, pcls: PEOPLE[f.who][1], name: PEOPLE[f.who][0], cls: '' }))],
-
-      viewTabs: VIEWS.map(([key, label, icon]) => ({ key, label, icon, sel: key === view, tab: key === view ? '0' : '-1', tabId: 'cv-tab-' + key, pick: () => pickView(key) })),
-      viewTabId: 'cv-tab-' + view,
+      img: { board: shot('board'), boardCrop: shot('board-crop'), props: shot('props'), time: shot('time') },
+      steps: STEPS.map((x, i) => ({ ...x, tid: 'cv-tab-' + x.key, on: String(i === step), tab: i === step ? '0' : '-1', hidden: String(i !== step), cls: i === step ? 'cv-on' : '', crop: shot(x.key + '-crop'), select: () => this.setState({ step: i }) })),
+      stepTid: 'cv-tab-' + STEPS[step].key,
       tabKey: (e) => {
-        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+        if (!d && e.key !== 'Home' && e.key !== 'End') return;
         e.preventDefault();
-        const next = VIEWS[(viewIndex + (e.key === 'ArrowRight' ? 1 : VIEWS.length - 1)) % VIEWS.length][0];
-        pickView(next);
-        setTimeout(() => { try { document.getElementById('cv-tab-' + next).focus(); } catch (err) {} }, 0);
+        const n = e.key === 'Home' ? 0 : e.key === 'End' ? STEPS.length - 1 : (step + d + STEPS.length) % STEPS.length;
+        this.setState({ step: n }, () => { try { document.getElementById('cv-tab-' + STEPS[n].key).focus(); } catch (err) {} });
       },
+      facts: FACTS.map(([icon, t, d]) => ({ icon, t, d })),
+      cards: CARDS.map((c) => ({ ...c, hid: 'cv-card-' + c.key, cls: c.wide === 2 ? 'cv-card-2' : c.wide === 3 ? 'cv-card-3' : '', src: shot(c.key) })),
+      specs: SPECS.map(([icon, t, d]) => ({ icon, t, d })),
+      manifWords: MANIF.map((w) => ({ w })),
       goPrivacy: () => writeNav('privacy'),
       goTerms: () => writeNav('terms'),
       goHelp: () => writeNav('help'),
       goContact: () => writeNav('help', true),
-      isList: view === 'list', isBoard: view === 'board', isCal: view === 'cal', isGantt: view === 'gantt', isLoad: view === 'load', isSheet: view === 'sheet',
-      listGroups: [['progress', 'En cours'], ['review', 'En revue'], ['todo', 'À faire'], ['done', 'Terminé']].map(([status, label]) => {
-        const rows = TASKS.filter((t) => t.status === status).map(taskView);
-        return { status, label, count: rows.length, rows };
-      }),
-      boardCols: [['todo', 'À faire'], ['progress', 'En cours'], ['review', 'En revue'], ['done', 'Terminé']].map(([status, label]) => {
-        const cards = TASKS.filter((t) => t.status === status).map((t) => ({ ...taskView(t), lift: t.id === 'CAD-475' ? 'cv-lift' : '' }));
-        return { status, label, count: cards.length, cards };
-      }),
-      calHead: ['Lun.', 'Mar.', 'Mer.', 'Jeu.', 'Ven.', 'Sam.', 'Dim.'].map((l) => ({ l })),
-      calDays: Array.from({ length: 42 }, (_, i) => {
-        const inNov = i >= 6 && i < 36;
-        const n = inNov ? i - 5 : (i < 6 ? 26 + i : i - 35);
-        const chips = inNov && CAL_CHIPS[n] ? CAL_CHIPS[n].map((id) => ({ t: id + ' ' + byId[id].title, tone: TONE[byId[id].status] })) : [];
-        if (inNov && n === 20) chips.push({ t: 'Démo du sprint 14', tone: 'var(--amethyste)' });
-        return { n, chips, cls: (inNov ? '' : 'cv-off') + (inNov && n === 10 ? ' cv-now' : '') };
-      }),
-      ganttDays: Array.from({ length: 14 }, (_, i) => {
-        const n = i + 2;
-        const wd = ['L', 'M', 'M', 'J', 'V', 'S', 'D'][i % 7];
-        return { n, l: wd, cls: (i % 7 >= 5 ? 'cv-we' : '') + (n === 10 ? ' cv-now' : '') };
-      }),
-      ganttRows: GANTT.map((g) => {
-        if (g.mile) return { id: '', title: g.title, status: 'todo', isMile: true, isBar: false, span: g.span, tone: '' };
-        const t = byId[g.id];
-        return { id: t.id, title: t.title, status: t.status, isMile: false, isBar: true, bar: t.title, span: g.span, tone: TONE[t.status] };
-      }),
-      loadHead: ['Lun. 9', 'Mar. 10', 'Mer. 11', 'Jeu. 12', 'Ven. 13'].map((l) => ({ l })),
-      loadRows: LOAD.map(([i, hours]) => ({
-        i, cls: PEOPLE[i][1], name: PEOPLE[i][0], total: hours.reduce((a, b) => a + b, 0) + ' h',
-        cells: hours.map((h) => ({ h: h + ' h', over: h > 8 ? 'cv-over' : '', pct: Math.min(100, h * 10) + '%' })),
-      })),
-      sheetRows: TASKS.map((t, i) => ({
-        id: t.id, title: t.title, status: t.status, statusLabel: STATUS[t.status][0], prio: t.prio, prioLabel: PRIO[t.prio],
-        est: t.est, due: t.due, who: t.who.map((w) => PEOPLE[w][0].split(' ')[0]).join(', '),
-        selCls: i === 2 ? 'cv-sel' : '', editing: i === 2,
-      })),
-
-      stCats: CATS.map((c, ci) => ({
-        label: c.label, desc: c.desc, hid: 'cv-cat-' + ci,
-        items: c.keys.map((k) => ({ key: k, label: STATUS[k][0], sel: k === st, pick: () => { if (k !== st) this.setState({ st: k, stFrom: st }); } })),
-      })),
-      stCur: st,
-      stFrom: s.stFrom || st,
-      stLabel: STATUS[st][0],
-      stHint: STATUS[st][1],
-      prios: Object.keys(PRIO).map((k) => ({ key: k, label: PRIO[k], sel: k === pr, from: k === pr ? (s.prFrom || k) : k, pick: () => { if (k !== pr) this.setState({ pr: k, prFrom: pr }); } })),
-
-      shortcuts: SHORTCUTS.map(([label, keys]) => ({ label, keys: keys.map((k) => ({ k })) })),
-      palette: PALETTE.map((g) => ({ label: g.label, rows: g.rows.map((r) => ({ ...r, meta: r.meta || '', cls: r.on ? 'cv-on' : '', hasKey: !!r.key, key: r.key || '' })) })),
-      velocity: VELOCITY.map(([sp, v], i) => ({ s: sp, v: v + ' pts', w: Math.round((v / vmax) * 80) + '%', cls: i === VELOCITY.length - 1 ? 'cv-cur-s' : '' })),
-
-      migTabs: Object.keys(MIG).map((k) => ({ key: k, label: MIG[k].label, icon: MIG[k].icon, sel: (s.mig || 'jira') === k, pick: () => this.setState({ mig: k }) })),
-      mig: {
-        ...mig,
-        rows: mig.rows.map((r) => r.person
-          ? { from: r.from, to: PEOPLE[r.person][0], isStatus: false, isPerson: true, i: r.person, cls: PEOPLE[r.person][1], status: 'todo' }
-          : { from: r.from, to: STATUS[r.status][0], isStatus: true, isPerson: false, status: r.status, i: '', cls: '' }),
-      },
 
       nFree: names[0], nTeam: names[1], nEnt: names[2],
-      pricingLede: 'Le plan ' + names[0] + ' ne coûte rien jusqu’à 10 membres, sans limite de durée. Au-delà, le plan ' + names[1] + ' coûte un seul prix par membre, avec toutes les vues et sans module en option.',
+      pricingLede: 'Le plan ' + names[0] + ' couvre jusqu’à 10 membres, sans limite de durée. Au-delà, le plan ' + names[1] + ' coûte un seul prix par membre, avec toutes les vues et sans module en option.',
       isMonthly: !yearly, isYearly: yearly,
       setMonthly: () => this.setState({ billing: 'month' }),
       setYearly: () => this.setState({ billing: 'year' }),
@@ -1549,7 +1154,10 @@ class Component extends DCLogic {
       featFree: FEAT_FREE.map((t) => ({ t })),
       featTeam: FEAT_TEAM.map((t) => ({ t })),
       featEnt: FEAT_ENT.map((t) => ({ t })),
-      cmpRows: CMP.map(([label, us, linear, clickup]) => ({ label, us, linear, clickup })),
+      cmpRows: CMP.map(([label, us, linear, clickup, marks = '---']) => {
+        const mk = (c) => (c === 'y' ? 'phosphorCheckBold cv-mk-y' : c === 'n' ? 'phosphorXBold cv-mk-n' : c === '-' ? 'phosphorMinusBold cv-mk-m' : 'cv-mk-0');
+        return { label, us, linear, clickup, m0: mk(marks[0]), m1: mk(marks[1]), m2: mk(marks[2]) };
+      }),
       a11yCls: a11yCls,
       a11yOpen: !!s.a11yOpen,
       openA11y: () => this.setState({ a11yOpen: true, menuOpen: false }),
@@ -1565,12 +1173,13 @@ class Component extends DCLogic {
       overlayKey: (e) => { if (e.key === 'Escape') this.setState({ a11yOpen: false, cookiesOpen: false }); },
 
       faq: [
-        ['Le plan ' + names[0] + ' est-il vraiment gratuit ?', 'Oui, sans limite de durée et sans carte bancaire, jusqu’à 10 membres et 5 Go de stockage. Toutes les vues et les documents sont inclus.'],
+        ['Le plan ' + names[0] + ' est-il vraiment sans frais ?', 'Oui, sans limite de durée et sans carte bancaire, jusqu’à 10 membres et 5 Go de stockage. Toutes les vues et les documents sont inclus.'],
         ['Comment les membres sont-ils comptés ?', 'Chaque membre actif occupe un siège. Les invités, limités aux listes que vous leur partagez, ne comptent pas. Sur ' + names[1] + ', les sièges s’ajoutent à la demande et sont facturés au prorata.'],
         ['Puis-je importer mes projets existants ?', 'Oui : un export Trello (JSON), Jira (CSV, tous les champs, en-têtes en anglais) ou n’importe quel fichier CSV avec une ligne d’en-tête et une colonne pour le nom des tâches, jusqu’à 5 000 tâches par import. Cadenway fait correspondre les statuts et les personnes qu’il reconnaît, et tout autre statut devient À faire ; commentaires et listes de contrôle suivent depuis Trello, les commentaires depuis Jira.'],
         ['Que se passe-t-il si nous atteignons une limite ?', 'Les propriétaires et les administrateurs reçoivent une alerte à 80 %, et les jauges d’Organisation › Quotas signalent aussi le seuil de 90 %. À 100 %, seule l’action concernée est refusée, comme l’ajout d’une pièce jointe : rien n’est supprimé.'],
+        ['Y a-t-il une app de bureau ?', 'Oui, pour macOS (puce Apple et Intel) et Windows, et en bêta pour Linux. Elle utilise le même compte et les mêmes données que la version web, qui reste disponible dans n’importe quel navigateur récent.'],
         ['Mensuel ou annuel, quelle différence ?', 'L’annuel revient à ' + PRICE.year + ' € par membre et par mois au lieu de ' + PRICE.month + ' €, soit deux mois offerts. Le choix se fait au moment du paiement.'],
-        ['Puis-je arrêter quand je veux ?', 'Oui, sans engagement. Le retour sur ' + names[0] + ', possible quand l’organisation tient dans ses limites, prend effet au renouvellement, et vos tâches restent exportables en CSV.'],
+        ['Puis-je arrêter quand je veux ?', 'Oui, sans engagement. Le retour au plan ' + names[0] + ', possible quand l’organisation tient dans ses limites, prend effet au renouvellement, et vos tâches restent exportables en CSV.'],
       ].map(([q, a], i) => ({ q, a, open: openFaq === i, qid: 'cv-q-' + i, aid: 'cv-a-' + i, toggle: () => this.setState({ faq: openFaq === i ? -1 : i }) })),
 
       newsEmail,

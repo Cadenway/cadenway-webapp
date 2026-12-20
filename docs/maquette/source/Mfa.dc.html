@@ -28,10 +28,26 @@ body{margin:0}
 
   <main class="flex flex-1 justify-center px-4 py-6 sm:items-center sm:py-10">
     <div class="flex w-full max-w-[420px] flex-col gap-5">
+      <sc-if value="{{isLoading}}" hint-placeholder-val="{{ false }}">
+        <div role="status" class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
+          <span class="sr-only">Chargement</span>
+          <div class="flex flex-col gap-3">
+            <div class="h-6 w-1/2 rounded-full bg-secondary"></div>
+            <div class="h-7 w-2/3 rounded-md bg-secondary"></div>
+            <div class="h-4 w-full rounded-md bg-secondary"></div>
+          </div>
+          <div class="h-8 w-full rounded-md bg-secondary"></div>
+          <div class="flex flex-col gap-2">
+            <div class="h-4 w-24 rounded-md bg-secondary"></div>
+            <div class="h-9 w-full rounded-md bg-secondary"></div>
+          </div>
+          <div class="h-9 w-full rounded-md bg-secondary"></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{notLoading}}" hint-placeholder-val="{{ true }}">
       <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
         <div class="flex flex-col gap-3">
-          <div class="flex items-center justify-between gap-3">
-            <div class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"><span class="ng-icon phosphorShieldCheckBold size-5" aria-hidden="true"></span></div>
+          <div class="flex">
             <div class="flex min-w-0 items-center gap-2 rounded-full border border-border py-0.5 pr-2.5 pl-0.5">
               <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] font-semibold leading-none text-secondary-foreground" aria-hidden="true">CM</span>
               <span class="truncate text-xs text-muted-foreground">camille.martin@ateliernord.fr</span>
@@ -43,29 +59,43 @@ body{margin:0}
           </div>
         </div>
 
-        <div role="tablist" aria-label="Méthode de vérification" class="grid h-8 grid-cols-3 items-stretch rounded-lg bg-muted p-0.5 dark:border dark:border-border dark:bg-canvas">
+        <sc-if value="{{hasAlert}}" hint-placeholder-val="{{ false }}">
+          <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+            <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p class="leading-5 text-grenat-text">{{alertText}}</p>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isExpired}}" hint-placeholder-val="{{ false }}">
+          <a href="Main.dc.html" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Se reconnecter</a>
+        </sc-if>
+
+        <sc-if value="{{notExpired}}" hint-placeholder-val="{{ true }}">
+        <div class="flex flex-col">
+        <div role="tablist" aria-label="Méthode de vérification" class="inline-flex h-8 w-full items-center rounded-lg bg-secondary p-0.5 text-muted-foreground dark:border dark:bg-canvas">
           <sc-for list="{{methods}}" as="m" hint-placeholder-count="3">
-            <button type="button" role="tab" id="{{m.tabId}}" aria-selected="{{m.active}}" aria-controls="mfa-panel" tabindex="{{m.tab}}" data-state="{{m.state}}" onClick="{{m.pick}}" onKeyDown="{{m.key}}" class="inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-background/50 hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:text-foreground dark:data-[state=active]:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring whitespace-nowrap">
-              <span class="ng-icon {{m.icon}} size-3.5 shrink-0 {{m.iconTone}}" aria-hidden="true"></span>{{m.label}}
+            <button type="button" role="tab" id="{{m.tabId}}" aria-selected="{{m.active}}" aria-controls="mfa-panel" tabindex="{{m.tab}}" data-state="{{m.state}}" onClick="{{m.pick}}" onKeyDown="{{m.key}}" class="inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2.5 text-sm font-medium whitespace-nowrap transition-colors hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:text-foreground dark:data-[state=active]:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+              <span class="ng-icon {{m.icon}} size-4 shrink-0 {{m.iconTone}}" aria-hidden="true"></span>{{m.label}}
             </button>
           </sc-for>
         </div>
 
-        <div id="mfa-panel" role="tabpanel" aria-labelledby="{{activeTabId}}">
-        <sc-if value="{{isApp}}" hint-placeholder-val="{{ true }}">
-          <div class="flex flex-col gap-4">
+        <div id="mfa-panel" role="tabpanel" aria-labelledby="{{activeTabId}}">        <sc-if value="{{isApp}}" hint-placeholder-val="{{ true }}">
+          <div class="flex flex-col gap-4 pt-4">
             <div class="flex flex-col gap-2">
               <label for="otp-0" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Code de l'application</label>
-              <div class="flex w-full items-center gap-2" data-otp="app" onPaste="{{paste}}">
+              <div class="flex w-full items-center" data-otp="app" onPaste="{{paste}}">
                 <div class="flex min-w-0 flex-1 items-center">
                   <sc-for list="{{slotsA}}" as="slot" hint-placeholder-count="3">
-                    <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" onInput="{{slot.input}}" onKeyDown="{{slot.key}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                    <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" onInput="{{slot.input}}" onKeyDown="{{slot.key}}" class="h-8 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-sm font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
                   </sc-for>
                 </div>
-                <span role="separator" class="flex items-center text-muted-foreground"><span class="ng-icon phosphorMinusBold size-4" aria-hidden="true"></span></span>
+                <span role="separator" class="mx-2 flex shrink-0 items-center text-muted-foreground"><span class="ng-icon phosphorMinusBold size-4" aria-hidden="true"></span></span>
                 <div class="flex min-w-0 flex-1 items-center">
                   <sc-for list="{{slotsB}}" as="slot" hint-placeholder-count="3">
-                    <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" onInput="{{slot.input}}" onKeyDown="{{slot.key}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                    <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" onInput="{{slot.input}}" onKeyDown="{{slot.key}}" class="h-8 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-sm font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
                   </sc-for>
                 </div>
               </div>
@@ -82,7 +112,7 @@ body{margin:0}
         </sc-if>
 
         <sc-if value="{{isKey}}" hint-placeholder-val="{{ false }}">
-          <div class="flex flex-col gap-4">
+          <div class="flex flex-col gap-4 pt-4">
             <div class="flex flex-col items-center gap-3 rounded-lg bg-muted px-4 py-6 text-center">
               <sc-if value="{{keyIdle}}" hint-placeholder-val="{{ true }}">
                 <span class="ng-icon phosphorFingerprintBold size-8 text-muted-foreground" aria-hidden="true"></span>
@@ -93,7 +123,7 @@ body{margin:0}
                 <p class="text-sm font-medium" aria-live="polite">Touchez votre clé ou validez avec la biométrie…</p>
               </sc-if>
               <sc-if value="{{keyOk}}" hint-placeholder-val="{{ false }}">
-                <span class="ng-icon phosphorCheckCircleFill size-8 text-jade" aria-hidden="true"></span>
+                <span class="ng-icon phosphorCheckCircleBold size-8 text-jade" aria-hidden="true"></span>
                 <p class="text-sm font-medium" aria-live="polite">Clé reconnue : YubiKey 5C NFC</p>
               </sc-if>
             </div>
@@ -107,7 +137,7 @@ body{margin:0}
         </sc-if>
 
         <sc-if value="{{isBackup}}" hint-placeholder-val="{{ false }}">
-          <div class="flex flex-col gap-4">
+          <div class="flex flex-col gap-4 pt-4">
             <div class="flex flex-col gap-2">
               <label for="mfa-backup" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Code de secours</label>
               <input id="mfa-backup" type="text" autocomplete="one-time-code" maxlength="9" placeholder="XXXX-XXXX" onInput="{{onBackup}}" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 font-mono text-sm tracking-[0.2em] uppercase outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20">
@@ -118,6 +148,8 @@ body{margin:0}
         </sc-if>
 
         </div>
+        </div>
+        </sc-if>
 
         <div class="flex flex-col gap-1 border-t border-border pt-4 text-xs text-muted-foreground">
           <p>Plus accès à aucune méthode ? Demandez une réinitialisation à l'administrateur de votre organisation.</p>
@@ -127,21 +159,28 @@ body{margin:0}
           </div>
         </div>
       </div>
+      </sc-if>
     </div>
   </main>
 
   <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 py-4 text-xs text-muted-foreground">
-    <span>Espace de travail Atelier Nord</span>
-    <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
+   <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
     <a href="Legal.dc.html" onClick="{{goTerms}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Conditions d'utilisation</a>
     <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Aide</a>
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"methode":{"editor":"enum","options":["application","clé de sécurité","code de secours"],"default":"application"},"$preview":{"width":1280,"height":820}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"methode":{"editor":"enum","options":["application","clé de sécurité","code de secours"],"default":"application"},"etat":{"editor":"enum","options":["normal","chargement","code incorrect","clé non reconnue","trop de tentatives","indisponible","vérification expirée"],"default":"normal"},"$preview":{"width":1280,"height":820}}'>
 // Lien profond entre écrans (protocole commun « cadenway-nav ») ; from = écran d'origine, pour le bouton Retour.
 const writeNav = (to, section) => {
   try { window.localStorage.setItem('cadenway-nav', JSON.stringify({ to, section, at: Date.now(), from: 'Mfa' })); } catch (e) {}
+};
+const ALERTS = {
+  'code incorrect': 'Code incorrect. Vérifiez le code de votre application.',
+  'clé non reconnue': 'Clé non reconnue.',
+  'trop de tentatives': 'Trop de tentatives. Réessayez plus tard.',
+  'indisponible': 'Connexion indisponible. Réessayez dans un instant.',
+  'vérification expirée': 'La vérification a expiré. Connectez-vous à nouveau.',
 };
 class Component extends DCLogic {
   componentDidMount() {
@@ -161,6 +200,7 @@ class Component extends DCLogic {
   componentDidUpdate(prev) {
     if (prev.theme !== this.props.theme) this.setState({ theme: null });
     if (prev.methode !== this.props.methode) this.setState({ method: null });
+    if (prev.etat !== this.props.etat) this.setState({ method: null, dismissed: false });
   }
   countFilled(root) {
     const inputs = root ? Array.from(root.querySelectorAll('input')) : [];
@@ -186,7 +226,8 @@ class Component extends DCLogic {
     const fixed = pref === 'sombre' ? 'dark' : pref === 'clair' ? 'light' : null;
     const theme = s.theme || fixed || s.stored || 'light';
     const map = { 'application': 'app', 'clé de sécurité': 'key', 'code de secours': 'backup' };
-    const method = s.method || map[this.props.methode ?? 'application'] || 'app';
+    const etat = this.props.etat ?? 'normal';
+    const method = s.method || map[this.props.methode ?? 'application'] || (etat === 'clé non reconnue' ? 'key' : 'app');
     const filled = s.filled || 0;
     const key = s.key || 'idle';
     const descriptions = {
@@ -229,6 +270,12 @@ class Component extends DCLogic {
       goTerms: () => writeNav('Legal', 'terms'),
       goHelp: () => writeNav('Legal', 'help'),
       description: descriptions[method],
+      isLoading: etat === 'chargement',
+      notLoading: etat !== 'chargement',
+      isExpired: etat === 'vérification expirée',
+      notExpired: etat !== 'vérification expirée',
+      hasAlert: !!ALERTS[etat] && !s.dismissed,
+      alertText: ALERTS[etat] || '',
       methods: defs.map((d, i) => ({
         label: d.label,
         tabId: 'mfa-tab-' + d.id,
@@ -237,7 +284,7 @@ class Component extends DCLogic {
         tab: d.id === method ? 0 : -1,
         icon: d.id === method ? d.fill : d.bold,
         iconTone: d.id === method ? 'text-primary' : '',
-        pick: () => this.setState({ method: d.id }),
+        pick: () => this.setState({ method: d.id, dismissed: true }),
         key: (e) => {
           const last = defs.length - 1;
           const to = e.key === 'ArrowRight' ? (i === last ? 0 : i + 1)

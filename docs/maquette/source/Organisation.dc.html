@@ -236,16 +236,22 @@ body{margin:0}
               <span class="ng-icon phosphorMagnifyingGlassBold size-4 pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true"></span>
               <input type="search" aria-label="Rechercher un membre" placeholder="Rechercher un membre" value="{{memberQuery}}" onChange="{{onMemberQuery}}" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent py-1 pr-2.5 pl-8 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20">
             </div>
-            <div role="tablist" aria-label="Filtrer par rôle" class="flex h-8 items-stretch rounded-lg bg-muted p-0.5 dark:border dark:border-border dark:bg-canvas">
-              <sc-for list="{{roleTabs}}" as="rt" hint-placeholder-count="4">
-                <button type="button" role="tab" aria-selected="{{rt.active}}" data-state="{{rt.state}}" onClick="{{rt.pick}}" class="inline-flex items-center gap-1.5 rounded-md border border-transparent px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-background/50 hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:text-foreground dark:data-[state=active]:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring whitespace-nowrap">{{rt.label}}<span class="text-xs text-muted-foreground tabular-nums whitespace-nowrap">{{rt.count}}</span></button>
-              </sc-for>
-            </div>
-            <div role="tablist" aria-label="Filtrer par présence" class="flex h-8 items-stretch rounded-lg bg-muted p-0.5 dark:border dark:border-border dark:bg-canvas">
-              <sc-for list="{{presenceTabs}}" as="pt" hint-placeholder-count="3">
-                <button type="button" role="tab" aria-selected="{{pt.active}}" data-state="{{pt.state}}" onClick="{{pt.pick}}" class="inline-flex items-center gap-1.5 rounded-md border border-transparent px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-background/50 hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:text-foreground dark:data-[state=active]:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring whitespace-nowrap"><sc-if value="{{pt.hasDot}}" hint-placeholder-val="{{ false }}"><span class="size-2 shrink-0 rounded-full {{pt.dot}}" aria-hidden="true"></span></sc-if>{{pt.label}}<span class="text-xs text-muted-foreground tabular-nums whitespace-nowrap">{{pt.count}}</span></button>
-              </sc-for>
-            </div>
+            <sc-for list="{{memberFilters}}" as="mf" hint-placeholder-count="2">
+              <div role="group" aria-label="{{mf.groupLabel}}" class="relative flex items-stretch {{mf.selZ}}">
+                <sc-if value="{{mf.open}}" hint-placeholder-val="{{ false }}"><button type="button" tabindex="-1" aria-hidden="true" onClick="{{mf.close}}" class="fixed inset-0 z-40 cursor-default"></button></sc-if>
+                <button type="button" aria-haspopup="menu" aria-expanded="{{mf.open}}" onClick="{{mf.toggle}}" class="relative z-40 inline-flex h-7 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap border border-input bg-background px-2.5 text-sm font-medium transition-all hover:bg-accent aria-expanded:bg-selected focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background {{mf.triggerShape}}"><span class="ng-icon {{mf.icon}} size-4 shrink-0" aria-hidden="true"></span>{{mf.triggerLabel}}<span class="ng-icon phosphorCaretDownBold size-4 shrink-0 text-muted-foreground" aria-hidden="true"></span></button>
+                <sc-if value="{{mf.active}}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{mf.clear}}" aria-label="{{mf.clearLabel}}" class="relative z-40 inline-flex size-7 items-center justify-center overflow-hidden rounded-r-md border border-l-0 border-input bg-background transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorXBold size-4 shrink-0" aria-hidden="true"></span></button></sc-if>
+                <sc-if value="{{mf.open}}" hint-placeholder-val="{{ false }}">
+                  <div class="absolute top-full left-0 z-50 mt-1 min-w-52 menu-shadow">
+                    <div role="menu" aria-label="{{mf.groupLabel}}" class="max-h-72 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] menu-from-tl animate-menu-in motion-reduce:animate-none">
+                      <sc-for list="{{mf.options}}" as="mo" hint-placeholder-count="4">
+                        <button type="button" role="menuitemradio" aria-checked="{{mo.on}}" aria-label="{{mo.spoken}}" onClick="{{mo.pick}}" class="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none hover:bg-accent focus-visible:bg-selected animate-menu-item {{mo.stagger}}"><sc-if value="{{mo.hasDot}}" hint-placeholder-val="{{ false }}"><span class="size-2 shrink-0 rounded-full {{mo.dot}}" aria-hidden="true"></span></sc-if>{{mo.label}}<span class="text-muted-foreground tabular-nums" aria-hidden="true">{{mo.count}}</span><sc-if value="{{mo.on}}" hint-placeholder-val="{{ false }}"><span class="ng-icon phosphorCheckBold ml-auto size-4 shrink-0" aria-hidden="true"></span></sc-if></button>
+                      </sc-for>
+                    </div>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
             <p class="ml-auto flex items-center gap-1.5 text-sm text-muted-foreground tabular-nums whitespace-nowrap" aria-live="polite"><span class="size-2 shrink-0 rounded-full bg-jade" aria-hidden="true"></span>{{onlineSummary}}</p>
           </div>
           <div class="relative w-full overflow-x-auto rounded-lg border border-border">
@@ -257,7 +263,7 @@ body{margin:0}
                 <div role="row" class="group/row grid h-11 grid-cols-[minmax(14rem,1fr)_10rem_9rem_8rem_3rem] items-center border-b border-border px-3 transition-colors last:border-b-0 hover:bg-accent">
                   <span role="cell" class="flex min-w-0 items-center gap-2.5">
                     <span class="relative inline-flex size-8 shrink-0"><span class="flex size-full items-center justify-center rounded-full bg-secondary text-xs leading-none font-semibold text-secondary-foreground" aria-hidden="true">{{mb.initials}}</span><span role="img" title="{{mb.presLabel}}" aria-label="{{mb.presAria}}" class="absolute -right-0.5 -bottom-0.5 flex size-3 items-center justify-center rounded-full ring-2 ring-background {{mb.presDot}}"><sc-if value="{{mb.presBar}}" hint-placeholder-val="{{ false }}"><span class="h-[2px] w-1.5 rounded-full bg-background" aria-hidden="true"></span></sc-if></span></span>
-                    <span class="flex min-w-0 flex-col"><span class="flex items-center gap-1.5 truncate font-medium leading-5">{{mb.name}}<sc-if value="{{mb.me}}" hint-placeholder-val="{{ false }}"><span class="text-xs font-normal text-muted-foreground">(vous)</span></sc-if></span><span class="truncate text-xs text-muted-foreground">{{mb.email}}</span></span>
+                    <span class="flex min-w-0 flex-col"><span class="flex min-w-0 items-center gap-1.5 leading-5"><span class="truncate font-medium">{{mb.name}}</span><sc-if value="{{mb.me}}" hint-placeholder-val="{{ false }}"><span class="shrink-0 text-xs text-muted-foreground">(vous)</span></sc-if><sc-if value="{{mb.hasMsg}}" hint-placeholder-val="{{ false }}"><span class="flex min-w-0 max-w-60 items-center gap-1 text-xs text-muted-foreground"><span class="ng-icon {{mb.msgIcon}} size-3 shrink-0" aria-hidden="true"></span><span class="sr-only">Message de statut :</span> <span class="truncate">{{mb.msg}}</span></span></sc-if></span><span class="truncate text-xs text-muted-foreground">{{mb.email}}</span></span>
                   </span>
                   <span role="cell">
                     <sc-if value="{{mb.owner}}" hint-placeholder-val="{{ false }}"><span class="inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-md border border-border px-2 py-0.5 text-xs font-medium whitespace-nowrap"><span class="ng-icon phosphorCrownSimpleBold size-3" aria-hidden="true"></span>Propriétaire</span></sc-if>
@@ -299,7 +305,7 @@ body{margin:0}
 
           <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4" aria-labelledby="m-link">
             <div class="flex items-start justify-between gap-4">
-              <div class="grid gap-0.5"><h2 id="m-link" class="text-sm leading-5 font-medium">Lien d'invitation</h2><p class="text-xs text-muted-foreground">Réservé aux adresses @ateliernord.fr, rôle Membre, valable 7 jours.</p></div>
+              <div class="grid gap-0.5"><h2 id="m-link" class="text-sm leading-5 font-medium">Lien d'invitation</h2><p class="text-xs text-muted-foreground">{{inviteLinkHint}}</p></div>
               <button type="button" role="switch" aria-checked="{{inviteLink}}" aria-labelledby="m-link" data-state="{{inviteLinkState}}" onClick="{{toggleInviteLink}}" class="inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-foreground data-[state=unchecked]:bg-line-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="block size-4 rounded-full bg-background transition-transform duration-200 ease-snap {{inviteLinkKnob}} dark:data-[state=unchecked]:bg-foreground" data-state="{{inviteLinkState}}"></span></button>
             </div>
             <sc-if value="{{inviteLink}}" hint-placeholder-val="{{ true }}">
@@ -310,6 +316,18 @@ body{margin:0}
                   <button type="button" onClick="{{copyInviteLink}}" class="relative isolate inline-flex h-6 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md px-1.5 text-xs font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorCopyBold size-3.5 shrink-0" aria-hidden="true"></span>Copier</button>
                   <button type="button" onClick="{{regenLink}}" class="relative isolate inline-flex h-6 items-center justify-center overflow-hidden whitespace-nowrap rounded-md px-2 text-xs font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Régénérer</button>
                 </span>
+              </div>
+            </sc-if>
+            <sc-if value="{{inviteLinkOff}}" hint-placeholder-val="{{ false }}">
+              <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+                <div class="flex items-center gap-2">
+                  <span id="m-link-validity" class="text-sm">Valable</span>
+                  <div class="relative w-32 {{linkSel.selZ}}"><sc-if value="{{linkSel.selOpen}}" hint-placeholder-val="{{ false }}"><button type="button" tabindex="-1" aria-hidden="true" onClick="{{linkSel.selClose}}" class="fixed inset-0 z-40 cursor-default"></button></sc-if><button type="button" id="m-link-valid" role="combobox" aria-haspopup="listbox" aria-expanded="{{linkSel.selOpen}}" aria-controls="m-link-valid-list" aria-labelledby="m-link-validity m-link-valid" onClick="{{linkSel.selToggle}}" onKeyDown="{{linkSel.selTriggerKey}}" class="relative z-40 flex h-7 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-2 text-left text-sm transition-colors hover:bg-accent aria-expanded:bg-selected focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none"><span class="flex min-w-0 items-center gap-2 truncate" data-swap>{{linkSel.valueLabel}}</span><span class="ng-icon phosphorCaretDownBold size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-snap {{linkSel.caretCls}}" aria-hidden="true"></span></button><sc-if value="{{linkSel.selOpen}}" hint-placeholder-val="{{ false }}"><div class="absolute left-0 z-50 min-w-full menu-shadow {{linkSel.panelPos}}"><div role="listbox" id="m-link-valid-list" aria-labelledby="m-link-validity" onKeyDown="{{selListKey}}" data-select-list class="max-h-72 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] {{linkSel.panelFrom}} animate-menu-in motion-reduce:animate-none"><sc-for list="{{linkSel.options}}" as="lv" hint-placeholder-count="3"><button type="button" role="option" aria-selected="{{lv.on}}" onClick="{{lv.pick}}" class="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none hover:bg-accent focus-visible:bg-selected animate-menu-item {{lv.stagger}}">{{lv.label}}<sc-if value="{{lv.on}}" hint-placeholder-val="{{ false }}"><span class="ng-icon phosphorCheckBold ml-auto size-4 shrink-0" aria-hidden="true"></span></sc-if></button></sc-for></div></div></sc-if></div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="m-link-restrict" role="checkbox" aria-checked="{{linkRestricted}}" data-state="{{linkRestrictState}}" onClick="{{toggleLinkRestrict}}" class="grid size-4 shrink-0 place-content-center rounded-[4px] border border-line-control text-background transition-all data-[state=checked]:border-transparent data-[state=checked]:bg-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><sc-if value="{{linkRestricted}}" hint-placeholder-val="{{ true }}"><span class="ng-icon phosphorCheckBold size-3" aria-hidden="true"></span></sc-if></button>
+                  <label for="m-link-restrict" class="text-sm select-none">Seulement les adresses @ateliernord.fr</label>
+                </div>
               </div>
             </sc-if>
           </section>
@@ -326,27 +344,35 @@ body{margin:0}
               <div class="col-start-2 row-span-2 flex items-center gap-2 self-start">
                 <button type="button" onClick="{{openSeats}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Gérer les sièges</button>
               </div>
-              <p class="text-sm text-muted-foreground">5 € par membre et par mois, soit 60 € par membre et par an · renouvellement le 1er mars 2027</p>
+              <p class="text-sm text-muted-foreground">5 € par siège et par mois, facturé chaque année · renouvellement le 1 mars 2027</p>
             </div>
             <div class="grid grid-cols-1 divide-y divide-border border-y border-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               <div class="grid content-start gap-1 p-4"><span class="text-xs text-muted-foreground">Sièges</span><span class="text-2xl font-semibold tracking-tight tabular-nums whitespace-nowrap">{{seatsUsed}} / {{seats}}</span><span class="text-xs text-muted-foreground">{{seatsFree}} disponibles</span></div>
               <div class="grid content-start gap-1 p-4"><span class="text-xs text-muted-foreground">Prochaine facture</span><span class="text-2xl font-semibold tracking-tight tabular-nums whitespace-nowrap">[MONTANT]</span><span class="text-xs text-muted-foreground">1er décembre 2026 · sièges ajoutés en cours d'année</span></div>
               <div class="grid content-start gap-1 p-4"><span class="text-xs text-muted-foreground">Moyen de paiement</span><span class="flex items-center gap-2 text-base font-semibold"><span class="ng-icon phosphorCreditCardBold size-4 shrink-0 text-muted-foreground" aria-hidden="true"></span>Visa •••• 4242</span><button type="button" onClick="{{openPayment}}" aria-label="Modifier le moyen de paiement" class="w-fit rounded-sm text-xs font-medium text-primary underline-offset-4 transition-all hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Modifier</button></div>
             </div>
-            <div class="flex flex-wrap gap-x-8 gap-y-2 px-4 text-sm">
+            <div class="flex flex-wrap items-end gap-x-8 gap-y-2 px-4 text-sm">
               <p class="flex flex-col"><span class="text-xs text-muted-foreground">Envoi des factures</span>compta@ateliernord.fr</p>
               <p class="flex flex-col"><span class="text-xs text-muted-foreground">Adresse de facturation</span>Atelier Nord, [ADRESSE], Lille</p>
               <p class="flex flex-col"><span class="text-xs text-muted-foreground">N° de TVA</span><span class="font-mono text-xs leading-5">FR [NUMÉRO]</span></p>
+              <button type="button" onClick="{{openPayment}}" class="ml-auto inline-flex h-6 items-center justify-center rounded-md text-xs font-medium whitespace-nowrap text-primary underline-offset-4 transition-all hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Modifier les informations de facturation</button>
             </div>
           </section>
 
           <section class="flex flex-col gap-3" aria-labelledby="b-plans">
-            <h2 id="b-plans" class="text-base font-semibold">Changer de plan</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="b-plans" class="text-base font-semibold">Changer de plan</h2>
+              <div role="group" aria-label="Périodicité de facturation" class="flex w-fit items-center">
+                <sc-for list="{{intervals}}" as="itv" hint-placeholder-count="2">
+                  <button type="button" aria-pressed="{{itv.on}}" data-state="{{itv.state}}" onClick="{{itv.pick}}" class="inline-flex h-6 items-center justify-center border border-input px-2 text-xs font-medium text-muted-foreground transition-colors not-first:border-l-0 first:rounded-l-md last:rounded-r-md hover:bg-accent data-[state=on]:bg-selected data-[state=on]:text-foreground focus-visible:relative focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap">{{itv.label}}</button>
+                </sc-for>
+              </div>
+            </div>
             <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
               <sc-for list="{{plans}}" as="pl" hint-placeholder-count="3">
                 <div class="flex flex-col gap-3 rounded-xl border p-4 {{pl.cls}}">
                   <div class="flex items-center justify-between gap-2"><h3 class="text-base font-semibold whitespace-nowrap">{{pl.name}}</h3><sc-if value="{{pl.current}}" hint-placeholder-val="{{ false }}"><span class="inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-md border border-primary/40 bg-background px-2 py-0.5 text-xs font-medium whitespace-nowrap text-primary"><span class="ng-icon phosphorCheckBold size-3" aria-hidden="true"></span>Plan actuel</span></sc-if></div>
-                  <p class="text-sm"><span class="text-2xl font-semibold tracking-tight">{{pl.price}}</span> <span class="text-muted-foreground">{{pl.unit}}</span></p>
+                  <p class="text-sm"><sc-if value="{{pl.hasPrice}}" hint-placeholder-val="{{ true }}"><span class="text-2xl font-semibold tracking-tight">{{pl.price}}</span> </sc-if><span class="text-muted-foreground">{{pl.unit}}</span></p>
                   <ul class="flex flex-col gap-1.5 text-sm">
                     <sc-for list="{{pl.features}}" as="ft" hint-placeholder-count="5"><li class="flex items-start gap-2"><span class="ng-icon phosphorCheckBold mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true"></span>{{ft.t}}</li></sc-for>
                   </ul>
@@ -395,8 +421,15 @@ body{margin:0}
             </sc-for>
           </div>
           <section class="flex flex-col gap-5 rounded-xl border border-border bg-card p-4" aria-labelledby="q-limits">
-            <div class="flex flex-wrap items-center justify-between gap-2"><h2 id="q-limits" class="text-base leading-5 font-semibold">Limites du plan Pro</h2><span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="h-3.5 w-0.5 bg-foreground" aria-hidden="true"></span>seuil d'alerte à 80 %</span></div>
+            <div class="flex flex-wrap items-center justify-between gap-2"><h2 id="q-limits" class="text-base leading-5 font-semibold">Limites du plan Équipe</h2><span class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="h-3.5 w-0.5 bg-foreground" aria-hidden="true"></span>seuil d'alerte à 80 %</span></div>
             <sc-for list="{{meters}}" as="mt" hint-placeholder-count="6">
+              <sc-if value="{{mt.unbounded}}" hint-placeholder-val="{{ false }}">
+                <div>
+                  <div class="flex items-center justify-between gap-3"><span class="text-sm font-medium">{{mt.label}}</span><span class="shrink-0 text-sm text-muted-foreground tabular-nums">{{mt.value}}</span></div>
+                  <sc-if value="{{mt.hasNote}}" hint-placeholder-val="{{ true }}"><p class="mt-1.5 text-xs text-muted-foreground">{{mt.note}}</p></sc-if>
+                </div>
+              </sc-if>
+              <sc-if value="{{mt.bounded}}" hint-placeholder-val="{{ true }}">
               <div class="flex flex-col gap-1.5">
                 <div class="flex items-center justify-between gap-3"><span class="flex items-center gap-1.5 text-sm font-medium" id="{{mt.id}}">{{mt.label}}<sc-if value="{{mt.hasIcon}}" hint-placeholder-val="{{ false }}"><span class="ng-icon {{mt.icon}} size-3.5 shrink-0 {{mt.iconTone}}" aria-hidden="true"></span></sc-if></span><span class="text-sm text-muted-foreground tabular-nums whitespace-nowrap">{{mt.value}}</span></div>
                 <div class="relative" role="meter" aria-labelledby="{{mt.id}}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{mt.pctNum}}" aria-valuetext="{{mt.value}}">
@@ -405,7 +438,12 @@ body{margin:0}
                 </div>
                 <sc-if value="{{mt.hasNote}}" hint-placeholder-val="{{ true }}"><p class="text-xs {{mt.noteTone}}">{{mt.note}}</p></sc-if>
               </div>
+              </sc-if>
             </sc-for>
+          </section>
+          <section class="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-4" aria-labelledby="q-files-note">
+            <p id="q-files-note" class="min-w-0 flex-[1_1_16rem] text-sm text-muted-foreground">Les plus grosses pièces jointes de l’organisation, de la plus lourde à la plus légère.</p>
+            <button type="button" onClick="{{openFiles}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Voir les fichiers</button>
           </section>
           <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4" aria-labelledby="q-storage">
             <div class="flex flex-wrap items-center justify-between gap-2"><h2 id="q-storage" class="text-base leading-5 font-semibold">Répartition du stockage</h2><span class="text-sm text-muted-foreground tabular-nums whitespace-nowrap">{{storageLabel}}</span></div>
@@ -419,7 +457,6 @@ body{margin:0}
             </ul>
             <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
               <p class="min-w-0 flex-1 text-sm text-muted-foreground tabular-nums">{{bigFilesNote}}</p>
-              <button type="button" onClick="{{openFiles}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Voir les fichiers</button>
               <button type="button" onClick="{{goBilling}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Augmenter le quota</button>
             </div>
           </section>
@@ -466,12 +503,19 @@ body{margin:0}
             <sc-for list="{{policySwitches}}" as="ps" hint-placeholder-count="3">
               <div class="flex items-start justify-between gap-4 border-t border-border pt-4 first-of-type:border-t-0 first-of-type:pt-0">
                 <div class="grid gap-0.5"><span id="{{ps.id}}" class="text-sm leading-5 font-medium">{{ps.label}}</span><span class="text-xs text-muted-foreground">{{ps.hint}}</span></div>
-                <button type="button" role="switch" aria-checked="{{ps.on}}" aria-labelledby="{{ps.id}}" data-state="{{ps.state}}" onClick="{{ps.toggle}}" class="inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-foreground data-[state=unchecked]:bg-line-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="block size-4 rounded-full bg-background transition-transform duration-200 ease-snap {{ps.knob}} dark:data-[state=unchecked]:bg-foreground" data-state="{{ps.state}}"></span></button>
+                <button type="button" role="switch" aria-checked="{{ps.on}}" aria-labelledby="{{ps.id}}" data-state="{{ps.state}}" disabled="{{ps.disabled}}" onClick="{{ps.toggle}}" class="inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-foreground data-[state=unchecked]:bg-line-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="block size-4 rounded-full bg-background transition-transform duration-200 ease-snap {{ps.knob}} dark:data-[state=unchecked]:bg-foreground" data-state="{{ps.state}}"></span></button>
               </div>
             </sc-for>
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
               <div class="grid gap-0.5"><span id="s-session-label" class="text-sm leading-5 font-medium">Expiration des sessions inactives</span><span class="text-xs text-muted-foreground">Au-delà, la page « Session expirée » s'affiche.</span></div>
               <div class="relative w-40 {{sessionSel.selZ}}"><sc-if value="{{sessionSel.selOpen}}" hint-placeholder-val="{{ false }}"><button type="button" tabindex="-1" aria-hidden="true" onClick="{{sessionSel.selClose}}" class="fixed inset-0 z-40 cursor-default"></button></sc-if><button type="button" id="s-session" role="combobox" aria-haspopup="listbox" aria-expanded="{{sessionSel.selOpen}}" aria-controls="s-session-list" aria-labelledby="s-session-label s-session" onClick="{{sessionSel.selToggle}}" onKeyDown="{{sessionSel.selTriggerKey}}" class="relative z-40 flex w-full items-center justify-between gap-2 border border-input bg-transparent text-left text-sm transition-colors hover:bg-accent aria-expanded:bg-selected aria-invalid:border-destructive/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50 h-8 rounded-lg px-2.5"><span class="flex min-w-0 items-center gap-2 truncate {{sessionSel.valueTone}}" data-swap>{{sessionSel.valueLabel}}</span><span class="ng-icon phosphorCaretDownBold size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-snap {{sessionSel.caretCls}}" aria-hidden="true"></span></button><sc-if value="{{sessionSel.selOpen}}" hint-placeholder-val="{{ false }}"><div class="absolute left-0 z-50 min-w-full menu-shadow {{sessionSel.panelPos}}"><div role="listbox" id="s-session-list" aria-labelledby="s-session-label" onKeyDown="{{selListKey}}" data-select-list class="max-h-72 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] {{sessionSel.panelFrom}} animate-menu-in motion-reduce:animate-none"><sc-for list="{{sessionSel.options}}" as="os" hint-placeholder-count="4"><button type="button" role="option" aria-selected="{{os.on}}" onClick="{{os.pick}}" class="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none hover:bg-accent focus-visible:bg-selected animate-menu-item {{os.stagger}}">{{os.label}}<sc-if value="{{os.on}}" hint-placeholder-val="{{ false }}"><span class="ng-icon phosphorCheckBold ml-auto size-4 shrink-0" aria-hidden="true"></span></sc-if></button></sc-for></div></div></sc-if></div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+              <sc-if value="{{policyDirty}}" hint-placeholder-val="{{ false }}"><p class="flex items-center gap-1.5 text-xs text-muted-foreground"><span class="size-1.5 rounded-full bg-foreground" aria-hidden="true"></span>Modifications non enregistrées</p></sc-if>
+              <div class="ml-auto flex items-center gap-2">
+                <button type="button" onClick="{{cancelPolicy}}" disabled="{{policyClean}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Annuler</button>
+                <button type="button" onClick="{{savePolicy}}" disabled="{{policyClean}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-3 text-sm font-medium text-background transition-all hover:bg-foreground/90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Enregistrer</button>
+              </div>
             </div>
           </section>
           <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4" aria-labelledby="s-methods">
@@ -631,10 +675,18 @@ body{margin:0}
           <header class="flex flex-wrap items-start gap-4">
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <h1 class="text-2xl font-semibold tracking-tight">Journal d'audit</h1>
-              <p class="text-sm text-muted-foreground">Actions sensibles des 90 derniers jours : connexions, rôles, jetons, facturation et réglages.</p>
+              <p class="text-sm text-muted-foreground">Actions sensibles des 90 derniers jours : membres, invitations, facturation et réglages.</p>
             </div>
             <button type="button" onClick="{{exportAudit}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorDownloadSimpleBold size-4 shrink-0" aria-hidden="true"></span>Exporter (CSV)</button>
           </header>
+          <div role="group" aria-label="Filtres" class="flex flex-wrap items-center gap-2">
+            <sc-for list="{{auditFilters}}" as="af" hint-placeholder-count="2">
+              <div class="relative {{af.width}} {{af.sel.selZ}}"><sc-if value="{{af.sel.selOpen}}" hint-placeholder-val="{{ false }}"><button type="button" tabindex="-1" aria-hidden="true" onClick="{{af.sel.selClose}}" class="fixed inset-0 z-40 cursor-default"></button></sc-if><button type="button" id="{{af.sel.id}}" role="combobox" aria-haspopup="listbox" aria-expanded="{{af.sel.selOpen}}" aria-controls="{{af.sel.listId}}" aria-label="{{af.label}}" onClick="{{af.sel.selToggle}}" onKeyDown="{{af.sel.selTriggerKey}}" class="relative z-40 flex h-7 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-2 text-left text-sm transition-colors hover:bg-accent aria-expanded:bg-selected focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none"><span class="flex min-w-0 items-center gap-2 truncate" data-swap>{{af.sel.valueLabel}}</span><span class="ng-icon phosphorCaretDownBold size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-snap {{af.sel.caretCls}}" aria-hidden="true"></span></button><sc-if value="{{af.sel.selOpen}}" hint-placeholder-val="{{ false }}"><div class="absolute left-0 z-50 min-w-full menu-shadow {{af.sel.panelPos}}"><div role="listbox" id="{{af.sel.listId}}" aria-label="{{af.label}}" onKeyDown="{{selListKey}}" data-select-list class="max-h-72 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] {{af.sel.panelFrom}} animate-menu-in motion-reduce:animate-none"><sc-for list="{{af.sel.options}}" as="ao" hint-placeholder-count="4"><button type="button" role="option" aria-selected="{{ao.on}}" onClick="{{ao.pick}}" class="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none hover:bg-accent focus-visible:bg-selected animate-menu-item {{ao.stagger}}">{{ao.label}}<sc-if value="{{ao.on}}" hint-placeholder-val="{{ false }}"><span class="ng-icon phosphorCheckBold ml-auto size-4 shrink-0" aria-hidden="true"></span></sc-if></button></sc-for></div></div></sc-if></div>
+            </sc-for>
+            <sc-if value="{{hasAuditActor}}" hint-placeholder-val="{{ false }}">
+              <span class="inline-flex h-7 items-center gap-1 rounded-lg border border-border bg-muted ps-2.5 pe-0.5 text-xs font-medium">{{auditActorChip}}<button type="button" onClick="{{clearAuditActor}}" aria-label="{{auditActorClear}}" class="relative isolate inline-flex size-6 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorXBold size-3.5 shrink-0" aria-hidden="true"></span></button></span>
+            </sc-if>
+          </div>
           <div class="relative w-full overflow-x-auto rounded-lg border border-border">
             <div role="table" aria-label="Journal d'audit" class="cw-cards min-w-[760px]">
               <div role="row" class="grid h-9 grid-cols-[8.5rem_10rem_minmax(14rem,1fr)_8rem] items-center border-b border-border px-3 text-xs font-medium text-muted-foreground">
@@ -643,11 +695,12 @@ body{margin:0}
               <sc-for list="{{audit}}" as="au" hint-placeholder-count="7">
                 <div role="row" class="grid min-h-10 grid-cols-[8.5rem_10rem_minmax(14rem,1fr)_8rem] items-center border-b border-border px-3 py-2 transition-colors last:border-b-0 hover:bg-accent">
                   <span role="cell" class="text-xs text-muted-foreground tabular-nums whitespace-nowrap">{{au.date}}</span>
-                  <span role="cell" class="flex items-center gap-2 text-sm"><span class="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground" aria-hidden="true">{{au.initials}}</span><span class="truncate">{{au.who}}</span></span>
+                  <span role="cell" class="min-w-0"><button type="button" onClick="{{au.pickActor}}" aria-label="{{au.filterLabel}}" title="{{au.filterLabel}}" class="relative isolate -ml-1.5 inline-flex h-6 max-w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-md px-1.5 text-sm font-normal transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground" aria-hidden="true">{{au.initials}}</span><span class="truncate">{{au.who}}</span></button></span>
                   <span role="cell" class="flex items-center gap-2 text-sm"><span class="ng-icon {{au.icon}} size-3.5 shrink-0 {{au.tone}}" aria-hidden="true"></span><span>{{au.action}} <span class="text-muted-foreground">{{au.target}}</span></span></span>
                   <span role="cell" class="font-mono text-xs text-muted-foreground">{{au.ip}}</span>
                 </div>
               </sc-for>
+              <sc-if value="{{auditEmpty}}" hint-placeholder-val="{{ false }}"><div class="flex min-w-0 flex-col items-center justify-center gap-3 rounded-xl p-4 text-center text-balance"><div class="flex max-w-sm flex-col items-center gap-2"><div class="flex size-8 items-center justify-center rounded-lg bg-muted" aria-hidden="true"><span class="ng-icon phosphorClipboardTextBold size-4 shrink-0 text-muted-foreground"></span></div><p class="text-sm font-medium">Aucune action ne correspond à ces filtres</p></div><div class="flex flex-wrap justify-center gap-2"><button type="button" onClick="{{clearAuditFilters}}" class="relative isolate inline-flex h-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-md border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Effacer les filtres</button></div></div></sc-if>
             </div>
           </div>
         </sc-if>
@@ -686,7 +739,7 @@ body{margin:0}
         </div>
       </sc-if>
       <sc-if value="{{dlgDowngrade}}" hint-placeholder-val="{{ false }}">
-        <div class="flex flex-col items-center gap-3 text-center"><span class="ng-icon phosphorWarningCircleFill size-8 text-destructive" aria-hidden="true"></span><h2 id="odlg-title" class="text-base font-semibold">Passer au plan Free ?</h2><p class="text-sm text-muted-foreground tabular-nums">{{downgradeDesc}}</p></div>
+        <div class="flex flex-col items-center gap-3 text-center"><span class="ng-icon phosphorWarningCircleFill size-8 text-destructive" aria-hidden="true"></span><h2 id="odlg-title" class="text-base font-semibold">Passer au plan Gratuit ?</h2><p class="text-sm text-muted-foreground tabular-nums">{{downgradeDesc}}</p></div>
         <div class="grid grid-cols-2 gap-2">
           <button type="button" onClick="{{closeDialog}}" data-autofocus class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Garder Équipe</button>
           <button type="button" onClick="{{confirmDowngrade}}" disabled="{{downgradeBlocked}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-all hover:bg-grenat-text disabled:pointer-events-none disabled:opacity-50 dark:bg-grenat-soft dark:text-grenat-text dark:hover:bg-grenat-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Rétrograder</button>
@@ -882,6 +935,9 @@ const BIG_FILES = [
 const INVITE_ROLES = { member: 'Membre', admin: 'Administrateur', guest: 'Invité' };
 // Selects personnalisés (build/custom-controls.md) : options [valeur, libellé].
 const LANG_OPTS = [['Français', 'Français'], ['English', 'English'], ['Deutsch', 'Deutsch']];
+const AUDIT_CATS = ['organization', 'members', 'billing', 'invitations', 'organization', 'members', 'organization', 'billing'];
+const AUDIT_CAT_OPTS = [['all', 'Toutes les catégories'], ['organization', 'Organisation'], ['members', 'Membres'], ['invitations', 'Invitations'], ['billing', 'Facturation']];
+const AUDIT_PERIOD_OPTS = [['all', 'Tout le journal'], ['day', 'Dernières 24 heures'], ['week', '7 derniers jours'], ['month', '30 derniers jours']];
 const SESSION_OPTS = [['12 heures', '12 heures'], ['1 heure', '1 heure'], ['7 jours', '7 jours'], ['30 jours', '30 jours']];
 const INVITE_ROLE_OPTS = [['member', 'Membre — accès aux espaces partagés'], ['admin', 'Administrateur — gère membres et réglages'], ['guest', 'Invité — accès à des listes précises, gratuit']];
 const ROLE_OPTS = [['admin', 'Administrateur'], ['member', 'Membre'], ['guest', 'Invité']];
@@ -898,14 +954,14 @@ const csvCell = (v) => { const t = String(v ?? ''); return /[";\r\n]/.test(t) ? 
 const toCsv = (rows) => '﻿' + rows.map((r) => r.map(csvCell).join(';')).join('\r\n') + '\r\n';
 const MEMBERS = [
   { id: 'cm', initials: 'CM', name: 'Camille Martin', email: 'camille.martin@ateliernord.fr', role: 'owner', mfa: true, last: 'Maintenant', me: true },
-  { id: 'ir', initials: 'IR', name: 'Inès Robert', email: 'ines.robert@ateliernord.fr', role: 'admin', mfa: true, last: 'Il y a 1 h' },
+  { id: 'ir', initials: 'IR', name: 'Inès Robert', email: 'ines.robert@ateliernord.fr', role: 'admin', mfa: true, last: 'Il y a 1 h', msg: 'En réunion', msgIcon: 'phosphorUsersThreeBold' },
   { id: 'hd', initials: 'HD', name: 'Hugo Dubois', email: 'hugo.dubois@ateliernord.fr', role: 'admin', mfa: true, last: 'Il y a 5 min' },
-  { id: 'lp', initials: 'LP', name: 'Léa Petit', email: 'lea.petit@ateliernord.fr', role: 'member', mfa: true, last: 'Hier' },
+  { id: 'lp', initials: 'LP', name: 'Léa Petit', email: 'lea.petit@ateliernord.fr', role: 'member', mfa: true, last: 'Hier', msg: 'En déplacement', msgIcon: 'phosphorAirplaneBold' },
   { id: 'tb', initials: 'TB', name: 'Théo Bernard', email: 'theo.bernard@ateliernord.fr', role: 'member', mfa: false, last: 'Il y a 3 jours' },
   { id: 'sm', initials: 'SM', name: 'Sarah Moreau', email: 'sarah.moreau@ateliernord.fr', role: 'member', mfa: true, last: 'Il y a 2 h' },
   { id: 'yl', initials: 'YL', name: 'Yanis Lefèvre', email: 'yanis.lefevre@ateliernord.fr', role: 'member', mfa: false, last: 'Il y a 2 semaines' },
   { id: 'ng', initials: 'NG', name: 'Nadia Garnier', email: 'nadia@cabinet-garnier.fr', role: 'guest', mfa: true, last: 'Il y a 6 jours' },
-  { id: 'lf', initials: 'LF', name: 'Lucas Fontaine', email: 'lucas.fontaine@ateliernord.fr', role: 'member', mfa: true, last: 'Il y a 20 min' },
+  { id: 'lf', initials: 'LF', name: 'Lucas Fontaine', email: 'lucas.fontaine@ateliernord.fr', role: 'member', mfa: true, last: 'Il y a 20 min', msg: 'Concentration', msgIcon: 'phosphorHeadphonesBold' },
   { id: 'cl', initials: 'CL', name: 'Chloé Lambert', email: 'chloe.lambert@ateliernord.fr', role: 'member', mfa: true, last: 'Il y a 4 h' },
   { id: 'ag', initials: 'AG', name: 'Antoine Girard', email: 'antoine.girard@ateliernord.fr', role: 'member', mfa: false, last: 'Il y a 1 mois' },
   { id: 'mr', initials: 'MR', name: 'Manon Rousseau', email: 'manon.rousseau@ateliernord.fr', role: 'member', mfa: true, last: 'Hier' },
@@ -1553,6 +1609,10 @@ class Component extends DCLogic {
     const oldExports = 11 - gone.filter((f) => f.cat === 'exp').length;
     const inviteRole = s.inviteRole || 'member';
     const sessionTtl = s.sessionTtl || '12 heures';
+    const interval = s.interval || 'year';
+    const linkDays = s.linkDays || 7;
+    const linkLength = linkDays === 1 ? '1 jour' : linkDays + ' jours';
+    const linkRestricted = s.linkRestricted !== false;
     const inviteUrl = 'https://app.cadenway.example/rejoindre/' + (s.linkCode || 'an-7Kq2fP');
     const freeBlocked = seatsUsed > 10 || storageUsed > 50;
     const addDomain = () => {
@@ -1569,6 +1629,10 @@ class Component extends DCLogic {
     const seatDraft = s.seatDraft ?? seats;
     const qs = s.qs || { warn80: true, warn95: true, overage: false };
     const ps = s.ps || { enforceSso: true, mfaAll: false, mfaAdmins: true };
+    const psDraftRaw = s.psDraft || ps;
+    const psd = psDraftRaw.mfaAll ? { ...psDraftRaw, mfaAdmins: true } : psDraftRaw;
+    const sessionDraft = s.sessionDraft || sessionTtl;
+    const policyDirty = sessionDraft !== sessionTtl || Object.keys(psd).some((k) => !!psd[k] !== !!ps[k]);
     const allowed = s.allowed || { password: true, google: true, github: true, microsoft: false, gitlab: true, code: true };
     const emails = (s.inviteEmails || '').split(/[\s,;]+/).filter((x) => /.+@.+\..+/.test(x));
     const roleNames = { owner: 'Propriétaire', admin: 'Administrateur', member: 'Membre', guest: 'Invité' };
@@ -1627,18 +1691,18 @@ class Component extends DCLogic {
     const meterDefs = [
       { id: 'm-seats', label: 'Sièges', used: seatsUsed, max: seats, value: seatsUsed + ' / ' + seats, note: (seats - seatsUsed) + ' sièges libres. Les invités ne consomment pas de siège.' },
       { id: 'm-storage', label: 'Stockage', csvLabel: 'Stockage (Go)', csvUsed: gb(storageUsed), used: storageUsed / 10, max: 100, value: gb(storageUsed) + ' Go / 100 Go', note: storageUsed >= 900 ? 'Critique : au-delà de 100 Go, les nouvelles pièces jointes seront refusées.' : storageUsed >= 800 ? 'Élevé : ' + storageFree + ' Go libres avant le refus des nouvelles pièces jointes.' : storageFree + ' Go libres.' },
-      { id: 'm-api', label: 'Appels d’API (mois)', used: 412000, max: 500000, value: '412 000 / 500 000', note: 'Élevé : 3 jetons représentent 78 % des appels.' },
+      { id: 'm-api', label: 'Appels d’API (mois)', used: 412000, max: 500000, value: '412 000 / 500 000', note: 'Élevé : 88 000 restants ce mois-ci.' },
       { id: 'm-auto', label: 'Exécutions d’automatisations (mois)', used: 8214, max: 10000, value: '8 214 / 10 000', note: 'Élevé : au rythme actuel, la limite sera atteinte le 26 novembre.' },
-      { id: 'm-guests', label: 'Invités', used: guests, max: 10, value: guests + ' / 10', note: 'Gratuits, limités à des listes précises.' },
+      { id: 'm-guests', label: 'Invités', used: guests, max: 0, unbounded: true, value: String(guests), note: 'Gratuits, limités à des listes précises.' },
       { id: 'm-hooks', label: 'Webhooks', used: 7, max: 20, value: '7 / 20', note: '' },
     ];
     const meters = meterDefs.map((m) => {
-      const pct = Math.min(100, (m.used / m.max) * 100);
+      const pct = m.unbounded ? 0 : Math.min(100, (m.used / m.max) * 100);
       const zone = pct >= 90 ? 'critical' : pct >= 80 ? 'high' : 'normal';
       return {
         ...m, zone, pct: pct.toFixed(1) + '%', pctNum: Math.round(pct), pctFr: pct.toFixed(1).replace('.', ',') + ' %',
         fill: zone === 'critical' ? 'bg-grenat' : zone === 'high' ? 'bg-balise' : 'bg-foreground',
-        hasIcon: zone !== 'normal', hasNote: !!m.note,
+        hasIcon: zone !== 'normal', hasNote: !!m.note, unbounded: !!m.unbounded, bounded: !m.unbounded,
         icon: zone === 'critical' ? 'phosphorWarningCircleFill' : 'phosphorWarningFill',
         iconTone: zone === 'critical' ? 'text-destructive' : 'text-balise',
         noteTone: zone === 'critical' ? 'font-medium text-destructive' : 'text-muted-foreground',
@@ -1660,7 +1724,11 @@ class Component extends DCLogic {
       ['4 nov. · 14:31', '2026-11-04 14:31', 'TB', 'Théo Bernard', 'phosphorProhibitFill', 'text-grenat', 'connexion refusée', 'vérification en deux étapes manquante', '203.0.113.77'],
       ['3 nov. · 08:00', '2026-11-03 08:00', 'WP', 'Cadenway', 'phosphorArrowsClockwiseBold', '', 'a renouvelé le certificat SAML', 'sso.ateliernord.fr', '—'],
       ['1 nov. · 00:04', '2026-11-01 00:04', 'WP', 'Cadenway', 'phosphorReceiptBold', '', 'a émis la facture', 'FAC-2026-0011', '—'],
-    ].map(([date, iso, initials, who, icon, tone, action, target, ip]) => ({ date, iso, initials, who, icon, tone: tone || 'text-muted-foreground', action, target, ip }));
+    ].map(([date, iso, initials, who, icon, tone, action, target, ip], idx) => ({ date, iso, initials, who, icon, tone: tone || 'text-muted-foreground', action, target, ip, category: AUDIT_CATS[idx] || 'organization' }));
+    const auditCat = s.auditCat || 'all';
+    const auditPeriod = s.auditPeriod || 'all';
+    const auditActor = s.auditActor || null;
+    const auditShown = audit.filter((a) => (auditCat === 'all' || a.category === auditCat) && (!auditActor || a.who === auditActor));
     return {
       theme,
       themeLabel: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre',
@@ -1735,7 +1803,7 @@ class Component extends DCLogic {
         pick: () => this.setState({ presFilter: key, page: 0 }),
       })),
       orgName: GENERAL.name,
-      orgSubtitle: 'Plan Pro · ' + plural(seatsUsed, 'membre', 'membres'),
+      orgSubtitle: 'Plan Équipe · ' + plural(seatsUsed, 'membre', 'membres'),
       sections: defs.map((d) => ({
         label: d.label,
         icon: d.key === section ? d.fill : d.bold,
@@ -1830,15 +1898,38 @@ class Component extends DCLogic {
       seatSummary: plural(seatsUsed, 'membre', 'membres') + ' et ' + plural(guests, 'invité', 'invités') + ' · ' + plural(seats - seatsUsed, 'siège libre', 'sièges libres') + ' · ' + plural(invites.length, 'invitation en attente', 'invitations en attente'),
       memberQuery: s.memberQuery || '',
       onMemberQuery: (e) => this.setState({ memberQuery: e.target.value, page: 0 }),
-      roleTabs: [['all', 'Tous'], ['admin', 'Administrateurs'], ['member', 'Membres'], ['guest', 'Invités']].map(([key, label]) => ({
-        label,
-        count: key === 'all' ? members.length : members.filter((m) => m.role === key || (key === 'admin' && m.role === 'owner')).length,
-        active: key === roleFilter, state: key === roleFilter ? 'active' : 'inactive',
-        pick: () => this.setState({ roleFilter: key, page: 0 }),
-      })),
+      memberFilters: [
+        {
+          key: 'f-role', state: 'roleFilter', value: roleFilter, icon: 'phosphorUsersBold', groupLabel: 'Filtrer par rôle', name: 'Rôle', clearLabel: 'Effacer le filtre de rôle',
+          opts: [['all', 'Tous', ''], ['admin', 'Administrateurs', ''], ['member', 'Membres', ''], ['guest', 'Invités', '']]
+            .map(([key, label, dot]) => [key, label, dot, key === 'all' ? members.length : members.filter((m) => m.role === key || (key === 'admin' && m.role === 'owner')).length]),
+        },
+        {
+          key: 'f-pres', state: 'presFilter', value: presFilter, icon: 'phosphorPulseBold', groupLabel: 'Filtrer par présence', name: 'Présence', clearLabel: 'Effacer le filtre de présence',
+          opts: [['all', 'Tous', '', members.length], ['on', 'En ligne', 'bg-jade', onlineCount], ['off', 'Hors ligne', 'border border-muted-foreground', members.length - onlineCount]],
+        },
+      ].map((f) => {
+        const open = s.openSelect === f.key;
+        const cur = f.opts.find((o) => o[0] === f.value) || f.opts[0];
+        const active = f.value !== 'all';
+        return {
+          open, active, icon: f.icon, groupLabel: f.groupLabel, clearLabel: f.clearLabel,
+          selZ: open ? 'z-50' : '',
+          triggerShape: active ? 'rounded-l-md' : 'rounded-md',
+          triggerLabel: active ? f.name + ' : ' + cur[1] : f.name,
+          toggle: () => this.setState({ openSelect: open ? null : f.key }),
+          close: () => this.setState({ openSelect: null }),
+          clear: () => this.setState({ [f.state]: 'all', page: 0, openSelect: null }),
+          options: f.opts.map(([key, label, dot, count], i) => ({
+            label, dot, hasDot: !!dot, count, on: key === f.value, spoken: label + ', ' + count, stagger: STAGGER[Math.min(i, 8)],
+            pick: () => this.setState({ [f.state]: key, page: 0, openSelect: null }),
+          })),
+        };
+      }),
       members: shown.map((m, i) => ({
         ...m,
         me: !!m.me, owner: m.role === 'owner', editable: m.role !== 'owner',
+        hasMsg: !!m.msg, msg: m.msg || '', msgIcon: m.msgIcon || 'phosphorChatCircleBold',
         presKey: presKey(m), presDot: USTATUS[presKey(m)].dot, presBar: USTATUS[presKey(m)].bar, presLabel: USTATUS[presKey(m)].label,
         presAria: 'Statut : ' + USTATUS[presKey(m)].label,
         roleLabel: 'Rôle de ' + m.name, removeLabel: 'Retirer ' + m.name + ' de l’organisation',
@@ -1868,8 +1959,14 @@ class Component extends DCLogic {
       inviteLinkState: s.inviteLink !== false ? 'checked' : 'unchecked',
       inviteLinkKnob: s.inviteLink !== false ? 'translate-x-4' : 'translate-x-0',
       toggleInviteLink: () => this.setState({ inviteLink: s.inviteLink === false }),
+      inviteLinkOff: s.inviteLink === false,
+      inviteLinkHint: linkRestricted ? 'Réservé aux adresses @ateliernord.fr, rôle Membre, valable ' + linkLength + '.' : 'Toute personne ayant le lien, rôle Membre, valable ' + linkLength + '.',
+      linkSel: sel('m-link-valid', String(linkDays), [['1', '1 jour'], ['7', '7 jours'], ['30', '30 jours']], (v) => this.setState({ linkDays: Number(v) })),
+      linkRestricted,
+      linkRestrictState: linkRestricted ? 'checked' : 'unchecked',
+      toggleLinkRestrict: () => this.setState({ linkRestricted: !linkRestricted }),
       inviteUrl,
-      copyInviteLink: () => this.copy(inviteUrl, 'Lien copié', 'Valable 7 jours pour les adresses @ateliernord.fr.'),
+      copyInviteLink: () => this.copy(inviteUrl, 'Lien copié', linkRestricted ? 'Valable ' + linkLength + ' pour les adresses @ateliernord.fr.' : 'Valable ' + linkLength + ' pour toute personne ayant le lien.'),
       regenLink: () => { this.setState({ linkCode: 'an-' + rand(6, 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789') }); this.toast('Nouveau lien généré', 'L’ancien lien ne fonctionne plus.'); },
       openInvite: () => this.setState({ dialog: 'invite', inviteEmails: '', inviteRole: 'member', openSelect: null }),
       onInviteEmails: (e) => this.setState({ inviteEmails: e.target.value }),
@@ -1886,7 +1983,7 @@ class Component extends DCLogic {
         this.toast(add.length + (add.length > 1 ? ' invitations envoyées' : ' invitation envoyée'), 'Elles expirent dans 7 jours.');
       },
 
-      planName: 'Pro',
+      planName: 'Équipe',
       seats, seatsUsed, seatsFree: seats - seatsUsed,
       openSeats: () => this.setState({ openSelect: null, dialog: 'seats', seatDraft: seats }),
       seatDraft,
@@ -1894,13 +1991,17 @@ class Component extends DCLogic {
       seatMinus: () => this.setState({ seatDraft: Math.max(seatsUsed, seatDraft - 1) }),
       seatPlus: () => this.setState({ seatDraft: seatDraft + 1 }),
       seatHint: seatDraft === seats ? 'Aucun changement.' : (seatDraft > seats ? '+' + (seatDraft - seats) + ' sièges, facturés au prorata dès aujourd’hui.' : (seats - seatDraft) + ' sièges retirés au prochain renouvellement.'),
-      saveSeats: () => { this.setState({ seats: seatDraft, dialog: null }); this.toast('Sièges mis à jour', seatDraft + ' sièges sur le plan Pro.'); },
+      saveSeats: () => { this.setState({ seats: seatDraft, dialog: null }); this.toast('Sièges mis à jour', seatDraft + ' sièges sur le plan Équipe.'); },
+      intervals: [['month', 'Mensuel'], ['year', 'Annuel']].map(([key, label]) => ({
+        label, on: key === interval, state: key === interval ? 'on' : 'off',
+        pick: () => this.setState({ interval: key }),
+      })),
       plans: [
-        { key: 'free', name: 'Free', price: '0 €', unit: 'pour toujours', features: ['Jusqu’à 10 membres', '5 Go de stockage', 'Toutes les vues, les documents et les objectifs', 'Vérification en deux étapes', 'Journal d’audit sur 90 jours', '10 000 appels d’API par mois'], cta: 'Rétrograder' },
-        { key: 'team', name: 'Pro', price: '5 €', unit: 'par membre et par mois en annuel (6 € en mensuel)', features: ['Membres illimités, sièges à la demande', '100 Go de stockage', '10 000 exécutions d’automatisations par mois', 'Rôles par espace', 'Vérification en deux étapes imposée', 'Journal d’audit sur 90 jours', '500 000 appels d’API par mois', 'Support par e-mail'], cta: 'Plan actuel' },
-        { key: 'enterprise', name: 'Business', price: 'Sur devis', unit: '', features: ['SSO SAML', '1 To de stockage', 'Journal d’audit sur 2 ans', 'Engagement de disponibilité (SLA)', 'Accompagnement de la migration', 'Support prioritaire'], cta: 'Contacter l’équipe commerciale' },
+        { key: 'free', name: 'Gratuit', price: '0 €', unit: '', features: ['Jusqu’à 10 membres', '5 Go de stockage', '10 000 appels d’API par mois', 'Journal d’audit sur 90 jours', 'Connexion Google, GitHub, GitLab, e-mail', 'Les huit vues et les documents'], cta: 'Rétrograder' },
+        { key: 'team', name: 'Équipe', price: interval === 'month' ? '6 €' : '5 €', unit: interval === 'month' ? 'par siège et par mois, facturé chaque mois' : 'par siège et par mois, facturé chaque année', features: ['100 Go de stockage', '500 000 appels d’API par mois', '10 000 automatisations par mois', 'Journal d’audit sur 1 an', 'Sièges à la demande', 'Membres illimités, invités gratuits', 'Vérification en deux étapes imposable', 'SSO OpenID Connect et Entra ID', 'Rôles par espace, invités', 'Support par e-mail sous 48 h'], cta: 'Plan actuel' },
+        { key: 'enterprise', name: 'Entreprise', price: '', unit: 'sur devis', features: ['1 To de stockage', 'SSO SAML et provisionnement SCIM', 'Audit illimité et export SIEM', 'Engagement de service 99,9 %', 'Accompagnement à la migration', 'Assistance prioritaire'], cta: 'Contacter l’équipe commerciale' },
       ].map((p) => ({
-        ...p, current: p.key === 'team',
+        ...p, hasPrice: !!p.price, current: p.key === 'team',
         cls: p.key === 'team' ? 'border-primary/50 bg-primary/5' : 'border-border bg-card',
         features: p.features.map((t) => ({ t })),
         choose: () => (p.key === 'free' ? this.setState({ openSelect: null, dialog: 'downgrade' }) : this.toast('Demande envoyée', 'L’équipe commerciale vous répond sous un jour ouvré.')),
@@ -1913,10 +2014,10 @@ class Component extends DCLogic {
       ].map(([no, period, status]) => ({ no, period, status, icon: 'phosphorCheckCircleFill', tone: 'text-jade', dl: 'Télécharger la facture ' + no + ' en PDF', download: () => this.toast(no + '.pdf téléchargé', 'Facture ' + period.charAt(0).toLowerCase() + period.slice(1) + ', ' + status.toLowerCase() + '.') })),
       openPayment: () => this.setState({ openSelect: null, dialog: 'payment' }),
       goPaymentProvider: () => { this.setState({ dialog: null }); this.toast('Redirection vers le prestataire de paiement…', 'La page sécurisée s’ouvre ; vous reviendrez ici une fois le moyen de paiement enregistré.'); },
-      downgradeDesc: 'Le plan Free accepte 10 membres et 5 Go : Atelier Nord en compte ' + seatsUsed + ' et utilise ' + gb(storageUsed) + ' Go. '
-        + (freeBlocked ? 'D’abord, ' + [seatsUsed > 10 ? 'retirez ' + plural(seatsUsed - 10, 'membre', 'membres') : '', storageUsed > 50 ? 'libérez ' + gb(storageUsed - 50) + ' Go' : ''].filter(Boolean).join(' et ') + '.' : 'Le changement prendra effet au renouvellement du 1er mars 2027.'),
+      downgradeDesc: 'Le plan Gratuit accepte 10 membres et 5 Go : Atelier Nord en compte ' + seatsUsed + ' et utilise ' + gb(storageUsed) + ' Go. '
+        + (freeBlocked ? 'D’abord, ' + [seatsUsed > 10 ? 'retirez ' + plural(seatsUsed - 10, 'membre', 'membres') : '', storageUsed > 50 ? 'libérez ' + gb(storageUsed - 50) + ' Go' : ''].filter(Boolean).join(' et ') + '.' : 'Le changement prendra effet au renouvellement du 1 mars 2027.'),
       downgradeBlocked: freeBlocked,
-      confirmDowngrade: () => { this.setState({ dialog: null }); this.toast('Passage au plan Free programmé', 'Il prendra effet au renouvellement du 1er mars 2027.'); },
+      confirmDowngrade: () => { this.setState({ dialog: null }); this.toast('Passage au plan Gratuit programmé', 'Il prendra effet au renouvellement du 1 mars 2027.'); },
 
       goBilling: () => this.setState({ section: 'billing' }),
       stats,
@@ -1942,7 +2043,7 @@ class Component extends DCLogic {
       })),
       exportUsage: () => {
         const rows = [['Rubrique', 'Indicateur', 'Valeur', 'Limite', 'Utilisation ou évolution']];
-        meters.forEach((m) => rows.push(['Limites du plan Pro', m.csvLabel || m.label, m.csvUsed || String(m.used), String(m.max), m.pctFr]));
+        meters.forEach((m) => rows.push(['Limites du plan Équipe', m.csvLabel || m.label, m.csvUsed || String(m.used), String(m.max), m.pctFr]));
         rows.push(['Répartition du stockage', 'Pièces jointes (Go)', gb(st.att), '', '']);
         rows.push(['Répartition du stockage', 'Documents (Go)', gb(st.doc), '', '']);
         rows.push(['Répartition du stockage', 'Exports (Go)', gb(st.exp), '', '']);
@@ -1964,9 +2065,17 @@ class Component extends DCLogic {
         { id: 'p-sso', key: 'enforceSso', label: 'Imposer le SSO pour @ateliernord.fr', hint: 'Mot de passe et fournisseurs OAuth désactivés pour ces adresses.' },
         { id: 'p-mfa-admins', key: 'mfaAdmins', label: 'Exiger la vérification en deux étapes des administrateurs', hint: 'Propriétaire et administrateurs ne peuvent plus se connecter sans elle.' },
         { id: 'p-mfa-all', key: 'mfaAll', label: 'L’exiger pour tous les membres', hint: noMfa > 1 ? noMfa + ' personnes ne l’ont pas configurée : elles devront le faire à leur prochaine connexion.' : noMfa === 1 ? '1 personne ne l’a pas configurée : elle devra le faire à sa prochaine connexion.' : 'Tout le monde l’a déjà configurée.' },
-      ].map((x) => ({ ...x, ...sw(!!ps[x.key]), toggle: () => this.setState({ ps: { ...ps, [x.key]: !ps[x.key] } }) })),
-      sessionTtl,
-      sessionSel: sel('s-session', sessionTtl, SESSION_OPTS, (v) => { this.setState({ sessionTtl: v }); this.toast('Politique de session mise à jour', 'Les sessions inactives expirent désormais après ' + v + '.'); }),
+      ].map((x) => ({ ...x, ...sw(!!psd[x.key]), disabled: x.key === 'mfaAdmins' && !!psd.mfaAll, toggle: () => this.setState({ psDraft: { ...psd, [x.key]: !psd[x.key] } }) })),
+      sessionTtl: sessionDraft,
+      sessionSel: sel('s-session', sessionDraft, SESSION_OPTS, (v) => this.setState({ sessionDraft: v })),
+      policyDirty, policyClean: !policyDirty,
+      cancelPolicy: () => this.setState({ psDraft: null, sessionDraft: null }),
+      savePolicy: () => {
+        const ttlChanged = sessionDraft !== sessionTtl;
+        this.setState({ ps: psd, sessionTtl: sessionDraft, psDraft: null, sessionDraft: null });
+        if (ttlChanged) this.toast('Politique de session mise à jour', 'Les sessions inactives expirent désormais après ' + sessionDraft + '.');
+        else this.toast('Politique de vérification en deux étapes mise à jour', '');
+      },
       methods: [
         { key: 'password', label: 'E-mail et mot de passe', hint: '12 caractères minimum', icon: 'phosphorPasswordBold' },
         { key: 'code', label: 'Code par e-mail', hint: 'Connexion sans mot de passe', icon: 'phosphorEnvelopeSimpleBold' },
@@ -1976,7 +2085,17 @@ class Component extends DCLogic {
         { key: 'gitlab', label: 'GitLab', hint: 'Instance gitlab.ateliernord.fr', icon: 'svglGitlab' },
       ].map((m) => ({ ...m, on: !!allowed[m.key], state: allowed[m.key] ? 'checked' : 'unchecked', boxCls: allowed[m.key] ? 'border-transparent bg-primary text-primary-foreground' : '', toggle: () => this.setState({ allowed: { ...allowed, [m.key]: !allowed[m.key] } }) })),
 
-      audit,
+      audit: auditShown.map((a) => ({ ...a, filterLabel: 'Afficher seulement les actions de ' + a.who, pickActor: () => this.setState({ auditActor: a.who }) })),
+      auditEmpty: auditShown.length === 0,
+      auditFilters: [
+        { label: 'Catégorie', width: 'w-48', sel: sel('a-cat', auditCat, AUDIT_CAT_OPTS, (v) => this.setState({ auditCat: v })) },
+        { label: 'Période', width: 'w-44', sel: sel('a-period', auditPeriod, AUDIT_PERIOD_OPTS, (v) => this.setState({ auditPeriod: v })) },
+      ],
+      hasAuditActor: !!auditActor,
+      auditActorChip: auditActor ? 'Auteur : ' + auditActor : '',
+      auditActorClear: auditActor ? 'Afficher les actions de tout le monde, pas seulement de ' + auditActor : '',
+      clearAuditActor: () => this.setState({ auditActor: null }),
+      clearAuditFilters: () => this.setState({ auditCat: 'all', auditPeriod: 'all', auditActor: null }),
       exportAudit: () => {
         const rows = [['Date', 'Auteur', 'Action', 'Cible', 'Adresse IP']];
         audit.forEach((a) => rows.push([a.iso, a.who, a.action, a.target, a.ip]));

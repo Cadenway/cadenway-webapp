@@ -36,7 +36,8 @@ body{margin:0}
       <div class="my-1 h-px w-6 bg-border max-md:hidden"></div>
       <sc-for list="{{railItems}}" as="ri" hint-placeholder-count="6">
         <button type="button" onClick="{{ri.click}}" aria-label="{{ri.label}}" aria-current="{{ri.current}}" class="group/rb relative isolate inline-flex size-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas {{ri.cls}} whitespace-nowrap">
-          <span class="ng-icon {{ri.icon}} size-[18px]" aria-hidden="true"></span>
+          <sc-if value="{{ri.noTray}}" hint-placeholder-val="{{ true }}"><span class="ng-icon {{ri.icon}} size-[18px]" aria-hidden="true"></span></sc-if>
+          <sc-if value="{{ri.tray}}" hint-placeholder-val="{{ false }}"><svg class="size-[18px] shrink-0" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32Zm0,176H48V168H76.69L96,187.32A15.89,15.89,0,0,0,107.31,192h41.38A15.86,15.86,0,0,0,160,187.31L179.31,168H208v40Z"></path></svg></sc-if>
           <sc-if value="{{ri.hasBadge}}" hint-placeholder-val="{{ false }}"><span class="absolute top-0.5 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[10px] leading-none font-semibold text-background tabular-nums whitespace-nowrap">{{ri.badge}}</span></sc-if>
           <span class="pointer-events-none absolute top-1/2 left-full z-50 ml-2 hidden w-max -translate-y-1/2 rounded-md bg-foreground px-2.5 py-1.5 text-xs font-normal text-background shadow-sm md:group-hover/rb:block dark:border dark:border-border dark:bg-popover dark:text-popover-foreground whitespace-nowrap">{{ri.label}}</span>
         </button>
@@ -259,7 +260,7 @@ body{margin:0}
           <div class="flex shrink-0 flex-col gap-2 border-t border-sidebar-border px-3 py-3">
             <div class="flex items-center justify-between text-xs"><span class="font-medium min-w-0 truncate">{{sprintCardName}}</span><span class="text-muted-foreground tabular-nums whitespace-nowrap">{{doneLabel}}</span></div>
             <div class="h-1 overflow-hidden rounded-full bg-track" role="progressbar" aria-label="Avancement du sprint" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{donePct}}"><div class="h-full rounded-full bg-jade transition-[width] duration-300 ease-snap" style="width: {{donePctCss}}"></div></div>
-            <a href="Organisation.dc.html" onClick="{{goOrgBilling}}" class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorUsersThreeBold size-3.5" aria-hidden="true"></span>Plan Pro · 18 / 25 sièges</a>
+            <a href="Organisation.dc.html" onClick="{{goOrgBilling}}" class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorUsersThreeBold size-3.5" aria-hidden="true"></span>Plan Équipe · 18 / 25 sièges</a>
             <button type="button" onClick="{{goTrash}}" class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorTrashBold size-3.5" aria-hidden="true"></span>Corbeille<span class="ml-auto tabular-nums">{{trashCount}}</span></button>
             <button type="button" onClick="{{goArchives}}" class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArchiveBold size-3.5" aria-hidden="true"></span>Archives<span class="ml-auto tabular-nums">{{archCount}}</span></button>
             <button type="button" onClick="{{openKeys}}" class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorKeyboardBold size-3.5" aria-hidden="true"></span>Raccourcis clavier<kbd class="ml-auto inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-b-2 border-line-strong border-b-line-control bg-background px-1 font-sans text-[10px] leading-none font-medium text-muted-foreground">?</kbd></button>
@@ -779,17 +780,22 @@ body{margin:0}
                 <h2 class="text-base font-semibold">{{calTitle}}</h2>
                 <div role="group" aria-label="Navigation du calendrier" class="ml-auto flex items-center gap-1">
                   <button type="button" onClick="{{calToday}}" class="relative isolate inline-flex h-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-md border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Aujourd’hui</button>
-                  <button type="button" onClick="{{calPrev}}" aria-label="Mois précédent" class="relative isolate inline-flex size-7 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon phosphorCaretLeftBold" aria-hidden="true"></span></button>
-                  <button type="button" onClick="{{calNext}}" aria-label="Mois suivant" class="relative isolate inline-flex size-7 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon phosphorCaretRightBold" aria-hidden="true"></span></button>
+                  <button type="button" onClick="{{calPrev}}" aria-label="{{calPrevLabel}}" class="relative isolate inline-flex size-7 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon phosphorCaretLeftBold" aria-hidden="true"></span></button>
+                  <button type="button" onClick="{{calNext}}" aria-label="{{calNextLabel}}" class="relative isolate inline-flex size-7 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon phosphorCaretRightBold" aria-hidden="true"></span></button>
+                </div>
+                <div role="radiogroup" aria-label="Vue" class="inline-flex h-7 items-center gap-0.5 rounded-lg bg-muted p-0.5 dark:border dark:border-border dark:bg-canvas">
+                  <sc-for list="{{calViews}}" as="cv" hint-placeholder-count="2">
+                    <button type="button" role="radio" aria-checked="{{cv.on}}" data-state="{{cv.state}}" onClick="{{cv.pick}}" class="inline-flex h-6 items-center rounded-md border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-background/50 hover:text-foreground data-[state=active]:border-border data-[state=active]:bg-background data-[state=active]:text-foreground dark:data-[state=active]:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">{{cv.label}}</button>
+                  </sc-for>
                 </div>
               </div>
-              <div role="grid" aria-label="{{calTitle}}" class="grid grid-cols-7 overflow-hidden rounded-lg border border-border">
+              <div role="grid" aria-label="{{calGridLabel}}" class="grid grid-cols-7 overflow-hidden rounded-lg border border-border">
                 <sc-for list="{{weekdays}}" as="wd" hint-placeholder-count="7">
                   <div role="columnheader" class="border-b border-border bg-muted px-2 py-1.5 text-xs font-medium text-muted-foreground whitespace-nowrap">{{wd.d}}</div>
                 </sc-for>
                 <sc-for list="{{calWeeks}}" as="wk" hint-placeholder-count="6">
                   <sc-for list="{{wk.days}}" as="day" hint-placeholder-count="7">
-                    <div role="gridcell" onContextMenu="{{day.ctx}}" onDragOver="{{day.dragOver}}" onDrop="{{day.drop}}" class="group/day flex min-h-24 min-w-0 flex-col gap-1 border-r border-b border-border p-1.5 transition-colors [&:nth-child(7n)]:border-r-0 {{day.cls}}">
+                    <div role="gridcell" onContextMenu="{{day.ctx}}" onDragOver="{{day.dragOver}}" onDrop="{{day.drop}}" class="group/day flex {{calCellH}} min-w-0 flex-col gap-1 border-r border-b border-border p-1.5 transition-colors [&:nth-child(7n)]:border-r-0 {{day.cls}}">
                       <div class="flex items-center justify-between">
                         <span class="inline-flex size-6 items-center justify-center rounded-full text-xs font-medium tabular-nums {{day.numCls}} whitespace-nowrap">{{day.num}}</span>
                         <button type="button" onClick="{{day.add}}" aria-label="{{day.label}}" class="relative isolate inline-flex size-6 items-center justify-center overflow-hidden rounded-md text-muted-foreground opacity-0 transition-all group-hover/day:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon phosphorPlusBold size-3.5" aria-hidden="true"></span></button>
@@ -1696,7 +1702,8 @@ body{margin:0}
                   </div>
                 </sc-for>
               </div>
-              <div class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+              <div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+                <div class="flex min-w-0 flex-col gap-6">
                 <section class="flex min-w-0 flex-col gap-2" aria-labelledby="home-prio">
                   <div class="flex items-center justify-between"><h2 id="home-prio" class="text-base font-semibold">Mes priorités</h2><button type="button" onClick="{{goMine}}" class="relative isolate inline-flex h-7 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Voir toutes mes tâches<span class="ng-icon phosphorArrowRightBold size-3.5" aria-hidden="true"></span></button></div>
                   <ul class="flex flex-col overflow-hidden rounded-lg border border-border">
@@ -1713,6 +1720,15 @@ body{margin:0}
                   </ul>
                   <sc-if value="{{noHomeTasks}}" hint-placeholder-val="{{ false }}"><p class="rounded-lg border border-dashed border-input p-6 text-center text-sm text-muted-foreground">Rien ne vous est assigné. Profitez-en pour faire avancer le backlog.</p></sc-if>
                 </section>
+                <section class="flex flex-col gap-2" aria-labelledby="home-lists">
+                  <h2 id="home-lists" class="text-base font-semibold">Listes</h2>
+                  <div class="flex flex-col gap-px">
+                    <sc-for list="{{homeLists}}" as="hl" hint-placeholder-count="5">
+                      <button type="button" onClick="{{hl.go}}" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"><span class="ng-icon phosphorListBulletsBold text-muted-foreground" aria-hidden="true"></span><span class="truncate">{{hl.name}}</span><span class="truncate text-xs text-muted-foreground">{{hl.space}}</span><span class="ml-auto text-xs text-muted-foreground tabular-nums whitespace-nowrap">{{hl.count}}</span></button>
+                    </sc-for>
+                  </div>
+                </section>
+                </div>
                 <aside class="flex min-w-0 flex-col gap-6">
                   <section class="flex flex-col gap-3 rounded-xl border border-border bg-card p-4" aria-labelledby="home-sprint">
                     <div class="flex items-center justify-between"><h2 id="home-sprint" class="text-base font-semibold">Sprint 14</h2><span class="text-xs text-muted-foreground">3 – 17 nov.</span></div>
@@ -1724,21 +1740,13 @@ body{margin:0}
                   </section>
                   <section class="flex flex-col gap-2" aria-labelledby="home-inbox">
                     <h2 id="home-inbox" class="text-base font-semibold">Mentions et activité</h2>
-                    <ul class="flex flex-col gap-px rounded-lg border border-border p-1">
+                    <ul class="flex max-h-[26rem] flex-col gap-px overflow-y-auto rounded-lg border border-border p-1">
                       <sc-for list="{{notifications}}" as="n" hint-placeholder-count="3">
                         <li>
                           <button type="button" onClick="{{n.open}}" class="flex w-full items-start gap-3 rounded-md px-2.5 py-2.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"><span class="relative mt-0.5 shrink-0"><span class="flex size-7 items-center justify-center rounded-full bg-secondary text-[10px] leading-none font-semibold text-secondary-foreground" aria-hidden="true">{{n.who}}</span><span class="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-popover ring-2 ring-popover" aria-hidden="true"><span class="ng-icon {{n.kindIcon}} size-3 {{n.kindTone}}"></span></span></span><span class="flex min-w-0 flex-1 flex-col gap-1"><span class="text-sm leading-5 {{n.textTone}}"><span class="font-medium text-foreground">{{n.actor}}</span> {{n.verb}}</span><span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><span class="shrink-0 font-mono">{{n.task}}</span><span class="truncate">{{n.taskName}}</span></span><sc-if value="{{n.hasQuote}}" hint-placeholder-val="{{ false }}"><span class="line-clamp-2 border-l-2 border-border pl-2 text-xs leading-relaxed text-muted-foreground">{{n.quote}}</span></sc-if></span><span class="flex shrink-0 flex-col items-end gap-2 pt-0.5"><span class="text-xs whitespace-nowrap text-muted-foreground">{{n.time}}</span><sc-if value="{{n.unread}}" hint-placeholder-val="{{ false }}"><span class="size-2 rounded-full bg-primary" role="img" aria-label="Non lu"></span></sc-if></span></button>
                         </li>
                       </sc-for>
                     </ul>
-                  </section>
-                  <section class="flex flex-col gap-2" aria-labelledby="home-lists">
-                    <h2 id="home-lists" class="text-base font-semibold">Listes</h2>
-                    <div class="flex flex-col gap-px">
-                      <sc-for list="{{homeLists}}" as="hl" hint-placeholder-count="5">
-                        <button type="button" onClick="{{hl.go}}" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"><span class="ng-icon phosphorListBulletsBold text-muted-foreground" aria-hidden="true"></span><span class="truncate">{{hl.name}}</span><span class="truncate text-xs text-muted-foreground">{{hl.space}}</span><span class="ml-auto text-xs text-muted-foreground tabular-nums whitespace-nowrap">{{hl.count}}</span></button>
-                      </sc-for>
-                    </div>
                   </section>
                 </aside>
               </div>
@@ -2336,10 +2344,12 @@ body{margin:0}
       </div>
 
       <sc-if value="{{tabComments}}" hint-placeholder-val="{{ false }}">
-        <div class="flex shrink-0 items-end gap-2 border-t border-border px-4 py-3">
-          <div class="flex min-w-0 flex-1 flex-col rounded-lg border border-input transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+        <div class="flex shrink-0 flex-col gap-1 border-t border-border px-4 py-3">
+          <div class="flex min-w-0 items-start gap-2.5">
+          <span class="mt-1 flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-[10px] leading-none font-semibold text-secondary-foreground" aria-hidden="true">CM</span>
+          <div class="flex w-full min-w-0 flex-col rounded-lg border border-input bg-background transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
             <label for="comment-box" class="sr-only">Écrire un commentaire</label>
-            <textarea id="comment-box" rows="2" value="{{draft}}" onChange="{{onDraft}}" onKeyDown="{{draftKey}}" onSelect="{{cmtSel}}" onKeyUp="{{cmtSel}}" onClick="{{cmtSel}}" placeholder="Écrire un commentaire… (Ctrl Entrée pour envoyer)" class="field-sizing-content max-h-40 min-h-12 w-full resize-none bg-transparent px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground"></textarea>
+            <textarea id="comment-box" rows="2" value="{{draft}}" onChange="{{onDraft}}" onKeyDown="{{draftKey}}" onSelect="{{cmtSel}}" onKeyUp="{{cmtSel}}" onClick="{{cmtSel}}" placeholder="Écrire un commentaire… (Ctrl Entrée pour envoyer)" class="field-sizing-content max-h-40 min-h-12 w-full resize-none bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground"></textarea>
             <sc-if value="{{hasDraftFiles}}" hint-placeholder-val="{{ false }}">
               <div class="flex flex-wrap gap-1.5 px-2 pb-1">
                 <sc-for list="{{draftFiles}}" as="df" hint-placeholder-count="1">
@@ -2347,10 +2357,12 @@ body{margin:0}
                 </sc-for>
               </div>
             </sc-if>
-            <div class="relative flex items-center gap-1 px-1.5 pb-1.5"><sc-for list="{{cmtTb}}" as="cb" hint-placeholder-count="6"><button type="button" onMouseDown="{{cmtKeep}}" onClick="{{cb.pick}}" aria-label="{{cb.title}}" title="{{cb.title}}" class="relative isolate inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon {{cb.icon}} size-3.5" aria-hidden="true"></span></button></sc-for><span class="mx-0.5 h-4 w-px shrink-0 bg-border" aria-hidden="true"></span>
+            <div class="relative flex items-center gap-2 px-1.5 pb-1.5">
+              <div role="toolbar" aria-label="Mise en forme" class="flex min-w-0 items-center gap-0.5"><sc-for list="{{cmtTb}}" as="cb" hint-placeholder-count="5"><button type="button" onMouseDown="{{cmtKeep}}" onClick="{{cb.pick}}" aria-label="{{cb.title}}" title="{{cb.title}}" class="relative isolate inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon {{cb.icon}}" aria-hidden="true"></span></button></sc-for><span class="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true"></span>
+              <button type="button" onClick="{{toggleMention}}" aria-haspopup="menu" aria-expanded="{{mentionOpen}}" aria-label="Mentionner" title="Mentionner" class="relative isolate inline-flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-expanded:bg-selected aria-expanded:text-foreground"><span class="ng-icon phosphorAtBold" aria-hidden="true"></span></button>
               <input id="comment-file" type="file" multiple onChange="{{onAttach}}" class="peer sr-only">
-              <label for="comment-file" aria-label="Joindre un fichier" title="Joindre un fichier" class="relative isolate inline-flex size-6 cursor-pointer items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background"><span class="ng-icon phosphorPaperclipBold size-3.5" aria-hidden="true"></span></label>
-              <button type="button" onClick="{{toggleMention}}" aria-haspopup="menu" aria-expanded="{{mentionOpen}}" aria-label="Mentionner" class="relative isolate inline-flex size-6 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground aria-expanded:bg-selected focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon phosphorAtBold size-3.5" aria-hidden="true"></span></button>
+              <label for="comment-file" aria-label="Joindre un fichier" title="Joindre un fichier" class="relative isolate inline-flex size-7 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background"><span class="ng-icon phosphorPaperclipBold" aria-hidden="true"></span></label>
+              </div>
               <sc-if value="{{mentionOpen}}" hint-placeholder-val="{{ false }}">
                 <div class="absolute bottom-full left-1 z-30 mb-1 w-max min-w-56 max-w-sm menu-shadow"><div role="menu" aria-label="Mentionner" class="rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] menu-from-bl animate-menu-in motion-reduce:animate-none">
                   <sc-for list="{{mentionOptions}}" as="mo" hint-placeholder-count="4">
@@ -2358,10 +2370,13 @@ body{margin:0}
                   </sc-for>
                 </div></div>
               </sc-if>
-              <span class="ml-auto text-xs text-muted-foreground tabular-nums whitespace-nowrap">{{draftCount}}</span>
+              <span class="ml-auto flex shrink-0 items-center gap-2">
+                <button type="button" onClick="{{sendComment}}" disabled="{{draftEmptyAll}}" class="relative isolate inline-flex h-7 shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md bg-foreground px-2 text-sm font-medium text-background transition-all hover:bg-foreground/90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorPaperPlaneTiltBold" aria-hidden="true"></span><span>Envoyer le commentaire</span><span class="hidden items-center gap-0.5 sm:inline-flex" aria-hidden="true"><kbd class="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-background/15 px-1 font-sans text-[10px] leading-none font-medium text-background">Ctrl</kbd><kbd class="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] bg-background/15 px-1 font-sans text-[10px] leading-none font-medium text-background">Entrée</kbd></span></button>
+              </span>
             </div>
           </div>
-          <button type="button" onClick="{{sendComment}}" disabled="{{draftEmptyAll}}" aria-label="Envoyer le commentaire" class="relative isolate inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-foreground text-background transition-all hover:bg-foreground/90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon phosphorPaperPlaneTiltBold" aria-hidden="true"></span></button>
+          </div>
+          <span class="self-end text-xs text-muted-foreground tabular-nums whitespace-nowrap">{{draftCount}}</span>
         </div>
       </sc-if>
       </div>
@@ -3718,9 +3733,9 @@ const LIST_DEFS = [
   { id: 'infra', space: 'ops', name: 'Infrastructure' },
 ];
 const ORGS = [
-  { key: 'AN', name: 'Atelier Nord', meta: 'Propriétaire · plan Pro', host: 'app.cadenway.example/atelier-nord' },
-  { key: 'CL', name: 'Coopérative Lumen', meta: 'Membre · plan Business', host: 'app.cadenway.example/lumen' },
-  { key: 'SP', name: 'Studio Pivot', meta: 'Membre · plan Free', host: 'app.cadenway.example/studio-pivot' },
+  { key: 'AN', name: 'Atelier Nord', meta: 'Propriétaire · plan Équipe', host: 'app.cadenway.example/atelier-nord' },
+  { key: 'CL', name: 'Coopérative Lumen', meta: 'Membre · plan Entreprise', host: 'app.cadenway.example/lumen' },
+  { key: 'SP', name: 'Studio Pivot', meta: 'Membre · plan Gratuit', host: 'app.cadenway.example/studio-pivot' },
 ];
 const VIEW_DEFS = [
   { key: 'list', label: 'Liste', bold: 'phosphorListBulletsBold', fill: 'phosphorListBulletsFill' },
@@ -3850,7 +3865,7 @@ const EXTRA_TASKS = [
   mk('CAD-497', 'bugs', 'Le tri par échéance ignore les tâches sans date', 'progress', ['LP'], '2026-11-10', 'haute', ['Bug', 'Front'], '2 h', 'Les tâches sans échéance doivent aller en fin de liste quel que soit le sens du tri.'),
   mk('CAD-498', 'bugs', 'Le tableau saute pendant le glisser-déposer sous Safari', 'todo', ['IR'], '2026-11-13', 'moyenne', ['Bug', 'Front'], '3 h', 'Reproduit sur Safari 18 : la colonne cible se redimensionne pendant le survol.'),
   mk('CAD-499', 'bugs', 'Notifications en double après reconnexion', 'todo', ['HD'], '2026-11-09', 'urgente', ['Bug', 'Back'], '3 h', 'Le client se réabonne au flux sans fermer l’ancienne connexion.'),
-  mk('CAD-420', 'roadmap', 'SSO SAML pour le plan Pro', 'todo', ['CM', 'HD'], '2026-12-15', 'haute', ['Auth', 'Sécurité'], '40 h', 'Ouvrir le SSO SAML au plan Pro avec un fournisseur d’identité par organisation.'),
+  mk('CAD-420', 'roadmap', 'SSO SAML pour le plan Équipe', 'todo', ['CM', 'HD'], '2026-12-15', 'haute', ['Auth', 'Sécurité'], '40 h', 'Ouvrir le SSO SAML au plan Équipe avec un fournisseur d’identité par organisation.'),
   mk('CAD-421', 'roadmap', 'Notifications push sur mobile', 'backlog', [], '2027-01-20', 'moyenne', ['Front'], '30 h', 'Notifications des mentions et assignations sur iOS et Android.'),
   mk('CAD-422', 'roadmap', 'Vue Gantt avec dépendances', 'progress', ['IR', 'LP'], '2026-12-04', 'haute', ['Front'], '60 h', 'Planning avec barres de durée, dépendances bloquantes et jalons.'),
   mk('DES-112', 'ds', 'Jeton de couleur cornaline pour « En revue »', 'review', ['IR'], '2026-11-10', 'moyenne', ['Design'], '2 h', 'Valider l’orange en clair et en sombre, contraste ≥ 3:1 sur toutes les surfaces.'),
@@ -4138,7 +4153,7 @@ const SIDEBAR_TIPS = [
   { key: 'github', icon: 'svglGithubLight', tone: 'text-foreground', title: 'Connecter GitHub', text: 'Liez commits et pull requests aux tâches : citez CAD-482 dans une branche et le statut avance tout seul.', cta: 'Connecter', toast: ['GitHub connecté', 'Les commits qui citent une tâche y apparaîtront.'] },
   { key: 'slack', icon: 'svglSlack', tone: '', title: 'Notifications dans Slack', text: 'Recevez mentions et assignations dans Slack, et créez une tâche depuis n’importe quel message.', cta: 'Ajouter à Slack', toast: ['Slack connecté', 'Notifications envoyées dans #produit.'] },
   { key: 'figma', icon: 'svglFigma', tone: '', title: 'Aperçus Figma', text: 'Collez un lien Figma dans une tâche ou un document pour afficher la maquette à jour.', cta: 'Activer', toast: ['Aperçus Figma activés', 'Les liens Figma s’afficheront en aperçu.'] },
-  { key: 'invite', icon: 'phosphorUserPlusBold', tone: 'text-primary', title: 'Inviter votre équipe', text: '7 sièges libres sur votre plan Pro. Invitez des collègues pour leur assigner des tâches.', cta: 'Inviter', href: 'Organisation.dc.html', nav: { to: 'Organisation', section: 'members' } },
+  { key: 'invite', icon: 'phosphorUserPlusBold', tone: 'text-primary', title: 'Inviter votre équipe', text: '7 sièges libres sur votre plan Équipe. Invitez des collègues pour leur assigner des tâches.', cta: 'Inviter', href: 'Organisation.dc.html', nav: { to: 'Organisation', section: 'members' } },
   { key: 'mfa', icon: 'phosphorShieldCheckBold', tone: 'text-jade-text', title: 'Sécuriser votre compte', text: 'Activez la vérification en deux étapes : un code en plus du mot de passe à chaque connexion.', cta: 'Activer', href: 'Compte.dc.html', nav: { to: 'Compte', section: 'security' } },
 ];
 const STATUS_ICONS = [{ icon: 'phosphorChatCircleBold', label: 'Message' }, { icon: 'phosphorUsersThreeBold', label: 'Réunion' }, { icon: 'phosphorAirplaneBold', label: 'Voyage' }, { icon: 'phosphorCarBold', label: 'Trajet' }, { icon: 'phosphorTrainBold', label: 'Train' }, { icon: 'phosphorHouseBold', label: 'Télétravail' }, { icon: 'phosphorHeadphonesBold', label: 'Concentration' }, { icon: 'phosphorCodeBold', label: 'Développement' }, { icon: 'phosphorPencilSimpleBold', label: 'Rédaction' }, { icon: 'phosphorLightbulbBold', label: 'Idée' }, { icon: 'phosphorCalendarBold', label: 'Agenda' }, { icon: 'phosphorCoffeeBold', label: 'Pause' }, { icon: 'phosphorForkKnifeBold', label: 'Repas' }, { icon: 'phosphorBarbellBold', label: 'Sport' }, { icon: 'phosphorBookBold', label: 'Formation' }, { icon: 'phosphorThermometerBold', label: 'Malade' }, { icon: 'phosphorSunHorizonBold', label: 'Congé' }, { icon: 'phosphorMoonBold', label: 'Repos' }];
@@ -6380,18 +6395,25 @@ class Component extends DCLogic {
 
     // Calendrier (lundi en premier)
     const calOffset = s.calOffset || 0;
-    const calBase = new Date(2026, 10 + calOffset, 1, 12);
-    const calTitle = MONTHS_LONG[calBase.getMonth()].charAt(0).toUpperCase() + MONTHS_LONG[calBase.getMonth()].slice(1) + ' ' + calBase.getFullYear();
+    const calWeek = s.calView === 'week';
+    const calBase = calWeek ? toDate(addDays(TODAY, calOffset * 7)) : new Date(2026, 10 + calOffset, 1, 12);
     const gridStart = addDays(isoOf(calBase), -((calBase.getDay() + 6) % 7));
-    const calWeeks = [0, 1, 2, 3, 4, 5].map((w) => ({
+    const weekEnd = toDate(addDays(gridStart, 6));
+    const weekFrom = toDate(gridStart);
+    const calTitle = calWeek
+      ? (weekFrom.getMonth() === weekEnd.getMonth() ? weekFrom.getDate() + ' – ' + weekEnd.getDate() + ' ' + MONTHS[weekEnd.getMonth()] : weekFrom.getDate() + ' ' + MONTHS[weekFrom.getMonth()] + ' – ' + weekEnd.getDate() + ' ' + MONTHS[weekEnd.getMonth()]) + ' ' + weekEnd.getFullYear()
+      : MONTHS_LONG[calBase.getMonth()].charAt(0).toUpperCase() + MONTHS_LONG[calBase.getMonth()].slice(1) + ' ' + calBase.getFullYear();
+    const calGridLabel = calWeek ? 'Semaine du ' + weekFrom.getDate() + ' ' + MONTHS_LONG[weekFrom.getMonth()] + ' au ' + weekEnd.getDate() + ' ' + MONTHS_LONG[weekEnd.getMonth()] + ' ' + weekEnd.getFullYear() : calTitle;
+    const calWeeks = (calWeek ? [0] : [0, 1, 2, 3, 4, 5]).map((w) => ({
       key: 'w' + w,
       days: [0, 1, 2, 3, 4, 5, 6].map((d) => {
         const iso = addDays(gridStart, w * 7 + d);
         const dt = toDate(iso);
-        const inMonth = dt.getMonth() === calBase.getMonth();
+        const inMonth = calWeek || dt.getMonth() === calBase.getMonth();
         const items = visible.filter((t) => t.date === iso).map(vm);
+        const cap = calWeek ? 12 : 3;
         return {
-          iso, num: dt.getDate(), shown: items.slice(0, 3), hasMore: items.length > 3, more: '+' + (items.length - 3) + ' autres',
+          iso, num: dt.getDate(), shown: items.slice(0, cap), hasMore: items.length > cap, more: '+' + (items.length - cap) + (items.length - cap === 1 ? ' autre' : ' autres'),
           cls: (inMonth ? 'bg-background' : 'bg-muted text-muted-foreground') + (s.calOver === iso ? ' bg-linear-to-b from-selected to-selected' : ''),
           numCls: iso === TODAY ? 'bg-foreground text-background' : inMonth ? 'text-foreground' : 'text-muted-foreground',
           label: 'Ajouter une tâche le ' + DAYS[dt.getDay()] + ' ' + dt.getDate() + ' ' + MONTHS_LONG[dt.getMonth()],
@@ -6650,10 +6672,10 @@ class Component extends DCLogic {
     const byDate = (a, b) => (a.date || '9999').localeCompare(b.date || '9999');
     const lateCount = (arr) => arr.filter((t) => dueInfo(t.date, t.status).late).length;
     const homeStats = [
-      { key: 'h1', label: 'Assignées à moi', value: String(mineOpen.length), hint: 'tâches ouvertes', tone: '' },
+      { key: 'h1', label: 'Assignées à moi', value: String(mineOpen.length), hint: mineOpen.length <= 1 ? 'tâche ouverte' : 'tâches ouvertes', tone: '' },
       { key: 'h2', label: 'En retard', value: String(lateCount(mineOpen)), hint: 'à replanifier', tone: lateCount(mineOpen) ? 'text-grenat-text' : '' },
       { key: 'h3', label: 'Aujourd’hui', value: String(mineOpen.filter((t) => t.date === TODAY).length), hint: 'échéances du jour', tone: '' },
-      { key: 'h4', label: 'Terminées', value: String(mineAll.filter((t) => t.status === 'done').length), hint: 'depuis le début du sprint', tone: '' },
+      { key: 'h4', label: 'Terminées', value: String(mineAll.filter((t) => t.status === 'done').length), hint: mineAll.filter((t) => t.status === 'done').length <= 1 ? 'tâche terminée au total' : 'tâches terminées au total', tone: '' },
     ];
     const homeTasks = mineOpen.slice().sort(byDate).slice(0, 7).map(vm);
     const mineTab = s.mineTab || 'open';
@@ -6819,7 +6841,7 @@ class Component extends DCLogic {
       const st0 = this.st();
       const text = (st0.draft || '').trim();
       const files = st0.draftFiles || [];
-      if ((!text && !files.length) || !ot) return;
+      if (!text || !ot) return;
       const full = text + (files.length ? (text ? '\n' : '') + 'Pièces jointes : ' + files.join(', ') : '');
       this.setState({ draft: '', draftFiles: [], mentionOpen: false, tasks: this.tasks().map((t) => (t.id === ot.id ? { ...t, comments: [...t.comments, ['CM', full, 'à l’instant']], files: [...(t.files || []), ...files] } : t)) });
       this.logActivity({ kind: 'comment', task: ot.id, list: ot.list, name: ot.name, text: full });
@@ -6915,14 +6937,14 @@ class Component extends DCLogic {
     const cq = (s.cmdQuery || '').trim().toLowerCase();
     const recent = ['CAD-482', 'CAD-470', 'CAD-488'].map((id) => tasks.find((t) => t.id === id)).filter(Boolean);
     const cmdAll = [
-      { group: 'Suggestions', label: 'Créer une tâche', icon: 'phosphorPlusBold', kbd: 'C', run: () => this.createTask('todo') },
-      { group: 'Suggestions', label: view === 'list' ? 'Afficher le tableau' : 'Afficher la liste', icon: view === 'list' ? 'phosphorKanbanBold' : 'phosphorListBulletsBold', kbd: 'V', run: () => this.setState({ view: view === 'list' ? 'board' : 'list', cmdOpen: false }) },
+      { group: 'Suggestions', label: 'Créer une tâche', icon: 'phosphorPlusBold', kbd: 'N', run: () => this.createTask('todo') },
       ...recent.map((t) => ({ group: 'Tâches récentes', label: t.name, id: t.id, status: t.status, icon: SMAP[t.status].icon, iconTone: SMAP[t.status].tone, run: () => open(t.id) })),
       { group: 'Aller à', label: 'Accueil', icon: 'phosphorHouseBold', run: () => this.setState({ page: 'home', cmdOpen: false }) },
       { group: 'Aller à', label: 'Mes tâches', icon: 'phosphorCheckSquareBold', run: () => this.setState({ page: 'mine', cmdOpen: false }) },
       { group: 'Aller à', label: 'Tableaux de bord', icon: 'phosphorChartBarBold', run: () => this.setState({ page: 'dash', cmdOpen: false }) },
       { group: 'Aller à', label: 'Documents', icon: 'phosphorFileTextBold', run: () => this.setState({ page: 'docs', docId: null, cmdOpen: false }) },
       ...lists.map((l) => ({ group: 'Listes', label: l.name, hintText: (SPMAP[l.space] || {}).name, icon: 'phosphorListBulletsBold', run: () => { this.openList(l.id); this.setState({ cmdOpen: false }); } })),
+      ...(cq ? tasks.filter((t) => !recent.includes(t)).map((t) => ({ group: 'Tâches', label: t.name, id: t.id, status: t.status, icon: SMAP[t.status].icon, iconTone: SMAP[t.status].tone, run: () => open(t.id) })) : []),
       { group: 'Réglages', label: 'Profil et sécurité', icon: 'phosphorUserCircleBold', href: 'Compte.dc.html', hint: 'Compte', go: this.navTo('Compte', { section: 'security' }) },
       { group: 'Réglages', label: 'Paramètres de l’organisation', icon: 'phosphorGearSixBold', href: 'Organisation.dc.html', hint: 'Atelier Nord', go: this.navTo('Organisation', { section: 'general' }) },
       { group: 'Réglages', label: 'Facturation et quotas', icon: 'phosphorCreditCardBold', href: 'Organisation.dc.html', hint: 'Atelier Nord', go: this.navTo('Organisation', { section: 'billing' }) },
@@ -6930,10 +6952,10 @@ class Component extends DCLogic {
       { group: 'Actions', label: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre', icon: theme === 'dark' ? 'phosphorSunBold' : 'phosphorMoonBold', run: (e) => setTheme(theme === 'dark' ? 'light' : 'dark', e) },
       { group: 'Actions', label: 'Se déconnecter', icon: 'phosphorSignOutBold', href: 'Deconnexion.dc.html', hint: '' },
     ].filter((c) => !cq || (c.label + ' ' + (c.id || '')).toLowerCase().includes(cq));
-    const cmdGroups = ['Suggestions', 'Tâches récentes', 'Aller à', 'Listes', 'Réglages', 'Actions']
+    const cmdGroups = ['Suggestions', 'Tâches récentes', 'Aller à', 'Listes', 'Tâches', 'Réglages', 'Actions']
       .map((title) => ({
         title,
-        items: cmdAll.filter((c) => c.group === title).slice(0, title === 'Listes' && !cq ? 4 : 20).map((c) => ({
+        items: cmdAll.filter((c) => c.group === title).slice(0, title === 'Listes' && !cq ? 4 : title === 'Tâches' ? 8 : 20).map((c) => ({
           ...c, isLink: !!c.href, isAction: !c.href, hasId: !!c.id, hasKbd: !!c.kbd, isTask: !!c.status, notTask: !c.status, iconTone: c.iconTone || 'text-muted-foreground', hint: c.hint || '',
           hasHintText: !!c.hintText, hintText: c.hintText || '',
           run: c.run || (() => this.setState({ cmdOpen: false })), go: c.go || (() => {}),
@@ -8237,8 +8259,9 @@ class Component extends DCLogic {
 
       railItems: railDefs.map((r) => {
         const cur = r.key === page;
+        const tray = r.key === 'inbox' && !!s.inboxOpen;
         return {
-          ...r, icon: cur ? r.fill : r.bold,
+          ...r, icon: cur ? r.fill : r.bold, tray, noTray: !tray,
           hasBadge: !!r.badge && ust.key !== 'dnd', current: cur ? 'page' : undefined,
           cls: cur ? 'bg-primary/10 text-primary' : (r.key === 'inbox' && s.inboxOpen ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-accent hover:text-foreground'),
           click: r.key === 'inbox'
@@ -8717,7 +8740,7 @@ class Component extends DCLogic {
         pick: () => { if (ot) this.moveTask(ot.id, x.key); this.closeMenu(['statusMenu']); },
       })),
       draft,
-      draftCount: draft.length + ' / 5 000',
+      draftCount: draft.length.toLocaleString('fr-FR') + ' / 5 000',
       draftEmpty: draft.trim().length === 0,
       onDraft: (e) => this.setState({ draft: e.target.value }),
       draftKey: (e) => {
@@ -8729,11 +8752,10 @@ class Component extends DCLogic {
       cmtSel: (e) => { const t = e.target || {}; this.cmtSelRange = [t.selectionStart || 0, t.selectionEnd || 0]; },
       cmtKeep: (e) => { if (e && e.preventDefault) e.preventDefault(); },
       cmtTb: [
-        ...MARK_BTNS.map((m) => ({ key: m.key, title: m.label + ' (' + m.kbd + ')', icon: m.icon, pick: () => cmtWrap(m.mk) })),
+        ...MARK_BTNS.filter((m) => m.key === 'b' || m.key === 'i').map((m) => ({ key: m.key, title: m.label, icon: m.icon, pick: () => cmtWrap(m.mk) })),
         { key: 'link', title: 'Lien', icon: 'phosphorLinkSimpleBold', pick: () => cmtLink() },
         { key: 'li', title: 'Liste à puces', icon: 'phosphorListBulletsBold', pick: () => cmtLine('- ') },
-        { key: 'ol', title: 'Liste numérotée', icon: 'phosphorListNumbersBold', pick: () => cmtLine('1. ') },
-        { key: 'code', title: 'Bloc de code', icon: 'phosphorCodeBlockBold', pick: () => cmtBlockCode() },
+        ...MARK_BTNS.filter((m) => m.key === 'c').map((m) => ({ key: m.key, title: m.label, icon: m.icon, pick: () => cmtWrap(m.mk) })),
       ],
       sendComment,
 
@@ -9118,7 +9140,7 @@ class Component extends DCLogic {
           setTimeout(() => { const el = document.getElementById('comment-box'); if (el) el.focus(); }, 0);
         },
       })),
-      draftEmptyAll: draft.trim().length === 0 && draftFiles.length === 0,
+      draftEmptyAll: draft.trim().length === 0,
 
       // Création : destination et fichiers
       cfListLabel: (LMAP[cfListId] || {}).name || '', cfSpaceLabel: (SPMAP[(LMAP[cfListId] || {}).space] || {}).name || '',
@@ -9133,7 +9155,14 @@ class Component extends DCLogic {
       cfDrop: (e) => { e.preventDefault(); const c = this.st().cf || {}; let add = []; try { add = addFiles(e.dataTransfer.files, c.files); } catch (err) {} this.setState({ cfDropOver: false, cf: { ...c, files: [...(c.files || []), ...add] } }); },
 
       // Calendrier
-      calTitle, calWeeks, noDate, hasNoDate: noDate.length > 0,
+      calTitle, calWeeks, noDate, hasNoDate: noDate.length > 0, calGridLabel,
+      calCellH: calWeek ? 'min-h-64' : 'min-h-24',
+      calPrevLabel: calWeek ? 'Semaine précédente' : 'Mois précédent',
+      calNextLabel: calWeek ? 'Semaine suivante' : 'Mois suivant',
+      calViews: [['month', 'Mois'], ['week', 'Semaine']].map(([k, label]) => ({
+        key: k, label, on: (calWeek ? 'week' : 'month') === k, state: (calWeek ? 'week' : 'month') === k ? 'active' : 'inactive',
+        pick: () => this.setState({ calView: k, calOffset: 0 }),
+      })),
       weekdays: ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'].map((d) => ({ d })),
       calPrev: () => this.setState({ calOffset: calOffset - 1 }),
       calNext: () => this.setState({ calOffset: calOffset + 1 }),

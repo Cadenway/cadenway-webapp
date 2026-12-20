@@ -21,7 +21,7 @@ body{margin:0}
       <span class="text-base font-bold tracking-[-0.035em]">Cadenway Desktop</span>
     </div>
     <nav aria-label="Écrans de l'application de bureau" class="flex flex-wrap items-center gap-1">
-      <sc-for list="{{screens}}" as="sc" hint-placeholder-count="8">
+      <sc-for list="{{screens}}" as="sc" hint-placeholder-count="9">
         <button type="button" aria-pressed="{{sc.on}}" data-state="{{sc.state}}" onClick="{{sc.pick}}" class="inline-flex h-8 items-center justify-center rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground data-[state=checked]:bg-selected data-[state=checked]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap">{{sc.label}}</button>
       </sc-for>
     </nav>
@@ -33,98 +33,216 @@ body{margin:0}
 
   <main class="flex flex-1 justify-center px-4 py-6 sm:items-center sm:py-10">
 
-    <!-- 1. Desktop window, sign-in screen: the form is replaced by the browser hand-off. -->
+    <!-- 1. Desktop window, /login (DesktopLoginPage): the sign-in starts in the browser. -->
     <sc-if value="{{isSignIn}}" hint-placeholder-val="{{ true }}">
       <div class="flex w-full max-w-[400px] flex-col gap-5">
-        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
+        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground sm:p-8">
           <div class="flex flex-col gap-1">
             <h1 class="text-2xl font-semibold tracking-tight">Se connecter</h1>
-            <p class="text-sm text-muted-foreground">Dans l'application de bureau, la connexion se fait dans votre navigateur, avec vos moyens habituels : mot de passe, code par e-mail, Google, GitHub, Microsoft, GitLab, SSO de l'entreprise ou clé de sécurité.</p>
+            <sc-if value="{{signInIdle}}" hint-placeholder-val="{{ true }}">
+              <p class="text-sm text-muted-foreground">Dans l'application de bureau, la connexion se fait dans votre navigateur, avec vos moyens habituels : mot de passe, code par e-mail, Google, GitHub, Microsoft, GitLab, SSO de l'entreprise ou clé de sécurité.</p>
+            </sc-if>
           </div>
+          <sc-if value="{{signInFailed}}" hint-placeholder-val="{{ false }}">
+            <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+              <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
+              <p class="min-w-0 flex-1 leading-5">{{signInFailure}}</p>
+            </div>
+          </sc-if>
           <sc-if value="{{signInIdle}}" hint-placeholder-val="{{ true }}">
-            <button type="button" onClick="{{startBrowser}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowSquareOutBold" aria-hidden="true"></span>Continuer dans le navigateur</button>
+            <button type="button" onClick="{{startBrowser}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowSquareOutBold size-4" aria-hidden="true"></span>Continuer dans le navigateur</button>
           </sc-if>
           <sc-if value="{{signInWaiting}}" hint-placeholder-val="{{ false }}">
-            <div class="flex flex-col gap-4" aria-live="polite">
-              <div class="flex flex-col items-center gap-2 rounded-lg border border-border bg-muted px-4 py-4 text-center">
-                <span class="text-xs font-medium text-muted-foreground" id="desk-code">Code de confirmation</span>
-                <span class="font-mono text-2xl font-semibold tracking-tight" aria-labelledby="desk-code">{{code}}</span>
-                <span class="text-xs text-muted-foreground">Confirmez dans votre navigateur seulement s'il affiche le même code.</span>
-              </div>
-              <p class="flex items-center justify-center gap-2 text-sm text-muted-foreground"><span class="ng-icon phosphorArrowsClockwiseBold size-4 animate-spin motion-reduce:animate-none" aria-hidden="true"></span>En attente de votre navigateur…</p>
-              <div class="flex flex-col gap-2">
-                <button type="button" onClick="{{startBrowser}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowSquareOutBold" aria-hidden="true"></span>Rouvrir la page dans le navigateur</button>
-                <button type="button" onClick="{{cancelBrowser}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Annuler</button>
-              </div>
+            <div class="flex flex-col items-center gap-2 rounded-lg bg-muted px-4 py-5 text-center">
+              <span class="text-xs font-medium tracking-wide text-muted-foreground uppercase" id="desk-code">Code de confirmation</span>
+              <span class="font-mono text-3xl font-semibold tracking-[0.3em]" aria-labelledby="desk-code">{{code}}</span>
+              <span class="text-xs text-muted-foreground">Confirmez dans votre navigateur seulement s'il affiche le même code.</span>
+            </div>
+            <p role="status" class="flex items-center justify-center gap-2 text-sm text-muted-foreground"><svg class="size-4 animate-spinner motion-reduce:animate-none" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" class="opacity-20"></circle><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" pathLength="100" class="animate-spinner-arc"></circle></svg><span>En attente de votre navigateur…</span></p>
+            <div class="flex flex-col gap-2">
+              <button type="button" onClick="{{reopenBrowser}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg border border-input bg-transparent px-2.5 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowSquareOutBold size-4" aria-hidden="true"></span>Rouvrir la page dans le navigateur</button>
+              <button type="button" onClick="{{cancelBrowser}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Annuler</button>
             </div>
           </sc-if>
         </div>
-        <p class="text-center text-sm text-muted-foreground">Pas encore de compte ? La création de compte s'ouvre aussi dans votre navigateur.</p>
+        <p class="text-center text-sm text-muted-foreground"><span>Pas encore de compte ?</span> <button type="button" onClick="{{prevent}}" class="cursor-pointer rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">La création de compte s'ouvre aussi dans votre navigateur.</button></p>
       </div>
     </sc-if>
 
-    <!-- 2. Browser page /auth/desktop/sign-in: compare the code, confirm identity, hand off. -->
+    <!-- 2. Browser, /auth/desktop/sign-in (DesktopSignInPage) and /auth/desktop/approve/continue
+         (DesktopApprovalContinuePage, after the company SSO): compare the code, confirm identity. -->
     <sc-if value="{{isApprove}}" hint-placeholder-val="{{ false }}">
       <div class="flex w-full max-w-[400px] flex-col gap-5">
-        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
-          <sc-if value="{{stepCode}}" hint-placeholder-val="{{ true }}">
-            <div class="flex flex-col gap-1">
-              <h1 class="text-2xl font-semibold tracking-tight">Ouvrir Cadenway Desktop avec ce compte</h1>
-              <p class="text-sm text-muted-foreground">Une fenêtre de Cadenway Desktop demande à se connecter.</p>
-            </div>
-            <div class="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
-              <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold leading-none text-secondary-foreground" aria-hidden="true">CM</span>
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span class="truncate font-medium leading-5">Camille Martin</span>
-                <span class="truncate text-xs text-muted-foreground">camille.martin@ateliernord.fr</span>
-              </div>
-              <a href="Main.dc.html" class="relative isolate inline-flex h-7 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Changer de compte</a>
-            </div>
-            <div class="flex flex-col items-center gap-2 rounded-lg border border-border bg-muted px-4 py-4 text-center">
-              <span class="text-xs font-medium text-muted-foreground" id="web-code">Code de confirmation</span>
-              <span class="font-mono text-2xl font-semibold tracking-tight" aria-labelledby="web-code">{{code}}</span>
-              <span class="text-xs text-muted-foreground">La fenêtre de Cadenway Desktop affiche-t-elle le même code ?</span>
-            </div>
-            <div class="flex flex-col gap-2">
-              <button type="button" onClick="{{codeMatches}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Oui, c'est le même code</button>
-              <button type="button" onClick="{{codeDiffers}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Non, le code est différent</button>
+        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground sm:p-8">
+
+          <sc-if value="{{stepInvalid}}" hint-placeholder-val="{{ false }}">
+            <div class="flex flex-col items-center gap-3 text-center">
+              <span class="flex size-12 items-center justify-center rounded-full bg-muted"><span class="ng-icon phosphorLinkBreakBold size-6 text-muted-foreground" aria-hidden="true"></span></span>
+              <h1 class="text-2xl font-semibold tracking-tight">Ce lien ne peut pas être utilisé</h1>
+              <p class="text-sm text-muted-foreground">Recommencez la connexion depuis Cadenway Desktop.</p>
             </div>
           </sc-if>
 
-          <sc-if value="{{stepIdentity}}" hint-placeholder-val="{{ false }}">
-            <div class="flex flex-col gap-1">
-              <h1 class="text-2xl font-semibold tracking-tight">Confirmez votre identité</h1>
-              <p class="text-sm text-muted-foreground">Pour ouvrir une session dans Cadenway Desktop, saisissez à nouveau votre mot de passe, même si vous êtes déjà connecté dans ce navigateur.</p>
-            </div>
-            <form class="flex flex-col gap-4" onSubmit="{{prevent}}">
-              <div class="flex flex-col gap-2">
-                <label for="desk-password" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Mot de passe</label>
-                <input id="desk-password" type="password" autocomplete="current-password" placeholder="Votre mot de passe" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20">
-              </div>
-              <button type="button" onClick="{{confirmIdentity}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Confirmer et ouvrir Cadenway Desktop</button>
-              <button type="button" onClick="{{confirmIdentity}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorFingerprintBold" aria-hidden="true"></span>Utiliser une clé de sécurité</button>
-              <button type="button" onClick="{{confirmIdentity}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorBuildingsBold" aria-hidden="true"></span>Continuer avec le SSO de l'entreprise</button>
-            </form>
-          </sc-if>
-
-          <sc-if value="{{stepDone}}" hint-placeholder-val="{{ false }}">
-            <div class="flex flex-col items-center gap-3 text-center" role="status">
-              <div class="flex size-10 items-center justify-center rounded-lg bg-muted text-jade-text"><span class="ng-icon phosphorCheckCircleFill size-5" aria-hidden="true"></span></div>
-              <div class="flex flex-col gap-1">
-                <h1 class="text-2xl font-semibold tracking-tight">Cadenway Desktop est connecté</h1>
-                <p class="text-sm text-muted-foreground">Revenez à l'application : votre session s'y ouvre. Vous pouvez fermer cet onglet ; votre session dans ce navigateur reste ouverte.</p>
-              </div>
+          <sc-if value="{{stepExpired}}" hint-placeholder-val="{{ false }}">
+            <div class="flex flex-col items-center gap-3 text-center">
+              <span class="flex size-12 items-center justify-center rounded-full bg-muted"><span class="ng-icon phosphorClockCountdownBold size-6 text-muted-foreground" aria-hidden="true"></span></span>
+              <h1 class="text-2xl font-semibold tracking-tight">Cette confirmation a expiré</h1>
+              <p class="text-sm text-muted-foreground">Recommencez la connexion depuis Cadenway Desktop.</p>
             </div>
           </sc-if>
 
           <sc-if value="{{stepRefused}}" hint-placeholder-val="{{ false }}">
-            <div class="flex flex-col items-center gap-3 text-center" role="alert">
-              <div class="flex size-10 items-center justify-center rounded-lg bg-grenat-soft text-grenat-text"><span class="ng-icon phosphorShieldCheckBold size-5" aria-hidden="true"></span></div>
-              <div class="flex flex-col gap-1">
-                <h1 class="text-2xl font-semibold tracking-tight">Demande refusée</h1>
-                <p class="text-sm text-muted-foreground">Aucune session n'a été ouverte. Si vous n'avez pas lancé cette connexion, un autre programme l'a peut-être fait : fermez cet onglet.</p>
-              </div>
+            <div class="flex flex-col items-center gap-3 text-center">
+              <span class="flex size-12 items-center justify-center rounded-full bg-grenat-soft"><span class="ng-icon phosphorProhibitBold size-6 text-grenat-text" aria-hidden="true"></span></span>
+              <h1 class="text-2xl font-semibold tracking-tight">Demande refusée</h1>
+              <p class="text-sm text-muted-foreground">Aucune session n'a été ouverte. Si vous n'avez pas lancé cette connexion, un autre programme l'a peut-être fait : fermez cet onglet.</p>
             </div>
+          </sc-if>
+
+          <sc-if value="{{stepDone}}" hint-placeholder-val="{{ false }}">
+            <div class="flex flex-col items-center gap-3 text-center" role="status">
+              <span class="ng-icon phosphorCheckCircleBold size-10 text-jade" aria-hidden="true"></span>
+              <h1 class="text-2xl font-semibold tracking-tight">Cadenway Desktop est connecté</h1>
+              <p class="text-sm text-muted-foreground">Revenez à l'application : votre session s'y ouvre. Vous pouvez fermer cet onglet ; votre session dans ce navigateur reste ouverte.</p>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{stepUnavailable}}" hint-placeholder-val="{{ false }}">
+            <div class="flex flex-col gap-1">
+              <h1 class="text-2xl font-semibold tracking-tight">Impossible d’ouvrir Cadenway Desktop pour le moment</h1>
+              <p class="text-sm text-muted-foreground">Cadenway est momentanément indisponible. Réessayez dans quelques instants.</p>
+            </div>
+            <button type="button" onClick="{{retryApprove}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowClockwiseBold size-4" aria-hidden="true"></span>Réessayer</button>
+          </sc-if>
+
+          <sc-if value="{{stepSsoCode}}" hint-placeholder-val="{{ false }}">
+            <div class="flex flex-col gap-1">
+              <h1 class="text-2xl font-semibold tracking-tight">Confirmez votre identité</h1>
+              <p class="text-sm text-muted-foreground">Le SSO de votre entreprise vous a confirmé. Saisissez le code à 6 chiffres de votre application d’authentification pour ouvrir Cadenway Desktop.</p>
+            </div>
+            <form class="flex flex-col gap-4" onSubmit="{{confirmIdentity}}">
+              <div class="flex flex-col gap-2">
+                <label for="sso-0" class="text-sm leading-none font-medium">Code d’authentification</label>
+                <div class="flex w-full items-center gap-2" role="group" aria-label="Code d’authentification">
+                  <div class="flex min-w-0 flex-1 items-center">
+                    <sc-for list="{{ssoSlotsA}}" as="slot" hint-placeholder-count="3">
+                      <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                    </sc-for>
+                  </div>
+                  <span role="separator" class="flex items-center text-muted-foreground"><span class="ng-icon phosphorMinusBold size-4" aria-hidden="true"></span></span>
+                  <div class="flex min-w-0 flex-1 items-center">
+                    <sc-for list="{{ssoSlotsB}}" as="slot" hint-placeholder-count="3">
+                      <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                    </sc-for>
+                  </div>
+                </div>
+              </div>
+              <button type="submit" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-3 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Confirmer et ouvrir Cadenway Desktop</button>
+            </form>
+          </sc-if>
+
+          <sc-if value="{{stepMain}}" hint-placeholder-val="{{ true }}">
+            <div class="flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex min-w-0 items-center gap-2 rounded-full border border-border py-0.5 ps-0.5 pe-2.5">
+                  <span class="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-secondary text-[10px] leading-none font-semibold text-secondary-foreground" aria-hidden="true">CM</span>
+                  <span class="truncate text-xs text-muted-foreground">camille.martin@ateliernord.fr</span>
+                </div>
+                <sc-if value="{{stepCode}}" hint-placeholder-val="{{ true }}">
+                  <a href="Main.dc.html" class="shrink-0 cursor-pointer rounded-sm text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Changer de compte</a>
+                </sc-if>
+              </div>
+              <sc-if value="{{stepIdentity}}" hint-placeholder-val="{{ false }}">
+                <div class="flex flex-col gap-1">
+                  <h1 class="text-2xl font-semibold tracking-tight">Confirmez votre identité</h1>
+                  <p class="text-sm text-muted-foreground">{{identityText}}</p>
+                </div>
+              </sc-if>
+              <sc-if value="{{stepNotIdentity}}" hint-placeholder-val="{{ true }}">
+                <div class="flex flex-col gap-1">
+                  <h1 class="text-2xl font-semibold tracking-tight">Ouvrir Cadenway Desktop avec ce compte</h1>
+                  <p class="text-sm text-muted-foreground">Une fenêtre de Cadenway Desktop demande à se connecter.</p>
+                </div>
+              </sc-if>
+            </div>
+
+            <sc-if value="{{stepChecking}}" hint-placeholder-val="{{ false }}">
+              <p role="status" class="flex items-center gap-2 text-sm text-muted-foreground"><svg class="size-4 animate-spinner motion-reduce:animate-none" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" class="opacity-20"></circle><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" pathLength="100" class="animate-spinner-arc"></circle></svg><span>Vérification de votre compte…</span></p>
+            </sc-if>
+
+            <sc-if value="{{stepCode}}" hint-placeholder-val="{{ true }}">
+              <div class="flex flex-col items-center gap-2 rounded-lg bg-muted px-4 py-5 text-center">
+                <span class="text-xs font-medium tracking-wide text-muted-foreground uppercase" id="web-code">Code de confirmation</span>
+                <span class="font-mono text-3xl font-semibold tracking-[0.3em]" aria-labelledby="web-code">{{code}}</span>
+              </div>
+              <p class="text-center text-sm font-medium">La fenêtre de Cadenway Desktop affiche-t-elle le même code ?</p>
+              <div class="flex flex-col gap-2">
+                <button type="button" onClick="{{codeMatches}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorCheckBold size-4" aria-hidden="true"></span>Oui, c'est le même code</button>
+                <button type="button" onClick="{{codeDiffers}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg border border-input bg-transparent px-3 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Non, le code est différent</button>
+              </div>
+            </sc-if>
+
+            <sc-if value="{{stepIdentity}}" hint-placeholder-val="{{ false }}">
+              <form class="flex flex-col gap-4" onSubmit="{{submitIdentity}}">
+                <sc-if value="{{usesPassword}}" hint-placeholder-val="{{ true }}">
+                  <div class="flex flex-col gap-2">
+                    <label for="desktop-password" class="text-sm leading-none font-medium">Mot de passe</label>
+                    <div role="group" class="relative flex h-9 w-full min-w-0 items-center rounded-lg border border-input transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+                      <input id="desktop-password" type="{{pwdType}}" autocomplete="current-password" placeholder="Votre mot de passe" class="h-full min-w-0 flex-1 bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground">
+                      <div class="flex h-full shrink-0 items-center pe-1.5">
+                        <button type="button" onClick="{{togglePwd}}" aria-pressed="{{showPwd}}" aria-label="{{pwdLabel}}" class="relative isolate inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon {{pwdIcon}} size-3.5" aria-hidden="true"></span></button>
+                      </div>
+                    </div>
+                  </div>
+                </sc-if>
+                <sc-if value="{{usesEmail}}" hint-placeholder-val="{{ false }}">
+                  <sc-if value="{{emailRequested}}" hint-placeholder-val="{{ false }}">
+                    <p class="text-sm text-muted-foreground">Un code de vérification a été envoyé à camille.martin@ateliernord.fr.</p>
+                    <div class="flex flex-col gap-2">
+                      <label for="mail-0" class="text-sm leading-none font-medium">Code de vérification par e-mail</label>
+                      <div class="flex w-full items-center gap-2" role="group" aria-label="Code de vérification par e-mail">
+                        <div class="flex min-w-0 flex-1 items-center">
+                          <sc-for list="{{mailSlotsA}}" as="slot" hint-placeholder-count="3">
+                            <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                          </sc-for>
+                        </div>
+                        <span role="separator" class="flex items-center text-muted-foreground"><span class="ng-icon phosphorMinusBold size-4" aria-hidden="true"></span></span>
+                        <div class="flex min-w-0 flex-1 items-center">
+                          <sc-for list="{{mailSlotsB}}" as="slot" hint-placeholder-count="3">
+                            <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                          </sc-for>
+                        </div>
+                      </div>
+                    </div>
+                  </sc-if>
+                  <button type="button" onClick="{{requestEmail}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background {{emailButtonStyle}}"><span class="ng-icon phosphorEnvelopeSimpleBold size-4" aria-hidden="true"></span>{{emailButtonLabel}}</button>
+                </sc-if>
+                <sc-if value="{{usesAppCode}}" hint-placeholder-val="{{ false }}">
+                  <div class="flex flex-col gap-2">
+                    <label for="app-0" class="text-sm leading-none font-medium">Code d’authentification</label>
+                    <div class="flex w-full items-center gap-2" role="group" aria-label="Code d’authentification">
+                      <div class="flex min-w-0 flex-1 items-center">
+                        <sc-for list="{{appSlotsA}}" as="slot" hint-placeholder-count="3">
+                          <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                        </sc-for>
+                      </div>
+                      <span role="separator" class="flex items-center text-muted-foreground"><span class="ng-icon phosphorMinusBold size-4" aria-hidden="true"></span></span>
+                      <div class="flex min-w-0 flex-1 items-center">
+                        <sc-for list="{{appSlotsB}}" as="slot" hint-placeholder-count="3">
+                          <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                        </sc-for>
+                      </div>
+                    </div>
+                  </div>
+                </sc-if>
+                <sc-if value="{{usesSso}}" hint-placeholder-val="{{ false }}">
+                  <button type="submit" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorBuildingsBold size-4" aria-hidden="true"></span>Continuer avec le SSO de l'entreprise</button>
+                </sc-if>
+                <sc-if value="{{showConfirm}}" hint-placeholder-val="{{ true }}">
+                  <button type="submit" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-3 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Confirmer et ouvrir Cadenway Desktop</button>
+                </sc-if>
+              </form>
+            </sc-if>
           </sc-if>
         </div>
         <sc-if value="{{showRestart}}" hint-placeholder-val="{{ false }}">
@@ -133,23 +251,30 @@ body{margin:0}
       </div>
     </sc-if>
 
-    <!-- 3. Desktop window, page /auth/desktop/complete: the code is redeemed. -->
+    <!-- 3. Desktop window, /auth/desktop/complete (DesktopCompletePage): the code is redeemed. -->
     <sc-if value="{{isComplete}}" hint-placeholder-val="{{ false }}">
       <div class="flex w-full max-w-[400px] flex-col gap-5">
-        <div class="flex flex-col items-center gap-3 rounded-xl border border-border bg-card p-6 text-center sm:p-8" aria-live="polite">
-          <div class="flex size-10 items-center justify-center rounded-lg {{completeTone}}"><span class="ng-icon {{completeIcon}} size-5" aria-hidden="true"></span></div>
-          <div class="flex flex-col gap-1">
-            <h1 class="text-2xl font-semibold tracking-tight">{{completeTitle}}</h1>
-            <p class="text-sm text-muted-foreground">{{completeBody}}</p>
-          </div>
+        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground sm:p-8" aria-live="polite">
+          <sc-if value="{{completeProgress}}" hint-placeholder-val="{{ true }}">
+            <div class="flex flex-col items-center gap-3 text-center" role="status">
+              <svg class="size-8 animate-spinner text-foreground motion-reduce:animate-none" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" class="opacity-20"></circle><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" pathLength="100" class="animate-spinner-arc"></circle></svg>
+              <h1 class="text-2xl font-semibold tracking-tight">Ouverture de votre session</h1>
+              <p class="text-sm text-muted-foreground">Cadenway Desktop se connecte avec le compte confirmé dans votre navigateur.</p>
+            </div>
+          </sc-if>
           <sc-if value="{{completeFailed}}" hint-placeholder-val="{{ false }}">
-            <button type="button" onClick="{{goSignIn}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Recommencer la connexion</button>
+            <div class="flex flex-col items-center gap-3 text-center">
+              <span class="flex size-12 items-center justify-center rounded-full {{completeTone}}"><span class="ng-icon {{completeIcon}} size-6" aria-hidden="true"></span></span>
+              <h1 class="text-2xl font-semibold tracking-tight">{{completeTitle}}</h1>
+              <p class="text-sm text-muted-foreground">{{completeBody}}</p>
+            </div>
+            <button type="button" onClick="{{goSignIn}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-3 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Recommencer la connexion</button>
           </sc-if>
         </div>
       </div>
     </sc-if>
 
-    <!-- 4. Desktop window, bundled offline page (fallback/), copy of fallback/locale/messages.fr.json. -->
+    <!-- 4. Desktop window, bundled offline page of the shell (mockup only: the shell's fallback page is not in the web application). -->
     <sc-if value="{{isOffline}}" hint-placeholder-val="{{ false }}">
       <div class="flex w-full max-w-[400px] flex-col items-center gap-3 text-center" aria-labelledby="offline-title">
         <svg class="size-10 text-muted-foreground" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.6c-3.6-3.4-7.2-7.2-7.2-11.6a7.2 7.2 0 0 1 14.4 0c0 2.2-.9 4.3-2.3 6.3" fill="none" stroke="currentColor" stroke-width="3.3" stroke-linecap="round"></path><circle cx="12" cy="10" r="2.6" fill="currentColor"></circle></svg>
@@ -159,62 +284,130 @@ body{margin:0}
           <p class="text-xs text-muted-foreground">Prochaine tentative dans {{offlineSeconds}} s.</p>
         </sc-if>
         <sc-if value="{{offlineRetry}}" hint-placeholder-val="{{ true }}">
-          <button type="button" onClick="{{retryOffline}}" class="relative isolate inline-flex h-9 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-4 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"><span class="ng-icon phosphorArrowClockwiseBold" aria-hidden="true"></span>Réessayer</button>
+          <button type="button" onClick="{{retryOffline}}" class="relative isolate inline-flex h-8 shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg border border-input bg-transparent px-2.5 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"><span class="ng-icon phosphorArrowClockwiseBold size-4" aria-hidden="true"></span>Réessayer</button>
         </sc-if>
       </div>
     </sc-if>
 
-    <!-- 5. Desktop window: an update is ready (toast of the web application, desktop only). -->
+    <!-- 5. Desktop window: an update is ready (DesktopUpdateNotice, a toast of the web application, bottom right). -->
     <sc-if value="{{isUpdate}}" hint-placeholder-val="{{ false }}">
       <div class="flex w-full max-w-2xl flex-col gap-3">
-        <p class="text-center text-sm text-muted-foreground">La notification apparaît en bas à droite de la fenêtre quand une nouvelle version de l'application de bureau est téléchargée.</p>
-        <div class="flex justify-end rounded-xl border border-border bg-card p-4">
+        <p class="text-center text-sm text-muted-foreground">La notification apparaît en bas à droite de la fenêtre quand une nouvelle version de l'application de bureau est téléchargée. Elle reste affichée jusqu'à votre réponse ; une version plus récente la remplace.</p>
+        <div class="flex min-h-[200px] items-end justify-end rounded-xl border border-border bg-card p-4">
           <sc-if value="{{updateShown}}" hint-placeholder-val="{{ true }}">
             <div role="status" aria-live="polite" class="flex w-[356px] max-w-full items-start gap-2.5 rounded-lg border border-border bg-popover p-3.5 text-sm text-popover-foreground shadow-lg animate-item-in motion-reduce:animate-none">
-              <span class="ng-icon phosphorDownloadSimpleBold mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true"></span>
-              <div class="flex min-w-0 flex-1 flex-col gap-2.5">
-                <div class="flex flex-col"><p class="font-medium leading-5">Mise à jour prête</p><p class="leading-5 text-muted-foreground">Cadenway Desktop {{nextVersion}} s'installera au prochain redémarrage.</p></div>
-                <div class="flex items-center gap-2">
-                  <button type="button" onClick="{{dismissUpdate}}" class="relative isolate inline-flex h-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-md bg-foreground px-2.5 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Redémarrer</button>
-                  <button type="button" onClick="{{dismissUpdate}}" class="relative isolate inline-flex h-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-md border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Plus tard</button>
-                </div>
+              <span class="mt-0.5 flex shrink-0 text-muted-foreground"><span class="ng-icon phosphorDownloadSimpleBold size-4" aria-hidden="true"></span></span>
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div class="truncate leading-5 font-medium">Mise à jour prête</div>
+                <div class="truncate leading-5 text-muted-foreground" title="Cadenway Desktop {{nextVersion}} s'installera au prochain redémarrage.">Cadenway Desktop {{nextVersion}} s'installera au prochain redémarrage.</div>
               </div>
-              <button type="button" onClick="{{dismissUpdate}}" aria-label="Fermer la notification" class="relative isolate inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap"><span class="ng-icon phosphorXBold size-3.5" aria-hidden="true"></span></button>
+              <div class="flex shrink-0 items-center gap-1.5 self-center">
+                <button type="button" onClick="{{restartUpdate}}" class="relative isolate inline-flex h-6 shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md border border-input bg-transparent px-2 text-xs font-medium transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Redémarrer</button>
+              </div>
+              <button type="button" onClick="{{dismissUpdate}}" aria-label="Fermer la notification" class="relative isolate -my-0.5 -mr-1.5 inline-flex size-6 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-md text-sm text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorXBold size-3.5" aria-hidden="true"></span></button>
             </div>
           </sc-if>
           <sc-if value="{{updateHidden}}" hint-placeholder-val="{{ false }}">
-            <button type="button" onClick="{{showUpdate}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowCounterClockwiseBold size-3.5" aria-hidden="true"></span>Afficher à nouveau</button>
+            <div class="flex flex-col items-end gap-2">
+              <p class="text-xs text-muted-foreground" aria-live="polite">{{updateStatus}}</p>
+              <button type="button" onClick="{{showUpdate}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowCounterClockwiseBold size-3.5" aria-hidden="true"></span>Afficher à nouveau</button>
+            </div>
           </sc-if>
         </div>
       </div>
     </sc-if>
 
-    <!-- 6. Account › Preferences, section shown only in the desktop window. -->
-    <sc-if value="{{isPrefs}}" hint-placeholder-val="{{ false }}">
+    <!-- 6. System notifications and icon badge (InboxDesktopStore): drawn by the operating system,
+         words supplied by the web application. -->
+    <sc-if value="{{isNotify}}" hint-placeholder-val="{{ false }}">
       <div class="flex w-full max-w-2xl flex-col gap-4">
         <div class="flex flex-col gap-1">
-          <h1 class="text-2xl font-semibold tracking-tight">Préférences</h1>
-          <p class="text-sm text-muted-foreground">Cette section n'apparaît que dans l'application de bureau, sous Compte › Préférences.</p>
+          <h1 class="text-2xl font-semibold tracking-tight">Notifications et pastille</h1>
+          <p class="text-sm text-muted-foreground">Chaque nouvelle notification non lue de la boîte de réception devient une notification du système quand la fenêtre est masquée ou au second plan, sauf en mode Ne pas déranger. La pastille de l'icône suit le compteur de la boîte de réception.</p>
         </div>
-        <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground" aria-labelledby="pr-desktop">
-          <h2 id="pr-desktop" class="text-base leading-5 font-semibold">Application de bureau</h2>
-          <sc-for list="{{switches}}" as="sw" hint-placeholder-count="5">
-            <div class="flex items-start justify-between gap-4 border-t border-border pt-4 first:border-t-0 first:pt-0">
-              <div class="grid gap-0.5"><span class="text-sm leading-5 font-medium" id="{{sw.id}}">{{sw.label}}</span><sc-if value="{{sw.plain}}" hint-placeholder-val="{{ true }}"><span class="text-xs text-muted-foreground">{{sw.hint}}</span></sc-if><sc-if value="{{sw.keys}}" hint-placeholder-val="{{ false }}"><span class="text-xs leading-5 text-muted-foreground"><kbd class="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] border border-line-strong border-b-2 border-b-line-control bg-background px-[3px] align-middle font-sans text-[9px] leading-none font-medium text-muted-foreground select-none dark:bg-surface-overlay whitespace-nowrap">Ctrl</kbd> <kbd class="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] border border-line-strong border-b-2 border-b-line-control bg-background px-[3px] align-middle font-sans text-[9px] leading-none font-medium text-muted-foreground select-none dark:bg-surface-overlay whitespace-nowrap">Maj</kbd> <kbd class="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] border border-line-strong border-b-2 border-b-line-control bg-background px-[3px] align-middle font-sans text-[9px] leading-none font-medium text-muted-foreground select-none dark:bg-surface-overlay whitespace-nowrap">Espace</kbd> affiche Cadenway depuis n'importe quelle application.</span></sc-if></div>
-              <button type="button" role="switch" aria-checked="{{sw.on}}" aria-labelledby="{{sw.id}}" data-state="{{sw.state}}" onClick="{{sw.toggle}}" class="inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-foreground data-[state=unchecked]:bg-line-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap">
-                <span class="block size-4 rounded-full bg-background transition-transform duration-200 ease-snap {{sw.knob}} dark:data-[state=unchecked]:bg-foreground" data-state="{{sw.state}}"></span>
-              </button>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground" aria-labelledby="nt-system">
+            <h2 id="nt-system" class="text-base leading-5 font-semibold">Notification du système</h2>
+            <button type="button" onClick="{{openNotification}}" class="flex w-full flex-col gap-1 rounded-lg border border-border bg-popover p-3 text-left text-sm text-popover-foreground shadow-lg transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+              <span class="flex items-center gap-1.5 text-xs text-muted-foreground"><svg class="size-3.5 text-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>Cadenway</span>
+              <span class="font-medium leading-5">Léa Martin vous a mentionnée</span>
+              <span class="leading-5 text-muted-foreground">CAD-142 Préparer la maquette de l'accueil</span>
+              <span class="leading-5 text-muted-foreground">Peux-tu relire la section tarifs avant jeudi ?</span>
+            </button>
+            <p class="text-xs text-muted-foreground" aria-live="polite">{{notifyStatus}}</p>
+          </section>
+          <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground" aria-labelledby="nt-badge">
+            <h2 id="nt-badge" class="text-base leading-5 font-semibold">Pastille sur l’icône</h2>
+            <div class="flex items-center gap-4">
+              <span class="relative flex size-12 shrink-0 items-center justify-center rounded-xl border border-border bg-background" role="img" aria-label="{{badgeLabel}}">
+                <svg class="size-7 text-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>
+                <sc-if value="{{badgeShown}}" hint-placeholder-val="{{ true }}">
+                  <span class="absolute -top-1.5 -right-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-grenat px-1.5 text-[11px] leading-none font-semibold text-white tabular-nums" aria-hidden="true">{{badgeCount}}</span>
+                </sc-if>
+              </span>
+              <p class="text-xs text-muted-foreground">Nombre d’éléments non lus de la boîte de réception, sur l’icône de l’application. Les rappels en retard comptent aussi ; à 0, la pastille disparaît.</p>
             </div>
-          </sc-for>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onClick="{{readOne}}" class="relative isolate inline-flex h-7 shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border border-input bg-transparent px-2.5 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Lire une notification</button>
+              <button type="button" onClick="{{resetBadge}}" class="relative isolate inline-flex h-7 shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-2.5 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Rétablir</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- 7. Account › Preferences, card DesktopAppCard, shown only in the desktop window. -->
+    <sc-if value="{{isPrefs}}" hint-placeholder-val="{{ false }}">
+      <div class="flex w-full max-w-3xl flex-col gap-6">
+        <header class="flex flex-col gap-1">
+          <h1 class="text-2xl font-semibold tracking-tight">Préférences</h1>
+          <p class="text-sm text-muted-foreground">La carte Application de bureau n'apparaît que dans l'application de bureau, sous Compte › Préférences, après les cartes Thème, Langue et région, Affichage et accessibilité.</p>
+        </header>
+        <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground" role="region" aria-labelledby="pr-desktop">
+          <h2 id="pr-desktop" class="text-base leading-5 font-semibold">Application de bureau</h2>
+          <sc-if value="{{prefsFailed}}" hint-placeholder-val="{{ false }}">
+            <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+              <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <p class="leading-5">Les réglages de l’application de bureau n’ont pas pu être lus.</p>
+                <div class="mt-2 flex items-center gap-2">
+                  <button type="button" onClick="{{retryPrefs}}" class="relative isolate inline-flex h-7 shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border border-input bg-transparent px-2.5 text-sm font-medium text-foreground transition-all hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Réessayer</button>
+                </div>
+              </div>
+            </div>
+          </sc-if>
+          <sc-if value="{{prefsLoaded}}" hint-placeholder-val="{{ true }}">
+            <sc-for list="{{switches}}" as="sw" hint-placeholder-count="5">
+              <div class="flex items-start justify-between gap-4 border-t border-border pt-4 first:border-t-0 first:pt-0">
+                <div class="grid gap-0.5"><label for="{{sw.id}}" class="text-sm leading-5 font-medium">{{sw.label}}</label><sc-if value="{{sw.plain}}" hint-placeholder-val="{{ true }}"><span class="text-xs text-muted-foreground">{{sw.hint}}</span></sc-if><sc-if value="{{sw.keys}}" hint-placeholder-val="{{ false }}"><span class="text-xs leading-5 text-muted-foreground"><kbd class="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] border border-line-strong border-b-2 border-b-line-control bg-background px-[3px] align-middle font-sans text-[9px] leading-none font-medium text-muted-foreground select-none dark:bg-surface-overlay whitespace-nowrap">Ctrl</kbd> <kbd class="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] border border-line-strong border-b-2 border-b-line-control bg-background px-[3px] align-middle font-sans text-[9px] leading-none font-medium text-muted-foreground select-none dark:bg-surface-overlay whitespace-nowrap">Maj</kbd> <kbd class="inline-flex h-4 min-w-4 items-center justify-center rounded-[4px] border border-line-strong border-b-2 border-b-line-control bg-background px-[3px] align-middle font-sans text-[9px] leading-none font-medium text-muted-foreground select-none dark:bg-surface-overlay whitespace-nowrap">Espace</kbd> affiche Cadenway depuis n'importe quelle application.</span></sc-if></div>
+                <button type="button" role="switch" id="{{sw.id}}" aria-checked="{{sw.on}}" data-state="{{sw.state}}" onClick="{{sw.toggle}}" class="inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-foreground data-[state=unchecked]:bg-line-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background whitespace-nowrap">
+                  <span class="block size-4 rounded-full bg-background transition-transform duration-200 ease-snap {{sw.knob}} dark:data-[state=unchecked]:bg-foreground" data-state="{{sw.state}}"></span>
+                </button>
+              </div>
+            </sc-for>
+          </sc-if>
+          <sc-if value="{{prefsLoading}}" hint-placeholder-val="{{ false }}">
+            <div class="flex flex-col gap-4" role="status" aria-busy="true" aria-label="Chargement des réglages de l’application de bureau">
+              <sc-for list="{{skeletonRows}}" as="row" hint-placeholder-count="3">
+                <div class="flex items-center gap-4" aria-hidden="true">
+                  <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <span class="cw-sk h-3 w-2/5"></span>
+                    <span class="cw-sk h-2.5 w-3/4"></span>
+                  </div>
+                  <span class="cw-sk h-5 w-9 rounded-full"></span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
           <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-            <div class="grid gap-0.5"><span class="text-sm leading-5 font-medium">Version</span><span class="text-xs text-muted-foreground">{{versionLine}}</span></div>
-            <button type="button" onClick="{{checkUpdates}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowsClockwiseBold" aria-hidden="true"></span>Rechercher des mises à jour</button>
+            <div class="grid gap-0.5"><span class="text-sm leading-5 font-medium">Version</span><span class="text-xs text-muted-foreground" aria-live="polite">{{versionLine}}</span></div>
+            <button type="button" onClick="{{checkUpdates}}" disabled="{{checking}}" class="relative isolate inline-flex h-7 shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border border-input bg-transparent px-2 text-sm font-medium transition-all hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowsClockwiseBold size-4" aria-hidden="true"></span>Rechercher des mises à jour</button>
           </div>
         </section>
       </div>
     </sc-if>
 
-    <!-- 7. System tray menu (drawn by the shell, labels supplied by the web application). -->
+    <!-- 8. System tray menu, drawn by the shell (mockup only: no tray menu in the web application yet). -->
     <sc-if value="{{isTray}}" hint-placeholder-val="{{ false }}">
       <div class="flex w-full max-w-2xl flex-col items-center gap-4">
         <p class="text-center text-sm text-muted-foreground">Menu de l'icône Cadenway dans la barre système (Windows et Linux) ou la barre des menus (macOS).</p>
@@ -234,68 +427,118 @@ body{margin:0}
       </div>
     </sc-if>
 
-    <!-- 8. Website home page, Download section (reads the production update manifest). -->
+    <!-- 9. Website home page, section Download (cadenway-website, HomeDownload and HomeDownloadLinks). -->
     <sc-if value="{{isDownload}}" hint-placeholder-val="{{ false }}">
-      <section class="flex w-full max-w-5xl flex-col gap-6" aria-labelledby="dl-title">
-        <div class="flex flex-col items-center gap-2 text-center">
-          <h1 id="dl-title" class="text-2xl font-semibold tracking-tight">Cadenway sur votre ordinateur</h1>
-          <p class="text-sm text-muted-foreground">L'application de bureau ouvre votre espace de travail dans sa propre fenêtre, avec les notifications du système, une pastille de non-lus et un raccourci global.</p>
+      <section class="flex w-full max-w-5xl flex-col" aria-labelledby="dl-title">
+        <div class="mb-9 max-w-[720px] md:mb-14">
+          <h1 id="dl-title" class="text-[clamp(30px,3.5vw,46px)] leading-[1.08] font-semibold tracking-[-0.036em] text-balance">Cadenway sur votre ordinateur</h1>
+          <p class="mt-4.5 max-w-[60ch] text-[17px] leading-[1.6] text-pretty text-muted-foreground">L'application de bureau ouvre votre espace de travail dans sa propre fenêtre, avec les notifications du système, une pastille de non-lus et un raccourci global.</p>
         </div>
-        <div class="grid gap-4 sm:grid-cols-3">
+        <div class="grid gap-4 lg:grid-cols-3" aria-busy="{{feedLoading}}">
           <sc-for list="{{platforms}}" as="pf" hint-placeholder-count="3">
-            <div class="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground">
-              <div class="flex items-center justify-between gap-2">
+            <div class="flex flex-col gap-4 rounded-xl border bg-card p-5 text-card-foreground {{pf.border}}">
+              <div class="flex min-h-6 items-center justify-between gap-2">
                 <h2 class="text-base leading-5 font-semibold">{{pf.name}}</h2>
-                <sc-if value="{{pf.beta}}" hint-placeholder-val="{{ false }}"><span class="inline-flex h-5 items-center rounded-md border border-border px-1.5 text-xs font-medium text-muted-foreground">Bêta</span></sc-if>
+                <span class="inline-flex shrink-0 gap-1.5">
+                  <sc-if value="{{pf.current}}" hint-placeholder-val="{{ false }}"><span class="inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md border border-transparent bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">Votre système</span></sc-if>
+                  <sc-if value="{{pf.beta}}" hint-placeholder-val="{{ false }}"><span class="inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md border border-border px-2 py-0.5 text-xs font-medium text-foreground">Bêta</span></sc-if>
+                </span>
               </div>
-              <p class="flex-1 text-xs text-muted-foreground">{{pf.detail}}</p>
+              <p class="flex-1 text-sm leading-[1.5] text-muted-foreground">{{pf.detail}}</p>
               <div class="flex flex-col gap-2">
-                <sc-for list="{{pf.files}}" as="fl" hint-placeholder-count="1">
-                  <a href="#" onClick="{{prevent}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg {{fl.style}} px-3 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorDownloadSimpleBold" aria-hidden="true"></span>{{fl.label}}</a>
+                <sc-for list="{{pf.files}}" as="fl" hint-placeholder-count="2">
+                  <a href="#" onClick="{{prevent}}" aria-label="{{fl.name}}" class="relative isolate inline-flex h-8 w-full shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background {{fl.style}}"><span class="ng-icon phosphorDownloadSimpleBold size-4" aria-hidden="true"></span><span>{{fl.label}}</span></a>
                 </sc-for>
               </div>
             </div>
           </sc-for>
         </div>
-        <p class="text-center text-xs text-muted-foreground">Version {{version}} · <a href="#" onClick="{{prevent}}" class="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Notes de version</a> · <a href="#" onClick="{{prevent}}" class="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Sommes de contrôle SHA-256</a></p>
+        <p class="mt-5 min-h-10 text-center text-sm leading-5 text-muted-foreground">
+          <sc-if value="{{feedReady}}" hint-placeholder-val="{{ true }}"><span>Version {{version}}</span> · <a href="#" onClick="{{prevent}}" class="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Notes de version</a> · <a href="#" onClick="{{prevent}}" class="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Sommes de contrôle SHA-256</a></sc-if>
+          <sc-if value="{{feedLoading}}" hint-placeholder-val="{{ false }}"><span>Recherche de la dernière version…</span></sc-if>
+          <sc-if value="{{feedFallback}}" hint-placeholder-val="{{ false }}"><span>Les boutons ouvrent la dernière version publiée sur GitHub.</span> · <a href="#" onClick="{{prevent}}" class="rounded-sm underline underline-offset-4 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Toutes les versions</a></sc-if>
+        </p>
       </section>
     </sc-if>
   </main>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"ecran":{"editor":"enum","options":["connexion","confirmation","ouverture","hors connexion","mise à jour","préférences","barre système","téléchargement"],"default":"connexion"},"ouverture":{"editor":"enum","options":["en cours","code expiré","indisponible"],"default":"en cours"},"horsligne":{"editor":"enum","options":["injoignable","indisponible","échec"],"default":"injoignable"},"$preview":{"width":1280,"height":820}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"ecran":{"editor":"enum","options":["connexion","confirmation","ouverture","hors connexion","mise à jour","notifications","préférences","barre système","téléchargement"],"default":"connexion"},"erreur":{"editor":"enum","options":["aucune","démarrage","navigateur"],"default":"aucune"},"navigateur":{"editor":"enum","options":["parcours","vérification","lien invalide","confirmation expirée","indisponible"],"default":"parcours"},"methode":{"editor":"enum","options":["mot de passe","code d’application","code par e-mail","SSO","SSO puis code"],"default":"mot de passe"},"ouverture":{"editor":"enum","options":["en cours","code expiré","indisponible"],"default":"en cours"},"horsligne":{"editor":"enum","options":["injoignable","indisponible","échec"],"default":"injoignable"},"reglages":{"editor":"enum","options":["chargés","chargement","échec de lecture"],"default":"chargés"},"recherche":{"editor":"enum","options":["à jour","téléchargement","prête","indisponible"],"default":"à jour"},"systeme":{"editor":"enum","options":["inconnu","macOS","Windows","Linux"],"default":"Windows"},"flux":{"editor":"enum","options":["version lue","recherche","indisponible"],"default":"version lue"},"$preview":{"width":1280,"height":820}}'>
 // Example data: the confirmation code is the first 6 characters of the base32 SHA-256 of the
 // PKCE challenge (contract: "Desktop application sign-in"); the versions are placeholders.
 const CODE = 'K7QM2X';
 const VERSION = '1.2.0';
 const NEXT_VERSION = '1.3.0';
+const BADGE = 3;
 const SCREENS = [
   { key: 'connexion', label: 'Connexion' },
   { key: 'confirmation', label: 'Navigateur' },
   { key: 'ouverture', label: 'Ouverture' },
   { key: 'hors connexion', label: 'Hors connexion' },
   { key: 'mise à jour', label: 'Mise à jour' },
+  { key: 'notifications', label: 'Notifications' },
   { key: 'préférences', label: 'Préférences' },
   { key: 'barre système', label: 'Barre système' },
   { key: 'téléchargement', label: 'Téléchargement' },
 ];
+const SIGN_IN_FAILURES = {
+  'démarrage': 'La connexion n’a pas pu démarrer. Réessayez.',
+  'navigateur': 'Impossible d’ouvrir votre navigateur. Réessayez.',
+};
+// DesktopSignInPage: the identity step's lead per confirmation method.
+const METHODS = {
+  'mot de passe': { kind: 'password', text: 'Pour ouvrir une session dans Cadenway Desktop, saisissez à nouveau votre mot de passe, même si vous êtes déjà connecté dans ce navigateur.' },
+  'code d’application': { kind: 'code', text: 'Pour ouvrir une session dans Cadenway Desktop, saisissez le code à 6 chiffres de votre application d’authentification, même si vous êtes déjà connecté dans ce navigateur.' },
+  'code par e-mail': { kind: 'email', text: 'Pour ouvrir une session dans Cadenway Desktop, demandez un code envoyé à votre adresse e-mail vérifiée, même si vous êtes déjà connecté dans ce navigateur.' },
+  'SSO': { kind: 'sso', text: 'Pour ouvrir une session dans Cadenway Desktop, confirmez avec le SSO de votre entreprise, même si vous êtes déjà connecté dans ce navigateur.' },
+  'SSO puis code': { kind: 'sso-and-authenticator-app', text: 'Pour ouvrir une session dans Cadenway Desktop, confirmez avec le SSO de votre entreprise, puis saisissez le code à 6 chiffres de votre application d’authentification.' },
+};
+const BROWSER_STATES = { 'vérification': 'checking', 'lien invalide': 'invalid', 'confirmation expirée': 'expired', 'indisponible': 'unavailable' };
 const SWITCHES = [
-  { key: 'notify', label: 'Notifications du système', hint: 'Affiche les nouvelles notifications de la boîte de réception quand la fenêtre n’est pas au premier plan.' },
+  { key: 'notifications', label: 'Notifications du système', hint: 'Affiche les nouvelles notifications de la boîte de réception quand la fenêtre n’est pas au premier plan.' },
   { key: 'badge', label: 'Pastille sur l’icône', hint: 'Nombre d’éléments non lus de la boîte de réception, sur l’icône de l’application.' },
-  { key: 'launch', label: 'Lancer au démarrage de l’ordinateur', hint: 'Cadenway s’ouvre dans la barre système à l’ouverture de votre session.' },
-  { key: 'tray', label: 'Fermer dans la barre système', hint: 'Fermer la fenêtre laisse Cadenway ouvert dans la barre système, pour recevoir les notifications.' },
-  { key: 'shortcut', label: 'Raccourci global', keys: true },
+  { key: 'launchAtLogin', label: 'Lancer au démarrage de l’ordinateur', hint: 'Cadenway s’ouvre dans la barre système à l’ouverture de votre session.' },
+  { key: 'closeToTray', label: 'Fermer dans la barre système', hint: 'Fermer la fenêtre laisse Cadenway ouvert dans la barre système, pour recevoir les notifications.' },
+  { key: 'globalShortcut', label: 'Raccourci global', keys: true },
 ];
+// DesktopAppCard: the version line for each answer of checkForUpdates.
+const VERSION_LINES = {
+  'checking': 'Cadenway Desktop ' + VERSION + ' · recherche des mises à jour…',
+  'à jour': 'Cadenway Desktop ' + VERSION + ' · vous avez la dernière version.',
+  'téléchargement': 'Cadenway Desktop ' + VERSION + ' · une nouvelle version est en cours de téléchargement.',
+  'prête': 'Cadenway Desktop ' + VERSION + ' · une nouvelle version s\'installera au prochain redémarrage.',
+  'indisponible': 'Cadenway Desktop ' + VERSION + ' · les mises à jour n’ont pas pu être vérifiées.',
+};
 const COMPLETE = {
-  'en cours': { icon: 'phosphorArrowsClockwiseBold animate-spin motion-reduce:animate-none', tone: 'bg-muted text-muted-foreground', title: 'Ouverture de votre session', body: 'Cadenway Desktop se connecte avec le compte confirmé dans votre navigateur.', failed: false },
-  'code expiré': { icon: 'phosphorClockCountdownBold', tone: 'bg-grenat-soft text-grenat-text', title: 'Le lien de connexion a expiré', body: 'Il n’est valable que 2 minutes et ne sert qu’une fois. Recommencez la connexion depuis l’application.', failed: true },
-  'indisponible': { icon: 'phosphorWarningCircleFill', tone: 'bg-grenat-soft text-grenat-text', title: 'Connexion impossible pour le moment', body: 'Cadenway est momentanément indisponible. Recommencez la connexion dans quelques instants.', failed: true },
+  'code expiré': { icon: 'phosphorClockCountdownBold text-muted-foreground', tone: 'bg-muted', title: 'Le lien de connexion a expiré', body: 'Il n’est valable que 2 minutes et ne sert qu’une fois. Recommencez la connexion depuis l’application.' },
+  'indisponible': { icon: 'phosphorWarningCircleBold text-grenat-text', tone: 'bg-grenat-soft', title: 'Connexion impossible pour le moment', body: 'Cadenway est momentanément indisponible. Recommencez la connexion dans quelques instants.' },
 };
 const OFFLINE = {
   'injoignable': { body: 'Cadenway est injoignable. Vérifiez votre connexion ; l’application réessaie d’elle-même.', waiting: true },
   'indisponible': { body: 'Cadenway est momentanément indisponible. L’application réessaie d’elle-même.', waiting: true },
   'échec': { body: 'Cadenway n’a pas pu s’ouvrir. Réessayez, ou redémarrez l’application.', waiting: false },
 };
+// cadenway-website HOME_DOWNLOAD_CARDS; the solid button is the visitor's installer
+// (both the Apple silicon image and the Windows installer when the system is unknown).
+const PLATFORMS = [
+  { system: 'macOS', detail: 'Une image disque pour les Mac à puce Apple, une autre pour les Mac Intel.', beta: false, files: [
+    { key: 'mac-arm', label: 'Mac à puce Apple', detail: 'image disque macOS (.dmg)' },
+    { key: 'mac-intel', label: 'Mac Intel', detail: 'image disque macOS (.dmg)' },
+  ] },
+  { system: 'Windows', detail: 'Installateur signé, mises à jour automatiques.', beta: false, files: [
+    { key: 'win-exe', label: 'Télécharger pour Windows', detail: 'installateur (.exe)' },
+    { key: 'win-msi', label: '.msi', detail: 'paquet Windows Installer pour les déploiements gérés, sans mises à jour automatiques' },
+  ] },
+  { system: 'Linux', detail: 'AppImage, paquets .deb et .rpm. En bêta tant que tous les écrans n’ont pas été validés sous WebKitGTK.', beta: true, files: [
+    { key: 'linux-appimage', label: 'AppImage', detail: 'application Linux pour la plupart des distributions, mises à jour automatiques' },
+    { key: 'linux-deb', label: '.deb', detail: 'paquet Linux pour Debian et Ubuntu' },
+    { key: 'linux-rpm', label: '.rpm', detail: 'paquet Linux pour Fedora et openSUSE' },
+  ] },
+];
+const SUGGESTED = { 'macOS': ['mac-arm'], 'Windows': ['win-exe'], 'Linux': ['linux-appimage'], 'inconnu': ['mac-arm', 'win-exe'] };
+const SOLID = 'bg-foreground text-background hover:bg-foreground/90';
+const OUTLINE = 'border border-input bg-transparent hover:bg-accent hover:text-accent-foreground';
+const slots = (prefix, from) => [0, 1, 2].map((i) => ({ id: prefix + '-' + (from + i), label: 'Chiffre ' + (from + i + 1) + ' sur 6' }));
 class Component extends DCLogic {
   componentDidMount() {
     try {
@@ -307,10 +550,15 @@ class Component extends DCLogic {
     };
     window.addEventListener('storage', this.onStorage);
   }
-  componentWillUnmount() { window.removeEventListener('storage', this.onStorage); }
+  componentWillUnmount() {
+    window.removeEventListener('storage', this.onStorage);
+    clearTimeout(this.checkTimer);
+  }
   componentDidUpdate(prev) {
     if (prev.theme !== this.props.theme) this.setState({ theme: null });
     if (prev.ecran !== this.props.ecran) this.setState({ screen: null });
+    if (prev.navigateur !== this.props.navigateur || prev.methode !== this.props.methode) this.setState({ step: null, emailRequested: false });
+    if (prev.reglages !== this.props.reglages) this.setState({ prefs: null });
   }
   renderVals() {
     const s = this.state || {};
@@ -318,10 +566,22 @@ class Component extends DCLogic {
     const fixed = pref === 'sombre' ? 'dark' : pref === 'clair' ? 'light' : null;
     const theme = s.theme || fixed || s.stored || 'light';
     const screen = s.screen || this.props.ecran || 'connexion';
-    const step = s.step || 'code';
-    const complete = COMPLETE[this.props.ouverture ?? 'en cours'] || COMPLETE['en cours'];
+    const failure = SIGN_IN_FAILURES[this.props.erreur ?? 'aucune'] || '';
+    const method = METHODS[this.props.methode ?? 'mot de passe'] || METHODS['mot de passe'];
+    const step = s.step || BROWSER_STATES[this.props.navigateur ?? 'parcours'] || 'code';
+    const completeKey = this.props.ouverture ?? 'en cours';
+    const complete = COMPLETE[completeKey] || null;
     const offline = OFFLINE[this.props.horsligne ?? 'injoignable'] || OFFLINE['injoignable'];
-    const sw = Object.assign({ notify: true, badge: true, launch: false, tray: true, shortcut: false }, s.sw || {});
+    const prefs = s.prefs || this.props.reglages || 'chargés';
+    const sw = Object.assign({ notifications: true, badge: true, launchAtLogin: false, closeToTray: true, globalShortcut: false }, s.sw || {});
+    const check = s.check || null;
+    const badge = s.badge ?? BADGE;
+    const system = this.props.systeme ?? 'Windows';
+    const suggested = SUGGESTED[system] || SUGGESTED['inconnu'];
+    const feed = this.props.flux ?? 'version lue';
+    const emailRequested = !!s.emailRequested;
+    const kind = method.kind;
+    const showPwd = !!s.showPwd;
     return {
       theme,
       themeLabel: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre',
@@ -338,43 +598,105 @@ class Component extends DCLogic {
         pick: () => this.setState({ screen: x.key }),
       })),
       code: CODE,
+
       isSignIn: screen === 'connexion',
       signInIdle: !s.waiting,
       signInWaiting: !!s.waiting,
+      signInFailed: !!failure && !s.waiting,
+      signInFailure: failure,
       startBrowser: () => this.setState({ waiting: true }),
+      reopenBrowser: () => this.setState({ waiting: true }),
       cancelBrowser: () => this.setState({ waiting: false }),
+
       isApprove: screen === 'confirmation',
+      stepInvalid: step === 'invalid',
+      stepExpired: step === 'expired',
+      stepRefused: step === 'refused',
+      stepDone: step === 'done',
+      stepUnavailable: step === 'unavailable',
+      stepSsoCode: step === 'sso-code',
+      stepMain: step === 'checking' || step === 'code' || step === 'identity',
+      stepChecking: step === 'checking',
       stepCode: step === 'code',
       stepIdentity: step === 'identity',
-      stepDone: step === 'done',
-      stepRefused: step === 'refused',
-      showRestart: step === 'done' || step === 'refused',
+      stepNotIdentity: step !== 'identity',
+      identityText: method.text,
+      usesPassword: kind === 'password',
+      usesAppCode: kind === 'code',
+      usesEmail: kind === 'email',
+      usesSso: kind === 'sso' || kind === 'sso-and-authenticator-app',
+      showConfirm: kind === 'password' || kind === 'code' || (kind === 'email' && emailRequested),
+      emailRequested,
+      emailButtonLabel: emailRequested ? 'Envoyer un nouveau code' : 'Envoyer le code',
+      emailButtonStyle: emailRequested ? OUTLINE : SOLID,
+      requestEmail: () => this.setState({ emailRequested: true }),
+      showPwd,
+      pwdType: showPwd ? 'text' : 'password',
+      pwdIcon: showPwd ? 'phosphorEyeSlashBold' : 'phosphorEyeBold',
+      pwdLabel: showPwd ? 'Masquer le mot de passe' : 'Afficher le mot de passe',
+      togglePwd: () => this.setState({ showPwd: !showPwd }),
+      appSlotsA: slots('app', 0),
+      appSlotsB: slots('app', 3),
+      mailSlotsA: slots('mail', 0),
+      mailSlotsB: slots('mail', 3),
+      ssoSlotsA: slots('sso', 0),
+      ssoSlotsB: slots('sso', 3),
+      showRestart: step !== 'code',
       codeMatches: () => this.setState({ step: 'identity' }),
       codeDiffers: () => this.setState({ step: 'refused' }),
-      confirmIdentity: () => this.setState({ step: 'done' }),
-      restartApprove: () => this.setState({ step: 'code' }),
+      submitIdentity: (e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        this.setState({ step: kind === 'sso-and-authenticator-app' ? 'sso-code' : 'done' });
+      },
+      confirmIdentity: (e) => {
+        if (e && e.preventDefault) e.preventDefault();
+        this.setState({ step: 'done' });
+      },
+      retryApprove: () => this.setState({ step: 'code' }),
+      restartApprove: () => this.setState({ step: 'code', emailRequested: false }),
+
       isComplete: screen === 'ouverture',
-      completeIcon: complete.icon,
-      completeTone: complete.tone,
-      completeTitle: complete.title,
-      completeBody: complete.body,
-      completeFailed: complete.failed,
+      completeProgress: !complete,
+      completeFailed: !!complete,
+      completeIcon: complete ? complete.icon : '',
+      completeTone: complete ? complete.tone : '',
+      completeTitle: complete ? complete.title : '',
+      completeBody: complete ? complete.body : '',
       goSignIn: () => this.setState({ screen: 'connexion', waiting: false }),
+
       isOffline: screen === 'hors connexion',
       offlineBody: offline.body,
       offlineWaiting: offline.waiting,
       offlineRetry: true,
       offlineSeconds: s.retried ? 60 : 15,
       retryOffline: () => this.setState({ retried: !s.retried }),
+
       isUpdate: screen === 'mise à jour',
       nextVersion: NEXT_VERSION,
       updateShown: !s.updateHidden,
       updateHidden: !!s.updateHidden,
-      dismissUpdate: () => this.setState({ updateHidden: true }),
-      showUpdate: () => this.setState({ updateHidden: false }),
+      updateStatus: s.updateHidden === 'restart' ? 'Cadenway Desktop redémarre pour installer la version ' + NEXT_VERSION + '.' : '',
+      restartUpdate: () => this.setState({ updateHidden: 'restart' }),
+      dismissUpdate: () => this.setState({ updateHidden: 'closed' }),
+      showUpdate: () => this.setState({ updateHidden: null }),
+
+      isNotify: screen === 'notifications',
+      openNotification: () => this.setState({ notified: true }),
+      notifyStatus: s.notified ? 'La fenêtre passe au premier plan et ouvre CAD-142 dans l’accueil de l’organisation.' : 'Un clic sur la notification ouvre la tâche dans la fenêtre.',
+      badgeShown: badge > 0,
+      badgeCount: badge > 99 ? '99+' : String(badge),
+      badgeLabel: badge > 0 ? 'Icône de Cadenway, ' + badge + ' non lus' : 'Icône de Cadenway, aucune pastille',
+      readOne: () => this.setState({ badge: Math.max(0, badge - 1) }),
+      resetBadge: () => this.setState({ badge: BADGE }),
+
       isPrefs: screen === 'préférences',
+      prefsLoaded: prefs === 'chargés',
+      prefsLoading: prefs === 'chargement',
+      prefsFailed: prefs === 'échec de lecture',
+      retryPrefs: () => this.setState({ prefs: 'chargés' }),
+      skeletonRows: [{ k: 1 }, { k: 2 }, { k: 3 }],
       switches: SWITCHES.map((x) => ({
-        id: 'pd-' + x.key,
+        id: 'account-desktop-' + x.key,
         label: x.label,
         hint: x.hint || '',
         plain: !x.keys,
@@ -384,8 +706,15 @@ class Component extends DCLogic {
         knob: sw[x.key] ? 'translate-x-4' : 'translate-x-0',
         toggle: () => this.setState({ sw: Object.assign({}, sw, { [x.key]: !sw[x.key] }) }),
       })),
-      versionLine: s.checked ? 'Cadenway Desktop ' + VERSION + ' · vous avez la dernière version.' : 'Cadenway Desktop ' + VERSION,
-      checkUpdates: () => this.setState({ checked: true }),
+      versionLine: check ? VERSION_LINES[check] : 'Cadenway Desktop ' + VERSION,
+      checking: check === 'checking',
+      checkUpdates: () => {
+        const result = this.props.recherche ?? 'à jour';
+        this.setState({ check: 'checking' });
+        clearTimeout(this.checkTimer);
+        this.checkTimer = setTimeout(() => this.setState({ check: VERSION_LINES[result] ? result : 'indisponible' }), 1200);
+      },
+
       isTray: screen === 'barre système',
       trayItems: [
         { item: true, icon: 'phosphorDesktopBold', label: 'Ouvrir Cadenway', meta: '' },
@@ -405,13 +734,24 @@ class Component extends DCLogic {
         pick: () => this.setState({ tray: t.label }),
       })),
       trayStatus: s.tray ? 'Choisi : ' + s.tray + '.' : '',
+
       isDownload: screen === 'téléchargement',
       version: VERSION,
-      platforms: [
-        { name: 'macOS', beta: false, detail: 'Une seule application pour les Mac à puce Apple et Intel.', files: [{ label: 'Télécharger pour macOS', style: 'bg-foreground text-background hover:bg-foreground/90' }] },
-        { name: 'Windows', beta: false, detail: 'Installateur signé, mises à jour automatiques.', files: [{ label: 'Télécharger pour Windows', style: 'bg-foreground text-background hover:bg-foreground/90' }] },
-        { name: 'Linux', beta: true, detail: 'AppImage, paquets .deb et .rpm. En bêta tant que tous les écrans n’ont pas été validés sous WebKitGTK.', files: [{ label: 'AppImage', style: 'border border-input hover:bg-accent' }, { label: '.deb', style: 'border border-input hover:bg-accent' }, { label: '.rpm', style: 'border border-input hover:bg-accent' }] },
-      ],
+      feedReady: feed === 'version lue',
+      feedLoading: feed === 'recherche',
+      feedFallback: feed === 'indisponible',
+      platforms: PLATFORMS.map((p) => ({
+        name: p.system,
+        detail: p.detail,
+        beta: p.beta,
+        current: system === p.system,
+        border: system === p.system ? 'border-foreground' : 'border-border',
+        files: p.files.map((f) => ({
+          label: f.label,
+          name: feed === 'version lue' ? f.label + ', ' + f.detail + ', version ' + VERSION : f.label + ', ' + f.detail + ', depuis la dernière version publiée sur GitHub',
+          style: suggested.indexOf(f.key) !== -1 ? SOLID : OUTLINE,
+        })),
+      })),
     };
   }
 }

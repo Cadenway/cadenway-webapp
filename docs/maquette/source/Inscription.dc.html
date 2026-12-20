@@ -21,9 +21,7 @@ body{margin:0}
       <span class="text-base font-bold tracking-[-0.035em]">Cadenway</span>
     </a>
     <div class="flex items-center gap-2">
-      <span class="hidden sm:inline text-xs text-muted-foreground">Déjà inscrit ?</span>
-      <a href="Main.dc.html" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Se connecter</a>
-      <button type="button" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" class="relative isolate inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap">
+     <button type="button" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" class="relative isolate inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap">
         <span class="ng-icon phosphorMoonBold dark:hidden" aria-hidden="true"></span>
         <span class="ng-icon phosphorSunBold hidden dark:inline-block" aria-hidden="true"></span>
       </button>
@@ -38,6 +36,23 @@ body{margin:0}
           <p class="text-sm text-muted-foreground">Votre compte vous donne accès aux organisations qui vous invitent.</p>
         </div>
 
+        <sc-if value="{{isReplaced}}" hint-placeholder-val="{{ false }}">
+          <div role="status" class="flex w-full items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-card-foreground">
+            <span class="ng-icon phosphorWarningBold mt-0.5 size-4 shrink-0 text-balise" aria-hidden="true"></span>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p class="leading-5 text-muted-foreground">Une inscription plus récente a remplacé celle-ci : inscrivez-vous de nouveau pour recevoir un nouveau code.</p>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{isUnavailable}}" hint-placeholder-val="{{ false }}">
+          <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+            <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p class="leading-5 text-grenat-text">Connexion indisponible. Réessayez dans un instant.</p>
+            </div>
+          </div>
+        </sc-if>
+
         <div class="grid grid-cols-2 gap-2">
           <a href="Organisations.dc.html" class="relative isolate inline-flex h-9 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon svglGoogle size-4" aria-hidden="true"></span><span class="leading-none [text-box:trim-both_cap_alphabetic]">Google</span></a>
           <a href="Organisations.dc.html" class="relative isolate inline-flex h-9 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon svglGithubLight size-4" aria-hidden="true"></span><span class="leading-none [text-box:trim-both_cap_alphabetic]">GitHub</span></a>
@@ -45,22 +60,28 @@ body{margin:0}
           <a href="Organisations.dc.html" class="relative isolate inline-flex h-9 items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon svglGitlab size-4" aria-hidden="true"></span><span class="leading-none [text-box:trim-both_cap_alphabetic]">GitLab</span></a>
         </div>
 
-        <div class="flex items-center gap-3 text-xs text-muted-foreground" role="separator" aria-label="ou">
+        <div class="flex items-center gap-3 text-xs text-muted-foreground" role="separator" aria-labelledby="signup-email-separator">
           <div class="h-px flex-1 bg-border"></div>
-          <span>ou avec votre adresse e-mail</span>
+          <span id="signup-email-separator">ou avec votre adresse e-mail</span>
           <div class="h-px flex-1 bg-border"></div>
         </div>
 
         <form class="flex flex-col gap-4" onSubmit="{{prevent}}">
           <div class="flex flex-col gap-2">
             <label for="su-name" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Nom complet</label>
-            <input id="su-name" type="text" autocomplete="name" placeholder="Camille Martin" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20">
+            <input id="su-name" type="text" autocomplete="name" placeholder="Camille Martin" aria-invalid="{{fieldsInvalid}}" aria-describedby="su-name-help" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
+            <sc-if value="{{fieldsInvalid}}" hint-placeholder-val="{{ false }}">
+              <p id="su-name-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Saisissez votre nom complet.</p>
+            </sc-if>
           </div>
           <div class="flex flex-col gap-2">
             <label for="su-email" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Adresse e-mail professionnelle</label>
-            <input id="su-email" type="email" autocomplete="email" aria-invalid="{{emailTaken}}" aria-describedby="su-email-help" placeholder="camille.martin@ateliernord.fr" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
+            <input id="su-email" type="email" autocomplete="email" aria-invalid="{{emailInvalid}}" aria-describedby="su-email-help" placeholder="exemple@domaine.example" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
             <sc-if value="{{emailTaken}}" hint-placeholder-val="{{ false }}">
-              <p id="su-email-help" class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span><span>Un compte existe déjà avec cette adresse : <a href="Main.dc.html" class="rounded-sm underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">connectez-vous</a>.</span></p>
+              <p id="su-email-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span><span>Un compte existe déjà avec cette adresse : <a href="Main.dc.html" class="rounded-sm underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">connectez-vous</a>.</span></p>
+            </sc-if>
+            <sc-if value="{{fieldsInvalid}}" hint-placeholder-val="{{ false }}">
+              <p id="su-email-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Saisissez une adresse e-mail professionnelle valide.</p>
             </sc-if>
             <sc-if value="{{emailFree}}" hint-placeholder-val="{{ true }}">
               <p id="su-email-help" class="text-xs text-muted-foreground">Nous vous enverrons un code pour confirmer l'adresse.</p>
@@ -86,6 +107,9 @@ body{margin:0}
                 <li class="flex items-center gap-1.5 text-xs whitespace-nowrap transition-colors duration-300 {{rule.text}}"><svg class="cw-rule size-3.5 shrink-0" data-ok="{{rule.ok}}" viewBox="0 0 16 16" aria-hidden="true"><circle class="cw-rule-ring" cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" pathLength="24"></circle><circle class="cw-rule-fill" cx="8" cy="8" r="7" fill="currentColor"></circle><path class="cw-rule-check" d="M5.2 8.3l1.9 1.9 3.8-4" fill="none" stroke="var(--background)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1"></path></svg><span>{{rule.label}}</span><span class="sr-only">{{rule.sr}}</span></li>
               </sc-for>
             </ul>
+            <sc-if value="{{pwdError}}" hint-placeholder-val="{{ false }}">
+              <p id="su-password-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>{{pwdErrorText}}</p>
+            </sc-if>
           </div>
           <div class="flex flex-col gap-2">
             <div class="flex items-start gap-2">
@@ -95,7 +119,7 @@ body{margin:0}
               <label for="su-terms" class="text-sm leading-5 text-muted-foreground">J'accepte les <a href="Legal.dc.html" onClick="{{goTerms}}" class="rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">conditions d'utilisation</a> et la <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">politique de confidentialité</a> de Cadenway.</label>
             </div>
             <sc-if value="{{termsError}}" hint-placeholder-val="{{ false }}">
-              <p id="su-terms-help" role="alert" class="flex items-center gap-1 pl-6 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Acceptez les conditions pour créer votre compte.</p>
+              <p id="su-terms-help" role="alert" class="flex items-start gap-1 pl-6 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Acceptez les conditions pour créer votre compte.</p>
             </sc-if>
           </div>
           <a href="Otp.dc.html" onClick="{{create}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Créer mon compte</a>
@@ -106,14 +130,13 @@ body{margin:0}
   </main>
 
   <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 py-4 text-xs text-muted-foreground">
-    <span>Espace de travail Atelier Nord</span>
-    <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
+   <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
     <a href="Legal.dc.html" onClick="{{goTerms}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Conditions d'utilisation</a>
     <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Aide</a>
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"etat":{"editor":"enum","options":["normal","adresse déjà utilisée"],"default":"normal"},"$preview":{"width":1280,"height":820}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"etat":{"editor":"enum","options":["normal","adresse déjà utilisée","champs invalides","mot de passe compromis","inscription remplacée","indisponible"],"default":"normal"},"$preview":{"width":1280,"height":820}}'>
 // Lien profond entre écrans (protocole commun « cadenway-nav ») ; from = écran d'origine, pour le bouton Retour.
 const writeNav = (to, section) => {
   try { window.localStorage.setItem('cadenway-nav', JSON.stringify({ to, section, at: Date.now(), from: 'Inscription' })); } catch (e) {}
@@ -164,7 +187,10 @@ class Component extends DCLogic {
     const score = checks.filter((c) => c.ok).length;
     const levels = ['Trop court', 'Faible', 'Moyen', 'Bon', 'Excellent'];
     const fillTone = score <= 1 ? 'bg-grenat' : score === 2 ? 'bg-balise' : 'bg-jade';
-    const taken = (this.props.etat ?? 'normal') === 'adresse déjà utilisée';
+    const etat = this.props.etat ?? 'normal';
+    const taken = etat === 'adresse déjà utilisée';
+    const invalid = etat === 'champs invalides';
+    const compromised = etat === 'mot de passe compromis';
     return {
       theme,
       themeLabel: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre',
@@ -177,7 +203,13 @@ class Component extends DCLogic {
       goTerms: () => writeNav('Legal', 'terms'),
       goHelp: () => writeNav('Legal', 'help'),
       emailTaken: taken,
-      emailFree: !taken,
+      emailFree: !taken && !invalid,
+      emailInvalid: taken || invalid,
+      fieldsInvalid: invalid,
+      pwdError: invalid || compromised,
+      pwdErrorText: compromised ? 'Ce mot de passe figure dans une liste de mots de passe compromis : choisissez-en un autre.' : 'Choisissez un mot de passe de 12 caractères minimum.',
+      isReplaced: etat === 'inscription remplacée',
+      isUnavailable: etat === 'indisponible',
       showPwd,
       pwdType: showPwd ? 'text' : 'password',
       pwdIcon: showPwd ? 'phosphorEyeSlashBold' : 'phosphorEyeBold',
@@ -203,9 +235,9 @@ class Component extends DCLogic {
       toggleTerms: () => this.setState({ terms: !terms, termsError: false }),
       termsError: !!s.termsError && !terms,
       create: (e) => {
-        if (taken) {
+        if (taken || invalid || compromised) {
           e.preventDefault();
-          const el = document.getElementById('su-email');
+          const el = document.getElementById(compromised ? 'su-password' : invalid ? 'su-name' : 'su-email');
           if (el) el.focus();
           return;
         }
