@@ -6,7 +6,7 @@ import {
   CwAppRailSeparator,
 } from '@cadenway/ui/components/app-rail';
 
-import { ORGANIZATION_LOGO_URL } from '@features/organization/ports/organization-logo';
+import { CwLogo } from '@cadenway/ui/components/logo';
 
 import type { WorkspaceContextPort } from '../../../ports/workspace-context/workspace-context-port.interface';
 import { WORKSPACE_CONTEXT } from '../../../ports/workspace-context/workspace-context.token';
@@ -15,38 +15,33 @@ import { WORKSPACE_CONTEXT } from '../../../ports/workspace-context/workspace-co
  * Component OrganizationHomeItem
  *
  * @description
- * The top of the settings rail (mockup `Compte.dc.html` lines 18-22): the organization's logo or
- * initials, its name as the tooltip and `<name>, back to the application` as the
- * accessible name, which opens the workspace's home `/<slug>`, then the rail separator. Unlike the
- * application shell's organization switcher it opens no menu. Like that switcher it is desktop-only:
- * below 768 px it leaves the bottom tab bar, where the settings navigation's `Back to the
- * application` link already opens the workspace. It follows an organization switch in place
- * through the workspace port. Its host is `display: contents`, so its group joins the rail's
- * layout.
+ * The top of the settings rail (mockup `Compte.dc.html` lines 18-22): the 24 px Cadenway logo,
+ * as on the application shell's rail, with `Back to the application` as the tooltip and
+ * `Cadenway, back to the application` as the accessible name, which opens the workspace's home
+ * `/<slug>`, then the rail separator. It is desktop-only: below 768 px it leaves the bottom tab
+ * bar, where the settings navigation's `Back to the application` link already opens the
+ * workspace. It follows an organization switch in place through the workspace port. Its host is
+ * `display: contents`, so its group joins the rail's layout.
  */
 @Component({
   selector: 'cw-organization-home-item',
-  imports: [CwAppRailGroup, CwAppRailItem, CwAppRailSeparator, RouterLink],
+  imports: [CwAppRailGroup, CwAppRailItem, CwAppRailSeparator, CwLogo, RouterLink],
   host: { class: 'contents' },
   template: `
-    @let url = logoUrl();
     <cw-app-rail-group desktopOnly>
       <a
         cwAppRailItem
-        [variant]="url ? 'default' : 'primary'"
+        class="mb-1"
         [routerLink]="link()"
-        [tooltip]="workspace.organization().name"
+        tooltip="Back to the application"
+        i18n-tooltip="@@workspace.settings.back-to-app"
         data-testid="settings-organization-home"
       >
         <span cwAppRailItemMedia class="contents">
-          @if (url) {
-            <img [src]="url" alt="" class="size-full bg-background object-contain" />
-          } @else {
-            {{ workspace.organization().initials }}
-          }
+          <cw-logo [size]="24" decorative />
         </span>
-        <ng-container i18n="@@workspace.settings.organization-home"
-          >{{ workspace.organization().name }}, back to the application</ng-container
+        <ng-container i18n="@@workspace.settings.app-home"
+          >Cadenway, back to the application</ng-container
         >
       </a>
     </cw-app-rail-group>
@@ -59,23 +54,12 @@ export class OrganizationHomeItem {
    * Property workspace
    *
    * @description
-   * Workspace context whose organization the square shows.
+   * Workspace context whose home the logo opens.
    *
    * @type {WorkspaceContextPort}
    * @readonly
    */
-  protected readonly workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
-
-  /**
-   * Property logoUrl
-   *
-   * @description
-   * The current organization's image, or null while it is unavailable.
-   *
-   * @type {Signal<string | null>}
-   * @readonly
-   */
-  protected readonly logoUrl: Signal<string | null> = inject(ORGANIZATION_LOGO_URL);
+  private readonly workspace: WorkspaceContextPort = inject(WORKSPACE_CONTEXT);
 
   /**
    * Property link

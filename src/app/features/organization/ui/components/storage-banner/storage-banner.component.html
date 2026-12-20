@@ -3,6 +3,7 @@
     #banner
     tone="warning"
     placement="top"
+    class="[--muted:color-mix(in_oklab,var(--ink)_4%,transparent)]"
     icon="phosphorWarningBold"
     title="Storage nearly full"
     i18n-title="@@organization.storage-banner.title"
@@ -17,7 +18,7 @@
         cwButton
         type="button"
         variant="ghost"
-        size="sm"
+        size="xs"
         class="max-sm:hidden"
         (click)="banner.dismiss()"
         i18n="@@organization.storage-banner.later"
@@ -27,7 +28,7 @@
       <a
         cwButton
         variant="outline"
-        size="sm"
+        size="xs"
         [routerLink]="quotasLink()"
         i18n="@@organization.storage-banner.manage"
         >Manage quotas</a

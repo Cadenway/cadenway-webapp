@@ -92,7 +92,7 @@
       (triggered)="priorityPicked.emit(option)"
     >
       <cw-priority-icon [priority]="option" size="4" />
-      <span [class.text-destructive]="option === 'urgente'">{{ priorityLabel(option) }}</span>
+      <span>{{ priorityLabel(option) }}</span>
     </button>
   }
 </cw-menu>

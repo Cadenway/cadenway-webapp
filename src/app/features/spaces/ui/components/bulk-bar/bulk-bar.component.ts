@@ -104,7 +104,7 @@ export interface BulkPerson {
           i18n="@@spaces.bulk.count"
           >{count(), plural, =1 {1 selected} other {{{ count() }} selected}}</span
         >
-        <span class="mx-1 h-5 w-px shrink-0 bg-border" aria-hidden="true"></span>
+        <span class="mx-1 h-5 w-0 shrink-0 border-l border-border" aria-hidden="true"></span>
         <button
           cwButton
           type="button"

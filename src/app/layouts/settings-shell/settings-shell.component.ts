@@ -22,7 +22,9 @@ import {
  * @description
  * The settings frame of mockups `Compte.dc.html` and `Organisation.dc.html`: the simplified 56 px
  * applications rail (`railNavigation` groups and `railFooter` items), which below 768 px becomes
- * the same bottom tab bar as the application shell's, then a rounded panel holding the 240 px
+ * the same bottom tab bar as the application shell's, then the panel, flush with the rail behind a
+ * left border and on the same canvas as the application shell's (`--background` and `--sidebar`
+ * set to the canvas, `--muted` a 4 % ink tint, `Compte.dc.html` line 57), holding the 240 px
  * settings navigation of `settingsNavigation` contributions, named by the route's
  * `SettingsShellRouteData`, and the `main` landmark with the routed section. Below 768 px the panel
  * fills the screen above the tab bar, the navigation stacks above the content and the whole panel

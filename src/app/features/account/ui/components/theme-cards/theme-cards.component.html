@@ -39,7 +39,7 @@
 >
   <label
     #cardBox
-    class="flex cursor-pointer flex-col gap-2 rounded-lg border border-border p-2 text-left transition-colors hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5 has-[[data-state=checked]]:hover:bg-primary/10 motion-reduce:transition-none"
+    class="flex cursor-pointer flex-col gap-2 rounded-lg border border-border p-2 text-left transition-colors hover:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background has-[[data-state=checked]]:border-primary motion-reduce:transition-none"
     for="account-preferences-theme-light"
   >
     <ng-container [ngTemplateOutlet]="preview" [ngTemplateOutletContext]="{ $implicit: 'light' }" />
@@ -50,7 +50,7 @@
   </label>
   <label
     #cardBox
-    class="flex cursor-pointer flex-col gap-2 rounded-lg border border-border p-2 text-left transition-colors hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5 has-[[data-state=checked]]:hover:bg-primary/10 motion-reduce:transition-none"
+    class="flex cursor-pointer flex-col gap-2 rounded-lg border border-border p-2 text-left transition-colors hover:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background has-[[data-state=checked]]:border-primary motion-reduce:transition-none"
     for="account-preferences-theme-dark"
   >
     <ng-container [ngTemplateOutlet]="preview" [ngTemplateOutletContext]="{ $implicit: 'dark' }" />
@@ -61,7 +61,7 @@
   </label>
   <label
     #cardBox
-    class="flex cursor-pointer flex-col gap-2 rounded-lg border border-border p-2 text-left transition-colors hover:bg-muted has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary/5 has-[[data-state=checked]]:hover:bg-primary/10 motion-reduce:transition-none"
+    class="flex cursor-pointer flex-col gap-2 rounded-lg border border-border p-2 text-left transition-colors hover:bg-accent has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background has-[[data-state=checked]]:border-primary motion-reduce:transition-none"
     for="account-preferences-theme-system"
   >
     <ng-container [ngTemplateOutlet]="preview" [ngTemplateOutletContext]="{ $implicit: shown() }" />

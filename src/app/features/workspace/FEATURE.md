@@ -7,7 +7,7 @@ the workspace context (user, organization, role, plan), the redirects of slug-le
 and of the gateway's link continuation, and
 the mounting of the `app-shell` and `settings-shell` layouts with their slot bindings, and the shell
 chrome no other feature owns: the organizations menu, the rail's theme button, the keyboard
-shortcuts dialog, the settings shell's organization square and `Back to the application` link,
+shortcuts dialog, the settings shell's Cadenway logo and `Back to the application` link,
 the role guard of the organization settings and the discard confirmation of unsaved settings. The screens inside belong to their own features; sign-in and organization choice
 belong to Auth.
 
@@ -56,26 +56,26 @@ belong to Auth.
     `organizationRoleGuard('member')`, so a guest never sees its frame (not even its 404), again on
     every recovery (`shouldRecheckOrganizationRole`):
 
-    | Slot                 | `account`                                                                                                                                                                                             | `organization`                                                              |
-    | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-    | `railNavigation`     | Workspace's organization square, Home's `Home`, Inbox's `Inbox`, My tasks' `My tasks`, Spaces' `Spaces`, Dashboards' `Dashboards`, Docs' `Documents`, Spaces' favorite spaces (`variant: 'settings'`) | Same                                                                        |
-    | `railFooter`         | Search's `Search`, Workspace's theme button, Account's menu                                                                                                                                           | Same                                                                        |
-    | `settingsNavigation` | Workspace's back link, Account's sections, Organization's section links                                                                                                                               | Workspace's back link, Organization's identity and sections, Account's link |
-    | `overlays`           | Search's command palette, Workspace's shortcuts dialog, Task's create dialog and task detail, Account's reauthentication dialog                                                                       | Same                                                                        |
+    | Slot                 | `account`                                                                                                                                                                                       | `organization`                                                              |
+    | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+    | `railNavigation`     | Workspace's Cadenway logo, Home's `Home`, Inbox's `Inbox`, My tasks' `My tasks`, Spaces' `Spaces`, Dashboards' `Dashboards`, Docs' `Documents`, Spaces' favorite spaces (`variant: 'settings'`) | Same                                                                        |
+    | `railFooter`         | Search's `Search`, Workspace's theme button, Account's menu                                                                                                                                     | Same                                                                        |
+    | `settingsNavigation` | Workspace's back link, Account's sections, Organization's section links                                                                                                                         | Workspace's back link, Organization's identity and sections, Account's link |
+    | `overlays`           | Search's command palette, Workspace's shortcuts dialog, Task's create dialog and task detail, Account's reauthentication dialog                                                                 | Same                                                                        |
 
   - `''` loads `AppShell` with these contributions, and holds the screens of the other features.
     A new screen adds an empty-path `loadChildren` entry before `**` in this child's `children`:
 
-    | Slot                   | Contributions, in order                                                                                                                                      |
-    | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-    | `banners`              | Organization's storage banner                                                                                                                                |
-    | `organizationSwitcher` | Workspace's organizations menu                                                                                                                               |
-    | `railNavigation`       | Home's `Home`, Inbox's `Inbox`, My tasks' `My tasks`, Spaces' `Spaces`, Dashboards' `Dashboards`, Goals' `Goals`, Docs' `Documents`, Spaces' favorite spaces |
-    | `railFooter`           | Search's `Search`, Workspace's theme button, Account's menu                                                                                                  |
-    | `sidebarHeader`        | Workspace's organization row, Search's `Search…` button                                                                                                      |
-    | `sidebar`              | Spaces' favorites, spaces accordion and tips                                                                                                                 |
-    | `sidebarFooter`        | Spaces' sprint progress, Organization's plan line, Spaces' `Trash` and `Archives`, `Keyboard shortcuts`                                                      |
-    | `overlays`             | Search's command palette, Workspace's shortcuts dialog, Task's create dialog and task detail, Onboarding's `Getting started` checklist and assistant         |
+    | Slot      | Contributions, in order       |
+    | --------- | ----------------------------- |
+    | `banners` | Organization's storage banner |
+
+    | `railNavigation` | Home's `Home`, Inbox's `Inbox`, My tasks' `My tasks`, Spaces' `Spaces`, Dashboards' `Dashboards`, Goals' `Goals`, Docs' `Documents`, Spaces' favorite spaces |
+    | `railFooter` | Search's `Search`, Workspace's theme button, Account's menu |
+    | `sidebarHeader` | Workspace's organization row, Search's `Search…` button |
+    | `sidebar` | Spaces' favorites, spaces accordion and tips |
+    | `sidebarFooter` | Spaces' sprint progress, Organization's plan line, Spaces' `Trash` and `Archives`, `Keyboard shortcuts` |
+    | `overlays` | Search's command palette, Workspace's shortcuts dialog, Task's create dialog and task detail, Onboarding's `Getting started` checklist and assistant |
     - `''` mounts `HOME_ROUTES`, then `SPACES_ROUTES` (`spaces/:spaceId`, `l/:listId`), then
       `TASK_ROUTES` (`t/:taskKey`), then `MY_TASKS_ROUTES` (`my-tasks`), `DASHBOARDS_ROUTES`
       (`dashboards`), `GOALS_ROUTES` (`goals`), `DOCS_ROUTES` (`docs`, `d/:docId`), `TRASH_ROUTES`
@@ -173,11 +173,12 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
   for members, `Billing and quotas` for the owner), and `Create or join an organization` opens `/organizations`.
 - `ShortcutsHelp` (root) only holds whether the shortcuts dialog is open; `?` opens it outside fields
   through `ShortcutsService`, for as long as the shell lives.
-- The same menu opens from the rail square (desktop only, current organization logo with initials
-  as a fallback) and from the sidebar header's
-  organization row (`withOrganizationRow()`: Cadenway mark, name, `<host>/<slug>` from the page
-  address, caret), the phone entry point. The shell's collapse button ends that row. Each trigger
-  provides its own `OrganizationMenuStore`.
+- The menu opens from the sidebar header's organization row (`withOrganizationRow()`: the
+  organization's avatar, its shared logo from Organization's `ports/organization-logo` with initials
+  as a fallback, then its name, `<host>/<slug>` from the page address and a caret), the one
+  organization selector at every width: the application shell's rail shows the Cadenway logo
+  (`App.dc.html` line 33). The shell's collapse button ends that row. The row provides its own
+  `OrganizationMenuStore`.
 - Every shell contribution is a container that injects `WORKSPACE_CONTEXT` itself (none takes it as
   an input). `ShortcutsHelp` and Search's `CommandPalette` go through `ShellOverlay`
   (`@shared/layout-slot`), so the shortcuts dialog and the palette never open over each other.
@@ -207,11 +208,11 @@ answer, for a settings page's `confirmDiscard()` (`@shared/unsaved-changes`).
   role verified during its own navigation, or else the committed role (a navigation between
   sections, where the `/:org` guards do not run again). A role verified by a cancelled navigation
   is never used.
-- The settings shell's organization square (`withOrganizationHomeItem()`, rail order -10) and
+- The settings shell's Cadenway logo (`withOrganizationHomeItem()`, rail order -10, named
+  `Cadenway, back to the application`, `Compte.dc.html` line 19) and
   `Back to the application` (`withBackToApp()`, navigation order 0) open `/<slug>`: the mockup
-  opens the spaces screen, which has no index route yet. The square shows the shared logo from
-  Organization's `ports/organization-logo`, with initials as a fallback. It is desktop-only, like the
-  application shell's organization switcher: below 768 px the settings shell's rail is the
+  opens the spaces screen, which has no index route yet. The logo is desktop-only, like the
+  application shell's: below 768 px the settings shell's rail is the
   application's bottom tab bar, and `Back to the application` stays the way back.
 - `DiscardChangesDialog` answers false on `Keep editing`, Escape, a new question and its own
   destruction, so an unsaved-changes guard never waits forever.

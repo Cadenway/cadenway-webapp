@@ -46,7 +46,7 @@
         @for (option of store.options(); track option.key) {
           <button
             type="button"
-            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+            class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:bg-selected focus-visible:outline-none"
             (click)="pick(option)"
           >
             <cw-status-icon [status]="option.status" size="3.5" />

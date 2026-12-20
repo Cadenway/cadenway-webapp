@@ -3,7 +3,6 @@ import { type SlotContribution, type SlotFeature, slotProviders } from '@shared/
 
 import {
   APP_SHELL_BANNERS_SLOT,
-  APP_SHELL_ORGANIZATION_SWITCHER_SLOT,
   APP_SHELL_OVERLAYS_SLOT,
   APP_SHELL_RAIL_FOOTER_SLOT,
   APP_SHELL_RAIL_NAVIGATION_SLOT,
@@ -30,17 +29,6 @@ export interface AppShellSlots {
    * @readonly
    */
   readonly banners?: readonly SlotFeature<SlotContribution>[];
-
-  /**
-   * Property organizationSwitcher
-   *
-   * @description
-   * Organization switcher, first in the rail and hidden from the phone tab bar.
-   *
-   * @type {readonly SlotFeature<SlotContribution>[] | undefined}
-   * @readonly
-   */
-  readonly organizationSwitcher?: readonly SlotFeature<SlotContribution>[];
 
   /**
    * Property railNavigation
@@ -126,7 +114,6 @@ export interface AppShellSlots {
 export function provideAppShellSlots(config: AppShellSlots): EnvironmentProviders {
   return makeEnvironmentProviders([
     ...slotProviders(APP_SHELL_BANNERS_SLOT, config.banners),
-    ...slotProviders(APP_SHELL_ORGANIZATION_SWITCHER_SLOT, config.organizationSwitcher),
     ...slotProviders(APP_SHELL_RAIL_NAVIGATION_SLOT, config.railNavigation),
     ...slotProviders(APP_SHELL_RAIL_FOOTER_SLOT, config.railFooter),
     ...slotProviders(APP_SHELL_SIDEBAR_HEADER_SLOT, config.sidebarHeader),

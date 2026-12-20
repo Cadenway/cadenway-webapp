@@ -89,7 +89,7 @@ import {
           >
             <button
               type="button"
-              class="inline-flex size-8 shrink-0 items-center justify-center rounded-l-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
+              class="inline-flex size-8 shrink-0 items-center justify-center rounded-l-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
               aria-label="One hour less"
               i18n-aria-label="@@task.properties.estimate-hour-less"
               [disabled]="base() < 60"
@@ -105,7 +105,7 @@ import {
             >
             <button
               type="button"
-              class="inline-flex size-8 shrink-0 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              class="inline-flex size-8 shrink-0 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               aria-label="One hour more"
               i18n-aria-label="@@task.properties.estimate-hour-more"
               (click)="setTotal(base() + 60)"
@@ -121,7 +121,7 @@ import {
           >
             <button
               type="button"
-              class="inline-flex size-8 shrink-0 items-center justify-center rounded-l-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
+              class="inline-flex size-8 shrink-0 items-center justify-center rounded-l-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
               aria-label="15 minutes less"
               i18n-aria-label="@@task.properties.estimate-minutes-less"
               [disabled]="base() <= 0"
@@ -137,7 +137,7 @@ import {
             >
             <button
               type="button"
-              class="inline-flex size-8 shrink-0 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              class="inline-flex size-8 shrink-0 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               aria-label="15 minutes more"
               i18n-aria-label="@@task.properties.estimate-minutes-more"
               (click)="setTotal(base() + 15 - (base() % 15))"
@@ -146,7 +146,7 @@ import {
             </button>
           </div>
         </div>
-        <div role="separator" class="-mx-1 h-px bg-border"></div>
+        <div role="separator" class="-mx-1 h-0 border-t border-border"></div>
         <div
           role="listbox"
           [id]="listId"
@@ -199,7 +199,7 @@ import {
           @if (estimateMinutes() !== null) {
             <button
               type="button"
-              class="shrink-0 rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              class="shrink-0 rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               i18n="@@task.properties.estimate-remove"
               (click)="commit('')"
             >
