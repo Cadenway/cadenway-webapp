@@ -56,7 +56,7 @@ interface OrganizationNavigationItem {
  * not read billing), then the `Organization` group with a link per section the person's role may
  * open (`WORKSPACE_CONTEXT.can()`), to `/<slug>/organization/<section>`; without any, the group
  * and its heading are not rendered. The current link carries
- * `aria-current="page"`, the violet tint and the Fill icon; `Quotas and usage` carries the red
+ * `aria-current="page"`, the selected surface and the Fill icon; `Quotas and usage` carries the red
  * `Critical quota` alert while the seats or the storage use at least 90 % of their limit. Below
  * 768 px the links wrap in rows. It reads Organization's `SubscriptionStore` of `/:org` and follows
  * an organization switch in place. It is a settings shell `settingsNavigation` contribution.
@@ -106,14 +106,14 @@ interface OrganizationNavigationItem {
               #active="routerLinkActive"
               ariaCurrentWhenActive="page"
               class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none focus-visible:ring-inset"
-              [class]="active.isActive ? 'bg-primary/5 font-medium text-primary' : ''"
+              [class]="active.isActive ? 'bg-selected font-medium text-foreground' : ''"
               [attr.data-testid]="'organization-navigation-' + section.path"
             >
               <ng-icon
                 [name]="active.isActive ? section.activeIcon : section.icon"
                 size="1rem"
                 class="shrink-0"
-                [class]="active.isActive ? 'text-primary' : 'text-muted-foreground'"
+                [class]="active.isActive ? 'text-foreground' : 'text-muted-foreground'"
                 aria-hidden="true"
               />
               {{ section.label }}

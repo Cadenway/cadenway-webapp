@@ -69,9 +69,7 @@ test('an unknown workspace address shows a 404 in the shell with a way back home
 
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   await expect(page).toHaveURL(/\/atelier-nord\/missing\/page$/u);
-  await expect(
-    page.getByRole('button', { name: 'Switch organization: Atelier Nord' }),
-  ).toBeVisible();
+  await expect(page.getByTestId('organization-row')).toContainText('Atelier Nord');
   await page.getByRole('link', { name: 'Back to home' }).click();
   await expect(page).toHaveURL(/\/atelier-nord$/u);
   await expect(page.getByRole('heading', { name: 'Hello Camille' })).toBeVisible();

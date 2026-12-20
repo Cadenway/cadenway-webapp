@@ -21,7 +21,7 @@ import { NgIcon } from '@ng-icons/core';
   host: {
     role: 'listitem',
     class:
-      'flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-3 first:border-t-0 hover:bg-muted/60',
+      'flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border px-4 py-3 first:border-t-0 hover:bg-accent',
   },
   templateUrl: './archive-row.component.html',
 })

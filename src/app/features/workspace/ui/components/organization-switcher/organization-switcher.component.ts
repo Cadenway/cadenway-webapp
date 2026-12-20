@@ -1,16 +1,6 @@
-import {
-  Component,
-  DOCUMENT,
-  inject,
-  input,
-  type InputSignal,
-  type Signal,
-  viewChild,
-} from '@angular/core';
+import { Component, DOCUMENT, inject, type Signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
-import { CwAppRailItem } from '@cadenway/ui/components/app-rail';
 import { CwButton } from '@cadenway/ui/components/button';
-import { CwLogo } from '@cadenway/ui/components/logo';
 import {
   CwMenu,
   CwMenuItem,
@@ -45,17 +35,6 @@ import { OrganizationMenuStore } from '../../../state/organization-menu/organiza
 type OrganizationSection = 'general' | 'members' | 'billing';
 
 /**
- * Type OrganizationSwitcherPlacement
- *
- * @description
- * Where the switcher renders its trigger: the square of the rail (desktop only) or the
- * organization row of the sidebar header (every width, the phone entry point).
- *
- * @type {'rail' | 'sidebar'}
- */
-export type OrganizationSwitcherPlacement = 'rail' | 'sidebar';
-
-/**
  * Constant ROLE_NAMES
  *
  * @description
@@ -74,32 +53,26 @@ const ROLE_NAMES: Readonly<Record<WorkspaceRole, string>> = {
  * Component OrganizationSwitcher
  *
  * @description
- * The organizations menu (mockup `App.dc.html` lines 74-90) and its trigger, chosen by
- * `placement`. In the rail (lines 33-35), the trigger shows the current organization's logo
- * or initials, its name as the tooltip and `Switch organization: <name>` as the
- * accessible name; it is hidden from the phone tab bar. In the sidebar header (lines 183-187), it
- * is the organization row: the Cadenway mark, the organization's name, `<host>/<slug>` from the
- * page address and an up-down caret; the shell's collapse button ends that row. The menu lists the caller's organizations as radio items (initials, name, `role · plan`), read
+ * The organizations menu (mockup `App.dc.html` lines 72-88) and its trigger, the organization row
+ * of the sidebar header (lines 181-186), the one entry point at every width since the rail shows
+ * the Cadenway logo: the organization's 24 px avatar (its logo, or its initials on the sidebar's
+ * primary color), its name, `<host>/<slug>` from the page address and an up-down caret; the
+ * shell's collapse button ends that row. The menu lists the caller's organizations as radio items (initials, name, `role · plan`), read
  * the first time it opens, with skeletons while loading and an inline error with `Retry`;
  * choosing another one navigates to `/<slug>`, whose guard switches the session, and once that
  * organization is the workspace's, confirms with `Organization: <name>` (lines 8256-8262). Then
  * come `Organization settings` (administrators), `Members and invitations` (members, with the
  * member count) and `Billing and quotas` (the owner), each shown only to the roles whose section
  * guard lets them in, which open `/<slug>/organization/<section>`, and `Create or join an
- * organization`, which opens `/organizations`. The rail trigger keeps 4 px below it before the
- * separator (`mb-1`, line 33), and the menu is at least 256 px wide (`minWidth="64"`, `min-w-64`
- * line 74). From the rail it opens 4 px right of the 56 px rail (`left-full ml-1`): the 36 px
- * trigger sits 10 px inside the rail's edge, so `sideOffset` is 14; from the sidebar row it keeps
- * the default 4 px below. It provides its own
+ * organization`, which opens `/organizations`. The menu is at least 256 px wide
+ * (`minWidth="64"`, `min-w-64` line 72) and opens 4 px below the row. It provides its own
  * `OrganizationMenuStore` and follows an organization switch in place through the `workspace`
- * port. Its host is `display: contents`, so the item joins the rail group's layout.
+ * port. Its host is `display: contents`, so the row joins the sidebar header's layout.
  */
 @Component({
   selector: 'cw-organization-switcher',
   imports: [
-    CwAppRailItem,
     CwButton,
-    CwLogo,
     CwMenu,
     CwMenuItem,
     CwMenuItemRadio,
@@ -117,22 +90,10 @@ const ROLE_NAMES: Readonly<Record<WorkspaceRole, string>> = {
 export class OrganizationSwitcher {
   // #region Properties
   /**
-   * Property placement
-   *
-   * @description
-   * Trigger rendered: the rail square (default) or the sidebar header's organization row.
-   *
-   * @type {InputSignal<OrganizationSwitcherPlacement>}
-   * @readonly
-   */
-  public readonly placement: InputSignal<OrganizationSwitcherPlacement> =
-    input<OrganizationSwitcherPlacement>('rail');
-
-  /**
    * Property workspace
    *
    * @description
-   * Workspace context whose organization the item shows.
+   * Workspace context whose organization the row shows.
    *
    * @type {WorkspaceContextPort}
    * @readonly

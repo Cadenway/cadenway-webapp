@@ -66,7 +66,7 @@
             (discarded)="sections.discardDraft()"
             (kept)="sections.keepDraft()"
           />
-          <div class="mx-2 h-px bg-border" role="separator"></div>
+          <div class="mx-2 h-0 border-t border-border" role="separator"></div>
           <cw-task-checklist
             [items]="sections.checklist()"
             [canEdit]="store.canEdit()"

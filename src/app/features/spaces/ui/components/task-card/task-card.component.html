@@ -1,7 +1,7 @@
 @if (variant() === 'item') {
   <button
     type="button"
-    class="flex w-full items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
+    class="flex w-full items-center gap-2 rounded-lg border border-border bg-card px-2.5 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
     (click)="opened.emit(task())"
   >
     <cw-status-icon [status]="shownStatus()" [milestone]="task().milestone" size="4" />
@@ -13,16 +13,14 @@
 } @else {
   <button
     type="button"
-    class="flex w-full flex-col gap-2 rounded-xl border border-border p-3 text-left transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
+    class="flex w-full flex-col gap-2 rounded-xl border border-border p-3 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
     [class.bg-card]="!closed()"
     [class.bg-transparent]="closed()"
     (click)="opened.emit(task())"
   >
     <span class="flex items-center gap-2">
       <span class="font-mono text-xs text-muted-foreground">{{ task().key }}</span>
-      <span
-        class="ml-auto flex items-center gap-1.5 text-xs"
-        [class.text-destructive]="task().priority === 'urgente'"
+      <span class="ml-auto flex items-center gap-1.5 text-xs"
         ><cw-priority-icon [priority]="task().priority" size="3.5" />{{ priorityLabel() }}</span
       >
     </span>

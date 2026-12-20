@@ -21,6 +21,7 @@ import {
   CwAppRailSeparator,
 } from '@cadenway/ui/components/app-rail';
 import { CwButton } from '@cadenway/ui/components/button';
+import { CwLogo } from '@cadenway/ui/components/logo';
 import { CwSidebar, CwSidebarFooter, CwSidebarHeader } from '@cadenway/ui/components/sidebar';
 import { CwToaster } from '@cadenway/ui/components/toast';
 import { provideCwLocale, provideCwPhoneSheets } from '@cadenway/ui/core';
@@ -35,7 +36,6 @@ import {
 import { AppShellSidebar } from './services/app-shell-sidebar/app-shell-sidebar.service';
 import {
   APP_SHELL_BANNERS_SLOT,
-  APP_SHELL_ORGANIZATION_SWITCHER_SLOT,
   APP_SHELL_OVERLAYS_SLOT,
   APP_SHELL_RAIL_FOOTER_SLOT,
   APP_SHELL_RAIL_NAVIGATION_SLOT,
@@ -81,11 +81,16 @@ const TOAST_GAP: number = 8;
  *
  * @description
  * The application frame of mockup `App.dc.html`: the `banners` across the top, then the 56 px
- * applications rail (`nav[cwAppRail]`, a bottom tab bar below 768 px) holding the
- * `organizationSwitcher`, the `railNavigation` groups and the `railFooter` items, and the rounded
- * main panel. The panel holds the off-canvas space sidebar (`sidebarHeader`, `sidebar` and
+ * applications rail (`nav[cwAppRail]`, a bottom tab bar below 768 px) holding the Cadenway logo
+ * (desktop only, an image named `Cadenway`, line 33), the `railNavigation` groups and the
+ * `railFooter` items, and the main panel. The panel is flush with the rail, set off by a left
+ * border only, and shares the rail's canvas: it resets `--background` and `--sidebar` to the
+ * canvas and makes `--muted` a 4 % ink tint over it (line 176), so the sidebar and the routed
+ * screen read as one surface. It holds the off-canvas space sidebar (`sidebarHeader`, `sidebar` and
  * `sidebarFooter`) with the default `cw-sidebar` behavior, and the `main` landmark with the routed
- * screen. The first `sidebarHeader` row shares its row with a collapse button and every following row takes the full width below it; while the sidebar is collapsed, an
+ * screen. The first `sidebarHeader` row (the organization selector) shares its row with a collapse
+ * button, aligned with the logo; the following rows take the full width below it, 4 px further
+ * down (line 189); while the sidebar is collapsed, an
  * expand toggle sits above the routed screen unless a screen claimed it through `SHELL_SIDEBAR`.
  * Opening with either toggle moves focus to the first control of the sidebar; any collapse that
  * leaves focus in the sidebar or on the page body returns it to the opener, or else to the expand
@@ -104,6 +109,7 @@ const TOAST_GAP: number = 8;
     CwAppRailGroup,
     CwAppRailSeparator,
     CwButton,
+    CwLogo,
     CwSidebar,
     CwSidebarFooter,
     CwSidebarHeader,
@@ -132,19 +138,6 @@ export class AppShell {
    * @readonly
    */
   protected readonly banners: readonly SlotContribution[] = injectSlot(APP_SHELL_BANNERS_SLOT);
-
-  /**
-   * Property organizationSwitcher
-   *
-   * @description
-   * Organization switcher contributions, first in the rail.
-   *
-   * @type {readonly SlotContribution[]}
-   * @readonly
-   */
-  protected readonly organizationSwitcher: readonly SlotContribution[] = injectSlot(
-    APP_SHELL_ORGANIZATION_SWITCHER_SLOT,
-  );
 
   /**
    * Property railNavigation

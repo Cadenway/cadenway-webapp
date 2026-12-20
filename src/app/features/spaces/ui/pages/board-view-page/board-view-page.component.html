@@ -35,9 +35,7 @@
     <ng-template cwKanbanCard [cwKanbanCardOf]="board.cards()" let-card>
       <span class="flex items-center gap-2">
         <span class="font-mono text-xs text-muted-foreground">{{ card.task.key }}</span>
-        <span
-          class="ml-auto flex items-center gap-1.5 text-xs"
-          [class.text-destructive]="card.task.priority === 'urgente'"
+        <span class="ml-auto flex items-center gap-1.5 text-xs"
           ><cw-priority-icon [priority]="card.task.priority" size="3.5" />{{
             priorityLabels[card.task.priority]
           }}</span

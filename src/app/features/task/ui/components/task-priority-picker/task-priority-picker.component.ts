@@ -39,7 +39,6 @@ import { PRIORITY_LABELS } from '../../../constants/task-copy/task-copy.constant
       [disabled]="disabled()"
       [cwMenuTriggerFor]="menu"
       [attr.aria-label]="ariaLabel()"
-      [class.text-destructive]="priority() === 'urgente'"
     >
       <cw-priority-icon [priority]="priority()" [from]="from()" size="3.5" />
       <span>{{ label() }}</span>
@@ -48,7 +47,7 @@ import { PRIORITY_LABELS } from '../../../constants/task-copy/task-copy.constant
       @for (key of keys; track key) {
         <button cwMenuItem type="button" [selected]="key === priority()" (triggered)="choose(key)">
           <cw-priority-icon [priority]="key" size="4" />
-          <span [class.text-destructive]="key === 'urgente'">{{ labels[key] }}</span>
+          <span>{{ labels[key] }}</span>
         </button>
       }
     </cw-menu>

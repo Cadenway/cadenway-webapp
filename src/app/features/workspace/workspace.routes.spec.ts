@@ -504,12 +504,13 @@ describe('WORKSPACE_ROUTES', () => {
 
     const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
     expect(element.querySelector('h1')?.textContent.trim()).toBe('Hello Camille');
+    expect(element.querySelector('[data-testid="app-shell-logo"]')).not.toBeNull();
     const switcher: HTMLButtonElement | null = element.querySelector(
-      '[data-testid="organization-switcher"]',
+      '[data-testid="organization-row"]',
     );
     expect(switcher?.getAttribute('aria-haspopup')).toBe('menu');
     expect(switcher?.textContent).toContain('AN');
-    expect(switcher?.textContent).toContain('Switch organization: Atelier Nord');
+    expect(switcher?.textContent).toContain('Atelier Nord');
     expect(session.switchOrganization).not.toHaveBeenCalled();
   });
 
@@ -651,7 +652,7 @@ describe('WORKSPACE_ROUTES', () => {
       const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
       expect(element.querySelector('h1')?.textContent.trim(), url).toBe(heading);
       expect(TestBed.inject(Title).getTitle(), url).toBe(title);
-      expect(element.querySelector('[data-testid="organization-switcher"]'), url).not.toBeNull();
+      expect(element.querySelector('[data-testid="organization-row"]'), url).not.toBeNull();
       expect(
         element
           .querySelector('[aria-current="page"][data-testid$="-rail-item"]')
@@ -1513,9 +1514,7 @@ describe('WORKSPACE_ROUTES', () => {
     expect(session.switchOrganization).toHaveBeenCalledWith(lumen.id);
     expect(TestBed.inject(Router).url).toBe('/lumen');
     const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[data-testid="organization-switcher"]')?.textContent).toContain(
-      'CL',
-    );
+    expect(element.querySelector('[data-testid="organization-row"]')?.textContent).toContain('CL');
   });
 
   it('follows an organization switch in place when the slug changes', async () => {
@@ -1525,7 +1524,7 @@ describe('WORKSPACE_ROUTES', () => {
     harness.detectChanges();
 
     const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[data-testid="organization-switcher"]')?.textContent).toContain(
+    expect(element.querySelector('[data-testid="organization-row"]')?.textContent).toContain(
       'Lumen Cooperative',
     );
   });
@@ -1842,7 +1841,7 @@ describe('WORKSPACE_ROUTES', () => {
 
     const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
     expect(element.querySelector('h1')?.textContent.trim()).toBe('Page not found');
-    expect(element.querySelector('[data-testid="organization-switcher"]')).not.toBeNull();
+    expect(element.querySelector('[data-testid="organization-row"]')).not.toBeNull();
     expect(TestBed.inject(Router).url).toBe('/atelier-nord/missing/page');
   });
 
@@ -1853,7 +1852,7 @@ describe('WORKSPACE_ROUTES', () => {
     expect(TestBed.inject(Router).url).toBe('/atelier-nord/account/profile');
     expect(element.querySelector('h1')?.textContent.trim()).toBe('Profile');
     expect(element.querySelector('nav[aria-label="Settings"]')).not.toBeNull();
-    expect(element.querySelector('[data-testid="organization-switcher"]')).toBeNull();
+    expect(element.querySelector('[data-testid="organization-row"]')).toBeNull();
     for (const id of [
       'settings-organization-home',
       'home-rail-item',
@@ -1915,7 +1914,7 @@ describe('WORKSPACE_ROUTES', () => {
     ).toBe('/atelier-nord/account/security');
   });
 
-  it('shares the organization logo between the workspace rail and settings', async () => {
+  it('shares the organization logo between the workspace sidebar and settings', async () => {
     organizationApi.current.mockReturnValue(
       of({
         id: atelierNord.id,
@@ -1937,7 +1936,7 @@ describe('WORKSPACE_ROUTES', () => {
     await vi.waitFor(() => {
       harness.detectChanges();
       const image: HTMLImageElement | null = element.querySelector(
-        '[data-testid="organization-switcher"] img',
+        '[data-testid="organization-row-avatar"] img',
       );
       expect(image?.getAttribute('src')).toBe('blob:organization-logo');
     });
@@ -1945,33 +1944,35 @@ describe('WORKSPACE_ROUTES', () => {
     await harness.navigateByUrl('/atelier-nord/organization/billing');
     await vi.waitFor(() => {
       harness.detectChanges();
-      for (const id of ['organization-identity', 'settings-organization-home']) {
-        const image: HTMLImageElement | null = element.querySelector(`[data-testid="${id}"] img`);
-        expect(image?.getAttribute('src')).toBe('blob:organization-logo');
-        expect(image?.getAttribute('alt')).toBe('');
-      }
+      const image: HTMLImageElement | null = element.querySelector(
+        '[data-testid="organization-identity"] img',
+      );
+      expect(image?.getAttribute('src')).toBe('blob:organization-logo');
+      expect(image?.getAttribute('alt')).toBe('');
     });
-    expect(organizationApi.logo).toHaveBeenCalledTimes(1);
-
-    await harness.navigateByUrl('/atelier-nord/account/profile');
-    harness.detectChanges();
-    const railLogo: HTMLImageElement | null = element.querySelector(
-      '[data-testid="settings-organization-home"] img',
-    );
-    expect(railLogo?.getAttribute('src')).toBe('blob:organization-logo');
-    expect(railLogo?.closest('a')?.textContent).not.toContain('AN');
     expect(organizationApi.logo).toHaveBeenCalledTimes(1);
   });
 
-  it('shows organization initials in both settings locations when there is no logo', async () => {
+  it('shows the Cadenway logo at the top of the settings rail, back to the application', async () => {
     const harness: RouterTestingHarness = await open('/atelier-nord/organization/billing');
     const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
 
-    for (const id of ['organization-identity', 'settings-organization-home']) {
-      const location: Element | null = element.querySelector(`[data-testid="${id}"]`);
-      expect(location?.textContent).toContain('AN');
-      expect(location?.querySelector('img')).toBeNull();
-    }
+    const home: HTMLAnchorElement | null = element.querySelector(
+      '[data-testid="settings-organization-home"]',
+    );
+    expect(home?.getAttribute('href')).toBe('/atelier-nord');
+    expect(home?.textContent).toContain('Cadenway, back to the application');
+    expect(home?.querySelector('cw-logo')).not.toBeNull();
+    expect(home?.querySelector('img')).toBeNull();
+  });
+
+  it('shows organization initials in the settings identity when there is no logo', async () => {
+    const harness: RouterTestingHarness = await open('/atelier-nord/organization/billing');
+    const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
+
+    const location: Element | null = element.querySelector('[data-testid="organization-identity"]');
+    expect(location?.textContent).toContain('AN');
+    expect(location?.querySelector('img')).toBeNull();
     expect(organizationApi.logo).not.toHaveBeenCalled();
   });
 
@@ -1995,11 +1996,9 @@ describe('WORKSPACE_ROUTES', () => {
     await vi.waitFor(() => {
       expect(organizationApi.logo).toHaveBeenCalledTimes(1);
     });
-    for (const id of ['organization-identity', 'settings-organization-home']) {
-      const location: Element | null = element.querySelector(`[data-testid="${id}"]`);
-      expect(location?.textContent).toContain('AN');
-      expect(location?.querySelector('img')).toBeNull();
-    }
+    const location: Element | null = element.querySelector('[data-testid="organization-identity"]');
+    expect(location?.textContent).toContain('AN');
+    expect(location?.querySelector('img')).toBeNull();
   });
 
   it('sends a member who opens an owner section to the first section their role allows', async () => {
@@ -2106,7 +2105,7 @@ describe('WORKSPACE_ROUTES', () => {
     const element: HTMLElement = harness.fixture.nativeElement as HTMLElement;
     expect(getTask).toHaveBeenCalledWith('CAD-482', { cache: 'no-store' });
     expect(element.querySelector('h1')?.textContent.trim()).toBe('Page not found');
-    expect(element.querySelector('[data-testid="organization-switcher"]')).not.toBeNull();
+    expect(element.querySelector('[data-testid="organization-row"]')).not.toBeNull();
   });
 
   it.each([

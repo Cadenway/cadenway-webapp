@@ -17,7 +17,7 @@ import type { AccountSection } from '../../../models/account-section/account-sec
  * The `My account` group of the account settings navigation (mockup `Compte.dc.html` lines
  * 60-69, logic lines 1518-1524): its heading, then a link per section to
  * `/<slug>/account/<section>`. The current section's link carries `aria-current="page"`, the
- * violet tint and the Fill icon. Below 768 px the links wrap in rows; from 768 px they stack. It
+ * selected surface (g-selected, foreground text and icon) and the Fill icon. Below 768 px the links wrap in rows; from 768 px they stack. It
  * follows an organization switch in place through the workspace port. It is a settings shell
  * `settingsNavigation` contribution.
  */
@@ -47,14 +47,14 @@ import type { AccountSection } from '../../../models/account-section/account-sec
             #active="routerLinkActive"
             ariaCurrentWhenActive="page"
             class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none focus-visible:ring-inset"
-            [class]="active.isActive ? 'bg-primary/5 font-medium text-primary' : ''"
+            [class]="active.isActive ? 'bg-selected font-medium text-foreground' : ''"
             [attr.data-testid]="'account-navigation-' + section.path"
           >
             <ng-icon
               [name]="active.isActive ? section.activeIcon : section.icon"
               size="1rem"
               class="shrink-0"
-              [class]="active.isActive ? 'text-primary' : 'text-muted-foreground'"
+              [class]="active.isActive ? 'text-foreground' : 'text-muted-foreground'"
               aria-hidden="true"
             />
             {{ section.label }}

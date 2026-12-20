@@ -61,10 +61,7 @@ import {
 import { sessionGuard } from './http/guards/session/session.guard';
 import { slugRedirectGuard } from './http/guards/slug-redirect/slug-redirect.guard';
 import { workspaceResolver } from './http/resolvers/workspace/workspace.resolver';
-import {
-  withOrganizationRow,
-  withOrganizationSwitcher,
-} from './providers/organization-switcher/organization-switcher.provider';
+import { withOrganizationRow } from './providers/organization-switcher/organization-switcher.provider';
 import {
   withShortcutsButton,
   withShortcutsDialog,
@@ -224,7 +221,6 @@ export const WORKSPACE_ROUTES: Routes = [
         providers: [
           provideAppShellSlots({
             banners: [withStorageBanner()],
-            organizationSwitcher: [withOrganizationSwitcher()],
             railNavigation: [
               withHomeRailItem(),
               withInbox(),

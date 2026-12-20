@@ -7,7 +7,7 @@
 >
   <div class="flex items-center gap-2 p-3">
     <span
-      class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+      class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
       aria-hidden="true"
     >
       <ng-icon name="phosphorRocketLaunchBold" size="1rem" />
@@ -76,7 +76,7 @@
         <li>
           <button
             type="button"
-            class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+            class="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
             [attr.aria-label]="item.done ? doneLabel(item.key) : null"
             [attr.data-testid]="'getting-started-item-' + item.key"
             (click)="picked.emit(item.key)"

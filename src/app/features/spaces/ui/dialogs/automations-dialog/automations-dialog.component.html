@@ -69,7 +69,7 @@
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                class="text-muted-foreground hover:bg-accent hover:text-destructive"
                 [disabled]="row.pending"
                 [attr.aria-label]="row.removeLabel"
                 (click)="askRemove(row)"
@@ -328,7 +328,7 @@
       } @else {
         <button
           type="button"
-          class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-input text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          class="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-input text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           data-testid="automation-new"
           (click)="startAdding()"
         >

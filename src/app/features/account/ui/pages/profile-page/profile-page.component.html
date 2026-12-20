@@ -127,7 +127,7 @@
         (submit)="saveStatusMessage($event)"
       >
         <cw-card-content class="flex flex-col gap-4">
-          <div class="h-px bg-border" aria-hidden="true"></div>
+          <div class="h-0 border-t border-border" aria-hidden="true"></div>
           @if (statusMessage.readFailed()) {
             <cw-alert variant="destructive" role="alert" data-testid="profile-status-read-failed">
               <cw-alert-description i18n="@@account.status-message.read-failed"

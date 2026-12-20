@@ -192,28 +192,28 @@ export class GoalProgress {
       case 'achieved':
         return {
           label: $localize`:@@goals.health.achieved:Achieved`,
-          pill: 'bg-jade/10 text-jade-text',
+          pill: 'bg-muted text-foreground',
           dot: 'bg-jade',
           bar: 'success',
         };
       case 'on-track':
         return {
           label: $localize`:@@goals.health.on-track:On track`,
-          pill: 'bg-jade/10 text-jade-text',
+          pill: 'bg-muted text-foreground',
           dot: 'bg-jade',
           bar: 'success',
         };
       case 'at-risk':
         return {
           label: $localize`:@@goals.health.at-risk:At risk`,
-          pill: 'bg-balise/10 text-balise-text',
+          pill: 'bg-muted text-foreground',
           dot: 'bg-balise',
           bar: 'default',
         };
       case 'behind':
         return {
           label: $localize`:@@goals.health.behind:Behind`,
-          pill: 'bg-grenat/10 text-grenat-text',
+          pill: 'bg-muted text-foreground',
           dot: 'bg-grenat',
           bar: 'destructive',
         };

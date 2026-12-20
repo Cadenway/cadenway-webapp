@@ -189,7 +189,7 @@ describe('OrganizationSwitcher', () => {
    */
   async function openMenu(): Promise<void> {
     (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('[data-testid="organization-switcher"]')
+      .querySelector<HTMLButtonElement>('[data-testid="organization-row"]')
       ?.click();
     await vi.waitFor(() => {
       fixture.detectChanges();
@@ -222,8 +222,8 @@ describe('OrganizationSwitcher', () => {
 
   it('shows the organization logo when available and returns to initials when it is removed', async () => {
     const element: HTMLElement = fixture.nativeElement as HTMLElement;
-    const switcher: HTMLButtonElement | null = element.querySelector(
-      '[data-testid="organization-switcher"]',
+    const switcher: HTMLElement | null = element.querySelector(
+      '[data-testid="organization-row-avatar"]',
     );
     expect(switcher?.textContent).toContain('AN');
     expect(switcher?.querySelector('img')).toBeNull();
@@ -272,21 +272,19 @@ describe('OrganizationSwitcher', () => {
     expect(show).toHaveBeenCalledOnce();
   });
 
-  it('opens the menu 4 px beside the rail, at least 256 px wide', async () => {
+  it('opens the menu 4 px below the row, at least 256 px wide', async () => {
     await openMenu();
 
-    expect(menu().sideOffset()).toBe(14);
+    expect(menu().side()).toBe('bottom');
+    expect(menu().sideOffset()).toBe(4);
     expect(menu().minWidth()).toBe('64');
     expect(
       document.querySelector('[role="menu"][aria-label="Organizations"]')?.className,
     ).toContain('min-w-[min(16rem,calc(100vw-1rem))]');
   });
 
-  it('renders the sidebar organization row, which opens the same menu', async () => {
-    fixture.componentRef.setInput('placement', 'sidebar');
-    await fixture.whenStable();
+  it('renders the sidebar organization row, which opens the menu', async () => {
     const element: HTMLElement = fixture.nativeElement as HTMLElement;
-    expect(element.querySelector('[data-testid="organization-switcher"]')).toBeNull();
     const row: HTMLButtonElement | null = element.querySelector('[data-testid="organization-row"]');
     expect(row?.textContent).toContain('Atelier Nord');
     expect(row?.textContent).toContain(`${location.host}/atelier-nord`);
@@ -298,8 +296,6 @@ describe('OrganizationSwitcher', () => {
       expect(item('Studio Pivot')).toBeDefined();
     });
     expect(item('Create or join an organization')).toBeDefined();
-    expect(menu().side()).toBe('bottom');
-    expect(menu().sideOffset()).toBe(4);
   });
 
   it('opens the organization settings and the organization choice', async () => {
@@ -334,7 +330,7 @@ describe('OrganizationSwitcher', () => {
       of({ ok: false as const, problem: { status: 503, code: 'upstream.unavailable' } }),
     );
     (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLButtonElement>('[data-testid="organization-switcher"]')
+      .querySelector<HTMLButtonElement>('[data-testid="organization-row"]')
       ?.click();
     let retry: HTMLButtonElement | undefined;
     await vi.waitFor(() => {

@@ -31,7 +31,6 @@ import { PRIORITY_LABELS } from '../../../constants/task-copy/task-copy.constant
     <button
       type="button"
       class="relative isolate flex min-h-8 w-full items-center gap-2 overflow-hidden rounded-md border border-transparent px-2 py-1 text-left text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset disabled:pointer-events-none aria-expanded:bg-selected"
-      [class.text-destructive]="priority() === 'urgente'"
       [disabled]="disabled()"
       [cwMenuTriggerFor]="menu"
       data-testid="task-property-priority"
@@ -49,7 +48,7 @@ import { PRIORITY_LABELS } from '../../../constants/task-copy/task-copy.constant
       @for (key of keys; track key) {
         <button cwMenuItem type="button" [selected]="key === priority()" (triggered)="choose(key)">
           <cw-priority-icon [priority]="key" size="4" />
-          <span [class.text-destructive]="key === 'urgente'">{{ labels[key] }}</span>
+          <span>{{ labels[key] }}</span>
         </button>
       }
     </cw-menu>

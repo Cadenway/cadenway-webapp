@@ -19,7 +19,7 @@
     @for (row of rows(); track row.document.id) {
       <div
         role="row"
-        class="relative grid min-h-10 grid-cols-[minmax(14rem,1fr)_8rem_10rem_8rem] items-center border-b border-border px-3 text-sm transition-colors last:border-b-0 hover:bg-muted has-[[data-state=open]]:bg-selected"
+        class="relative grid min-h-10 grid-cols-[minmax(14rem,1fr)_8rem_10rem_8rem] items-center border-b border-border px-3 text-sm transition-colors last:border-b-0 hover:bg-accent has-[[data-state=open]]:bg-selected"
         [class.opacity-60]="row.document.id === deletingId()"
         data-testid="document-row"
       >
