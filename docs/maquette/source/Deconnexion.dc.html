@@ -30,8 +30,7 @@ body{margin:0}
     <div class="flex w-full max-w-[400px] flex-col gap-5">
       <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
         <div class="flex flex-col items-center gap-3 text-center" aria-live="polite">
-          <div class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"><span class="ng-icon {{icon}} size-5" aria-hidden="true"></span></div>
-          <div class="flex flex-col gap-1">
+         <div class="flex flex-col gap-1">
             <h1 class="text-2xl font-semibold tracking-tight">{{title}}</h1>
             <p class="text-sm text-muted-foreground">{{body}}</p>
           </div>
@@ -74,8 +73,7 @@ body{margin:0}
   </main>
 
   <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 py-4 text-xs text-muted-foreground">
-    <span>Espace de travail Atelier Nord</span>
-    <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
+   <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
     <a href="Legal.dc.html" onClick="{{goTerms}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Conditions d'utilisation</a>
     <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Aide</a>
   </footer>
@@ -130,12 +128,12 @@ class Component extends DCLogic {
       'session expirée': {
         icon: 'phosphorClockCountdownBold',
         title: 'Session expirée',
-        body: 'Atelier Nord ferme les sessions après 12 heures d’inactivité. Reconnectez-vous pour reprendre où vous en étiez.',
+        body: 'Reconnectez-vous pour reprendre où vous en étiez.',
       },
       'tous les appareils': {
         icon: 'phosphorShieldCheckBold',
         title: 'Déconnecté de tous les appareils',
-        body: 'Les 4 sessions ouvertes sur votre compte ont été fermées et les jetons d’API conservés. Reconnectez-vous sur cet appareil.',
+        body: 'Les sessions ouvertes sur votre compte ont été fermées et les jetons d’API conservés. Reconnectez-vous sur cet appareil.',
       },
     }[motif] || {};
     const removed = s.removed || [];

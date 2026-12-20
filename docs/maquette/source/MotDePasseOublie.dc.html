@@ -29,21 +29,26 @@ body{margin:0}
   <main class="flex flex-1 justify-center px-4 py-6 sm:items-center sm:py-10">
     <div class="flex w-full max-w-[400px] flex-col gap-5">
       <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
+        <sc-if value="{{unavailable}}" hint-placeholder-val="{{ false }}">
+          <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
+            <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p class="leading-5 text-grenat-text">Le lien n’a pas pu partir. Réessayez dans un instant.</p>
+            </div>
+          </div>
+        </sc-if>
 
         <sc-if value="{{isForm}}" hint-placeholder-val="{{ true }}">
-          <div class="flex flex-col gap-3">
-            <div class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"><span class="ng-icon phosphorKeyBold size-5" aria-hidden="true"></span></div>
-            <div class="flex flex-col gap-1">
-              <h1 class="text-2xl font-semibold tracking-tight">Mot de passe oublié</h1>
-              <p class="text-sm text-muted-foreground">Indiquez l'adresse de votre compte : nous vous enverrons un lien pour choisir un nouveau mot de passe.</p>
-            </div>
+          <div class="flex flex-col gap-1">
+            <h1 class="text-2xl font-semibold tracking-tight">Mot de passe oublié</h1>
+            <p class="text-sm text-muted-foreground">Indiquez l'adresse de votre compte : nous vous enverrons un lien pour choisir un nouveau mot de passe.</p>
           </div>
           <form class="flex flex-col gap-4" onSubmit="{{send}}">
             <div class="flex flex-col gap-2">
               <label for="fp-email" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Adresse e-mail</label>
-              <input id="fp-email" type="text" inputmode="email" autocomplete="email" spellcheck="false" placeholder="camille.martin@ateliernord.fr" value="{{email}}" onChange="{{onEmail}}" aria-invalid="{{emailErr}}" aria-describedby="fp-email-help" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
+              <input id="fp-email" type="text" inputmode="email" autocomplete="email" spellcheck="false" placeholder="exemple@domaine.example" value="{{email}}" onChange="{{onEmail}}" aria-invalid="{{emailErr}}" aria-describedby="fp-email-help" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
               <sc-if value="{{emailErr}}" hint-placeholder-val="{{ false }}">
-                <p id="fp-email-help" class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Saisissez l'adresse e-mail de votre compte, par exemple camille.martin@ateliernord.fr.</p>
+                <p id="fp-email-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Saisissez l'adresse e-mail de votre compte.</p>
               </sc-if>
             </div>
             <button type="submit" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Envoyer le lien de réinitialisation</button>
@@ -52,21 +57,18 @@ body{margin:0}
         </sc-if>
 
         <sc-if value="{{isSent}}" hint-placeholder-val="{{ false }}">
-          <div class="flex flex-col gap-3" aria-live="polite">
-            <div class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"><span class="ng-icon phosphorEnvelopeSimpleOpenBold size-5" aria-hidden="true"></span></div>
-            <div class="flex flex-col gap-1">
-              <h1 class="text-2xl font-semibold tracking-tight">Vérifiez vos e-mails</h1>
-              <p class="text-sm text-muted-foreground">Si un compte existe pour <span class="font-medium text-foreground">{{sentTo}}</span>, un lien de réinitialisation vient de partir. Il reste valable 30 minutes.</p>
-            </div>
+          <div class="flex flex-col gap-1" aria-live="polite">
+            <h1 class="text-2xl font-semibold tracking-tight">Vérifiez vos e-mails</h1>
+            <p class="text-sm text-muted-foreground">Si un compte existe pour <span class="font-medium text-foreground">{{sentTo}}</span>, un lien de réinitialisation vient de partir. Il reste valable 30 minutes.</p>
           </div>
           <ul class="flex flex-col gap-2 rounded-lg bg-muted px-3 py-3 text-xs text-muted-foreground">
             <li class="flex items-start gap-2"><span class="ng-icon phosphorTrayBold mt-0.5 size-3.5 shrink-0" aria-hidden="true"></span>Rien reçu ? Regardez dans les courriers indésirables.</li>
-            <li class="flex items-start gap-2"><span class="ng-icon phosphorShieldCheckBold mt-0.5 size-3.5 shrink-0" aria-hidden="true"></span>Le lien ne fonctionne qu'une fois et depuis ce navigateur.</li>
+            <li class="flex items-start gap-2"><span class="ng-icon phosphorShieldCheckBold mt-0.5 size-3.5 shrink-0" aria-hidden="true"></span>Le lien ne fonctionne qu'une fois.</li>
           </ul>
           <div class="flex flex-col gap-2">
             <button type="button" onClick="{{resend}}" disabled="{{resendDisabled}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium tabular-nums transition-all hover:bg-accent disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowClockwiseBold" aria-hidden="true"></span>{{resendLabel}}</button>
             <sc-if value="{{resent}}" hint-placeholder-val="{{ false }}">
-              <p class="flex items-center justify-center gap-1.5 text-xs text-muted-foreground" role="status"><span class="ng-icon phosphorCheckCircleFill size-3.5 text-jade" aria-hidden="true"></span>Un nouveau lien vient de partir ; le précédent ne fonctionne plus.</p>
+              <p class="flex items-start justify-center gap-1.5 text-xs text-muted-foreground" role="status"><span class="ng-icon phosphorCheckCircleBold mt-px size-3.5 shrink-0 text-jade" aria-hidden="true"></span>Un nouveau lien vient de partir ; le précédent ne fonctionne plus.</p>
             </sc-if>
             <div class="grid grid-cols-2 gap-2">
               <button type="button" onClick="{{edit}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorPencilSimpleBold" aria-hidden="true"></span>Modifier l'adresse</button>
@@ -80,14 +82,13 @@ body{margin:0}
   </main>
 
   <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 py-4 text-xs text-muted-foreground">
-    <span>Espace de travail Atelier Nord</span>
-    <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
+   <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
     <a href="Legal.dc.html" onClick="{{goTerms}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Conditions d'utilisation</a>
     <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Aide</a>
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"etape":{"editor":"enum","options":["formulaire","e-mail envoyé"],"default":"formulaire"},"$preview":{"width":1280,"height":820}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"etape":{"editor":"enum","options":["formulaire","e-mail envoyé"],"default":"formulaire"},"indisponible":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":820}}'>
 // Lien profond entre écrans (protocole commun « cadenway-nav ») ; from = écran d'origine, pour le bouton Retour.
 const writeNav = (to, section) => {
   try { window.localStorage.setItem('cadenway-nav', JSON.stringify({ to, section, at: Date.now(), from: 'MotDePasseOublie' })); } catch (e) {}
@@ -139,6 +140,7 @@ class Component extends DCLogic {
     const emailErr = !!s.tried && !emailOk;
     return {
       theme,
+      unavailable: !!this.props.indisponible,
       themeLabel: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre',
       toggleTheme: (e) => {
         const next = theme === 'dark' ? 'light' : 'dark';

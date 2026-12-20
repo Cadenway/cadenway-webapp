@@ -29,32 +29,55 @@ body{margin:0}
   <main class="flex flex-1 justify-center px-4 py-6 sm:items-center sm:py-10">
     <div class="flex w-full max-w-[400px] flex-col gap-5">
       <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
-        <div class="flex flex-col gap-3">
-          <div class="flex size-10 items-center justify-center rounded-lg bg-muted text-muted-foreground"><span class="ng-icon {{headIcon}} size-5" aria-hidden="true"></span></div>
-          <div class="flex flex-col gap-1">
-            <h1 class="text-2xl font-semibold tracking-tight">{{title}}</h1>
-            <p class="text-sm text-muted-foreground">Nous avons envoyé un code à 6 chiffres à <span class="font-medium text-foreground">camille.martin@ateliernord.fr</span>. Il expire dans 10 minutes.</p>
-          </div>
+        <div class="flex flex-col gap-1">
+          <h1 class="text-2xl font-semibold tracking-tight">{{title}}</h1>
+          <sc-if value="{{codeStep}}" hint-placeholder-val="{{ true }}">
+            <p class="text-sm text-muted-foreground">Nous avons envoyé un code à 6 chiffres à <span class="font-medium text-foreground">{{address}}</span>. Il expire dans 10 minutes.</p>
+          </sc-if>
         </div>
 
+        <sc-if value="{{unavailable}}" hint-placeholder-val="{{ false }}">
+          <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
+            <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p class="leading-5 text-grenat-text">{{unavailableText}}</p>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{emailStep}}" hint-placeholder-val="{{ false }}">
+          <form class="flex flex-col gap-4" onSubmit="{{askCode}}">
+            <div class="flex flex-col gap-2">
+              <label for="code-email" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Adresse e-mail</label>
+              <input id="code-email" type="email" autocomplete="email" placeholder="exemple@domaine.example" value="{{email}}" onChange="{{onEmail}}" aria-invalid="{{emailErr}}" aria-describedby="code-email-help" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 aria-invalid:border-destructive/60 aria-invalid:focus-visible:ring-destructive/15">
+              <sc-if value="{{emailErr}}" hint-placeholder-val="{{ false }}">
+                <p id="code-email-help" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Saisissez l'adresse e-mail de votre compte.</p>
+              </sc-if>
+            </div>
+            <button type="submit" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorEnvelopeSimpleBold" aria-hidden="true"></span>Recevoir un code de connexion par e-mail</button>
+            <a href="Main.dc.html" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowLeftBold" aria-hidden="true"></span>Retour à la connexion</a>
+          </form>
+        </sc-if>
+
+        <sc-if value="{{codeStep}}" hint-placeholder-val="{{ true }}">
         <div class="flex flex-col gap-4">
           <div class="flex flex-col gap-2">
             <label for="code-0" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Code de vérification</label>
-            <div class="flex w-full items-center gap-2" data-otp="mail" onPaste="{{paste}}">
+            <div class="flex w-full items-center" data-otp="mail" onPaste="{{paste}}">
               <div class="flex min-w-0 flex-1 items-center">
                 <sc-for list="{{slotsA}}" as="slot" hint-placeholder-count="3">
-                  <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" aria-invalid="{{wrong}}" onInput="{{slot.input}}" onKeyDown="{{slot.key}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg aria-invalid:border-destructive/60 focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                  <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" aria-invalid="{{wrong}}" onInput="{{slot.input}}" onKeyDown="{{slot.key}}" class="h-8 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-sm font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg aria-invalid:border-destructive/60 focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
                 </sc-for>
               </div>
-              <span role="separator" class="flex items-center text-muted-foreground"><span class="ng-icon phosphorMinusBold size-4" aria-hidden="true"></span></span>
+              <span role="separator" class="mx-2 flex shrink-0 items-center text-muted-foreground"><span class="ng-icon phosphorMinusBold size-4" aria-hidden="true"></span></span>
               <div class="flex min-w-0 flex-1 items-center">
                 <sc-for list="{{slotsB}}" as="slot" hint-placeholder-count="3">
-                  <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" aria-invalid="{{wrong}}" onInput="{{slot.input}}" onKeyDown="{{slot.key}}" class="h-10 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-base font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg aria-invalid:border-destructive/60 focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
+                  <input id="{{slot.id}}" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="{{slot.label}}" aria-invalid="{{wrong}}" onInput="{{slot.input}}" onKeyDown="{{slot.key}}" class="h-8 min-w-0 flex-1 border-y border-r border-input bg-transparent text-center text-sm font-medium tabular-nums outline-none transition-[color,box-shadow] first:rounded-l-lg first:border-l last:rounded-r-lg aria-invalid:border-destructive/60 focus:relative focus:z-10 focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background">
                 </sc-for>
               </div>
             </div>
             <sc-if value="{{wrong}}" hint-placeholder-val="{{ false }}">
-              <p class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>Code incorrect ou expiré : vérifiez le dernier e-mail reçu.</p>
+              <p id="code-help" role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>Code incorrect ou expiré : vérifiez le dernier e-mail reçu.</p>
             </sc-if>
           </div>
           <a href="Organisations.dc.html" aria-disabled="{{incomplete}}" onClick="{{guard}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 aria-disabled:pointer-events-none aria-disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">{{cta}}</a>
@@ -63,23 +86,25 @@ body{margin:0}
             <a href="{{backHref}}" class="relative isolate inline-flex h-7 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Modifier l'adresse</a>
           </div>
           <sc-if value="{{resent}}" hint-placeholder-val="{{ false }}">
-            <p class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status"><span class="ng-icon phosphorCheckCircleFill size-3.5 text-jade" aria-hidden="true"></span>Nouveau code envoyé ; le précédent ne fonctionne plus.</p>
+            <p class="flex items-start gap-1.5 text-xs text-muted-foreground" role="status"><span class="ng-icon phosphorCheckCircleBold mt-px size-3.5 shrink-0 text-jade" aria-hidden="true"></span>Nouveau code envoyé ; le précédent ne fonctionne plus.</p>
           </sc-if>
         </div>
+        </sc-if>
       </div>
-      <p class="text-center text-xs text-muted-foreground">Le code n'arrive pas ? Vérifiez les courriers indésirables, ou <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">demandez à l'administrateur</a> d'autoriser l'expéditeur no-reply@cadenway.example dans le filtre de votre messagerie.</p>
+      <sc-if value="{{codeStep}}" hint-placeholder-val="{{ true }}">
+        <p class="text-center text-xs text-muted-foreground">Le code n'arrive pas ? Vérifiez les courriers indésirables, ou <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">demandez à l'administrateur</a> d'autoriser les e-mails de Cadenway dans le filtre de votre messagerie.</p>
+      </sc-if>
     </div>
   </main>
 
   <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 py-4 text-xs text-muted-foreground">
-    <span>Espace de travail Atelier Nord</span>
-    <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
+   <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
     <a href="Legal.dc.html" onClick="{{goTerms}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Conditions d'utilisation</a>
     <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Aide</a>
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"usage":{"editor":"enum","options":["connexion sans mot de passe","vérification de l’adresse"],"default":"vérification de l’adresse"},"erreur":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":820}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"usage":{"editor":"enum","options":["connexion sans mot de passe","vérification de l’adresse"],"default":"vérification de l’adresse"},"etat":{"editor":"enum","options":["normal","code incorrect","indisponible"],"default":"normal"},"$preview":{"width":1280,"height":820}}'>
 // Lien profond entre écrans (protocole commun « cadenway-nav ») ; from = écran d'origine, pour le bouton Retour.
 const writeNav = (to, section) => {
   try { window.localStorage.setItem('cadenway-nav', JSON.stringify({ to, section, at: Date.now(), from: 'Otp' })); } catch (e) {}
@@ -115,7 +140,7 @@ class Component extends DCLogic {
   }
   componentDidUpdate(prev) {
     if (prev.theme !== this.props.theme) this.setState({ theme: null });
-    if (prev.usage !== this.props.usage) this.setState({ usage: null });
+    if (prev.usage !== this.props.usage) this.setState({ usage: null, sent: false });
   }
   countFilled(root) {
     return Array.from(root.querySelectorAll('input')).filter((i) => i.value).length;
@@ -139,6 +164,7 @@ class Component extends DCLogic {
     const pref = this.props.theme ?? 'mémorisé';
     const fixed = pref === 'sombre' ? 'dark' : pref === 'clair' ? 'light' : null;
     const theme = s.theme || fixed || s.stored || 'light';
+    const etat = this.props.etat ?? 'normal';
     const login = s.usage ? s.usage === 'login' : (this.props.usage ?? '') === 'connexion sans mot de passe';
     const left = s.left ?? 0;
     const filled = s.filled || 0;
@@ -171,11 +197,25 @@ class Component extends DCLogic {
       goPrivacy: () => writeNav('Legal', 'privacy'),
       goTerms: () => writeNav('Legal', 'terms'),
       goHelp: () => writeNav('Legal', 'help'),
-      headIcon: login ? 'phosphorPasswordBold' : 'phosphorEnvelopeSimpleBold',
       title: login ? 'Se connecter avec un code' : 'Confirmez votre adresse e-mail',
       cta: login ? 'Se connecter' : 'Confirmer mon adresse',
       backHref: login ? 'Main.dc.html' : 'Inscription.dc.html',
-      wrong: !!this.props.erreur,
+      wrong: etat === 'code incorrect',
+      unavailable: etat === 'indisponible',
+      unavailableText: login ? 'Connexion indisponible. Réessayez dans un instant.' : 'Vérification de l’adresse indisponible. Réessayez dans un instant.',
+      emailStep: login && !s.sent,
+      codeStep: !login || !!s.sent,
+      address: login ? (s.email || '').trim() || 'camille.martin@ateliernord.fr' : 'camille.martin@ateliernord.fr',
+      email: s.email || '',
+      onEmail: (e) => this.setState({ email: e.target.value, emailErr: false }),
+      emailErr: !!s.emailErr,
+      askCode: (e) => {
+        e.preventDefault();
+        const v = (s.email || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { this.setState({ emailErr: true }); const el = document.getElementById('code-email'); if (el) el.focus(); return; }
+        this.setState({ sent: true, left: 30, filled: 0 });
+        setTimeout(() => { const el = document.getElementById('code-0'); if (el) el.focus(); }, 0);
+      },
       slotsA: [0, 1, 2].map(slot),
       slotsB: [3, 4, 5].map(slot),
       paste: (e) => {

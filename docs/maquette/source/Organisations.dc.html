@@ -21,7 +21,9 @@ body{margin:0}
       <span class="text-base font-bold tracking-[-0.035em]">Cadenway</span>
     </a>
     <div class="flex items-center gap-2">
-      <a href="Deconnexion.dc.html" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"><span class="ng-icon phosphorSignOutBold" aria-hidden="true"></span>Se déconnecter</a>
+      <sc-if value="{{isCreate}}" hint-placeholder-val="{{ false }}">
+        <a href="Deconnexion.dc.html" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"><span class="ng-icon phosphorSignOutBold" aria-hidden="true"></span>Se déconnecter</a>
+      </sc-if>
       <button type="button" onClick="{{toggleTheme}}" aria-label="{{themeLabel}}" class="relative isolate inline-flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap">
         <span class="ng-icon phosphorMoonBold dark:hidden" aria-hidden="true"></span>
         <span class="ng-icon phosphorSunBold hidden dark:inline-block" aria-hidden="true"></span>
@@ -29,23 +31,24 @@ body{margin:0}
     </div>
   </header>
 
-  <main class="flex flex-1 justify-center px-4 py-6 sm:items-center sm:py-10">
+  <main class="flex flex-1 flex-col items-center px-4 py-6 sm:justify-center sm:py-10">
     <div class="flex w-full max-w-[520px] flex-col gap-5">
 
       <sc-if value="{{isPick}}" hint-placeholder-val="{{ true }}">
-        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
-          <div class="flex flex-col gap-1">
-            <h1 class="text-2xl font-semibold tracking-tight">Choisir une organisation</h1>
-            <p class="text-sm text-muted-foreground">Connecté en tant que <span class="font-medium text-foreground">camille.martin@ateliernord.fr</span>.</p>
+        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground sm:p-8">
+          <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1">
+            <h1 class="text-2xl font-semibold tracking-tight">{{pickTitle}}</h1>
+            <a href="Deconnexion.dc.html" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-2.5 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorSignOutBold" aria-hidden="true"></span>Se déconnecter</a>
+            <p class="col-span-full text-sm wrap-anywhere text-muted-foreground">Connecté en tant que <span class="font-medium text-foreground">camille.martin@ateliernord.fr</span>.</p>
           </div>
 
           <sc-if value="{{hasInvite}}" hint-placeholder-val="{{ true }}">
-            <div class="flex flex-col gap-2">
-              <p class="text-xs font-medium text-muted-foreground">Invitation en attente</p>
+            <section class="flex flex-col gap-2" aria-labelledby="org-invitations">
+              <p id="org-invitations" class="text-xs font-medium text-muted-foreground">Invitation en attente</p>
               <div class="flex flex-wrap items-center gap-3 rounded-lg bg-muted px-3 py-2.5">
                 <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground" aria-hidden="true">CL</span>
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span class="font-medium leading-5">Coopérative Lumen</span>
+                  <span class="truncate font-medium leading-5">Coopérative Lumen</span>
                   <span class="text-xs text-muted-foreground">Inès Robert vous invite comme Membre · expire le 15 nov.</span>
                 </div>
                 <div class="flex items-center gap-1.5">
@@ -53,8 +56,29 @@ body{margin:0}
                   <button type="button" onClick="{{accept}}" class="relative isolate inline-flex h-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-md border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Accepter</button>
                 </div>
               </div>
-            </div>
+            </section>
           </sc-if>
+
+          <sc-if value="{{hasTransfer}}" hint-placeholder-val="{{ false }}">
+            <section class="flex flex-col gap-2" aria-labelledby="org-transfers">
+              <p id="org-transfers" class="text-xs font-medium text-muted-foreground">Transfert de propriété</p>
+              <div class="flex flex-wrap items-center gap-3 rounded-lg bg-muted px-3 py-2.5">
+                <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground" aria-hidden="true">SP</span>
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span class="leading-5 font-medium">Julie Lemoine vous propose de devenir propriétaire de Studio Pivot</span>
+                  <span class="text-xs text-muted-foreground">Vous gérerez la facturation · expire le 22 nov.</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onClick="{{declineTransfer}}" class="relative isolate inline-flex h-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-md px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Refuser</button>
+                  <button type="button" onClick="{{acceptTransfer}}" class="relative isolate inline-flex h-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-md border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Accepter</button>
+                </div>
+              </div>
+            </section>
+          </sc-if>
+          <sc-if value="{{hasTransferNotice}}" hint-placeholder-val="{{ false }}">
+            <p role="status" class="rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">{{transferNotice}}</p>
+          </sc-if>
+
           <sc-if value="{{isDeclined}}" hint-placeholder-val="{{ false }}">
             <div role="status" class="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">
               <span class="min-w-0">Invitation de Coopérative Lumen refusée. Inès Robert pourra vous en envoyer une nouvelle.</span>
@@ -62,142 +86,199 @@ body{margin:0}
             </div>
           </sc-if>
 
-          <div class="flex flex-col gap-2">
-            <p class="text-xs font-medium text-muted-foreground">Vos organisations</p>
+          <section class="flex flex-col gap-2" aria-labelledby="org-list">
+            <p id="org-list" class="text-xs font-medium text-muted-foreground">Vos organisations</p>
+            <sc-if value="{{hasDeletionNotice}}" hint-placeholder-val="{{ false }}">
+              <p role="status" class="rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground">{{deletionNotice}}</p>
+            </sc-if>
+            <sc-if value="{{noOrganization}}" hint-placeholder-val="{{ false }}">
+              <div class="flex min-w-0 flex-col items-center justify-center gap-3 rounded-lg border border-border p-6 text-center text-balance">
+                <div class="flex max-w-sm flex-col items-center gap-2">
+                  <div class="flex size-8 items-center justify-center rounded-lg bg-muted" aria-hidden="true"><span class="ng-icon phosphorBuildingsBold size-4 shrink-0 text-muted-foreground"></span></div>
+                  <p class="text-sm font-medium">Aucune organisation pour l’instant</p>
+                  <p class="text-sm/relaxed text-muted-foreground">Créez votre organisation pour commencer, ou acceptez une invitation pour en rejoindre une.</p>
+                </div>
+              </div>
+            </sc-if>
             <ul class="flex flex-col gap-1">
               <sc-for list="{{orgs}}" as="org" hint-placeholder-count="2">
                 <li>
-                  <a href="App.dc.html" class="group/item flex w-full items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+                  <a href="App.dc.html" class="flex w-full items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-start text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
                     <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground" aria-hidden="true">{{org.initials}}</span>
                     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span class="flex items-center gap-2"><span class="truncate font-medium leading-5">{{org.name}}</span><sc-if value="{{org.isNew}}" hint-placeholder-val="{{ false }}"><span class="inline-flex h-[18px] w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md border border-transparent bg-secondary px-1.5 text-[11px] leading-none font-medium text-secondary-foreground">Nouveau</span></sc-if></span>
                       <span class="truncate text-xs text-muted-foreground">{{org.meta}}</span>
                     </span>
-                    <span class="hidden text-xs text-muted-foreground sm:inline">{{org.last}}</span>
                     <span class="ng-icon phosphorCaretRightBold text-muted-foreground" aria-hidden="true"></span>
                   </a>
                 </li>
               </sc-for>
+              <sc-for list="{{scheduled}}" as="sd" hint-placeholder-count="1">
+                <li>
+                  <div class="flex w-full flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-2.5 text-sm">
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground" aria-hidden="true">{{sd.initials}}</span>
+                    <span class="flex min-w-0 flex-1 flex-col gap-0.5"><span class="truncate font-medium leading-5">{{sd.name}}</span><span class="truncate text-xs text-destructive">{{sd.when}}</span></span>
+                    <button type="button" onClick="{{sd.cancel}}" class="relative isolate inline-flex h-7 items-center justify-center overflow-hidden whitespace-nowrap rounded-md border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Annuler la suppression</button>
+                  </div>
+                </li>
+              </sc-for>
             </ul>
-          </div>
+          </section>
 
           <div class="flex flex-col gap-2 border-t border-border pt-4">
-            <button type="button" onClick="{{goCreate}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorPlusBold" aria-hidden="true"></span>Créer une organisation</button>
-            <p class="text-center text-xs text-muted-foreground">Pour rejoindre une organisation existante, demandez une invitation à l'un de ses administrateurs.</p>
+            <button type="button" onClick="{{goCreate}}" class="relative isolate inline-flex h-8 w-full items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorPlusBold" aria-hidden="true"></span>Créer une organisation</button>
+            <p class="text-start text-xs text-muted-foreground">Pour rejoindre une organisation existante, demandez une invitation à l'un de ses administrateurs.</p>
           </div>
         </div>
       </sc-if>
 
       <sc-if value="{{isCreate}}" hint-placeholder-val="{{ false }}">
-        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:p-8">
+        <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground sm:p-8">
           <div class="flex flex-col gap-3">
-            <button type="button" onClick="{{goPick}}" class="relative isolate -ml-2 inline-flex h-7 w-fit items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowLeftBold" aria-hidden="true"></span>Mes organisations</button>
+            <button type="button" onClick="{{goPick}}" class="relative isolate -ml-2 inline-flex h-7 w-fit items-center justify-center gap-1.5 self-start overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-medium text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorArrowLeftBold" aria-hidden="true"></span>Mes organisations</button>
             <div class="flex flex-col gap-1">
               <h1 class="text-2xl font-semibold tracking-tight">Créer une organisation</h1>
               <p class="text-sm text-muted-foreground">Une organisation regroupe vos espaces, membres et facturation. Vous en serez propriétaire.</p>
             </div>
           </div>
 
-          <form class="flex flex-col gap-5" onSubmit="{{prevent}}">
-            <div class="flex items-center gap-4">
-              <span class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg text-base font-semibold text-muted-foreground {{logoBox}}">
-                <sc-if value="{{hasLogo}}" hint-placeholder-val="{{ false }}">
-                  <img src="{{logoUrl}}" alt="{{logoAlt}}" class="size-full object-cover">
-                </sc-if>
-                <sc-if value="{{noLogo}}" hint-placeholder-val="{{ true }}">
-                  <span aria-hidden="true">{{draftInitials}}</span>
-                </sc-if>
-              </span>
-              <div class="flex min-w-0 flex-col gap-1.5">
-                <span id="org-logo-label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Logo</span>
-                <div class="flex flex-wrap items-center gap-2">
-                  <input id="org-logo" type="file" accept="image/*" aria-labelledby="org-logo-label org-logo-btn" aria-describedby="org-logo-help" onChange="{{onLogo}}" class="peer sr-only">
-                  <label id="org-logo-btn" for="org-logo" class="relative isolate inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border border-input px-2 text-sm font-medium transition-all hover:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background"><span class="ng-icon phosphorUploadSimpleBold" aria-hidden="true"></span>{{logoAction}}</label>
+          <ol aria-label="Étapes de création" class="grid w-full auto-cols-fr grid-flow-col gap-2">
+            <sc-for list="{{steps}}" as="sp" hint-placeholder-count="3">
+              <li aria-current="{{sp.current}}" data-state="{{sp.state}}" class="flex min-w-0 flex-col gap-1.5">
+                <span aria-hidden="true" class="h-1 rounded-full transition-colors motion-reduce:transition-none {{sp.segment}}"></span>
+                <span class="flex min-w-0 items-baseline gap-1"><span class="text-xs font-medium {{sp.tone}}"><span>{{sp.label}}</span><span class="sr-only">{{sp.hidden}}</span></span></span>
+              </li>
+            </sc-for>
+          </ol>
+
+          <form class="flex flex-col gap-5" novalidate="" onSubmit="{{submitStep}}">
+            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <h2 id="org-step-title" tabindex="-1" class="rounded-sm text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card">{{stepTitle}}</h2>
+              <sc-if value="{{isStepInvites}}" hint-placeholder-val="{{ false }}"><span class="text-sm text-muted-foreground">(facultatives)</span></sc-if>
+            </div>
+
+            <sc-if value="{{isStepOrg}}" hint-placeholder-val="{{ true }}">
+              <div class="flex items-center gap-4">
+                <span class="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg text-base font-semibold text-muted-foreground {{logoBox}}">
                   <sc-if value="{{hasLogo}}" hint-placeholder-val="{{ false }}">
-                    <button type="button" onClick="{{removeLogo}}" class="relative isolate inline-flex h-7 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorTrashBold" aria-hidden="true"></span>Retirer</button>
+                    <img src="{{logoUrl}}" alt="{{logoAlt}}" class="size-full object-cover">
                   </sc-if>
-                  <sc-if value="{{logoHintPlain}}" hint-placeholder-val="{{ true }}">
-                    <span id="org-logo-help" class="text-xs text-muted-foreground">PNG ou SVG carré, 512 px conseillés</span>
+                  <sc-if value="{{noLogo}}" hint-placeholder-val="{{ true }}">
+                    <span aria-hidden="true">{{draftInitials}}</span>
                   </sc-if>
-                  <sc-if value="{{hasLogo}}" hint-placeholder-val="{{ false }}">
-                    <span id="org-logo-help" class="min-w-0 truncate text-xs text-muted-foreground" aria-live="polite">{{logoMeta}}</span>
+                </span>
+                <div class="flex min-w-0 flex-col gap-1.5">
+                  <span id="org-logo-label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Logo</span>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <input id="org-logo" type="file" accept="image/png,image/svg+xml" aria-labelledby="org-logo-label org-logo-btn" aria-describedby="org-logo-help" onChange="{{onLogo}}" class="peer sr-only">
+                    <label id="org-logo-btn" for="org-logo" class="relative isolate inline-flex h-7 cursor-pointer items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md border border-input px-2 text-sm font-medium transition-all hover:bg-accent peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background"><span class="ng-icon phosphorUploadSimpleBold" aria-hidden="true"></span>{{logoAction}}</label>
+                    <sc-if value="{{hasLogo}}" hint-placeholder-val="{{ false }}">
+                      <button type="button" onClick="{{removeLogo}}" class="relative isolate inline-flex h-7 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-md px-2 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorTrashBold" aria-hidden="true"></span>Retirer</button>
+                      <span id="org-logo-help" class="min-w-0 truncate text-xs text-muted-foreground" aria-live="polite">{{logoMeta}}</span>
+                    </sc-if>
+                    <sc-if value="{{noLogo}}" hint-placeholder-val="{{ true }}">
+                      <span id="org-logo-help" class="text-xs text-muted-foreground">PNG ou SVG carré, 512 px conseillés</span>
+                    </sc-if>
+                  </div>
+                  <sc-if value="{{logoErr}}" hint-placeholder-val="{{ false }}">
+                    <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span><span>Ce fichier n’est pas une image utilisable : choisissez un PNG ou un SVG.</span></p>
                   </sc-if>
                 </div>
-                <sc-if value="{{logoErr}}" hint-placeholder-val="{{ false }}">
-                  <p role="alert" class="flex items-center gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleFill size-3.5" aria-hidden="true"></span>{{logoErrText}}</p>
+              </div>
+
+              <div class="flex flex-col gap-2">
+                <label for="org-name" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Nom de l'organisation</label>
+                <input id="org-name" type="text" autocomplete="organization" value="{{name}}" onInput="{{onName}}" placeholder="Studio Nord" aria-invalid="{{nameInvalid}}" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground aria-invalid:border-destructive/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20">
+                <sc-if value="{{nameInvalid}}" hint-placeholder-val="{{ false }}">
+                  <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>{{nameError}}</p>
                 </sc-if>
               </div>
-            </div>
 
-            <div class="flex flex-col gap-2">
-              <label for="org-name" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Nom de l'organisation</label>
-              <input id="org-name" type="text" autocomplete="organization" onInput="{{onName}}" placeholder="Studio Nord" class="h-9 w-full min-w-0 rounded-lg border border-input bg-transparent px-3 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20">
-            </div>
-
-            <div class="flex flex-col gap-2">
-              <label for="org-slug" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Adresse</label>
-              <div role="group" class="relative flex h-9 w-full min-w-0 items-center rounded-lg border border-input transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
-                <span class="flex h-full shrink-0 items-center ps-3 text-sm text-muted-foreground" aria-hidden="true">app.cadenway.example/</span>
-                <input id="org-slug" type="text" value="{{slug}}" readonly class="h-full min-w-0 flex-1 bg-transparent pr-3 font-mono text-xs outline-none">
-                <span class="flex h-full shrink-0 items-center pe-3"><sc-if value="{{slugOk}}" hint-placeholder-val="{{ false }}"><span class="flex items-center gap-1 text-xs font-medium text-jade-text"><span class="ng-icon phosphorCheckCircleFill size-3.5" aria-hidden="true"></span>Disponible</span></sc-if></span>
+              <div class="flex flex-col gap-2">
+                <label for="org-slug" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Adresse</label>
+                <div role="group" class="flex h-9 items-center overflow-hidden rounded-lg border border-input text-sm transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+                  <span class="shrink-0 ps-3 text-muted-foreground" aria-hidden="true">app.cadenway.example/</span>
+                  <input id="org-slug" type="text" value="{{slug}}" readonly class="h-full min-w-0 flex-1 bg-transparent pe-3 font-mono text-xs outline-none">
+                </div>
+                <p class="text-xs text-muted-foreground">Générée à partir du nom ; modifiable ensuite dans les réglages.</p>
               </div>
-              <p class="text-xs text-muted-foreground">Générée à partir du nom ; modifiable ensuite dans les réglages.</p>
-            </div>
+            </sc-if>
 
-            <fieldset class="flex min-w-0 flex-col gap-2">
-              <legend class="mb-2 text-sm font-medium">Taille de l'équipe</legend>
-              <div role="radiogroup" aria-label="Taille de l'équipe" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <sc-for list="{{sizes}}" as="size" hint-placeholder-count="4">
-                  <button type="button" role="radio" id="{{size.id}}" aria-checked="{{size.checked}}" tabindex="{{size.tab}}" data-state="{{size.state}}" onClick="{{size.pick}}" onKeyDown="{{size.key}}" class="group relative flex flex-col items-start gap-0.5 rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted data-[state=checked]:border-primary/50 data-[state=checked]:bg-primary/5 data-[state=checked]:hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
-                    <span class="mb-2 flex size-8 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors group-data-[state=checked]:border-primary/30 group-data-[state=checked]:text-primary" aria-hidden="true"><span class="ng-icon {{size.icon}} size-4"></span></span>
-                    <span class="ng-icon phosphorCheckCircleFill absolute top-3 right-3 size-4 scale-50 text-primary opacity-0 transition-all duration-200 ease-snap group-data-[state=checked]:scale-100 group-data-[state=checked]:opacity-100" aria-hidden="true"></span>
-                    <span class="text-sm font-medium tabular-nums whitespace-nowrap">{{size.label}} <span class="font-normal text-muted-foreground">pers.</span></span>
-                    <span class="text-xs whitespace-nowrap text-muted-foreground">{{size.hint}}</span>
+            <sc-if value="{{isStepTeam}}" hint-placeholder-val="{{ false }}">
+              <fieldset class="flex min-w-0 flex-col gap-2">
+                <legend class="mb-2 text-sm font-medium"><span>Taille de l'équipe</span></legend>
+                <div role="radiogroup" aria-label="Taille de l'équipe" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <sc-for list="{{sizes}}" as="size" hint-placeholder-count="4">
+                    <button type="button" role="radio" id="{{size.id}}" aria-checked="{{size.checked}}" tabindex="{{size.tab}}" data-state="{{size.state}}" onClick="{{size.pick}}" onKeyDown="{{size.key}}" class="group relative flex items-start justify-between gap-2 rounded-lg border border-border p-3 text-left transition-colors hover:bg-accent data-[state=checked]:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                      <span class="flex min-w-0 flex-col items-start gap-0.5">
+                        <span class="mb-2 flex size-8 items-center justify-center rounded-md border bg-background transition-colors {{size.iconBox}}" aria-hidden="true"><span class="ng-icon {{size.icon}} size-4"></span></span>
+                        <span class="text-sm font-medium whitespace-nowrap tabular-nums">{{size.label}} <span class="font-normal text-muted-foreground">pers.</span></span>
+                        <span class="text-xs text-muted-foreground">{{size.hint}}</span>
+                      </span>
+                      <span class="mt-0.5 grid size-4 shrink-0 place-content-center rounded-full border border-line-control group-data-[state=checked]:border-primary" aria-hidden="true"><sc-if value="{{size.checked}}" hint-placeholder-val="{{ false }}"><span class="size-2 rounded-full bg-primary"></span></sc-if></span>
+                    </button>
+                  </sc-for>
+                </div>
+              </fieldset>
+
+              <div class="flex flex-col gap-2">
+                <label id="org-use-label" for="org-use" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Usage principal</label>
+                <div class="relative {{useSel.selZ}}">
+                  <sc-if value="{{useSel.selOpen}}" hint-placeholder-val="{{ false }}">
+                    <button type="button" tabindex="-1" aria-hidden="true" onClick="{{useSel.selClose}}" class="fixed inset-0 z-40 cursor-default"></button>
+                  </sc-if>
+                  <button type="button" id="org-use" role="combobox" aria-haspopup="listbox" aria-expanded="{{useSel.selOpen}}" aria-controls="org-use-list" aria-labelledby="org-use-label org-use" onClick="{{useSel.selToggle}}" onKeyDown="{{useSel.selTriggerKey}}" class="relative z-40 flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-left text-sm transition-colors hover:bg-accent aria-expanded:bg-selected focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50">
+                    <span class="flex min-w-0 items-center gap-2 truncate {{useSel.valueTone}}">{{useSel.valueLabel}}</span>
+                    <span class="ng-icon phosphorCaretDownBold size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-snap {{useSel.caretCls}}" aria-hidden="true"></span>
                   </button>
-                </sc-for>
-              </div>
-            </fieldset>
-
-            <div class="flex flex-col gap-2">
-              <label id="org-use-label" for="org-use" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Usage principal</label>
-              <div class="relative {{useSel.selZ}}">
-                <sc-if value="{{useSel.selOpen}}" hint-placeholder-val="{{ false }}">
-                  <button type="button" tabindex="-1" aria-hidden="true" onClick="{{useSel.selClose}}" class="fixed inset-0 z-40 cursor-default"></button>
-                </sc-if>
-                <button type="button" id="org-use" role="combobox" aria-haspopup="listbox" aria-expanded="{{useSel.selOpen}}" aria-controls="org-use-list" aria-labelledby="org-use-label org-use"
-                  onClick="{{useSel.selToggle}}" onKeyDown="{{useSel.selTriggerKey}}"
-                  class="relative z-40 flex h-9 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-3 text-left text-sm transition-colors hover:bg-accent aria-expanded:bg-selected focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50">
-                  <span class="flex min-w-0 items-center gap-2 truncate {{useSel.valueTone}}">{{useSel.valueLabel}}</span>
-                  <span class="ng-icon phosphorCaretDownBold size-4 shrink-0 text-muted-foreground transition-transform duration-300 ease-snap {{useSel.caretCls}}" aria-hidden="true"></span>
-                </button>
-                <sc-if value="{{useSel.selOpen}}" hint-placeholder-val="{{ false }}">
-                  <div class="absolute top-full left-0 z-50 mt-1 min-w-full menu-shadow">
-                    <div role="listbox" id="org-use-list" aria-labelledby="org-use-label" onKeyDown="{{selListKey}}" data-select-list
-                      class="max-h-72 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] menu-from-tl animate-menu-in motion-reduce:animate-none">
-                      <sc-for list="{{useSel.options}}" as="o" hint-placeholder-count="5">
-                        <button type="button" role="option" aria-selected="{{o.on}}" onClick="{{o.pick}}"
-                          class="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none hover:bg-accent focus-visible:bg-selected animate-menu-item {{o.stagger}}">
-                          {{o.label}}<sc-if value="{{o.on}}" hint-placeholder-val="{{ false }}"><span class="ng-icon phosphorCheckBold ml-auto size-4 shrink-0" aria-hidden="true"></span></sc-if>
-                        </button>
-                      </sc-for>
+                  <sc-if value="{{useSel.selOpen}}" hint-placeholder-val="{{ false }}">
+                    <div class="absolute top-full left-0 z-50 mt-1 min-w-full menu-shadow">
+                      <div role="listbox" id="org-use-list" aria-labelledby="org-use-label" onKeyDown="{{selListKey}}" data-select-list class="max-h-72 overflow-y-auto rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] menu-from-tl animate-menu-in motion-reduce:animate-none">
+                        <sc-for list="{{useSel.options}}" as="o" hint-placeholder-count="5">
+                          <button type="button" role="option" aria-selected="{{o.on}}" onClick="{{o.pick}}" class="flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap outline-hidden transition-colors select-none hover:bg-accent focus-visible:bg-selected animate-menu-item {{o.stagger}}">{{o.label}}<sc-if value="{{o.on}}" hint-placeholder-val="{{ false }}"><span class="ng-icon phosphorCheckBold ml-auto size-4 shrink-0" aria-hidden="true"></span></sc-if></button>
+                        </sc-for>
+                      </div>
                     </div>
-                  </div>
-                </sc-if>
+                  </sc-if>
+                </div>
               </div>
-            </div>
+            </sc-if>
 
-            <div class="flex flex-col gap-2">
-              <label for="org-invite" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Inviter des collègues <span class="font-normal text-muted-foreground">(facultatif)</span></label>
-              <textarea id="org-invite" rows="2" placeholder="adresse@exemple.fr, autre@exemple.fr" class="flex field-sizing-content min-h-16 max-h-60 w-full resize-none rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20"></textarea>
-              <p class="text-xs text-muted-foreground">Ils recevront un e-mail ; rôle Membre par défaut.</p>
-            </div>
+            <sc-if value="{{isStepInvites}}" hint-placeholder-val="{{ false }}">
+              <div class="flex flex-col gap-2">
+                <label for="org-invite" class="text-sm leading-none font-medium select-none">Adresse e-mail</label>
+                <div class="flex items-start gap-2">
+                  <input id="org-invite" type="text" inputmode="email" autocomplete="section-invitations email" spellcheck="false" value="{{inviteDraft}}" onInput="{{onInviteDraft}}" onKeyDown="{{inviteKey}}" placeholder="exemple@entreprise.example" aria-describedby="org-invite-help" aria-invalid="{{inviteInvalid}}" class="h-8 min-w-0 flex-1 rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm outline-none transition-[color,box-shadow] placeholder:text-muted-foreground aria-invalid:border-destructive/60 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20">
+                  <button type="button" onClick="{{addInvite}}" class="relative isolate inline-flex h-8 shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Ajouter</button>
+                </div>
+                <sc-if value="{{inviteInvalid}}" hint-placeholder-val="{{ false }}">
+                  <p role="alert" class="flex items-start gap-1 text-xs font-medium text-destructive"><span class="ng-icon phosphorWarningCircleBold mt-px size-3.5 shrink-0" aria-hidden="true"></span>{{inviteError}}</p>
+                </sc-if>
+                <p id="org-invite-help" class="text-xs text-muted-foreground">Ils recevront un e-mail ; rôle Membre par défaut.</p>
+              </div>
+              <sc-if value="{{hasInvites}}" hint-placeholder-val="{{ true }}">
+                <ul aria-label="Adresses à inviter" class="flex max-h-56 flex-col divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                  <sc-for list="{{inviteList}}" as="ie" hint-placeholder-count="2">
+                    <li class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 sm:px-3">
+                      <span class="min-w-0 flex-1 wrap-anywhere text-sm">{{ie.email}}</span>
+                      <span class="inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md border border-transparent bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">Membre</span>
+                      <button type="button" onClick="{{ie.remove}}" aria-label="{{ie.removeLabel}}" class="relative isolate inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorXBold size-3.5" aria-hidden="true"></span></button>
+                    </li>
+                  </sc-for>
+                </ul>
+              </sc-if>
+              <div class="flex w-full items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-card-foreground">
+                <span class="ng-icon phosphorInfoBold mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true"></span>
+                <p class="leading-5 text-muted-foreground">Plan Gratuit au départ : 5 membres et 2 Go de stockage. Passez au plan Équipe à tout moment depuis Facturation.</p>
+              </div>
+            </sc-if>
 
-            <div class="flex w-full items-start gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm text-card-foreground">
-              <span class="ng-icon phosphorInfoBold mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true"></span>
-              <p class="leading-5 text-muted-foreground">Plan Free au départ : 10 membres et 5 Go de stockage. Passez au plan Pro à tout moment depuis Facturation.</p>
+            <div class="flex items-center gap-2">
+              <sc-if value="{{hasPrevious}}" hint-placeholder-val="{{ false }}">
+                <button type="button" onClick="{{previousStep}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-2.5 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Retour</button>
+              </sc-if>
+              <button type="submit" class="relative isolate inline-flex h-8 min-w-0 flex-1 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-2.5 text-sm font-medium text-background transition-all hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">{{submitLabel}}</button>
             </div>
-
-            <a href="App.dc.html" aria-disabled="{{nameMissing}}" onClick="{{guardCreate}}" class="relative isolate inline-flex h-9 w-full items-center justify-center gap-2 overflow-hidden whitespace-nowrap rounded-lg bg-foreground px-4 text-sm font-medium text-background transition-all hover:bg-foreground/90 aria-disabled:pointer-events-none aria-disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Créer l'organisation</a>
           </form>
         </div>
       </sc-if>
@@ -205,21 +286,23 @@ body{margin:0}
   </main>
 
   <footer class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-6 py-4 text-xs text-muted-foreground">
-    <span>Espace de travail Atelier Nord</span>
     <a href="Legal.dc.html" onClick="{{goPrivacy}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Confidentialité</a>
     <a href="Legal.dc.html" onClick="{{goTerms}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Conditions d'utilisation</a>
     <a href="Legal.dc.html" onClick="{{goHelp}}" class="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas">Aide</a>
   </footer>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"vue":{"editor":"enum","options":["choisir","créer"],"default":"choisir"},"$preview":{"width":1280,"height":820}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["mémorisé","clair","sombre"],"default":"mémorisé"},"vue":{"editor":"enum","options":["choisir","créer"],"default":"choisir"},"cas":{"editor":"enum","options":["standard","transfert de propriété","suppression programmée","aucune organisation"],"default":"standard"},"$preview":{"width":1280,"height":820}}'>
 // Lien profond entre écrans (protocole commun « cadenway-nav ») ; from = écran d'origine, pour le bouton Retour.
 const writeNav = (to, section) => {
   try { window.localStorage.setItem('cadenway-nav', JSON.stringify({ to, section, at: Date.now(), from: 'Organisations' })); } catch (e) {}
 };
-// Usage principal : mêmes libellés (et valeurs) que l'ancienne liste native, premier choix par défaut.
+// Usage principal : libellés de l'application (cw-select), premier choix par défaut.
 const USES = ['Produit et ingénierie', 'Agence et projets clients', 'Marketing et contenus', 'Opérations et support', 'Autre'];
+// Étapes de la création (cw-stepper « segments ») : organisation, équipe, invitations facultatives.
+const STEPS = ['Organisation', 'Équipe', 'Invitations'];
 const STAGGER = ['stagger-0', 'stagger-1', 'stagger-2', 'stagger-3', 'stagger-4', 'stagger-5', 'stagger-6', 'stagger-7', 'stagger-8'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 class Component extends DCLogic {
   componentDidMount() {
     try {
@@ -238,7 +321,8 @@ class Component extends DCLogic {
   }
   componentDidUpdate(prev) {
     if (prev.theme !== this.props.theme) this.setState({ theme: null });
-    if (prev.vue !== this.props.vue) this.setState({ view: null });
+    if (prev.vue !== this.props.vue) this.setState({ view: null, step: 0 });
+    if (prev.cas !== this.props.cas) this.setState({ transfer: null, cancelled: false });
     const s = this.state || {};
     if (s.openSelect && s.openSelect !== this.prevSelect) setTimeout(() => {
       const list = document.querySelector('[data-select-list]');
@@ -247,6 +331,7 @@ class Component extends DCLogic {
     }, 0);
     if (!s.openSelect && this.refocus) { const id = this.refocus; this.refocus = null; setTimeout(() => { const t = document.getElementById(id); if (t) t.focus(); }, 0); }
     this.prevSelect = s.openSelect || null;
+    if (this.focusStep) { this.focusStep = false; setTimeout(() => { const h = document.getElementById('org-step-title'); if (h) h.focus(); }, 0); }
   }
   st() { return this.state || {}; }
   themeTransition(e, apply) {
@@ -269,12 +354,15 @@ class Component extends DCLogic {
     const fixed = pref === 'sombre' ? 'dark' : pref === 'clair' ? 'light' : null;
     const theme = s.theme || fixed || s.stored || 'light';
     const view = s.view || ((this.props.vue ?? 'choisir') === 'créer' ? 'create' : 'pick');
-    const invite = s.invite || 'pending';
+    const cas = this.props.cas ?? 'standard';
+    const step = s.step || 0;
+    const invite = s.invite || (cas === 'aucune organisation' ? 'none' : 'pending');
     const name = s.name || '';
-    const slug = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const slug = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
     const size = s.size || '6–20';
     const use = s.use || USES[0];
+    const invites = s.invites || [];
     const sel = (key, value, opts, onPick) => {
       const open = s.openSelect === key;
       const cur = opts.find((o) => o[0] === value);
@@ -293,11 +381,24 @@ class Component extends DCLogic {
     };
     const logo = s.logo || null;
     const fmtSize = (n) => n < 1024 ? n + ' octets' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1).replace('.', ',') + ' Mo';
-    const orgs = [
-      { initials: 'AN', name: 'Atelier Nord', meta: 'Propriétaire · 18 membres · plan Pro', last: 'Ouverte hier', isNew: false },
-      { initials: 'SP', name: 'Studio Pivot', meta: 'Membre · 6 membres · plan Free', last: 'Il y a 3 semaines', isNew: false },
+    const noOrganization = cas === 'aucune organisation' && invite !== 'accepted';
+    const orgs = noOrganization ? [] : [
+      { initials: 'AN', name: 'Atelier Nord', meta: 'Propriétaire · 18 membres · plan Équipe', isNew: false },
+      { initials: 'SP', name: 'Studio Pivot', meta: (s.transfer === 'accepted' ? 'Propriétaire' : 'Membre') + ' · 6 membres · plan Gratuit', isNew: false },
     ];
-    if (invite === 'accepted') orgs.unshift({ initials: 'CL', name: 'Coopérative Lumen', meta: 'Membre · 41 membres · plan Business', last: 'À l’instant', isNew: true });
+    if (invite === 'accepted') orgs.unshift({ initials: 'CL', name: 'Coopérative Lumen', meta: 'Membre · 41 membres · plan Entreprise', isNew: true });
+    const scheduled = cas === 'suppression programmée' && !s.cancelled
+      ? [{ initials: 'AM', name: 'Atelier Mobile', when: 'Suppression programmée le 4 décembre' }] : [];
+    const nameMissing = slug.length < 2;
+    const emailDraft = (s.inviteDraft || '').trim();
+    const goStep = (n) => { this.focusStep = true; this.setState({ step: n, openSelect: null, nameTouched: false }); };
+    const addInvite = () => {
+      const email = ((this.state || {}).inviteDraft || '').trim().toLowerCase();
+      if (!email) return;
+      if (!EMAIL_RE.test(email)) { this.setState({ inviteError: 'Saisissez une adresse e-mail valide.' }); return; }
+      if (invites.includes(email)) { this.setState({ inviteError: 'Cette adresse e-mail est déjà dans la liste.' }); return; }
+      this.setState({ invites: [...invites, email], inviteDraft: '', inviteError: null });
+    };
     return {
       theme,
       themeLabel: theme === 'dark' ? 'Passer au thème clair' : 'Passer au thème sombre',
@@ -311,8 +412,53 @@ class Component extends DCLogic {
       goHelp: () => writeNav('Legal', 'help'),
       isPick: view === 'pick',
       isCreate: view === 'create',
-      goCreate: () => this.setState({ view: 'create' }),
+      pickTitle: orgs.length > 0 ? 'Choisir une organisation' : 'Organisations',
+      goCreate: () => { this.focusStep = false; this.setState({ view: 'create', step: 0 }); },
       goPick: () => this.setState({ view: 'pick', openSelect: null }),
+
+      hasInvite: invite === 'pending',
+      accept: () => this.setState({ invite: 'accepted' }),
+      decline: () => this.setState({ invite: 'declined' }),
+      isDeclined: invite === 'declined',
+      undoDecline: () => this.setState({ invite: 'pending' }),
+      hasTransfer: cas === 'transfert de propriété' && !s.transfer,
+      acceptTransfer: () => this.setState({ transfer: 'accepted' }),
+      declineTransfer: () => this.setState({ transfer: 'declined' }),
+      hasTransferNotice: !!s.transfer,
+      transferNotice: s.transfer === 'accepted' ? 'Vous êtes désormais propriétaire de Studio Pivot.' : s.transfer === 'declined' ? 'Transfert de Studio Pivot refusé.' : '',
+      hasDeletionNotice: !!s.cancelled,
+      deletionNotice: 'Suppression de Atelier Mobile annulée.',
+      noOrganization,
+      orgs,
+      scheduled: scheduled.map((d) => ({ ...d, cancel: () => this.setState({ cancelled: true }) })),
+
+      steps: STEPS.map((label, i) => {
+        const state = i < step ? 'done' : i === step ? 'current' : 'todo';
+        return { label, state, current: i === step ? 'step' : undefined,
+          segment: state === 'todo' ? 'bg-track' : 'bg-primary',
+          tone: state === 'current' ? 'text-foreground' : 'text-muted-foreground',
+          hidden: state === 'done' ? ', terminée' : state === 'current' ? ', en cours' : ', à venir' };
+      }),
+      stepTitle: STEPS[step],
+      isStepOrg: step === 0,
+      isStepTeam: step === 1,
+      isStepInvites: step === 2,
+      hasPrevious: step > 0,
+      previousStep: () => goStep(Math.max(0, step - 1)),
+      submitLabel: step < 2 ? 'Continuer' : 'Créer l\'organisation',
+      submitStep: (e) => {
+        e.preventDefault();
+        if (step === 0 && nameMissing) {
+          this.setState({ nameTouched: true });
+          const el = document.getElementById('org-name');
+          if (el) el.focus();
+          return;
+        }
+        if (step < 2) { goStep(step + 1); return; }
+        try { window.localStorage.setItem('cadenway-new-org', JSON.stringify({ name: name.trim(), slug, size, use, invites, at: Date.now() })); } catch (err) {}
+        try { window.location.href = 'App.dc.html'; } catch (err) {}
+      },
+
       use,
       useSel: sel('org-use', use, USES.map((u) => [u, u]), (v) => this.setState({ use: v })),
       selListKey: (e) => {
@@ -324,11 +470,7 @@ class Component extends DCLogic {
         else if (e.key === 'Home') go(0); else if (e.key === 'End') go(opts.length - 1);
         else if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); const k = this.st().openSelect; this.refocus = k; this.setState({ openSelect: null }); }
       },
-      hasInvite: invite === 'pending',
-      accept: () => this.setState({ invite: 'accepted' }),
-      decline: () => this.setState({ invite: 'declined' }),
-      isDeclined: invite === 'declined',
-      undoDecline: () => this.setState({ invite: 'pending' }),
+
       hasLogo: !!logo,
       noLogo: !logo,
       logoUrl: logo ? logo.url : '',
@@ -336,14 +478,12 @@ class Component extends DCLogic {
       logoBox: logo ? 'border border-border bg-background' : 'border border-dashed border-input',
       logoAction: logo ? 'Remplacer' : 'Importer',
       logoMeta: logo ? logo.name + ' · ' + fmtSize(logo.size) : '',
-      logoHintPlain: !logo,
       logoErr: !!s.logoErr,
-      logoErrText: 'Ce fichier n’est pas une image : choisissez un PNG, un SVG ou un JPEG.',
       onLogo: (e) => {
         const input = e.target;
         const file = input.files && input.files[0];
         if (!file) return;
-        if (!/^image\//.test(file.type)) {
+        if (!/^image\/(png|svg\+xml)$/.test(file.type)) {
           this.setState({ logoErr: true });
           input.value = '';
           return;
@@ -360,21 +500,12 @@ class Component extends DCLogic {
         const input = document.getElementById('org-logo');
         if (input) { input.value = ''; input.focus(); }
       },
-      guardCreate: (e) => {
-        if (slug.length >= 2) {
-          try { window.localStorage.setItem('cadenway-new-org', JSON.stringify({ name: name.trim(), slug, size, use, at: Date.now() })); } catch (err) {}
-          return;
-        }
-        e.preventDefault();
-        const el = document.getElementById('org-name');
-        if (el) el.focus();
-      },
-      orgs,
+      name,
       onName: (e) => this.setState({ name: e.target.value }),
+      nameInvalid: !!s.nameTouched && nameMissing,
+      nameError: name.trim() ? 'Ce nom ne donne pas d’adresse valide : utilisez au moins 2 lettres ou chiffres.' : 'Saisissez le nom de l\'organisation.',
       slug: slug || 'votre-organisation',
-      slugOk: slug.length > 1,
       draftInitials: initials || 'Aa',
-      nameMissing: slug.length < 2,
       sizes: [
         { label: '1–5', hint: 'Petite équipe', icon: 'phosphorUserBold' },
         { label: '6–20', hint: 'Équipe', icon: 'phosphorUsersBold' },
@@ -386,6 +517,7 @@ class Component extends DCLogic {
         checked: o.label === size,
         tab: o.label === size ? 0 : -1,
         state: o.label === size ? 'checked' : 'unchecked',
+        iconBox: o.label === size ? 'border-primary/30 text-primary' : 'border-border text-muted-foreground',
         pick: () => this.setState({ size: o.label }),
         key: (e) => {
           const last = all.length - 1;
@@ -397,7 +529,16 @@ class Component extends DCLogic {
           setTimeout(() => { const el = document.getElementById('org-size-' + to); if (el) el.focus(); }, 0);
         },
       })),
-      prevent: (e) => e.preventDefault(),
+
+      inviteDraft: s.inviteDraft || '',
+      onInviteDraft: (e) => this.setState({ inviteDraft: e.target.value, inviteError: null }),
+      inviteKey: (e) => { if (e.key === 'Enter') { e.preventDefault(); addInvite(); } },
+      addInvite,
+      inviteInvalid: !!s.inviteError,
+      inviteError: s.inviteError || '',
+      hasInvites: invites.length > 0,
+      inviteList: invites.map((email) => ({ email, removeLabel: 'Retirer ' + email, remove: () => this.setState({ invites: invites.filter((x) => x !== email) }) })),
+      emailDraft,
     };
   }
 }

@@ -15,7 +15,7 @@ body{margin:0}
 </style>
 </helmet>
 <sc-if value="{{embedded}}" hint-placeholder-val="{{ true }}">
-  <svg viewBox="0 0 16 16" data-priority="{{shown}}" class="cw-prio block shrink-0 {{sizeCls}} {{tone}}" aria-hidden="true">
+  <svg viewBox="0 0 16 16" data-priority="{{shown}}" class="cw-prio relative -top-px block shrink-0 {{sizeCls}} {{tone}}" aria-hidden="true">
     <rect class="cw-prio-bar" x="2.25" y="9" width="2.75" height="4.5" rx="1" fill="currentColor"></rect>
     <rect class="cw-prio-bar" x="6.625" y="6.25" width="2.75" height="7.25" rx="1" fill="currentColor"></rect>
     <rect class="cw-prio-bar" x="11" y="3" width="2.75" height="10.5" rx="1" fill="currentColor"></rect>
@@ -44,9 +44,9 @@ body{margin:0}
     </div>
     <div role="radiogroup" aria-label="Priorité affichée" class="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <sc-for list="{{tiles}}" as="tl" hint-placeholder-count="4">
-        <button type="button" role="radio" aria-checked="{{tl.on}}" data-state="{{tl.state}}" onClick="{{tl.pick}}" class="flex flex-col items-start gap-1.5 rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted data-[state=checked]:border-primary/50 data-[state=checked]:bg-primary/5 data-[state=checked]:hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+        <button type="button" role="radio" aria-checked="{{tl.on}}" data-state="{{tl.state}}" onClick="{{tl.pick}}" class="flex flex-col items-start gap-1.5 rounded-lg border border-border p-3 text-left transition-colors hover:bg-accent data-[state=checked]:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
           <span class="flex items-center gap-2 text-sm font-medium {{tl.wordTone}}">
-            <svg viewBox="0 0 16 16" data-priority="{{tl.key}}" class="cw-prio block size-4 shrink-0 {{tl.tone}}" aria-hidden="true">
+            <svg viewBox="0 0 16 16" data-priority="{{tl.key}}" class="cw-prio relative -top-px block size-4 shrink-0 {{tl.tone}}" aria-hidden="true">
               <rect class="cw-prio-bar" x="2.25" y="9" width="2.75" height="4.5" rx="1" fill="currentColor"></rect>
               <rect class="cw-prio-bar" x="6.625" y="6.25" width="2.75" height="7.25" rx="1" fill="currentColor"></rect>
               <rect class="cw-prio-bar" x="11" y="3" width="2.75" height="10.5" rx="1" fill="currentColor"></rect>
@@ -112,7 +112,7 @@ class Component extends DCLogic {
       demo: { key: demoKey, tone: TONES[demoKey], label: LABELS[demoKey] },
       next: () => this.setState({ demo: ORDER[(ORDER.indexOf(demoKey) + 1) % ORDER.length] }),
       tiles: ORDER.map((k) => ({
-        key: k, label: LABELS[k], hint: HINTS[k], tone: TONES[k], wordTone: k === 'urgente' ? 'text-destructive' : '',
+        key: k, label: LABELS[k], hint: HINTS[k], tone: TONES[k], wordTone: '',
         on: k === demoKey, state: k === demoKey ? 'checked' : 'unchecked',
         pick: () => this.setState({ demo: k }),
       })),
