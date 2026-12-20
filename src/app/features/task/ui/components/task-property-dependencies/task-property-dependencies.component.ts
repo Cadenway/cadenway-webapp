@@ -172,7 +172,7 @@ export interface DependencyLink {
     }
     @for (dependency of ordered(); track dependency.id) {
       <span
-        class="group/dep flex min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs hover:bg-muted"
+        class="group/dep flex min-w-0 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs hover:bg-accent"
       >
         <span class="shrink-0 text-muted-foreground" [class]="labelOffset">{{
           kinds[dependency.direction]

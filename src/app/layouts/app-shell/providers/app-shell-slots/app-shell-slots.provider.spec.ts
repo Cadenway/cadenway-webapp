@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   APP_SHELL_BANNERS_SLOT,
-  APP_SHELL_ORGANIZATION_SWITCHER_SLOT,
   APP_SHELL_OVERLAYS_SLOT,
   APP_SHELL_RAIL_FOOTER_SLOT,
   APP_SHELL_RAIL_NAVIGATION_SLOT,
@@ -56,7 +55,6 @@ describe('provideAppShellSlots', () => {
       providers: [
         provideAppShellSlots({
           banners: [feature('storage')],
-          organizationSwitcher: [feature('organizations')],
           railNavigation: [feature('applications')],
           railFooter: [feature('search')],
           sidebarHeader: [feature('organization-row')],
@@ -69,7 +67,6 @@ describe('provideAppShellSlots', () => {
     });
 
     expect(ids(APP_SHELL_BANNERS_SLOT)).toEqual(['storage']);
-    expect(ids(APP_SHELL_ORGANIZATION_SWITCHER_SLOT)).toEqual(['organizations']);
     expect(ids(APP_SHELL_RAIL_NAVIGATION_SLOT)).toEqual(['applications', 'favorites']);
     expect(ids(APP_SHELL_RAIL_FOOTER_SLOT)).toEqual(['search']);
     expect(ids(APP_SHELL_SIDEBAR_HEADER_SLOT)).toEqual(['organization-row']);

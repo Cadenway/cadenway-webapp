@@ -102,7 +102,7 @@
           @if (row.expandable) {
             <button
               type="button"
-              class="-ml-1.5 inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              class="-ml-1.5 inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               [attr.aria-expanded]="row.expanded"
               [attr.aria-label]="subtasksLabel(row)"
               [title]="subtasksLabel(row)"
@@ -130,7 +130,7 @@
           @if (row.canAddSubtask) {
             <button
               type="button"
-              class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+              class="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
               [attr.aria-label]="addSubtaskLabel(row)"
               [title]="addSubtaskLabel(row)"
               (click)="addSubtask(row)"
@@ -203,9 +203,7 @@
       [width]="112"
     >
       <ng-template cwCell [cwCellOf]="rows.rows()" let-row>
-        <span
-          class="flex items-center gap-1.5 text-xs"
-          [class.text-destructive]="row.task.priority === 'urgente'"
+        <span class="flex items-center gap-1.5 text-xs"
           ><cw-priority-icon [priority]="row.task.priority" size="3.5" />{{
             priorityLabel(row.task.priority)
           }}</span

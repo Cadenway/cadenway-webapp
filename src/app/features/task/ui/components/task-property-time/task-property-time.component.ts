@@ -209,8 +209,8 @@ interface TimeEntryRow {
           class="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-full border text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           [class]="
             running()
-              ? 'border-primary/50 bg-primary/5 pr-2.5 pl-2 text-primary'
-              : 'w-7 border-input text-muted-foreground hover:bg-muted hover:text-foreground'
+              ? 'border-primary/60 pr-2.5 pl-2 text-primary'
+              : 'w-7 border-input text-muted-foreground hover:bg-accent hover:text-foreground'
           "
           [attr.aria-pressed]="running()"
           [attr.aria-label]="timerLabel()"
@@ -251,7 +251,7 @@ interface TimeEntryRow {
           @for (minutes of quick; track minutes) {
             <button
               type="button"
-              class="inline-flex h-7 items-center justify-center rounded-md border border-input text-xs font-medium whitespace-nowrap tabular-nums transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              class="inline-flex h-7 items-center justify-center rounded-md border border-input text-xs font-medium whitespace-nowrap tabular-nums transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               (click)="addQuick(minutes)"
             >
               + {{ format(minutes) }}
@@ -304,7 +304,7 @@ interface TimeEntryRow {
                   type="button"
                   role="option"
                   aria-selected="false"
-                  class="inline-flex h-6 items-center rounded-md border border-input px-2 text-xs whitespace-nowrap tabular-nums transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  class="inline-flex h-6 items-center rounded-md border border-input px-2 text-xs whitespace-nowrap tabular-nums transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   (click)="pickSuggestion(minutes, duration)"
                 >
                   {{ format(minutes) }}
@@ -364,7 +364,7 @@ interface TimeEntryRow {
             <ul class="flex max-h-44 flex-col overflow-y-auto">
               @for (row of rows(); track row.entry.id) {
                 <li
-                  class="group/te flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-muted"
+                  class="group/te flex items-center gap-2 rounded-md px-1 py-1.5 text-sm hover:bg-accent"
                 >
                   <span
                     class="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-[9px] leading-none font-semibold text-secondary-foreground"

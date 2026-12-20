@@ -101,10 +101,7 @@
                 </span>
               }
               @if (data.priority; as priority) {
-                <span
-                  class="inline-flex items-center gap-1 font-medium whitespace-nowrap"
-                  [class.text-destructive]="priority.key === 'urgente'"
-                >
+                <span class="inline-flex items-center gap-1 font-medium whitespace-nowrap">
                   <cw-priority-icon
                     [priority]="priority.key"
                     size="3.5"
@@ -124,7 +121,7 @@
               @if (shown) {
                 <button
                   type="button"
-                  class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-border bg-card px-1.5 text-xs transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                  class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-border bg-card px-1.5 text-xs transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
                   data-testid="activity-task"
                   [cwContextMenuTriggerFor]="taskMenu.menu()"
                   (opened)="menuKey.set(data.task.key)"
@@ -141,7 +138,7 @@
               } @else {
                 <button
                   type="button"
-                  class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-border bg-card px-1.5 text-xs transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+                  class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md border border-border bg-card px-1.5 text-xs transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
                   data-testid="activity-task"
                   (click)="openTask(data.task)"
                 >

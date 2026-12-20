@@ -378,7 +378,7 @@ test('the organizations menu switches to another organization', async ({ page })
   const gateway = await stubGateway(page);
   await page.goto('atelier-nord');
 
-  await page.getByRole('button', { name: 'Switch organization: Atelier Nord' }).click();
+  await page.getByRole('button', { name: /^Atelier Nord/ }).click();
   await expect(page.getByRole('menuitemradio', { name: /Atelier Nord/ })).toHaveAttribute(
     'aria-checked',
     'true',
@@ -386,8 +386,6 @@ test('the organizations menu switches to another organization', async ({ page })
   await page.getByRole('menuitemradio', { name: /Lumen Cooperative/ }).click();
 
   await expect(page).toHaveURL(/\/lumen$/);
-  await expect(
-    page.getByRole('button', { name: 'Switch organization: Lumen Cooperative' }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Lumen Cooperative/ })).toBeVisible();
   expect(gateway.calls).toContain('PUT /v1/session/organization');
 });

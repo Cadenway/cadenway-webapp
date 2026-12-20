@@ -238,7 +238,6 @@ describe('AppShell', () => {
   it('renders every slot in order with its inputs, overlays last', async () => {
     const host: HTMLElement = await render({
       banners: [probe('banner-b', 2), probe('banner-a', 1)],
-      organizationSwitcher: [probe('organizations', 0)],
       railNavigation: [probe('favorites', 20), probe('applications', 10)],
       railFooter: [probe('account', 3), probe('search', 1), probe('theme', 2)],
       sidebarHeader: [probe('sidebar-search', 2), probe('organization-row', 1)],
@@ -250,7 +249,6 @@ describe('AppShell', () => {
     expect(labels(host)).toEqual([
       'banner-a',
       'banner-b',
-      'organizations',
       'applications',
       'favorites',
       'search',
@@ -264,7 +262,7 @@ describe('AppShell', () => {
       'palette',
     ]);
     const rail: HTMLElement | null = landmark(host, 'nav', RAIL_NAME);
-    expect(labels(byTestId(host, 'app-shell-organization-switcher'))).toEqual(['organizations']);
+    expect(rail?.querySelector('[data-testid="app-shell-logo"] cw-logo')).not.toBeNull();
     expect(labels(rail?.querySelector('cw-app-rail-footer') ?? null)).toEqual([
       'search',
       'theme',
@@ -281,10 +279,18 @@ describe('AppShell', () => {
     const host: HTMLElement = await render({});
 
     expect(labels(host)).toEqual([]);
-    expect(byTestId(host, 'app-shell-organization-switcher')).toBeNull();
-    expect(host.querySelector('cw-app-rail-separator')).toBeNull();
+    expect(byTestId(host, 'app-shell-logo')).not.toBeNull();
     expect(host.querySelector('cw-app-rail-footer')).toBeNull();
     expect(host.querySelector('cw-sidebar-footer')).toBeNull();
+  });
+
+  it('lays the panel flush on the canvas, with the sidebar and the screen on the same surface', async () => {
+    const panel: HTMLElement | null = byTestId(await render({}), 'app-shell-panel');
+
+    expect(panel?.className).toContain('border-l');
+    expect(panel?.className).toContain('[--background:var(--canvas)]');
+    expect(panel?.className).toContain('[--sidebar:var(--canvas)]');
+    expect(panel?.className).not.toContain('rounded-xl');
   });
 
   it('lifts the toaster 8 px above a floating panel that claims the corner, and back down', async () => {

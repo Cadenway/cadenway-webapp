@@ -166,7 +166,10 @@
           i18n-aria-label="@@spaces.timesheet.table"
           data-testid="timesheet-table"
         >
-          <thead cwTableHeader class="sticky top-0 z-10 bg-surface-muted">
+          <thead
+            cwTableHeader
+            class="sticky top-0 z-10 bg-card bg-[linear-gradient(var(--muted),var(--muted))]"
+          >
             <tr cwTableRow>
               <th cwTableHead class="w-auto min-w-60" i18n="@@spaces.timesheet.person-and-task">
                 Person and task
@@ -233,7 +236,10 @@
               }
             </tbody>
           }
-          <tfoot cwTableFooter class="sticky bottom-0 z-10 bg-surface-muted">
+          <tfoot
+            cwTableFooter
+            class="sticky bottom-0 z-10 bg-card bg-[linear-gradient(var(--muted),var(--muted))]"
+          >
             <tr cwTableRow class="font-semibold" data-testid="timesheet-footer">
               <th scope="row" class="px-3 py-2 text-left" i18n="@@spaces.timesheet.total">Total</th>
               @for (cell of footer(); track cell.date) {
@@ -336,7 +342,7 @@
       </div>
       <div class="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
         <div
-          class="grid h-9 grid-cols-[minmax(15rem,1fr)_repeat(7,4.75rem)_5.5rem] items-center border-b border-border bg-surface-muted px-3"
+          class="grid h-9 grid-cols-[minmax(15rem,1fr)_repeat(7,4.75rem)_5.5rem] items-center border-b border-border bg-muted px-3"
         >
           <div cwSkeleton class="h-2.5 w-20"></div>
           @for (day of skeletonDays; track day) {

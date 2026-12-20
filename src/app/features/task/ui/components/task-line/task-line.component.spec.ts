@@ -145,7 +145,7 @@ describe('TaskLine', () => {
     expect(text).toContain('5 Nov');
     expect(text).toContain('(late)');
     expect(text).toContain('Urgent');
-    expect(button.querySelector('[data-testid="task-line-priority"]')?.className).toContain(
+    expect(button.querySelector('[data-testid="task-line-priority"]')?.className).not.toContain(
       'text-destructive',
     );
   });

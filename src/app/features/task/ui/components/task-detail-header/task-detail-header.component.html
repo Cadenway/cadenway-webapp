@@ -50,7 +50,7 @@
     #title
     id="task-detail-title"
     type="text"
-    class="-mx-1.5 h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-base font-semibold outline-none transition-[color,box-shadow] hover:bg-muted focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-3 focus-visible:ring-ring/20 read-only:hover:bg-transparent"
+    class="-mx-1.5 h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1.5 text-base font-semibold outline-none transition-[color,box-shadow] hover:bg-accent focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-3 focus-visible:ring-ring/20 read-only:hover:bg-transparent"
     [value]="header().name"
     [readOnly]="!ready() || !canEdit()"
     (change)="rename(title)"

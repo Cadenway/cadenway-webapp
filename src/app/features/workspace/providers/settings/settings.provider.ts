@@ -26,9 +26,10 @@ export function withBackToApp(): SlotFeature<SlotContribution> {
  * Function withOrganizationHomeItem
  *
  * @description
- * Contributes the organization square back to Home, first in the settings shell's
- * `railNavigation` slot (order -10, before Home's item), with its separator. Bind it on a
- * settings route below `/:org`, whose injector provides the workspace context and logo signal.
+ * Contributes the Cadenway logo back to Home, first in the settings shell's `railNavigation`
+ * slot (order -10, before Home's item), with its separator. Bind it on a settings route below
+ * `/:org`, whose injector provides the workspace context.
+
  *
  * @returns {SlotFeature<SlotContribution>} The slot contribution factory.
  */

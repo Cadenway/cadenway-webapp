@@ -40,7 +40,9 @@ const GIGABYTE: number = 1_000_000_000;
  * used and included gigabytes, `Later` and the close button (both hide it for this browser
  * tab's session and this organization) and `Manage quotas`, which opens
  * `/<slug>/organization/quotas`. Billing answers an owner only, so nobody else sees it. It
- * reads the `SubscriptionStore` of the `/:org` route and is a `banners` slot contribution.
+ * reads the `SubscriptionStore` of the `/:org` route and is a `banners` slot contribution. Its
+ * actions are extra small (`size="xs"`, lines 24-25) and its surface is the 4 % ink tint of the
+ * shell's panel (its own translucent `--muted`, line 20).
  */
 @Component({
   selector: 'cw-storage-banner',

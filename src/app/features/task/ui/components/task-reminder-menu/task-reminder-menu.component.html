@@ -3,7 +3,7 @@
   type="button"
   variant="ghost"
   size="sm"
-  class="h-7 gap-1! px-1.5! text-xs aria-expanded:bg-muted"
+  class="h-7 gap-1! px-1.5! text-xs aria-expanded:bg-selected"
   [class.text-primary]="reminder() !== null && !reminder()!.fired"
   [class.text-grenat-text]="reminder()?.fired === true"
   [class.text-muted-foreground]="reminder() === null"
@@ -94,7 +94,7 @@
             <button
               type="button"
               role="radio"
-              class="h-7 truncate rounded-md border px-1 text-xs whitespace-nowrap transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none border-border aria-checked:border-primary/50 aria-checked:bg-primary/10 aria-checked:text-primary"
+              class="h-7 truncate rounded-md border px-1 text-xs whitespace-nowrap transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none border-border aria-checked:border-line-control aria-checked:bg-selected aria-checked:text-foreground"
               [attr.aria-checked]="pickedDay() === day.offset"
               (click)="pickedDay.set(day.offset)"
             >
@@ -115,7 +115,7 @@
             <button
               type="button"
               role="radio"
-              class="h-7 rounded-md border text-xs whitespace-nowrap tabular-nums transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none border-border aria-checked:border-primary/50 aria-checked:bg-primary/10 aria-checked:text-primary"
+              class="h-7 rounded-md border text-xs whitespace-nowrap tabular-nums transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none border-border aria-checked:border-line-control aria-checked:bg-selected aria-checked:text-foreground"
               [attr.aria-checked]="pickedHour() === hour"
               (click)="pickedHour.set(hour)"
             >
@@ -152,7 +152,7 @@
         </div>
       </div>
     }
-    <div class="-mx-1 my-1 h-px bg-border"></div>
+    <div class="-mx-1 my-1 h-0 border-t border-border"></div>
     <div class="flex flex-col gap-1.5 px-1.5 pt-1 pb-1.5">
       <label
         for="task-reminder-note"
@@ -172,7 +172,7 @@
       />
     </div>
     @if (reminder()) {
-      <div class="-mx-1 my-1 h-px bg-border"></div>
+      <div class="-mx-1 my-1 h-0 border-t border-border"></div>
       <button
         type="button"
         class="relative flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm whitespace-nowrap text-destructive outline-hidden transition-colors select-none motion-reduce:transition-none hover:bg-accent focus-visible:bg-selected"
