@@ -243,7 +243,7 @@ html[data-cw-vt=circle-blur]:root::view-transition-new(root){animation:cv-vt .42
 .cv-bill em{font-style:normal;font-size:12px;font-weight:400;color:var(--jade-text)}
 .cv-plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
 .cv-plan{position:relative;display:flex;flex-direction:column;gap:22px;padding:30px 28px;border:1px solid var(--line);border-radius:18px;background:color-mix(in oklab,var(--foreground) 2.5%,var(--background));box-shadow:inset 0 1px 0 var(--hl)}
-.cv-plan-team{border-color:color-mix(in oklab,var(--primary) 45%,var(--line));background:color-mix(in oklab,var(--primary) 5%,var(--background))}
+.cv-plan-team{border-color:color-mix(in oklab,var(--primary) 45%,var(--line))}
 .cv-plan-team::before{content:"";position:absolute;left:24px;right:24px;top:-1px;height:1px;background:linear-gradient(to right,transparent,var(--primary),transparent)}
 .cv-plan h3{font-size:17px;font-weight:600;letter-spacing:-.02em}
 .cv-plan-for{margin-top:6px;min-height:42px;font-size:14px;line-height:1.5;color:var(--muted-foreground)}
@@ -874,33 +874,33 @@ const PRICE = { month: 6, year: 5, yearTotal: 60 };
 const SEATS_MIN = 1;
 const SEATS_MAX = 5000;
 
-// Captures de l'app (maquette App.dc.html, 1600 x 956 à l'échelle 2), une par thème ; la fenêtre des vues les affiche en pleine largeur
+// Captures de l'app (maquette App.dc.html, 1600 x 956 ; vue entière à l'échelle 1,6, recadrages à l'échelle 2 ; refaites le 20 déc. 2026), une par thème ; la fenêtre des vues les affiche en pleine largeur
 // Envois de l'artboard (/_blob/<id>), par nom de capture et thème
 const BLOBS = {
-  'board-crop-dark': '295320995495c9ffce8ce7cf910b16d9',
-  'board-crop-light': 'b2e925af225ce44ab214f409af12919d',
-  'board-dark': 'a0c3f9dae8630613189b035775218d53',
-  'board-light': '00bf442e4086ceb836335eb9b554610f',
-  'check-dark': '85cf53e277c7a533a4b878959cedeae0',
-  'check-light': 'dc2529889da5b8c958fa58b03e9e73cb',
-  'deps-dark': 'd5ccca16c3e27223c05decce0a8d1be2',
-  'deps-light': 'd4235dd8df9a035b070c90712a1b9c27',
-  'gantt-crop-dark': 'fb730d491527912b787bc5a0d90b78b3',
-  'gantt-crop-light': '6b7e034cce8da7bc2c7af0f871bf7855',
-  'goals-dark': 'cdd08665ddbc3ddfe2414654b07320a2',
-  'goals-light': '743dae94f49a670bb88b4d0d4f159a1b',
-  'list-crop-dark': '3048f271a8f813818e0a181fb7221573',
-  'list-crop-light': 'a91392eb2967bd05e0c3a0a6af50fd0f',
-  'load-dark': 'c7e07487724d2b9e1007d0f73bc2f027',
-  'load-light': '99a168cb0a9d4c024baf5c8bb3b749f3',
-  'mention-dark': '46f00266b26b52844a1bcc7915ba72d9',
-  'mention-light': '1fb5495a95e27ec91d5b6ba078511673',
-  'props-dark': '7df8cff97fe6e3b03ddae454c4da2c96',
-  'props-light': 'ac59acbe1772953bc3317c6d2934bffa',
-  'time-dark': '86eb97775b909d05e5c019d9f9e4aa66',
-  'time-light': '097027761dc5593886f755b01a536066',
-  'wip-dark': 'a0490b7475f7d4390adf2194b1aa3948',
-  'wip-light': '1af8a11c0fb7d642bd33913677c1b468',
+  'board-crop-dark': 'af2d3b33dec5066b0d5cb16ea73b2a5a',
+  'board-crop-light': 'a73af71924d4ff884fdae1b0f1b29094',
+  'board-dark': '4d1cf9a662cc2f339d7c50314852d935',
+  'board-light': '8f86c1716f846465db111c1456ecc930',
+  'check-dark': '911f6ff5c9dc6a54f95fbf05d5156f71',
+  'check-light': '2b17523a1e82c6adf579a6844c33c3e2',
+  'deps-dark': '2b6d34982a9564f338074464f8eed94a',
+  'deps-light': 'be4f82cb291b08999046e8c4add63517',
+  'gantt-crop-dark': 'ea8bd61bacb9bcc20a394de7d66c5db9',
+  'gantt-crop-light': 'a494bc02d0af39ea3c9ca82c3cba6fde',
+  'goals-dark': 'bba9e7d8d1c1615c868b7bc23357e955',
+  'goals-light': '85b625d54c92d79e5e3f11d79437441c',
+  'list-crop-dark': 'c35748548bc60b768abe3fa032445624',
+  'list-crop-light': 'fa115a79b0991cdbb38cf9a309d80402',
+  'load-dark': 'bc4facb0db2c95ada6fe13cbb28dc127',
+  'load-light': 'd6a271ae74d68d2cfd93646d043cfc04',
+  'mention-dark': '1bc0a9ca28fdf112eb9a6415bc879578',
+  'mention-light': '3b6d55354705a843c64782e4e64f65a2',
+  'props-dark': '397981bc897eae3dd4c8ebd31e4ce5a6',
+  'props-light': 'b29efe6dd40b57c32c59983a30e23517',
+  'time-dark': '17c32371bcbaa4fc417b55f3881f2878',
+  'time-light': 'd6fcddd1fda3548a9f349635e4735074',
+  'wip-dark': '55dc4cf6810edb17991559e2ba8e2c1f',
+  'wip-light': '6519156871fc7944184342450b8a2860',
 };
 const STEPS = [
   { key: 'list', icon: 'phosphorListBulletsBold', title: 'Liste', text: 'Le sprint groupé par statut, avec les sous-tâches, les branches et les pull requests sur chaque ligne.', alt: 'La vue Liste du sprint 14 : tâches groupées par statut, avec assignés, échéances, priorités et étiquettes.', cw: 920, ch: 510 },

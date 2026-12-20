@@ -16,10 +16,10 @@ body{margin:0}
 </helmet>
 <div data-theme="{{theme}}" class="flex h-screen overflow-hidden bg-canvas font-sans text-sm text-foreground antialiased">
   <nav aria-label="Applications" class="relative z-10 flex w-14 shrink-0 flex-col items-center gap-1 py-2">
-    <a href="App.dc.html" onClick="{{goAppHome}}" aria-label="Atelier Nord, retour à l'application" class="group/rb relative isolate mb-1 inline-flex size-9 items-center justify-center rounded-lg bg-sidebar-primary text-xs font-semibold text-sidebar-primary-foreground transition-all hover:bg-sidebar-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap">AN
-      <span class="pointer-events-none absolute top-1/2 left-full z-50 ml-2 hidden w-max -translate-y-1/2 rounded-md bg-foreground px-2.5 py-1.5 text-xs font-normal text-background shadow-sm group-hover/rb:block dark:border dark:border-border dark:bg-popover dark:text-popover-foreground whitespace-nowrap">Atelier Nord</span>
+    <a href="App.dc.html" onClick="{{goAppHome}}" aria-label="Cadenway, retour à l'application" class="group/rb relative isolate mb-1 inline-flex size-9 items-center justify-center rounded-lg transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap"><svg class="size-6 text-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>
+      <span class="pointer-events-none absolute top-1/2 left-full z-50 ml-2 hidden w-max -translate-y-1/2 rounded-md bg-foreground px-2.5 py-1.5 text-xs font-normal text-background shadow-sm group-hover/rb:block dark:border dark:border-border dark:bg-popover dark:text-popover-foreground whitespace-nowrap" aria-hidden="true">Retour à l'application</span>
     </a>
-    <div class="my-1 h-px w-6 bg-border"></div>
+    <div class="my-1 h-0 w-6 border-t border-border"></div>
     <sc-for list="{{railItems}}" as="ri" hint-placeholder-count="6">
       <a href="App.dc.html" onClick="{{ri.go}}" aria-label="{{ri.aria}}" class="group/rb relative isolate inline-flex size-9 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas {{ri.cls}} whitespace-nowrap">
         <span class="ng-icon {{ri.icon}} size-[18px]" aria-hidden="true"></span>
@@ -28,7 +28,7 @@ body{margin:0}
       </a>
     </sc-for>
     <sc-if value="{{hasRailSpaces}}" hint-placeholder-val="{{ true }}">
-      <div class="my-1 h-px w-6 bg-border"></div>
+      <div class="my-1 h-0 w-6 border-t border-border"></div>
       <sc-for list="{{railSpaces}}" as="rs" hint-placeholder-count="2">
         <a href="App.dc.html" onClick="{{rs.go}}" onContextMenu="{{rs.ctx}}" onKeyDown="{{rs.ctxKey}}" aria-label="{{rs.aria}}" aria-haspopup="menu" aria-expanded="{{rs.menuOpen}}" class="group/rb relative isolate inline-flex size-9 items-center justify-center rounded-lg transition-colors hover:bg-accent aria-expanded:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-canvas whitespace-nowrap">
           <sc-if value="{{rs.hasIcon}}" hint-placeholder-val="{{ true }}"><span class="ng-icon {{rs.iconCls}} size-[18px] {{rs.tone}}" aria-hidden="true"></span></sc-if>
@@ -54,7 +54,7 @@ body{margin:0}
     </span>
   </nav>
 
-  <div class="mt-2 mr-2 mb-2 flex min-w-0 flex-1 flex-wrap content-start overflow-y-auto rounded-xl border border-border bg-background md:content-stretch md:overflow-hidden">
+  <div style="--background: var(--canvas); --sidebar: var(--canvas); --muted: color-mix(in oklab, var(--ink) 4%, transparent)" class="flex min-w-0 flex-1 flex-wrap content-start overflow-y-auto border-l border-border bg-canvas md:content-stretch md:overflow-hidden">
     <nav aria-label="Paramètres" class="flex w-full shrink-0 flex-col gap-3 border-sidebar-border bg-sidebar p-2 text-sidebar-foreground md:h-full md:w-60 md:border-r max-md:border-b">
       <a href="App.dc.html" onClick="{{goAppSpaces}}" class="flex h-8 items-center gap-2 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring"><span class="ng-icon phosphorArrowLeftBold" aria-hidden="true"></span>Retour à l'application</a>
       <div class="flex flex-col gap-px">
@@ -111,7 +111,7 @@ body{margin:0}
             </sc-if>
             <sc-if value="{{skS.hasTable}}" hint-placeholder-val="{{ true }}">
               <div class="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
-                <div class="flex h-10 items-center gap-4 border-b border-border bg-surface-muted px-4"><span class="cw-sk cw-sk-2 h-2.5 w-24"></span><span class="ml-auto cw-sk cw-sk-2 h-2.5 w-16"></span><span class="cw-sk cw-sk-2 h-2.5 w-20"></span></div>
+                <div class="flex h-10 items-center gap-4 border-b border-border bg-muted px-4"><span class="cw-sk cw-sk-2 h-2.5 w-24"></span><span class="ml-auto cw-sk cw-sk-2 h-2.5 w-16"></span><span class="cw-sk cw-sk-2 h-2.5 w-20"></span></div>
                 <sc-for list="{{skS.table}}" as="ztr" hint-placeholder-count="5">
                   <div class="flex h-14 items-center gap-3 border-b border-border px-4 last:border-b-0"><span class="cw-sk size-8 rounded-full"></span><div class="flex min-w-0 flex-1 flex-col gap-1.5"><span class="cw-sk h-3 {{ztr.w}}"></span><span class="cw-sk h-2.5 w-40"></span></div><span class="cw-sk h-5 w-16 rounded-full"></span><span class="cw-sk h-3 w-20"></span></div>
                 </sc-for>
@@ -217,17 +217,17 @@ body{margin:0}
             <div class="flex flex-col gap-1 px-4"><h2 id="pf-status" class="text-base leading-5 font-semibold">Statut et disponibilité</h2><p class="text-sm text-muted-foreground">Visible à côté de votre nom dans l’organisation, sur tous vos écrans.</p></div>
             <div role="radiogroup" aria-labelledby="pf-status" onKeyDown="{{radioKey}}" class="grid grid-cols-1 gap-3 px-4 sm:grid-cols-2">
               <sc-for list="{{userStatusOpts}}" as="us" hint-placeholder-count="4">
-                <button type="button" role="radio" aria-checked="{{us.on}}" data-state="{{us.state}}" onClick="{{us.pick}}" class="flex min-w-0 items-start gap-2.5 rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted data-[state=checked]:border-primary/50 data-[state=checked]:bg-primary/5 data-[state=checked]:hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <button type="button" role="radio" aria-checked="{{us.on}}" data-state="{{us.state}}" onClick="{{us.pick}}" class="flex min-w-0 items-start gap-2.5 rounded-lg border border-border p-3 text-left transition-colors hover:bg-accent data-[state=checked]:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
                   <span class="mt-[5px] flex size-2.5 shrink-0 items-center justify-center rounded-full {{us.dot}}" aria-hidden="true"><sc-if value="{{us.bar}}" hint-placeholder-val="{{ false }}"><span class="h-[1.5px] w-1.5 rounded-full bg-background"></span></sc-if></span>
                   <span class="flex min-w-0 flex-col gap-0.5"><span class="truncate text-sm leading-5 font-medium">{{us.label}}</span><span class="truncate text-xs text-muted-foreground">{{us.hint}}</span></span>
                 </button>
               </sc-for>
             </div>
-            <div class="mx-4 h-px bg-border"></div>
+            <div class="mx-4 h-0 border-t border-border"></div>
             <div class="flex flex-col gap-2 px-4">
               <label for="pf-status-msg" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Message de statut <span class="font-normal text-muted-foreground">(facultatif)</span></label>
               <div class="flex h-8 items-center gap-2 rounded-lg border border-input px-2.5 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
-                <div class="relative -ml-1.5 shrink-0" onKeyDown="{{stIconKey}}"><button type="button" onClick="{{stIconToggle}}" aria-haspopup="listbox" aria-expanded="{{stIconOpen}}" aria-label="{{stIconAria}}" title="Choisir l’icône" class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {{stIconBtnCls}}"><span class="ng-icon {{stDraftIcon}} size-4" aria-hidden="true"></span></button><sc-if value="{{stIconOpen}}" hint-placeholder-val="{{ false }}"><div class="fixed inset-0 z-40" onClick="{{stIconClose}}" aria-hidden="true"></div><div class="absolute top-full left-0 z-50 mt-2 w-max menu-shadow"><div role="listbox" aria-label="Icône du message" class="grid grid-cols-6 gap-0.5 rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] menu-from-tl animate-menu-in motion-reduce:animate-none"><sc-for list="{{stIconOpts}}" as="ic" hint-placeholder-count="30"><button type="button" role="option" aria-selected="{{ic.on}}" aria-label="{{ic.label}}" title="{{ic.label}}" onClick="{{ic.pick}}" class="inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {{ic.cls}}"><span class="ng-icon {{ic.icon}} size-4" aria-hidden="true"></span></button></sc-for></div></div></sc-if></div>
+                <div class="relative -ml-1.5 shrink-0" onKeyDown="{{stIconKey}}"><button type="button" onClick="{{stIconToggle}}" aria-haspopup="listbox" aria-expanded="{{stIconOpen}}" aria-label="{{stIconAria}}" title="Choisir l’icône" class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {{stIconBtnCls}}"><span class="ng-icon {{stDraftIcon}} size-4" aria-hidden="true"></span></button><sc-if value="{{stIconOpen}}" hint-placeholder-val="{{ false }}"><div class="fixed inset-0 z-40" onClick="{{stIconClose}}" aria-hidden="true"></div><div class="absolute top-full left-0 z-50 mt-2 w-max menu-shadow"><div role="listbox" aria-label="Icône du message" class="grid grid-cols-6 gap-0.5 rounded-lg border border-border bg-popover p-1.5 text-popover-foreground shadow-[inset_0_1px_0_0_var(--shadow-edge)] menu-from-tl animate-menu-in motion-reduce:animate-none"><sc-for list="{{stIconOpts}}" as="ic" hint-placeholder-count="30"><button type="button" role="option" aria-selected="{{ic.on}}" aria-label="{{ic.label}}" title="{{ic.label}}" onClick="{{ic.pick}}" class="inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {{ic.cls}}"><span class="ng-icon {{ic.icon}} size-4" aria-hidden="true"></span></button></sc-for></div></div></sc-if></div>
                 <div class="relative flex h-full min-w-0 flex-1 items-center {{stSuggestZ}}">
                   <sc-if value="{{stSuggestOpen}}" hint-placeholder-val="{{ false }}"><button type="button" tabindex="-1" aria-hidden="true" onClick="{{stSuggestClose}}" class="fixed inset-0 z-40 cursor-default"></button></sc-if>
                   <input id="pf-status-msg" type="text" role="combobox" aria-autocomplete="list" aria-expanded="{{stSuggestOpen}}" aria-controls="pf-status-suggest" autocomplete="off" maxlength="80" value="{{stDraftMsg}}" onChange="{{onStDraftMsg}}" onFocus="{{stSuggestShow}}" onClick="{{stSuggestShow}}" onKeyDown="{{stSuggestKey}}" placeholder="Que faites-vous ?" aria-describedby="pf-status-count" class="relative z-40 h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground">
@@ -248,7 +248,7 @@ body{margin:0}
               <span id="pf-status-until" class="text-sm leading-none font-medium select-none">Effacer après</span>
               <div role="radiogroup" aria-labelledby="pf-status-until" onKeyDown="{{radioKey}}" class="flex flex-wrap gap-1.5">
                 <sc-for list="{{stUntil}}" as="su" hint-placeholder-count="5">
-                  <button type="button" role="radio" aria-checked="{{su.on}}" data-state="{{su.state}}" onClick="{{su.pick}}" class="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-xs font-medium whitespace-nowrap transition-colors hover:bg-muted data-[state=checked]:border-primary/50 data-[state=checked]:bg-primary/5 data-[state=checked]:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">{{su.label}}</button>
+                  <button type="button" role="radio" aria-checked="{{su.on}}" data-state="{{su.state}}" onClick="{{su.pick}}" class="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-xs font-medium whitespace-nowrap transition-colors hover:bg-accent data-[state=checked]:border-line-control data-[state=checked]:bg-selected data-[state=checked]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">{{su.label}}</button>
                 </sc-for>
               </div>
             </div>
@@ -264,7 +264,7 @@ body{margin:0}
 
           <section class="flex flex-wrap items-center gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground" aria-labelledby="pf-danger">
             <div class="flex min-w-0 flex-1 flex-col gap-1"><h2 id="pf-danger" class="text-base leading-5 font-semibold">Supprimer mon compte</h2><p class="text-sm text-muted-foreground">Vos tâches et commentaires restent dans les organisations, attribués à « Ancien membre ».</p></div>
-            <button type="button" onClick="{{openDelete}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-destructive px-2.5 text-sm font-medium text-destructive-foreground transition-all hover:bg-grenat-text dark:bg-grenat-soft dark:text-grenat-text dark:hover:bg-grenat-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorTrashBold" aria-hidden="true"></span>Supprimer le compte</button>
+            <button type="button" onClick="{{openDelete}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-destructive px-2.5 text-sm font-medium text-destructive-foreground transition-all hover:bg-grenat-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorTrashBold" aria-hidden="true"></span>Supprimer le compte</button>
           </section>
         </sc-if>
 
@@ -321,7 +321,7 @@ body{margin:0}
               </ul>
             </sc-if>
             <sc-if value="{{mfaOff}}" hint-placeholder-val="{{ false }}">
-              <div class="mx-4 flex items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text" role="alert">
+              <div class="mx-4 flex items-start gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground" role="alert">
                 <span class="ng-icon phosphorWarningCircleFill mt-0.5 size-4 shrink-0" aria-hidden="true"></span>
                 <div class="flex flex-col gap-0.5"><p class="leading-5 font-medium">Votre compte n'est protégé que par un mot de passe.</p><p class="leading-5">Atelier Nord vous demandera la vérification à la prochaine connexion : configurez-la maintenant.</p></div>
               </div>
@@ -426,7 +426,7 @@ body{margin:0}
             <div class="flex flex-col gap-1"><h2 id="pr-theme" class="text-base leading-5 font-semibold">Thème</h2><p class="text-sm text-muted-foreground">Le thème sombre réduit la luminosité ; la hiérarchie se lit par la clarté des surfaces.</p></div>
             <div role="radiogroup" aria-labelledby="pr-theme" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <sc-for list="{{themeCards}}" as="tc" hint-placeholder-count="3">
-                <button type="button" role="radio" aria-checked="{{tc.on}}" data-state="{{tc.state}}" onClick="{{tc.pick}}" class="flex flex-col gap-2 rounded-lg border border-border p-2 text-left transition-colors hover:bg-muted data-[state=checked]:border-primary/50 data-[state=checked]:bg-primary/5 data-[state=checked]:hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
+                <button type="button" role="radio" aria-checked="{{tc.on}}" data-state="{{tc.state}}" onClick="{{tc.pick}}" class="flex flex-col gap-2 rounded-lg border border-border p-2 text-left transition-colors hover:bg-accent data-[state=checked]:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">
                   <span data-theme="{{tc.preview}}" class="flex h-20 gap-1.5 overflow-hidden rounded-md border border-border bg-canvas p-1.5" aria-hidden="true">
                     <span class="flex w-5 flex-col items-center gap-1 pt-0.5"><span class="size-3 rounded-[3px] bg-sidebar-primary"></span><span class="size-2.5 rounded-[3px] bg-selected"></span><span class="size-2.5 rounded-[3px] bg-stone"></span></span>
                     <span class="flex flex-1 flex-col gap-1 rounded-[4px] border border-border bg-background p-1.5">
@@ -604,7 +604,7 @@ body{margin:0}
   </div>
 
   <sc-if value="{{dialogOpen}}" hint-placeholder-val="{{ false }}">
-    <button type="button" aria-label="Fermer la fenêtre" onClick="{{closeDialog}}" class="fixed inset-0 z-50 cursor-default bg-[#18181b]/35 animate-fade-in motion-reduce:animate-none dark:bg-[#09090b]/70"></button>
+    <button type="button" aria-label="Fermer la fenêtre" onClick="{{closeDialog}}" class="fixed inset-0 z-50 cursor-default bg-black/30 animate-fade-in motion-reduce:animate-none dark:bg-black/60"></button>
     <div role="{{dialogRole}}" aria-modal="true" aria-labelledby="dlg-title" class="fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-xl animate-pop-in motion-reduce:animate-none">
 
       <sc-if value="{{dlgKey}}" hint-placeholder-val="{{ false }}">
@@ -791,7 +791,7 @@ body{margin:0}
         <div class="flex flex-col gap-2"><label for="del-confirm" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Saisissez votre nom, <span class="font-semibold select-all">Camille Martin</span>, pour confirmer</label><input id="del-confirm" type="text" autocomplete="off" onInput="{{onDeleteConfirm}}" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 font-mono text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/20"></div>
         <div class="flex justify-end gap-2">
           <button type="button" onClick="{{closeDialog}}" class="relative isolate inline-flex h-8 items-center justify-center overflow-hidden whitespace-nowrap rounded-lg border border-input px-3 text-sm font-medium transition-all hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">Annuler</button>
-          <a href="Deconnexion.dc.html" onClick="{{confirmDelete}}" aria-disabled="{{deleteBlocked}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-destructive px-2.5 text-sm font-medium text-destructive-foreground transition-all hover:bg-grenat-text aria-disabled:pointer-events-none aria-disabled:opacity-50 dark:bg-grenat-soft dark:text-grenat-text dark:hover:bg-grenat-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorTrashBold" aria-hidden="true"></span>Supprimer le compte</a>
+          <a href="Deconnexion.dc.html" onClick="{{confirmDelete}}" aria-disabled="{{deleteBlocked}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-destructive px-2.5 text-sm font-medium text-destructive-foreground transition-all hover:bg-grenat-text aria-disabled:pointer-events-none aria-disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorTrashBold" aria-hidden="true"></span>Supprimer le compte</a>
         </div>
       </sc-if>
     </div>
@@ -811,10 +811,10 @@ body{margin:0}
   </sc-if>
 
   <sc-if value="{{cfmOpen}}" hint-placeholder-val="{{ false }}">
-    <button type="button" tabindex="-1" aria-label="Annuler" onClick="{{cfmCancel}}" class="fixed inset-0 z-[64] cursor-default bg-[#18181b]/35 animate-fade-in motion-reduce:animate-none dark:bg-[#09090b]/70"></button>
+    <button type="button" tabindex="-1" aria-label="Annuler" onClick="{{cfmCancel}}" class="fixed inset-0 z-[64] cursor-default bg-black/30 animate-fade-in motion-reduce:animate-none dark:bg-black/60"></button>
     <div role="alertdialog" aria-modal="true" aria-labelledby="cfm-title" aria-describedby="cfm-desc" onKeyDown="{{cfmKey}}" class="fixed top-1/2 left-1/2 z-[65] grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-xl animate-pop-in motion-reduce:animate-none max-sm:p-4">
       <div class="flex items-start gap-3">
-        <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-grenat/10 text-destructive" aria-hidden="true"><span class="ng-icon {{cfm.icon}} size-[18px]"></span></span>
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-destructive" aria-hidden="true"><span class="ng-icon {{cfm.icon}} size-[18px]"></span></span>
         <div class="flex min-w-0 flex-col gap-1.5"><h2 id="cfm-title" class="text-lg leading-tight font-semibold text-balance">{{cfm.title}}</h2><p id="cfm-desc" class="text-sm text-muted-foreground text-pretty">{{cfm.text}}</p></div>
       </div>
       <sc-if value="{{cfm.hasItems}}" hint-placeholder-val="{{ false }}">
@@ -831,7 +831,7 @@ body{margin:0}
       </sc-if>
       <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button type="button" onClick="{{cfmCancel}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg px-3 text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background border border-input bg-background hover:bg-accent">Annuler</button>
-        <button type="button" onClick="{{cfmOk}}" disabled="{{cfmOff}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-all hover:bg-grenat-text disabled:pointer-events-none disabled:opacity-50 dark:bg-grenat-soft dark:text-grenat-text dark:hover:bg-grenat-soft/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">{{cfm.cta}}</button>
+        <button type="button" onClick="{{cfmOk}}" disabled="{{cfmOff}}" class="relative isolate inline-flex h-8 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-lg bg-destructive px-3 text-sm font-medium text-destructive-foreground transition-all hover:bg-grenat-text disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background">{{cfm.cta}}</button>
       </div>
     </div>
   </sc-if>
@@ -1437,7 +1437,7 @@ class Component extends DCLogic {
       stIconAria: 'Icône du message : ' + ((STATUS_ICONS.find((x) => x.icon === (stDraft.icon || 'phosphorChatCircleBold')) || STATUS_ICONS[0]).label) + '. Changer',
       stIconOpts: STATUS_ICONS.map((x) => {
         const on = x.icon === (stDraft.icon || 'phosphorChatCircleBold');
-        return { ...x, on: on ? 'true' : 'false', cls: on ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+        return { ...x, on: on ? 'true' : 'false', cls: on ? 'bg-selected text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
           pick: () => { patchDraft({ icon: x.icon }); this.setState({ stIconOpen: false }); } };
       }),
       stDraftCount: (stDraft.msg || '').length + ' / 80',
@@ -1570,8 +1570,8 @@ class Component extends DCLogic {
       sections: sectionDefs.map((d) => ({
         label: d.label,
         icon: d.key === section ? d.fill : d.bold,
-        iconTone: d.key === section ? 'text-primary' : 'text-muted-foreground',
-        cls: d.key === section ? 'bg-primary/5 font-medium text-primary' : '',
+        iconTone: d.key === section ? 'text-foreground' : 'text-muted-foreground',
+        cls: d.key === section ? 'bg-selected font-medium text-foreground' : '',
         current: d.key === section ? 'page' : undefined,
         pick: () => this.setState({ section: d.key, openSelect: null }),
       })),

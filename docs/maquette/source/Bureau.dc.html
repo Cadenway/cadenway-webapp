@@ -44,7 +44,7 @@ body{margin:0}
             </sc-if>
           </div>
           <sc-if value="{{signInFailed}}" hint-placeholder-val="{{ false }}">
-            <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+            <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
               <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
               <p class="min-w-0 flex-1 leading-5">{{signInFailure}}</p>
             </div>
@@ -93,7 +93,7 @@ body{margin:0}
 
           <sc-if value="{{stepRefused}}" hint-placeholder-val="{{ false }}">
             <div class="flex flex-col items-center gap-3 text-center">
-              <span class="flex size-12 items-center justify-center rounded-full bg-grenat-soft"><span class="ng-icon phosphorProhibitBold size-6 text-grenat-text" aria-hidden="true"></span></span>
+              <span class="flex size-12 items-center justify-center rounded-full bg-muted"><span class="ng-icon phosphorProhibitBold size-6 text-grenat-text" aria-hidden="true"></span></span>
               <h1 class="text-2xl font-semibold tracking-tight">Demande refusée</h1>
               <p class="text-sm text-muted-foreground">Aucune session n'a été ouverte. Si vous n'avez pas lancé cette connexion, un autre programme l'a peut-être fait : fermez cet onglet.</p>
             </div>
@@ -366,7 +366,7 @@ body{margin:0}
         <section class="flex flex-col gap-4 rounded-xl border border-border bg-card p-4 text-card-foreground" role="region" aria-labelledby="pr-desktop">
           <h2 id="pr-desktop" class="text-base leading-5 font-semibold">Application de bureau</h2>
           <sc-if value="{{prefsFailed}}" hint-placeholder-val="{{ false }}">
-            <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+            <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
               <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <p class="leading-5">Les réglages de l’application de bureau n’ont pas pu être lus.</p>
@@ -413,7 +413,7 @@ body{margin:0}
         <p class="text-center text-sm text-muted-foreground">Menu de l'icône Cadenway dans la barre système (Windows et Linux) ou la barre des menus (macOS).</p>
         <div role="menu" aria-label="Cadenway" class="flex w-[272px] flex-col rounded-lg border border-border bg-popover p-1 text-sm text-popover-foreground shadow-lg">
           <sc-for list="{{trayItems}}" as="ti" hint-placeholder-count="7">
-            <sc-if value="{{ti.sep}}" hint-placeholder-val="{{ false }}"><div role="separator" class="my-1 h-px bg-border"></div></sc-if>
+            <sc-if value="{{ti.sep}}" hint-placeholder-val="{{ false }}"><div role="separator" class="my-1 h-0 border-t border-border"></div></sc-if>
             <sc-if value="{{ti.item}}" hint-placeholder-val="{{ true }}">
               <button type="button" role="menuitem" onClick="{{ti.pick}}" class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <span class="ng-icon {{ti.icon}} size-4 shrink-0 text-muted-foreground" aria-hidden="true"></span>
@@ -511,7 +511,7 @@ const VERSION_LINES = {
 };
 const COMPLETE = {
   'code expiré': { icon: 'phosphorClockCountdownBold text-muted-foreground', tone: 'bg-muted', title: 'Le lien de connexion a expiré', body: 'Il n’est valable que 2 minutes et ne sert qu’une fois. Recommencez la connexion depuis l’application.' },
-  'indisponible': { icon: 'phosphorWarningCircleBold text-grenat-text', tone: 'bg-grenat-soft', title: 'Connexion impossible pour le moment', body: 'Cadenway est momentanément indisponible. Recommencez la connexion dans quelques instants.' },
+  'indisponible': { icon: 'phosphorWarningCircleBold text-grenat-text', tone: 'bg-muted', title: 'Connexion impossible pour le moment', body: 'Cadenway est momentanément indisponible. Recommencez la connexion dans quelques instants.' },
 };
 const OFFLINE = {
   'injoignable': { body: 'Cadenway est injoignable. Vérifiez votre connexion ; l’application réessaie d’elle-même.', waiting: true },

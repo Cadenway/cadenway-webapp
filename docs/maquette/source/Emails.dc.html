@@ -21,7 +21,7 @@ body{margin:0}
         <svg class="size-6 text-primary" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.4c-3.5-3.3-7-7-7-11.2a7 7 0 0 1 14 0c0 1.8-.6 3.5-1.6 5.1" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="12" cy="10.2" r="3" fill="currentColor"></circle></svg>
         <span class="text-base font-bold tracking-[-0.035em]">Cadenway</span>
       </a>
-      <span class="h-5 w-px shrink-0 bg-border" aria-hidden="true"></span>
+      <span class="h-5 w-0 shrink-0 border-l border-border" aria-hidden="true"></span>
       <h1 class="truncate text-sm font-semibold whitespace-nowrap">Modèles d'e-mails</h1>
       <span class="shrink-0 rounded-md border border-border px-1.5 text-xs leading-5 font-medium text-muted-foreground tabular-nums">{{total}}</span>
     </div>
@@ -38,7 +38,7 @@ body{margin:0}
           <span class="ng-icon phosphorMagnifyingGlassBold size-4 shrink-0 text-muted-foreground" aria-hidden="true"></span>
           <input type="text" value="{{query}}" onInput="{{onQuery}}" onKeyDown="{{queryKey}}" placeholder="Rechercher un modèle" aria-label="Rechercher un modèle" class="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground">
           <sc-if value="{{hasQuery}}" hint-placeholder-val="{{ false }}">
-            <button type="button" onClick="{{clearQuery}}" aria-label="Effacer la recherche" class="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span class="ng-icon phosphorXBold size-3" aria-hidden="true"></span></button>
+            <button type="button" onClick="{{clearQuery}}" aria-label="Effacer la recherche" class="inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span class="ng-icon phosphorXBold size-3" aria-hidden="true"></span></button>
           </sc-if>
         </div>
       </div>
@@ -90,8 +90,8 @@ body{margin:0}
             </sc-for>
           </div>
           <button type="button" onClick="{{toggleVars}}" aria-pressed="{{varsOn}}" class="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring {{varsCls}}"><span class="ng-icon phosphorBracketsCurlyBold size-3.5" aria-hidden="true"></span>Variables</button>
-          <span class="h-5 w-px bg-border" aria-hidden="true"></span>
-          <button type="button" onClick="{{copyText}}" class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span class="ng-icon phosphorCopyBold size-3.5" aria-hidden="true"></span>Copier le texte</button>
+          <span class="h-5 w-0 border-l border-border" aria-hidden="true"></span>
+          <button type="button" onClick="{{copyText}}" class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><span class="ng-icon phosphorCopyBold size-3.5" aria-hidden="true"></span>Copier le texte</button>
           <button type="button" onClick="{{sendTest}}" class="inline-flex h-8 items-center gap-1.5 rounded-lg bg-foreground px-3 text-xs font-medium whitespace-nowrap text-background transition-colors hover:bg-foreground/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"><span class="ng-icon phosphorPaperPlaneTiltBold size-3.5" aria-hidden="true"></span>Envoyer un test</button>
         </div>
       </div>
@@ -634,9 +634,9 @@ const MAILS = [
       H('À rendre demain'),
       P('Ces tâches vous sont assignées et arrivent à échéance le ', B(V('lundi 10 novembre', 'due.date')), '.'),
       { t: 'tasks', items: [
-        { id: 'CAD-482', title: 'Refondre l’écran d’onboarding', meta: 'Haute', dot: 'bg-primary', metaCls: 'text-cornaline' },
-        { id: 'CAD-490', title: 'Corriger l’export CSV des feuilles de temps', meta: 'Urgente', dot: 'bg-balise', metaCls: 'text-grenat' },
-        { id: 'CAD-501', title: 'Relire la politique de confidentialité', meta: 'Basse', dot: 'bg-track', metaCls: 'text-muted-foreground' },
+        { id: 'CAD-482', title: 'Refondre l’écran d’onboarding', meta: 'Haute', dot: 'bg-primary', metaCls: 'text-foreground' },
+        { id: 'CAD-490', title: 'Corriger l’export CSV des feuilles de temps', meta: 'Urgente', dot: 'bg-balise', metaCls: 'text-foreground' },
+        { id: 'CAD-501', title: 'Relire la politique de confidentialité', meta: 'Basse', dot: 'bg-track', metaCls: 'text-foreground' },
       ] },
       BTN('Voir mes tâches', BASE + '/my-tasks', 'App.dc.html', { to: 'App', page: 'mine' }),
     ],
@@ -736,7 +736,7 @@ class Component extends DCLogic {
 
     // Valeurs : exemple, ou nom de la variable du modèle quand « Variables » est actif
     const shown = (x) => (x && typeof x === 'object' && 'v' in x ? (vars ? OB + ' ' + x.v + ' ' + CB : x.s) : x);
-    const VAR_CLS = 'rounded bg-primary/10 px-1 font-mono text-[0.85em] font-medium text-primary';
+    const VAR_CLS = 'rounded bg-muted px-1 font-mono text-[0.85em] font-medium text-primary';
     const runsOf = (runs) => runs.map((r) => {
       if (typeof r === 'string') return { text: r, cls: '' };
       if (r.m) return { text: r.m, cls: 'font-medium text-primary' };
@@ -760,7 +760,7 @@ class Component extends DCLogic {
       runs: b.runs ? runsOf(b.runs) : [],
       href: b.href || '',
       go: go(b),
-      btnCls: b.secondary ? 'border border-input bg-card text-foreground hover:bg-muted' : 'bg-primary text-primary-foreground hover:bg-primary/90',
+      btnCls: b.secondary ? 'border border-input bg-card text-foreground hover:bg-accent' : 'bg-primary text-primary-foreground hover:bg-primary/90',
       rows: (b.rows || []).map(([k, v]) => ({ k, v: shown(v), cls: vars && v && typeof v === 'object' ? VAR_CLS : '' })),
       task: b.task || {},
       who: b.who || {},
@@ -809,7 +809,7 @@ class Component extends DCLogic {
     const order = visible.map((m) => m.key);
     const pickKey = (k) => this.setState({ pick: k });
     const focusItem = (k) => setTimeout(() => { const el = document.getElementById('mail-' + k); if (el) el.focus(); }, 0);
-    const seg = (on) => (on ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground');
+    const seg = (on) => (on ? 'bg-selected text-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground');
 
     return {
       theme,
@@ -842,7 +842,7 @@ class Component extends DCLogic {
               subject: ex(m.subject),
               icon: m.icon,
               current: cur ? 'true' : undefined,
-              cls: cur ? 'bg-primary/5' : 'hover:bg-muted',
+              cls: cur ? 'bg-selected' : 'hover:bg-accent',
               nameCls: cur ? 'font-medium text-primary' : '',
               iconTone: cur ? 'border-primary/30 text-primary' : 'text-muted-foreground',
               pick: () => pickKey(m.key),
@@ -874,7 +874,7 @@ class Component extends DCLogic {
         { key: 'dark', label: 'E-mail en thème sombre', icon: 'phosphorMoonBold' },
       ].map((o) => ({ ...o, on: mailTheme === o.key ? 'true' : 'false', cls: seg(mailTheme === o.key), pick: () => this.setState({ mailTheme: o.key }) })),
       varsOn: vars ? 'true' : 'false',
-      varsCls: vars ? 'border-primary/50 bg-primary/5 text-primary' : 'border-border bg-background text-foreground hover:bg-muted',
+      varsCls: vars ? 'border-line-control bg-selected text-foreground' : 'border-border bg-background text-foreground hover:bg-accent',
       toggleVars: () => this.setState({ vars: !vars }),
       copyText: () => {
         try { navigator.clipboard.writeText('Objet : ' + subject + '\n\n' + plain); } catch (e) {}

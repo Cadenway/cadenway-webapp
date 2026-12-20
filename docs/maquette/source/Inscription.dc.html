@@ -45,7 +45,7 @@ body{margin:0}
           </div>
         </sc-if>
         <sc-if value="{{isUnavailable}}" hint-placeholder-val="{{ false }}">
-          <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-transparent bg-grenat-soft px-4 py-3 text-sm text-grenat-text">
+          <div role="alert" class="flex w-full items-start gap-3 rounded-lg border border-border bg-muted px-4 py-3 text-sm text-foreground">
             <span class="ng-icon phosphorWarningCircleBold mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true"></span>
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
               <p class="leading-5 text-grenat-text">Connexion indisponible. Réessayez dans un instant.</p>
@@ -61,9 +61,9 @@ body{margin:0}
         </div>
 
         <div class="flex items-center gap-3 text-xs text-muted-foreground" role="separator" aria-labelledby="signup-email-separator">
-          <div class="h-px flex-1 bg-border"></div>
+          <div class="h-0 flex-1 border-t border-border"></div>
           <span id="signup-email-separator">ou avec votre adresse e-mail</span>
-          <div class="h-px flex-1 bg-border"></div>
+          <div class="h-0 flex-1 border-t border-border"></div>
         </div>
 
         <form class="flex flex-col gap-4" onSubmit="{{prevent}}">
