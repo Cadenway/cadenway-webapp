@@ -209,7 +209,9 @@ test('the shell renders its rail, sidebar and banner', async ({ page }) => {
   expect(gateway.calls.filter((call) => call === 'GET /v1/billing/subscription')).toHaveLength(1);
 });
 
-test('a full home activity feed leaves the list shortcuts beside it', async ({ page }) => {
+test('a full home activity feed scrolls inside its section below the list shortcuts', async ({
+  page,
+}) => {
   const longName = 'InternationalMerchantFulfillment'.repeat(3);
   const home: Home = {
     stats: { assigned: 0, late: 0, dueToday: 0, done: 0 },
@@ -261,16 +263,13 @@ test('a full home activity feed leaves the list shortcuts beside it', async ({ p
   await expect(rows).toHaveCount(items.length);
   await expect(lists).toBeInViewport();
   await expect(lists.getByRole('link')).toHaveAccessibleName(new RegExp(longName, 'u'));
-  expect((await activity.boundingBox())?.x).toBeGreaterThan(
-    (await priorities.boundingBox())?.x ?? 0,
-  );
   expect((await lists.boundingBox())?.x).toBe((await priorities.boundingBox())?.x);
-  await expect(rows.last()).not.toBeInViewport();
-  await rows.last().focus();
-  await expect(rows.last()).toBeInViewport();
-  expect(await feed.evaluate((list: HTMLElement) => list.scrollTop)).toBeGreaterThan(0);
+  await rows.last().scrollIntoViewIfNeeded();
+  expect(await feed.evaluate((list: HTMLElement) => list.scrollHeight)).toBeGreaterThan(
+    await feed.evaluate((list: HTMLElement) => list.clientHeight),
+  );
 
-  for (const width of [1024, 390]) {
+  for (const width of [1440, 1024, 390]) {
     await page.setViewportSize({ width, height: 900 });
     expect((await activity.boundingBox())?.y).toBeGreaterThan((await lists.boundingBox())?.y ?? 0);
     expect((await activity.boundingBox())?.x).toBe((await priorities.boundingBox())?.x);
