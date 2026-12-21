@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/Cadenway/cadenway-webapp/compare/v0.3.0...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* **auth:** sign in to the desktop app through the browser ([#233](https://github.com/Cadenway/cadenway-webapp/issues/233)) ([1a483bb](https://github.com/Cadenway/cadenway-webapp/commit/1a483bba8126bcbf390be8e52e21d8ff24c91619))
+* **inbox:** native notifications, badge and update notice in the desktop app ([#236](https://github.com/Cadenway/cadenway-webapp/issues/236)) ([a1c28ec](https://github.com/Cadenway/cadenway-webapp/commit/a1c28ec4fb9c5a3dcb7d14b5ed9e32a98782575f))
+
+
+### Bug Fixes
+
+* **auth:** call back the desktop build of each environment ([#235](https://github.com/Cadenway/cadenway-webapp/issues/235)) ([57296ba](https://github.com/Cadenway/cadenway-webapp/commit/57296ba31514e257767d397cca65e0d8e49711f8))
+* **shell:** align the home, menus and lists with the mockup layout ([#240](https://github.com/Cadenway/cadenway-webapp/issues/240)) ([10a00dd](https://github.com/Cadenway/cadenway-webapp/commit/10a00dda209a9abf83ae3019173925bc8052dfc5))
+
 ## [0.3.0](https://github.com/Cadenway/cadenway-webapp/compare/v0.2.0...v0.3.0) (2026-12-10)
 
 
