@@ -28,7 +28,6 @@ import {
   CwEmptyContent,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
@@ -101,7 +100,6 @@ import { TokenCreateDialog } from '../../dialogs/token-create-dialog/token-creat
     CwEmptyContent,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
     CwTable,

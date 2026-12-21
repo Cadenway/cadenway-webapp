@@ -338,14 +338,14 @@ export class SpaceDialog {
    * Property markIcon
    *
    * @description
-   * Fill glyph of the preview, or null for the initial.
+   * Outline glyph of the preview, or null for the initial.
    *
    * @type {Signal<string | null>}
    * @readonly
    */
   protected readonly markIcon: Signal<string | null> = computed((): string | null => {
     const icon: LookIcon = this.icon();
-    return icon ? lookIconName(icon, true) : null;
+    return icon ? lookIconName(icon) : null;
   });
 
   /**

@@ -22,7 +22,7 @@
         <div cwSkeleton class="h-8 w-56 rounded-lg"></div>
         <div cwSkeleton class="h-8 w-40 rounded-lg"></div>
       </div>
-      <div class="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
+      <div class="overflow-hidden rounded-xl border border-border" aria-hidden="true">
         @for (line of skeleton; track line) {
           <div class="flex h-14 items-center gap-3 border-b border-border px-4 last:border-b-0">
             <div cwSkeleton class="size-8 rounded-full"></div>
@@ -38,7 +38,10 @@
   } @else {
     <header class="flex flex-wrap items-start gap-4">
       <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
-        <h1 class="text-2xl font-semibold tracking-tight" i18n="@@organization.members.title">
+        <h1
+          class="text-2xl font-semibold tracking-tight text-balance"
+          i18n="@@organization.members.title"
+        >
           Members
         </h1>
         <p class="text-sm text-muted-foreground tabular-nums" data-testid="members-summary">

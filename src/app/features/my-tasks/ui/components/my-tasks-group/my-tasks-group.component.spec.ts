@@ -55,7 +55,6 @@ function row(key: string): MyTaskRow {
   template: `
     <cw-my-tasks-group
       label="Late"
-      [late]="true"
       [rows]="rows"
       [menu]="menu"
       (opened)="opened.set($event.key)"
@@ -119,14 +118,14 @@ describe('MyTasksGroup', () => {
     return fixture;
   }
 
-  it('names its section, counts its lines and paints the late heading grenat', () => {
+  it('names its section, counts its lines and keeps the late heading neutral', () => {
     const element: HTMLElement = render().nativeElement as HTMLElement;
 
     const section: HTMLElement | null = element.querySelector('section');
     expect(section?.getAttribute('aria-label')).toBe('Late');
     const heading: HTMLElement | null = element.querySelector('h2');
     expect(heading?.textContent.replace(/\s+/gu, ' ').trim()).toBe('Late, 2');
-    expect(heading?.classList.contains('text-grenat-text')).toBe(true);
+    expect(heading?.classList.contains('text-grenat-text')).toBe(false);
     expect(element.querySelectorAll('li cw-task-line')).toHaveLength(2);
   });
 

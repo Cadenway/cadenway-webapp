@@ -1,4 +1,5 @@
 import { type ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideCadenwayIcons } from '@cadenway/icons';
 import { describe, expect, it } from 'vitest';
 
 import type { HomeStats as HomeStatsModel } from '../../../models/home-read/home-read.interface';
@@ -14,6 +15,7 @@ import { HomeStats } from './home-stats.component';
  * @returns {Promise<HTMLElement>} The strip's host.
  */
 async function render(stats: HomeStatsModel): Promise<HTMLElement> {
+  TestBed.configureTestingModule({ providers: [provideCadenwayIcons()] });
   const fixture: ComponentFixture<HomeStats> = TestBed.createComponent(HomeStats);
   fixture.componentRef.setInput('stats', stats);
   await fixture.whenStable();
@@ -47,9 +49,10 @@ describe('HomeStats', () => {
       'Today 1 due today',
       'Done 31 tasks completed in total',
     ]);
-    expect(
-      host.querySelector('[data-testid="home-stats-late"]')?.getAttribute('data-value-tone'),
-    ).toBe('negative');
+    expect(host.querySelectorAll('cw-stat[data-value-tone="default"]')).toHaveLength(4);
+    expect(host.querySelector('[data-testid="home-stats-late"] ng-icon')?.classList).toContain(
+      'text-grenat-text',
+    );
     expect(host.querySelector('[data-testid="home-stats"]')?.getAttribute('data-layout')).toBe(
       'responsive',
     );

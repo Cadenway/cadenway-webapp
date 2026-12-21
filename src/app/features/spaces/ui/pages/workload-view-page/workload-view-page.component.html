@@ -98,7 +98,7 @@
           [cwContextMenuTriggerFor]="chipMenu"
           [cwContextMenuDisabled]="!entry.task"
           [title]="chipTitle(entry)"
-          class="flex w-full min-w-0 cursor-grab items-center gap-1 rounded-md border border-border bg-card px-1.5 py-0.5 text-left text-[11px] transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset active:cursor-grabbing"
+          class="flex w-full min-w-0 cursor-grab items-center gap-1 rounded-md border border-border bg-card px-1.5 py-0.5 text-left text-[11px] transition-colors hover:bg-linear-to-b hover:from-hover hover:to-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset active:cursor-grabbing"
           (opened)="openMenu(entry, move)"
           (click)="open(entry)"
         >

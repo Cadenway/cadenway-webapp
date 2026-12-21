@@ -4,14 +4,17 @@
     <header class="flex flex-wrap items-start gap-4">
       <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
         <h1
-          class="text-2xl font-semibold tracking-tight"
+          class="text-2xl font-semibold tracking-tight text-balance"
           tabindex="-1"
           data-route-focus
           i18n="@@account.api-tokens.title"
         >
           API tokens
         </h1>
-        <p class="text-sm text-muted-foreground" i18n="@@account.api-tokens.description">
+        <p
+          class="max-w-prose text-sm text-pretty text-muted-foreground"
+          i18n="@@account.api-tokens.description"
+        >
           Personal tokens for the REST API and webhooks. They act with your rights.
         </p>
       </div>
@@ -180,13 +183,18 @@
               <td cwTableCell role="cell" colspan="5" class="max-md:block max-md:p-0">
                 <cw-empty size="sm" data-testid="tokens-empty">
                   <cw-empty-header>
-                    <cw-empty-media>
-                      <ng-icon
-                        name="phosphorKeyBold"
-                        class="text-muted-foreground"
-                        aria-hidden="true"
-                      />
-                    </cw-empty-media>
+                    <svg
+                      aria-hidden="true"
+                      class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+                      viewBox="0 0 160 96"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <use href="empty-states.svg#key" />
+                    </svg>
                     <cw-empty-title i18n="@@account.api-tokens.empty-title"
                       >No active token</cw-empty-title
                     >
@@ -231,7 +239,7 @@
         </div>
         <div cwSkeleton class="h-8 w-32 rounded-lg"></div>
       </div>
-      <div class="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
+      <div class="overflow-hidden rounded-xl border border-border" aria-hidden="true">
         <div class="flex h-10 items-center gap-4 border-b border-border px-4">
           <div cwSkeleton class="h-2.5 w-24"></div>
           <div cwSkeleton class="ml-auto h-2.5 w-16"></div>

@@ -130,11 +130,14 @@ function problem(statusCode: number, code: string) {
 }
 
 /** Stubs `config.json` and a gateway that keeps the tasks of Sprint 14 for a signed-in owner. */
-async function stubGateway(page: Page): Promise<Gateway> {
+async function stubGateway(
+  page: Page,
+  firstTaskName = 'Redesign the SSO sign-in screen',
+): Promise<Gateway> {
   const calls: string[] = [];
   const writes: { key: string; body: unknown }[] = [];
   const tasks: StubTask[] = [
-    { key: 'CAD-482', name: 'Redesign the SSO sign-in screen', status: 'todo', version: 3 },
+    { key: 'CAD-482', name: firstTaskName, status: 'todo', version: 3 },
     { key: 'CAD-483', name: 'Organization quotas page', status: 'todo', version: 2 },
   ];
 
@@ -589,6 +592,34 @@ test('the Gantt folds subtasks of other statuses under their parent, with the Li
     .getByRole('button', { name: 'Filter', exact: true })
     .click();
   await expect(page.getByText('1 of 1 task', { exact: true })).toBeVisible();
+});
+
+test('only clipped task labels reveal the full text on hover', async ({ page }) => {
+  const name =
+    'Redesign the SSO sign-in screen for organizations with multiple identity providers and a custom domain';
+  await stubGateway(page, name);
+  await page.goto(`atelier-nord/l/${sprint14.id}/list`);
+  const grid = page.getByRole('grid', { name: 'Tasks of the list Sprint 14' });
+  const label = grid.getByText(name, { exact: true });
+  await expect(label).toBeVisible();
+  await label.hover();
+  await expect(label).toHaveAttribute('title', name);
+  const key = grid.getByText('CAD-482', { exact: true });
+  await key.hover();
+  await expect(label).not.toHaveAttribute('title');
+  await expect(key).not.toHaveAttribute('title');
+});
+
+test('a two-line board card reveals its entire task name on hover', async ({ page }) => {
+  const name =
+    'Prepare the release notes and verify the onboarding checklist for each organization before enabling single sign-on for all members';
+  await stubGateway(page, name);
+  await page.goto(`atelier-nord/l/${sprint14.id}/board`);
+  const label = page.getByTestId('board-view').getByText(name, { exact: true });
+  await expect(label).toBeVisible();
+  await expect(label).not.toHaveAttribute('title');
+  await label.hover();
+  await expect(label).toHaveAttribute('title', name);
 });
 
 test('the list view shows the rows of Sprint 14 under their status', async ({ page }) => {

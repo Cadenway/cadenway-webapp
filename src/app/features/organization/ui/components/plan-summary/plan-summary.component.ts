@@ -30,7 +30,7 @@ import { planName } from '../../../utils/plan-label/plan-label.util';
   template: `
     @if (store.current(); as subscription) {
       <a
-        class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+        class="flex min-h-7 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
         [routerLink]="billingLink()"
         data-testid="plan-summary"
       >
@@ -38,7 +38,7 @@ import { planName } from '../../../utils/plan-label/plan-label.util';
         {{ label(subscription) }}
       </a>
     } @else if (store.failed()) {
-      <div class="flex items-center gap-1.5 text-xs text-muted-foreground" role="alert">
+      <div class="flex min-h-7 items-center gap-2 px-2 text-xs text-muted-foreground" role="alert">
         <ng-icon
           size="0.875rem"
           name="phosphorWarningCircleBold"

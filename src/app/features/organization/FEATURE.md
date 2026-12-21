@@ -780,7 +780,7 @@ again.`. Numbers use
 month` with the value `<used> of <limit>, <share>`, and `See quotas`, a link to
   `/<slug>/organization/quotas`. A count without a limit (`unlimited`, `contract`) shows with
   `Unlimited.` or `Set by your contract.` and no gauge; a count measured since after the period's
-  start adds `Counted since <date>.`, as the quotas section does. The strip's store reads again at
+  start adds an info tooltip with `Counted since <date>.`. The strip's store reads again at
   the period's end, every 5 minutes while the tab is visible and when it is shown over counters
   5 minutes old, and never shows an older answer over newer counters (see Quotas). While the
   read runs a skeleton strip holds

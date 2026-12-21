@@ -19,7 +19,7 @@ configured in `api/client/`. The shell belongs to
 | `@core/shortcuts` | Scoped keyboard shortcut registration.                                                                                  |
 | `@core/routing`   | Route title, focus, reserved first segments, the slug rule and shareable addresses.                                     |
 | `@core/locale`    | Locale of the build, the switch to another one, its time parts and retry moments.                                       |
-| `@core/ui-labels` | The English texts of the `@cadenway/ui` bricks.                                                                         |
+| `@core/ui-labels` | UI labels and native hover titles for clipped text.                                                                     |
 | `@core/desktop`   | The Cadenway Desktop port (`DESKTOP_BRIDGE`), external links, the URL filter, the shell settings and the update notice. |
 
 ## Dependencies

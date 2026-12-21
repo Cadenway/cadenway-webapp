@@ -2,7 +2,7 @@
 
 **Reading guide:** [Architecture](../../../../docs/architecture.md#layouts-and-slots) · [Layout slots](../../shared/layout-slot/README.md).
 
-The application frame of mockup `App.dc.html` (lines 17-300): the banners across the top, the 56 px applications rail (`nav[cwAppRail]`, a 56 px bottom tab bar below 768 px, for which the panel keeps `max-md:mb-14`) topped by the Cadenway logo on desktop (line 33), and the main panel. The panel is flush with the rail behind a left border and shares its canvas (line 176): it sets `--background` and `--sidebar` to the canvas and `--muted` to a 4 % ink tint, so the sidebar and the routed screen read as one surface, with no inset card. It holds the space sidebar (`cw-sidebar`, `collapsible="offcanvas"`) and the `main` landmark with the routed screen.
+The application frame of mockup `App.dc.html` (lines 17-300): the banners across the top, the 56 px applications rail (`nav[cwAppRail]`, a 56 px bottom tab bar below 768 px, for which the panel keeps `max-md:mb-14`) topped by the Cadenway logo on desktop (line 33), and the main panel. The panel is flush with the rail behind a left border and shares its canvas (line 176): it sets `--background` and `--sidebar` to the canvas and keeps the theme’s opaque muted surface for inset content, so the sidebar and the routed screen read as one surface, with no inset card. It holds the space sidebar (`cw-sidebar`, `collapsible="offcanvas"`) and the `main` landmark with the routed screen.
 
 ## Sidebar
 

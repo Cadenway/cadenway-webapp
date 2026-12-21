@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { CwKbd } from '@cadenway/ui/components/kbd';
+import { CwRipple } from '@cadenway/ui/core';
 import { NgIcon } from '@ng-icons/core';
 
 import { CommandPalette } from '../../../services/command-palette/command-palette.service';
@@ -14,12 +15,13 @@ import { CommandPalette } from '../../../services/command-palette/command-palett
  */
 @Component({
   selector: 'cw-search-button',
-  imports: [CwKbd, NgIcon],
+  imports: [CwKbd, CwRipple, NgIcon],
   host: { class: 'block w-full' },
   template: `
     <button
+      cwRipple
       type="button"
-      class="flex h-8 w-full items-center gap-2 rounded-lg border border-input px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+      class="relative isolate flex h-8 w-full items-center gap-2 overflow-hidden rounded-lg border border-input px-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
       aria-keyshortcuts="Control+K Meta+K"
       data-testid="search-button"
       (click)="palette.setOpen(true)"

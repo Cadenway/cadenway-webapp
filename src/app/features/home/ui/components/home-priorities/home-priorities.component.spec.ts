@@ -121,7 +121,9 @@ describe('HomePriorities', () => {
       (line: Element) => line.textContent.replace(/\s+/gu, ' ').trim(),
     );
     expect(lines[0]).toContain('Fix the login redirect');
-    expect(lines[0]).toContain('CAD-470 · Sprint 14');
+    expect(lines[0]).toContain('CAD-470');
+    expect(lines[0]).toContain('Sprint 14');
+    expect(host.querySelector('cw-task-line')?.getAttribute('variant')).toBe('mine');
     const all: HTMLAnchorElement | null = host.querySelector('a');
     expect(all?.textContent.trim()).toBe('See all my tasks');
     expect(all?.getAttribute('href')).toBe('/atelier-nord/my-tasks');

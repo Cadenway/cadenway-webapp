@@ -2,16 +2,19 @@
 @if (rows) {
   <div class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
     <header class="flex flex-wrap items-start gap-3">
-      <div class="flex min-w-0 flex-1 flex-col gap-1">
+      <div class="flex min-w-0 flex-1 basis-56 flex-col gap-1.5">
         <h1
-          class="text-2xl font-semibold tracking-tight"
+          class="text-2xl font-semibold tracking-tight text-balance"
           tabindex="-1"
           data-route-focus
           i18n="@@docs.header.title"
         >
           Documents
         </h1>
-        <p class="text-sm text-muted-foreground" i18n="@@docs.header.description">
+        <p
+          class="max-w-prose text-sm text-pretty text-muted-foreground"
+          i18n="@@docs.header.description"
+        >
           Specifications, guides and meeting notes of the organization.
         </p>
       </div>

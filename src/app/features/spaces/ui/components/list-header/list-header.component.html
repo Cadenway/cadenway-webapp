@@ -35,19 +35,19 @@
               {{ current.name.charAt(0).toUpperCase() }}
             }
           </span>
-          <span class="max-w-48 truncate" [title]="current.name">{{ current.name }}</span>
+          <span class="max-w-48 truncate">{{ current.name }}</span>
         } @else {
           <div cwSkeleton class="h-3 w-16"></div>
           <span class="sr-only" i18n="@@core.ui-labels.spinner.loading">Loading</span>
         }
       </a>
     }
-    <span cwBreadcrumbPage class="max-w-48 truncate" [title]="list().name">{{ list().name }}</span>
+    <span cwBreadcrumbPage class="max-w-48 truncate">{{ list().name }}</span>
   </nav>
 </div>
 
 <header class="flex flex-wrap items-start gap-x-4 gap-y-2">
-  <div class="flex min-w-0 flex-1 flex-col gap-1">
+  <div class="flex min-w-0 flex-1 flex-col gap-1.5">
     <div class="flex items-center gap-2">
       <button
         type="button"
@@ -63,7 +63,6 @@
       </button>
       <h1
         class="line-clamp-2 min-w-0 text-2xl font-semibold tracking-tight wrap-anywhere"
-        [title]="list().name"
         tabindex="-1"
         data-route-focus
         data-testid="list-title"
@@ -85,7 +84,7 @@
       </button>
     </div>
     @if (counts(); as current) {
-      <p class="text-sm text-muted-foreground" data-testid="list-description">
+      <p class="text-xs text-muted-foreground tabular-nums sm:ps-10" data-testid="list-description">
         @if (sprintRange(); as range) {
           <ng-container i18n="@@spaces.header.sprint-range">Sprint of {{ range }} · </ng-container>
         }
@@ -97,10 +96,13 @@
         <ng-container i18n="@@spaces.header.done">{{ percent() }}% done</ng-container>
       </p>
     } @else if (!countsFailed()) {
-      <div cwSkeleton class="h-5 w-56"></div>
+      <div cwSkeleton class="h-4 w-44 sm:ms-10"></div>
     }
     @if (list().sprint?.goal; as goal) {
-      <p class="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="list-goal">
+      <p
+        class="flex items-center gap-1.5 text-sm text-muted-foreground sm:ps-10"
+        data-testid="list-goal"
+      >
         <ng-icon name="phosphorTargetBold" class="shrink-0" size="1rem" aria-hidden="true" />
         <span class="line-clamp-2 min-w-0 wrap-anywhere" [title]="goal">{{ goal }}</span>
         @if (dialogs().includes('sprint-report')) {
@@ -120,7 +122,7 @@
       </p>
     }
   </div>
-  <div class="flex items-center gap-2">
+  <div class="flex items-center gap-1.5">
     @if (members(); as people) {
       @if (people.items.length > 0) {
         <cw-avatar-group

@@ -24,12 +24,12 @@ import type { SidebarTip } from '../../../constants/sidebar-tips/sidebar-tips.co
       i18n-aria-label="@@spaces.tips.region"
       aria-roledescription="carousel"
       i18n-aria-roledescription="@@spaces.tips.roledescription"
-      class="flex flex-col gap-2 rounded-lg border border-sidebar-border bg-background p-3 animate-pop-in motion-reduce:animate-none"
+      class="flex flex-col gap-2 rounded-lg border border-sidebar-border bg-card p-3 animate-pop-in motion-reduce:animate-none"
       data-testid="sidebar-tips"
     >
       <div class="flex items-center gap-2">
         <span
-          class="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-background"
+          class="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted"
           aria-hidden="true"
           ><ng-icon size="1rem" [name]="tip().icon" [class]="tip().tone"
         /></span>

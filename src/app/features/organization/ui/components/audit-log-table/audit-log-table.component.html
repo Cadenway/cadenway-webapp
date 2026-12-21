@@ -1,7 +1,7 @@
 <cw-table-container class="rounded-lg border border-border">
   <table
     cwTable
-    class="min-w-[760px] max-md:block max-md:min-w-0"
+    class="min-w-[760px] md:table-fixed max-md:block max-md:min-w-0"
     [attr.aria-busy]="loading() || null"
     data-testid="audit-log-table"
   >
@@ -67,7 +67,7 @@
             </td>
             <td
               cwTableCell
-              class="whitespace-normal max-md:block max-md:basis-full max-md:px-0"
+              class="min-w-0 max-md:block max-md:basis-full max-md:px-0"
               data-testid="audit-entry-action"
             >
               <span class="flex items-center gap-2 text-sm">
@@ -86,7 +86,7 @@
                     aria-hidden="true"
                   />
                 }
-                <span
+                <span class="min-w-0 md:truncate"
                   >{{ view.action }}
                   @if (view.target) {
                     <span class="text-muted-foreground">{{ view.target }}</span>
@@ -107,9 +107,22 @@
             <td colspan="4" class="max-md:block">
               <cw-empty size="sm" data-testid="audit-log-empty">
                 <cw-empty-header>
-                  <cw-empty-media>
-                    <ng-icon name="phosphorClipboardTextBold" aria-hidden="true" />
-                  </cw-empty-media>
+                  <svg
+                    aria-hidden="true"
+                    class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+                    viewBox="0 0 160 96"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <use
+                      [attr.href]="
+                        filtered() ? 'empty-states.svg#search' : 'empty-states.svg#documents'
+                      "
+                    />
+                  </svg>
                   @if (filtered()) {
                     <cw-empty-title i18n="@@organization.audit-log.empty-filtered"
                       >No action matches these filters</cw-empty-title

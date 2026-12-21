@@ -21,11 +21,12 @@ import { TaskDueDate } from '../task-due-date/task-due-date.component';
  * Type TaskLineVariant
  *
  * @description
- * The cells of a task line, after the mockup's three rows outside a list: `mine` (`My tasks`,
- * `App.dc.html` lines 1767-1773: name, key from 768 px, list from 640 px, due date, priority from
- * 640 px), `priority` (Home's `My priorities`, lines 1705-1709: name over `KEY · List`, due date,
- * priority from 640 px) and `late` (the dashboard's late tasks, lines 1878-1883: name, list from
- * 640 px, assignees' initials, due date).
+ * The cells of a task line, after the mockup's rows outside a list. Breakpoints are container
+ * queries on the line itself, so a line in a narrow column drops cells like one on a phone:
+ * `mine` (`My tasks` and Home, `App.dc.html` lines 1767-1773: name, key from a 672 px line
+ * (`@2xl`), list from 576 px (`@xl`), due date, priority from 448 px (`@md`)), `priority` (name
+ * over `KEY · List`, due date, priority from 448 px) and `late` (the dashboard's late tasks,
+ * lines 1878-1883: name, list from 576 px, assignees' initials, due date).
  *
  * @type {'mine' | 'priority' | 'late'}
  */
@@ -47,7 +48,7 @@ export type TaskLineVariant = 'mine' | 'priority' | 'late';
 @Component({
   selector: 'cw-task-line',
   imports: [CwPriorityIcon, CwStatusIcon, TaskDueDate],
-  host: { class: 'block', '[attr.data-variant]': 'variant()' },
+  host: { class: '@container block', '[attr.data-variant]': 'variant()' },
   templateUrl: './task-line.component.html',
 })
 export class TaskLine {

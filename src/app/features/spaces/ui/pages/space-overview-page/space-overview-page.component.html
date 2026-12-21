@@ -112,9 +112,18 @@
     } @else {
       <cw-empty variant="outline" data-testid="space-empty">
         <cw-empty-header>
-          <cw-empty-media>
-            <ng-icon name="phosphorListBulletsBold" aria-hidden="true" />
-          </cw-empty-media>
+          <svg
+            aria-hidden="true"
+            class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+            viewBox="0 0 160 96"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <use href="empty-states.svg#projects" />
+          </svg>
           <cw-empty-title i18n="@@spaces.overview.empty-title"
             >No list in this space</cw-empty-title
           >

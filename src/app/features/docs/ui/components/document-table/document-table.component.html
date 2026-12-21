@@ -49,12 +49,19 @@
         <span role="cell" class="text-xs text-muted-foreground">{{ updated(row) }}</span>
       </div>
     } @empty {
-      <p
-        class="px-3 py-6 text-center text-sm text-muted-foreground"
-        data-testid="documents-empty"
-        i18n="@@docs.table.empty"
-      >
-        No document matches.
+      <p class="px-3 py-6 text-center text-sm text-muted-foreground" data-testid="documents-empty">
+        <svg
+          aria-hidden="true"
+          class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+          viewBox="0 0 160 96"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <use href="empty-states.svg#search" /></svg
+        ><span class="mt-2 block" i18n="@@docs.table.empty"> No document matches. </span>
       </p>
     }
   </div>

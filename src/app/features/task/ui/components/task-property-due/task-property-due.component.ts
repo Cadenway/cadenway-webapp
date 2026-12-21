@@ -116,7 +116,7 @@ interface DueShortcut {
     >
       @if (tone() === 'late') {
         <ng-icon
-          name="phosphorWarningCircleFill"
+          name="phosphorWarningCircleBold"
           class="shrink-0 text-destructive"
           size="0.875rem"
           aria-hidden="true"

@@ -40,8 +40,8 @@
           </div>
         }
       </div>
-      <div class="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
-        <div class="flex h-10 items-center gap-4 border-b border-border bg-muted px-4">
+      <div class="overflow-hidden rounded-xl border border-border" aria-hidden="true">
+        <div class="flex h-10 items-center gap-4 border-b border-border px-4">
           <div cwSkeleton class="h-2.5 w-24"></div>
           <div cwSkeleton class="ml-auto h-2.5 w-16"></div>
           <div cwSkeleton class="h-2.5 w-20"></div>
@@ -56,16 +56,19 @@
       </div>
     </div>
   } @else {
-    <header class="flex flex-col gap-1">
+    <header class="flex flex-col gap-1.5">
       <h1
-        class="text-2xl font-semibold tracking-tight"
+        class="text-2xl font-semibold tracking-tight text-balance"
         tabindex="-1"
         data-route-focus
         i18n="@@organization.billing.title"
       >
         Billing
       </h1>
-      <p class="text-sm text-muted-foreground" data-testid="billing-description">
+      <p
+        class="max-w-prose text-sm text-pretty text-muted-foreground"
+        data-testid="billing-description"
+      >
         {{ description() }}
       </p>
     </header>

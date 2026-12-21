@@ -36,7 +36,6 @@ import {
   CwEmptyContent,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import { provideCwSelectLabels } from '@cadenway/ui/components/select';
@@ -124,7 +123,6 @@ function quarterName(quarter: Quarter): string {
     CwEmptyContent,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
     GoalForm,

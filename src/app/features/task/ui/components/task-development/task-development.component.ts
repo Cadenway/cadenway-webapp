@@ -649,7 +649,7 @@ export class TaskDevelopment {
       const failed: number | null = checks.failed;
       const counted: boolean = total !== null && failed !== null && failed > 0;
       row = {
-        icon: 'phosphorXCircleFill',
+        icon: 'phosphorXCircleBold',
         tone: 'text-grenat',
         label:
           failed === null || failed === 0
@@ -663,7 +663,7 @@ export class TaskDevelopment {
       };
     } else {
       row = {
-        icon: 'phosphorCheckCircleFill',
+        icon: 'phosphorCheckCircleBold',
         tone: 'text-jade',
         label: $localize`:@@task.development.checks-passed:Checks passed`,
         short:

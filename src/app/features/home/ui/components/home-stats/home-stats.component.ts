@@ -1,5 +1,7 @@
 import { Component, computed, input, type InputSignal, type Signal } from '@angular/core';
-import { CwStat, CwStatGroup } from '@cadenway/ui/components/stat';
+import { CwStat, CwStatGroup, CwStatIconDef } from '@cadenway/ui/components/stat';
+
+import { NgIcon } from '@ng-icons/core';
 
 import type { HomeStats as HomeStatsModel } from '../../../models/home-read/home-read.interface';
 import { takesSingular } from '../../../utils/plural/plural.util';
@@ -85,29 +87,47 @@ const HOME_STATS_COPY: Readonly<Record<HomeStatsCopyKey, string>> = {
  *
  * @description
  * The counters strip of the home screen (`App.dc.html` lines 1690-1698): `Assigned to me`, `Late`
- * (grenat above 0), `Today` and `Done`, each with its value and a hint; the hints of `Assigned to
+ * (warning icon above 0), `Today` and `Done`, each with its value and a hint; the hints of `Assigned to
  * me` and `Done` take the plural form of their count (`Intl.PluralRules` of the running locale).
  * Four `cw-stat` in one `cw-stat-group` (`layout="responsive"`): four columns from 1024 px, a 2×2
- * grid with inner borders below; the `Late` value is grenat above 0 (`valueTone`).
+ * grid with inner borders below; only icons use accent colors.
  * Presentational: one input.
  */
 @Component({
   selector: 'cw-home-stats',
-  imports: [CwStat, CwStatGroup],
+  imports: [CwStat, CwStatGroup, CwStatIconDef, NgIcon],
   host: { class: 'block' },
   template: `
     @let shown = stats();
     <cw-stat-group layout="responsive" data-testid="home-stats">
-      <cw-stat [label]="copy.assigned" [value]="shown.assigned" [comparison]="hints().assigned" />
+      <cw-stat [label]="copy.assigned" [value]="shown.assigned" [comparison]="hints().assigned">
+        <ng-template cwStatIcon
+          ><ng-icon name="phosphorUserCircleBold" class="text-amethyste" aria-hidden="true"
+        /></ng-template>
+      </cw-stat>
       <cw-stat
-        [valueTone]="shown.late > 0 ? 'negative' : 'default'"
         [label]="copy.late"
         [value]="shown.late"
         [comparison]="copy.lateHint"
         data-testid="home-stats-late"
-      />
-      <cw-stat [label]="copy.dueToday" [value]="shown.dueToday" [comparison]="copy.dueTodayHint" />
-      <cw-stat [label]="copy.done" [value]="shown.done" [comparison]="hints().done" />
+      >
+        <ng-template cwStatIcon
+          ><ng-icon
+            name="phosphorWarningCircleBold"
+            [class.text-grenat-text]="shown.late > 0"
+            aria-hidden="true"
+        /></ng-template>
+      </cw-stat>
+      <cw-stat [label]="copy.dueToday" [value]="shown.dueToday" [comparison]="copy.dueTodayHint">
+        <ng-template cwStatIcon
+          ><ng-icon name="phosphorCalendarBlankBold" class="text-primary" aria-hidden="true"
+        /></ng-template>
+      </cw-stat>
+      <cw-stat [label]="copy.done" [value]="shown.done" [comparison]="hints().done">
+        <ng-template cwStatIcon
+          ><ng-icon name="phosphorCheckCircleBold" class="text-jade-text" aria-hidden="true"
+        /></ng-template>
+      </cw-stat>
     </cw-stat-group>
   `,
 })

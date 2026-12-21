@@ -128,14 +128,10 @@
             cwMenuItem
             type="button"
             [selected]="option.id === model().templateId"
+            [description]="templateHint(option)"
             (triggered)="pickTemplate(option)"
           >
-            <span class="flex min-w-0 flex-col">
-              <span>{{ option.name }}</span>
-              @if (templateHint(option); as hint) {
-                <span class="text-xs text-muted-foreground">{{ hint }}</span>
-              }
-            </span>
+            <span class="truncate">{{ option.name }}</span>
           </button>
         }
       </cw-menu>

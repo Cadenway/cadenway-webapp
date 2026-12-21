@@ -19,7 +19,7 @@ import { RuntimeConfigStore } from '@core/config';
 import { provideDesktopExternalLinks, provideDesktopUpdateNotice } from '@core/desktop';
 import { provideAppRouting } from '@core/routing';
 import { provideTheme } from '@core/theme';
-import { provideCadenwayToastLabels } from '@core/ui-labels';
+import { provideCadenwayToastLabels, provideTruncatedTextTitles } from '@core/ui-labels';
 import { RouteErrorBoundary } from '@features/errors';
 
 import { APP_ROUTES } from './app.routes';
@@ -60,6 +60,7 @@ export const appConfig: ApplicationConfig = {
       }),
     ),
     provideTheme(),
+    provideTruncatedTextTitles(),
     provideAppRouting(),
     // In the desktop window, links that leave the application open in the person's browser.
     provideDesktopExternalLinks(),

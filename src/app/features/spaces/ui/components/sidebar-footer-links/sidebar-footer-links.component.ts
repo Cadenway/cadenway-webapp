@@ -1,5 +1,5 @@
 import { Component, inject, type Signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { RouterLink, RouterLinkActive } from '@angular/router';
 import { NgIcon } from '@ng-icons/core';
 
 import { SpacesNavigationStore } from '../../../state/spaces-navigation/spaces-navigation.store';
@@ -17,12 +17,14 @@ import { injectOrganizationSlug } from '../../../utils/workspace-route/workspace
  */
 @Component({
   selector: 'cw-sidebar-footer-links',
-  imports: [NgIcon, RouterLink],
+  imports: [NgIcon, RouterLink, RouterLinkActive],
   host: { class: 'contents' },
   template: `
     <a
+      routerLinkActive="bg-selected font-medium text-foreground"
+      ariaCurrentWhenActive="page"
       [routerLink]="['/', slug(), 'trash']"
-      class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+      class="flex min-h-7 items-center gap-2 rounded-md px-2 text-xs transition-colors not-aria-[current=page]:text-muted-foreground aria-[current=page]:hover:bg-selected hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
       data-testid="sidebar-trash"
     >
       <ng-icon size="0.875rem" name="phosphorTrashBold" aria-hidden="true" />
@@ -32,8 +34,10 @@ import { injectOrganizationSlug } from '../../../utils/workspace-route/workspace
       }
     </a>
     <a
+      routerLinkActive="bg-selected font-medium text-foreground"
+      ariaCurrentWhenActive="page"
       [routerLink]="['/', slug(), 'archives']"
-      class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+      class="flex min-h-7 items-center gap-2 rounded-md px-2 text-xs transition-colors not-aria-[current=page]:text-muted-foreground aria-[current=page]:hover:bg-selected hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
       data-testid="sidebar-archives"
     >
       <ng-icon size="0.875rem" name="phosphorArchiveBold" aria-hidden="true" />

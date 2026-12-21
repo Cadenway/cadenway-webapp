@@ -17,7 +17,6 @@ import {
   CwEmpty,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
@@ -93,7 +92,7 @@ interface InvoiceStatusView {
 const STATUS_VIEWS: Readonly<Record<KnownInvoiceStatus, InvoiceStatusView>> = {
   paid: {
     label: $localize`:@@organization.billing.status-paid:Paid`,
-    icon: 'phosphorCheckCircleFill',
+    icon: 'phosphorCheckCircleBold',
     tone: 'text-jade',
   },
   open: {
@@ -103,12 +102,12 @@ const STATUS_VIEWS: Readonly<Record<KnownInvoiceStatus, InvoiceStatusView>> = {
   },
   uncollectible: {
     label: $localize`:@@organization.billing.status-uncollectible:Uncollectible`,
-    icon: 'phosphorWarningCircleFill',
+    icon: 'phosphorWarningCircleBold',
     tone: 'text-destructive',
   },
   void: {
     label: $localize`:@@organization.billing.status-void:Void`,
-    icon: 'phosphorMinusCircleFill',
+    icon: 'phosphorProhibitBold',
     tone: 'text-muted-foreground',
   },
 };
@@ -135,7 +134,6 @@ const STATUS_VIEWS: Readonly<Record<KnownInvoiceStatus, InvoiceStatusView>> = {
     CwEmpty,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
     CwTable,

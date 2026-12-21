@@ -60,7 +60,7 @@ import { listIconName, lookTone } from '../../../utils/look/look.util';
         @if (summary().counts.late > 0) {
           <span class="flex items-center gap-1 font-medium text-grenat-text">
             <ng-icon
-              name="phosphorWarningCircleFill"
+              name="phosphorWarningCircleBold"
               class="text-destructive"
               size="0.875rem"
               aria-hidden="true"

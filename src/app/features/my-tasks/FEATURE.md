@@ -81,7 +81,7 @@ organization.context-changed`) keeps the rows silently and is sent again once th
   previous organization or tab is aborted and never shown, nor is a `Show more` answered after it.
   The tab counts (`counts.open`, `counts.closed`, from the last page read) stay while another tab
   of the same organization is read.
-- Groups: on `To do` the late (grenat), today, next seven days, later and undated buckets
+- Groups: on `To do` the late, today, next seven days, later and undated buckets
   (`utils/due-bucket`, the rules of the mockup's `dueInfo` against the local day of the read), only
   the non-empty ones, in that order; on `Done` one `Done and cancelled` group. Each heading reads
   its name, a separator for screen readers and its count. Lines keep the gateway's order (by due

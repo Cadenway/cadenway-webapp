@@ -1,15 +1,20 @@
 @let read = store.archives.value();
 <div class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
-  <header class="flex flex-col gap-1">
+  <header class="flex flex-col gap-1.5">
     <h1
-      class="text-2xl font-semibold tracking-tight"
+      class="text-2xl font-semibold tracking-tight text-balance"
       data-route-focus
       i18n="@@archives.header.title"
     >
       Archives
     </h1>
     @if (read) {
-      <p class="text-sm text-muted-foreground" data-testid="archives-summary">{{ summary() }}</p>
+      <p
+        class="max-w-prose text-sm text-pretty text-muted-foreground"
+        data-testid="archives-summary"
+      >
+        {{ summary() }}
+      </p>
     }
   </header>
 
@@ -92,11 +97,20 @@
               </div>
             }
           } @else {
-            <cw-empty variant="outline" class="border-input py-16" data-testid="archives-empty">
+            <cw-empty variant="outline" class="border-border py-16" data-testid="archives-empty">
               <cw-empty-header>
-                <cw-empty-media>
-                  <ng-icon name="phosphorArchiveBold" aria-hidden="true" />
-                </cw-empty-media>
+                <svg
+                  aria-hidden="true"
+                  class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+                  viewBox="0 0 160 96"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <use href="empty-states.svg#archive" />
+                </svg>
                 <cw-empty-title i18n="@@archives.empty.lists">No archived list</cw-empty-title>
                 <cw-empty-description i18n="@@archives.empty.text"
                   >Archive a list or a completed task to lighten the sidebar without losing
@@ -161,11 +175,20 @@
               </div>
             }
           } @else {
-            <cw-empty variant="outline" class="border-input py-16" data-testid="archives-empty">
+            <cw-empty variant="outline" class="border-border py-16" data-testid="archives-empty">
               <cw-empty-header>
-                <cw-empty-media>
-                  <ng-icon name="phosphorArchiveBold" aria-hidden="true" />
-                </cw-empty-media>
+                <svg
+                  aria-hidden="true"
+                  class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+                  viewBox="0 0 160 96"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <use href="empty-states.svg#archive" />
+                </svg>
                 <cw-empty-title i18n="@@archives.empty.tasks">No archived task</cw-empty-title>
                 <cw-empty-description i18n="@@archives.empty.text"
                   >Archive a list or a completed task to lighten the sidebar without losing

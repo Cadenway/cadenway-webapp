@@ -92,7 +92,7 @@
           }}</span>
           <button
             type="button"
-            class="relative isolate ml-auto inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
+            class="relative isolate ml-auto inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground opacity-0 transition-all group-hover/row:opacity-100 hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none"
             [attr.aria-label]="openLabel(row)"
             [title]="openLabel(row)"
             data-testid="sheet-open"
@@ -103,7 +103,7 @@
           <button
             #actions
             type="button"
-            class="relative isolate hidden size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground transition-all hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:inline-flex pointer-coarse:inline-flex motion-reduce:transition-none"
+            class="relative isolate hidden size-6 shrink-0 items-center justify-center overflow-hidden rounded-md whitespace-nowrap text-muted-foreground transition-all hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none max-md:inline-flex pointer-coarse:inline-flex motion-reduce:transition-none"
             aria-haspopup="menu"
             [attr.aria-label]="actionsLabel(row)"
             [title]="actionsLabel(row)"
@@ -455,9 +455,18 @@
       @if (tasks.empty()) {
         <cw-empty size="sm" role="status">
           <cw-empty-header>
-            <cw-empty-media>
-              <ng-icon name="phosphorTrayBold" aria-hidden="true" />
-            </cw-empty-media>
+            <svg
+              aria-hidden="true"
+              class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+              viewBox="0 0 160 96"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <use href="empty-states.svg#search" />
+            </svg>
             <cw-empty-title i18n="@@spaces.sheet.empty"
               >No task matches the search or the filters.</cw-empty-title
             >
