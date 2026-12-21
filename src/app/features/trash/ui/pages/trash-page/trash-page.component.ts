@@ -23,7 +23,6 @@ import {
   CwEmpty,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
@@ -74,7 +73,6 @@ import { TrashRow } from '../../components/trash-row/trash-row.component';
     CwEmpty,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
     NgIcon,

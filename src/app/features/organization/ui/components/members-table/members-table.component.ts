@@ -17,7 +17,6 @@ import {
   CwEmptyContent,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import { CwSelect, CwSelectOption } from '@cadenway/ui/components/select';
@@ -134,7 +133,6 @@ const AVATAR_PRESENCE: Readonly<Record<MemberRow['presence'], CwAvatarPresence>>
     CwEmptyContent,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwSelect,
     CwSelectOption,

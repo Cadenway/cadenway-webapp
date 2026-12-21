@@ -305,6 +305,25 @@ for (const width of [1440, 1024]) {
   });
 }
 
+test('sidebar search ripples on press unless motion is reduced and opens the palette in both cases', async ({
+  page,
+}) => {
+  await stubGateway(page);
+  for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('atelier-nord');
+    const search = page.getByTestId('search-button');
+    await search.click();
+    await expect(search).toHaveCSS('overflow', 'hidden');
+    if (reducedMotion === 'reduce') {
+      await expect(search).not.toHaveAttribute('data-ripple');
+    } else {
+      await expect(search).toHaveAttribute('data-ripple');
+    }
+    await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+  }
+});
+
 test('Ctrl K opens the palette and a search shows its results', async ({ page }) => {
   const gateway = await stubGateway(page);
   await page.goto('atelier-nord');

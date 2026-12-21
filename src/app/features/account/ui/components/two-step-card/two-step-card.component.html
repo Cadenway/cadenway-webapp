@@ -13,7 +13,7 @@
       <span cwBadge variant="outline" data-testid="two-step-status">
         @if (state.enabled) {
           <ng-icon
-            name="phosphorCheckCircleFill"
+            name="phosphorCheckCircleBold"
             size="0.75rem"
             class="text-jade"
             aria-hidden="true"
@@ -21,7 +21,7 @@
           <ng-container i18n="@@account.security.two-step-on">Enabled</ng-container>
         } @else {
           <ng-icon
-            name="phosphorProhibitFill"
+            name="phosphorProhibitBold"
             size="0.75rem"
             class="text-grenat"
             aria-hidden="true"
@@ -106,7 +106,7 @@
   @if (state.enabled) {
     <ul class="flex flex-col px-4">
       <li class="flex flex-wrap items-center gap-3 border-b border-border py-3 first:pt-0">
-        <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
+        <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
           <ng-icon name="phosphorDeviceMobileBold" aria-hidden="true" />
         </div>
         <div class="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
@@ -147,7 +147,7 @@
           class="flex flex-wrap items-center gap-3 border-b border-border py-3"
           data-testid="two-step-keys"
         >
-          <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
+          <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
             <ng-icon name="phosphorFingerprintBold" aria-hidden="true" />
           </div>
           <div class="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">
@@ -192,7 +192,7 @@
         </li>
       }
       <li class="flex flex-wrap items-center gap-3 py-3 pb-0">
-        <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary">
+        <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">
           <ng-icon name="phosphorLifebuoyBold" aria-hidden="true" />
         </div>
         <div class="flex min-w-0 flex-[1_1_12rem] flex-col gap-0.5">

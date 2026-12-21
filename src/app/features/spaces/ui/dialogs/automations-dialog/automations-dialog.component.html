@@ -31,7 +31,7 @@
     } @else {
       @if (ruleRows().length === 0) {
         <p
-          class="rounded-lg border border-dashed border-input px-4 py-6 text-center text-sm text-muted-foreground"
+          class="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground"
           i18n="@@spaces.automations.empty"
         >
           No automation yet.
@@ -83,7 +83,7 @@
 
       @if (adding()) {
         <div
-          class="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3"
+          class="flex flex-col gap-3 rounded-lg border border-border bg-muted p-3"
           data-testid="automation-builder"
         >
           <div class="flex flex-col gap-1.5">
@@ -357,7 +357,7 @@
           @for (run of runRows(); track run.id) {
             <li class="flex items-center gap-2 py-1 text-sm">
               <ng-icon
-                name="phosphorLightningFill"
+                name="phosphorLightningBold"
                 class="shrink-0 text-primary"
                 size="0.875rem"
                 aria-hidden="true"

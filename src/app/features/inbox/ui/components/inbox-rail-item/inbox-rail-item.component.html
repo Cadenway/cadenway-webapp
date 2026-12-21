@@ -140,9 +140,18 @@
           @if (store.notifications.value().items.length === 0) {
             <cw-empty size="sm">
               <cw-empty-header>
-                <cw-empty-media>
-                  <ng-icon name="phosphorCheckCircleBold" aria-hidden="true" />
-                </cw-empty-media>
+                <svg
+                  aria-hidden="true"
+                  class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+                  viewBox="0 0 160 96"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <use href="empty-states.svg#inbox" />
+                </svg>
                 <cw-empty-title i18n="@@inbox.notifications-empty">No notifications</cw-empty-title>
                 <cw-empty-description i18n="@@inbox.notifications-empty-text"
                   >Mentions, assignments and comments on your tasks will show
@@ -206,9 +215,18 @@
           @if (store.reminders.value().items.length === 0) {
             <cw-empty size="sm">
               <cw-empty-header>
-                <cw-empty-media>
-                  <ng-icon name="phosphorCheckCircleBold" aria-hidden="true" />
-                </cw-empty-media>
+                <svg
+                  aria-hidden="true"
+                  class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+                  viewBox="0 0 160 96"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <use href="empty-states.svg#time" />
+                </svg>
                 <cw-empty-title i18n="@@inbox.reminders-empty">No pending reminders</cw-empty-title>
                 <cw-empty-description i18n="@@inbox.reminders-empty-text"
                   >Schedule one from a task: the alarm at the top of the detail, or right-click the

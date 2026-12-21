@@ -1,4 +1,5 @@
 <cw-toolbar
+  size="sm"
   wrap
   ariaLabel="View tools"
   i18n-ariaLabel="@@spaces.tools.label"
@@ -8,8 +9,10 @@
     <button
       cwButton
       cwToolbarItem
+      size="sm"
       type="button"
-      variant="outline"
+      variant="ghost"
+      class="text-muted-foreground aria-pressed:bg-selected aria-pressed:text-foreground aria-pressed:hover:bg-selected"
       [attr.aria-pressed]="milestonesOnly()"
       title="Show milestones only"
       i18n-title="@@spaces.tools.milestones-title"
@@ -23,7 +26,7 @@
       <ng-container i18n="@@spaces.tools.milestones">Milestones</ng-container>
       @if (milestoneCount() !== null) {
         <span
-          class="rounded-full bg-secondary px-1.5 text-xs leading-5 text-muted-foreground tabular-nums"
+          class="rounded-md bg-muted px-1.5 text-xs leading-4 text-muted-foreground tabular-nums"
           >{{ milestoneCount() }}</span
         >
       }
@@ -34,17 +37,20 @@
       <button
         cwButton
         cwToolbarItem
+        size="sm"
         pinned
         type="button"
-        variant="outline"
+        variant="ghost"
         [cwPopoverTrigger]="filterPopover"
+        class="aria-expanded:bg-selected aria-expanded:text-foreground"
+        [class]="filterCount() > 0 ? 'text-foreground' : 'text-muted-foreground'"
         data-testid="view-filter"
       >
         <ng-icon name="phosphorFunnelSimpleBold" class="-translate-y-[0.5px]" aria-hidden="true" />
         <ng-container i18n="@@spaces.tools.filter">Filter</ng-container>
         @if (filterCount() > 0) {
           <span
-            class="inline-flex h-4 min-w-4 items-center justify-center rounded-sm bg-secondary px-1 text-[11px] font-semibold whitespace-nowrap tabular-nums"
+            class="inline-flex h-4 min-w-4 items-center justify-center rounded-md bg-selected px-1 text-[11px] font-semibold whitespace-nowrap tabular-nums"
             >{{ filterCount() }}</span
           >
         }
@@ -54,9 +60,12 @@
       <button
         cwButton
         cwToolbarItem
+        size="sm"
         type="button"
-        variant="outline"
+        variant="ghost"
         [cwMenuTriggerFor]="sortMenu"
+        class="aria-expanded:bg-selected aria-expanded:text-foreground"
+        [class]="config().sort.field !== 'manual' ? 'text-foreground' : 'text-muted-foreground'"
         data-testid="view-sort"
       >
         <ng-icon
@@ -75,9 +84,12 @@
       <button
         cwButton
         cwToolbarItem
+        size="sm"
         type="button"
-        variant="outline"
+        variant="ghost"
         [cwMenuTriggerFor]="groupMenu"
+        class="aria-expanded:bg-selected aria-expanded:text-foreground"
+        [class]="config().groupBy !== null ? 'text-foreground' : 'text-muted-foreground'"
         data-testid="view-group"
       >
         <ng-icon name="phosphorStackBold" aria-hidden="true" />
@@ -88,9 +100,11 @@
       <button
         cwButton
         cwToolbarItem
+        size="sm"
         type="button"
-        variant="outline"
+        variant="ghost"
         [cwMenuTriggerFor]="columnsMenu"
+        class="text-muted-foreground aria-expanded:bg-selected aria-expanded:text-foreground"
         data-testid="view-columns"
       >
         <ng-icon name="phosphorColumnsBold" aria-hidden="true" />
@@ -100,7 +114,7 @@
   </cw-toolbar-group>
   <cw-toolbar-spacer />
   @if (has('search')) {
-    <div class="relative flex w-full items-center sm:w-56">
+    <div class="relative flex w-full items-center sm:w-44 xl:w-52">
       <ng-icon
         name="phosphorMagnifyingGlassBold"
         class="pointer-events-none absolute left-2.5 text-muted-foreground"
@@ -109,8 +123,9 @@
       />
       <input
         cwInput
+        size="sm"
         type="search"
-        class="w-full pl-8"
+        class="w-full pl-8!"
         aria-label="Search the list"
         i18n-aria-label="@@spaces.tools.search-label"
         placeholder="Search"
@@ -125,6 +140,7 @@
     <button
       cwButton
       cwToolbarItem
+      size="sm"
       pinned
       type="button"
       data-testid="view-create-task"
@@ -146,7 +162,7 @@
   @if (has('filter')) {
     @for (chip of chips(); track chip.field) {
       <div
-        class="inline-flex h-7 items-stretch overflow-hidden rounded-md border border-input bg-background text-xs"
+        class="inline-flex h-7 items-stretch overflow-hidden rounded-md border border-border bg-card text-xs"
         data-testid="view-chip"
       >
         <span class="flex items-center gap-1.5 px-2 text-muted-foreground">
@@ -155,15 +171,15 @@
             >{{ chip.name }}</span
           >
         </span>
-        <span class="flex items-center border-l border-input px-2 text-muted-foreground"
+        <span class="flex items-center border-l border-border px-2 text-muted-foreground"
           ><span class="translate-y-[0.4px]">{{ chip.operator }}</span></span
         >
-        <span class="flex max-w-48 items-center gap-1.5 border-l border-input px-2 font-medium"
+        <span class="flex max-w-48 items-center gap-1.5 border-l border-border px-2 font-medium"
           ><span class="translate-y-[0.4px] truncate">{{ chip.values }}</span></span
         >
         <button
           type="button"
-          class="flex items-center border-l border-input px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+          class="flex items-center border-l border-border px-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
           [attr.aria-label]="removeLabel(chip)"
           (click)="filterCleared.emit(chip.field)"
         >
@@ -252,9 +268,9 @@
     <button
       cwButton
       type="button"
-      variant="outline"
+      variant="ghost"
       size="sm"
-      class="h-7"
+      class="text-muted-foreground aria-expanded:bg-selected aria-expanded:text-foreground"
       [cwMenuTriggerFor]="subtaskMenu"
       data-testid="view-subtasks"
     >
@@ -407,12 +423,13 @@
 >
   <cw-menu-radio-group [value]="config().subtasks" (valueChange)="pickSubtasks($event)">
     @for (mode of subtaskModes; track mode.value) {
-      <button cwMenuItemRadio [value]="mode.value">
-        <ng-icon [name]="mode.icon" aria-hidden="true" />
-        <span class="flex flex-col">
-          <span>{{ mode.label }}</span>
-          <span class="text-xs text-muted-foreground">{{ mode.hint }}</span>
-        </span>
+      <button cwMenuItemRadio [value]="mode.value" class="ps-8!" [description]="mode.hint">
+        <ng-icon
+          class="absolute top-1/2 -translate-y-1/2 start-2"
+          [name]="mode.icon"
+          aria-hidden="true"
+        />
+        <span class="truncate">{{ mode.label }}</span>
       </button>
     }
   </cw-menu-radio-group>

@@ -70,13 +70,17 @@
           cwMenuItem
           type="button"
           [selected]="entry.option.key === status()"
+          class="ps-8!"
+          [description]="entry.hint"
           (triggered)="statusPicked.emit(entry.option.key)"
         >
-          <cw-status-icon [status]="entry.option.key" [milestone]="milestone()" size="4" />
-          <span class="flex min-w-0 flex-col leading-tight">
-            <span>{{ entry.option.label }}</span>
-            <span class="text-xs text-muted-foreground">{{ entry.hint }}</span>
-          </span>
+          <cw-status-icon
+            class="absolute top-1/2 -translate-y-1/2 start-2"
+            [status]="entry.option.key"
+            [milestone]="milestone()"
+            size="4"
+          />
+          <span class="truncate">{{ entry.option.label }}</span>
         </button>
       }
     </cw-menu-group>

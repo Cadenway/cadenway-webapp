@@ -17,7 +17,7 @@
       @for (row of rows(); track $index) {
         <li class="flex items-center gap-3 rounded-md px-2 py-2" data-testid="largest-file">
           <span
-            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-secondary"
+            class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted"
             aria-hidden="true"
           >
             <ng-icon [name]="row.icon" size="1rem" />
@@ -84,9 +84,18 @@
   } @else if (store.empty()) {
     <cw-empty data-testid="largest-files-empty">
       <cw-empty-header>
-        <cw-empty-media>
-          <ng-icon name="phosphorCheckCircleBold" aria-hidden="true" />
-        </cw-empty-media>
+        <svg
+          aria-hidden="true"
+          class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+          viewBox="0 0 160 96"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <use href="empty-states.svg#projects" />
+        </svg>
         <cw-empty-title i18n="@@organization.quotas.files-empty">No attachments</cw-empty-title>
         <cw-empty-description i18n="@@organization.quotas.files-empty-text"
           >Files attached to tasks show here, the largest first.</cw-empty-description

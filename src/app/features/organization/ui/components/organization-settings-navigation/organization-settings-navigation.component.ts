@@ -105,7 +105,7 @@ interface OrganizationNavigationItem {
               routerLinkActive
               #active="routerLinkActive"
               ariaCurrentWhenActive="page"
-              class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none focus-visible:ring-inset"
+              class="flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-sm transition-colors hover:bg-sidebar-accent aria-[current=page]:hover:bg-selected motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none focus-visible:ring-inset"
               [class]="active.isActive ? 'bg-selected font-medium text-foreground' : ''"
               [attr.data-testid]="'organization-navigation-' + section.path"
             >
@@ -119,7 +119,7 @@ interface OrganizationNavigationItem {
               {{ section.label }}
               @if (section.path === 'quotas' && usage.quotaCritical()) {
                 <ng-icon
-                  name="phosphorWarningCircleFill"
+                  name="phosphorWarningCircleBold"
                   aria-hidden="false"
                   size="0.875rem"
                   class="ml-auto shrink-0 text-destructive"

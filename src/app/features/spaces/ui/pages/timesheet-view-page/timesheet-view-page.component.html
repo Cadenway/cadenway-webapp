@@ -98,18 +98,36 @@
     @if (noMatch()) {
       <cw-empty variant="outline" role="status" class="py-14" data-testid="timesheet-no-match">
         <cw-empty-header>
-          <cw-empty-media>
-            <ng-icon name="phosphorMagnifyingGlassBold" aria-hidden="true" />
-          </cw-empty-media>
+          <svg
+            aria-hidden="true"
+            class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+            viewBox="0 0 160 96"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <use href="empty-states.svg#search" />
+          </svg>
           <cw-empty-title i18n="@@spaces.rows.no-match">No task matches</cw-empty-title>
         </cw-empty-header>
       </cw-empty>
     } @else if (store.empty()) {
       <cw-empty variant="outline" role="status" class="py-14" data-testid="timesheet-empty">
         <cw-empty-header>
-          <cw-empty-media>
-            <ng-icon name="phosphorClockCountdownBold" aria-hidden="true" />
-          </cw-empty-media>
+          <svg
+            aria-hidden="true"
+            class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+            viewBox="0 0 160 96"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <use href="empty-states.svg#time" />
+          </svg>
           <cw-empty-title i18n="@@spaces.timesheet.empty-title"
             >No time recorded this week</cw-empty-title
           >
@@ -153,7 +171,7 @@
       }
 
       <cw-table-container
-        class="shrink-0 rounded-xl border border-border bg-card"
+        class="shrink-0 rounded-xl border border-border"
         [class]="bounded() ? 'max-h-[36rem]' : ''"
         [attr.data-bounded]="bounded() ? 'true' : null"
         data-testid="timesheet-frame"
@@ -166,10 +184,7 @@
           i18n-aria-label="@@spaces.timesheet.table"
           data-testid="timesheet-table"
         >
-          <thead
-            cwTableHeader
-            class="sticky top-0 z-10 bg-card bg-[linear-gradient(var(--muted),var(--muted))]"
-          >
+          <thead cwTableHeader class="sticky top-0 z-10 bg-muted">
             <tr cwTableRow>
               <th cwTableHead class="w-auto min-w-60" i18n="@@spaces.timesheet.person-and-task">
                 Person and task
@@ -236,10 +251,7 @@
               }
             </tbody>
           }
-          <tfoot
-            cwTableFooter
-            class="sticky bottom-0 z-10 bg-card bg-[linear-gradient(var(--muted),var(--muted))]"
-          >
+          <tfoot cwTableFooter class="sticky bottom-0 z-10 bg-muted">
             <tr cwTableRow class="font-semibold" data-testid="timesheet-footer">
               <th scope="row" class="px-3 py-2 text-left" i18n="@@spaces.timesheet.total">Total</th>
               @for (cell of footer(); track cell.date) {
@@ -340,7 +352,7 @@
           </div>
         }
       </div>
-      <div class="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
+      <div class="overflow-hidden rounded-xl border border-border" aria-hidden="true">
         <div
           class="grid h-9 grid-cols-[minmax(15rem,1fr)_repeat(7,4.75rem)_5.5rem] items-center border-b border-border bg-muted px-3"
         >

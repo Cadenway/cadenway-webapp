@@ -92,7 +92,7 @@
               @if (member.twoStepVerification) {
                 <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <ng-icon
-                    name="phosphorCheckCircleFill"
+                    name="phosphorCheckCircleBold"
                     size="0.875rem"
                     class="text-jade"
                     aria-hidden="true"
@@ -102,7 +102,7 @@
               } @else {
                 <span class="flex items-center gap-1.5 text-xs font-medium text-grenat-text">
                   <ng-icon
-                    name="phosphorWarningCircleFill"
+                    name="phosphorWarningCircleBold"
                     size="0.875rem"
                     class="text-destructive"
                     aria-hidden="true"
@@ -162,9 +162,18 @@
             <td [attr.colspan]="columns()" class="max-md:block">
               <cw-empty size="sm" data-testid="members-empty">
                 <cw-empty-header>
-                  <cw-empty-media>
-                    <ng-icon name="phosphorUsersBold" aria-hidden="true" />
-                  </cw-empty-media>
+                  <svg
+                    aria-hidden="true"
+                    class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+                    viewBox="0 0 160 96"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <use href="empty-states.svg#people" />
+                  </svg>
                   <cw-empty-title i18n="@@organization.members.empty-title"
                     >No member matches</cw-empty-title
                   >

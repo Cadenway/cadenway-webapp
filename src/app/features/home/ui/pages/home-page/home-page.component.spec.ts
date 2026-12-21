@@ -426,7 +426,8 @@ describe('HomePage', () => {
       'Mentions and activity',
     ]);
     expect(lines(element)[0]).toContain('Fix the login redirect');
-    expect(lines(element)[0]).toContain('CAD-470 · Sprint 14');
+    expect(lines(element)[0]).toContain('CAD-470');
+    expect(lines(element)[0]).toContain('Sprint 14');
     expect(element.querySelector('[data-testid="fake-inbox-digest"]')).not.toBeNull();
     const links: readonly string[] = Array.from(element.querySelectorAll('a')).map(
       (link: Element) => link.getAttribute('href') ?? '',
@@ -443,9 +444,10 @@ describe('HomePage', () => {
   it('labels as archived only a list missing from a space whose lists the sidebar holds', async () => {
     const { element }: { element: HTMLElement } = await open();
 
-    expect(lines(element)[2]).toContain('CAD-401 · Archived list');
+    expect(lines(element)[2]).toContain('CAD-401');
+    expect(lines(element)[2]).toContain('Archived list');
     expect(lines(element)[3]).toContain('DES-12');
-    expect(lines(element)[3]).not.toContain('·');
+    expect(lines(element)[3]).not.toContain('Archived list');
     const research: string =
       Array.from(element.querySelectorAll('[data-testid="home-list"]'))
         .at(1)

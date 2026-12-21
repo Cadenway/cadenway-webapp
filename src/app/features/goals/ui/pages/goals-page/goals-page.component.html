@@ -2,17 +2,22 @@
 @if (goals) {
   <div class="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:px-6">
     <header class="flex flex-wrap items-start gap-3">
-      <div class="flex min-w-0 flex-1 flex-col gap-1">
+      <div class="flex min-w-0 flex-1 basis-56 flex-col gap-1.5">
         <h1
           #title
-          class="text-2xl font-semibold tracking-tight"
+          class="text-2xl font-semibold tracking-tight text-balance"
           tabindex="-1"
           data-route-focus
           i18n="@@goals.header.title"
         >
           Goals
         </h1>
-        <p class="text-sm text-muted-foreground" data-testid="goals-subtitle">{{ subtitle() }}</p>
+        <p
+          class="max-w-prose text-sm text-pretty text-muted-foreground"
+          data-testid="goals-subtitle"
+        >
+          {{ subtitle() }}
+        </p>
       </div>
       @if (store.canCreate()) {
         <button cwButton type="button" data-testid="goal-new" (click)="openForm()">
@@ -149,9 +154,18 @@
     } @else {
       <cw-empty variant="outline" data-testid="goals-empty">
         <cw-empty-header>
-          <cw-empty-media>
-            <ng-icon name="phosphorTargetBold" aria-hidden="true" />
-          </cw-empty-media>
+          <svg
+            aria-hidden="true"
+            class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+            viewBox="0 0 160 96"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <use href="empty-states.svg#goals" />
+          </svg>
           <cw-empty-title i18n="@@goals.empty.title">No goals this quarter</cw-empty-title>
           <cw-empty-description i18n="@@goals.empty.description"
             >Set a course for the team and measure it with key results.</cw-empty-description

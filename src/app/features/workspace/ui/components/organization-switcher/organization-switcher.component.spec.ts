@@ -215,7 +215,8 @@ describe('OrganizationSwitcher', () => {
 
     expect(menuOrganizations).toHaveBeenCalledOnce();
     expect(item('Atelier Nord')?.getAttribute('aria-checked')).toBe('true');
-    expect(item('Atelier Nord')?.textContent).toContain('Owner · Team plan');
+    const descriptionId: string = item('Atelier Nord')?.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(descriptionId)?.textContent).toBe('Owner · Team plan');
     expect(item('Lumen Cooperative')?.textContent).toContain('Member · Enterprise plan');
     expect(item('Members and invitations')?.textContent).toContain('18');
   });

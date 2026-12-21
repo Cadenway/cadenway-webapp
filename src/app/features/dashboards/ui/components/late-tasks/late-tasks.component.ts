@@ -23,7 +23,8 @@ import { takesSingular } from '../../../utils/plural/plural.util';
  *
  * @description
  * The `Late` section of the dashboard (`App.dc.html` lines 1873-1889): Task's `cw-task-line`
- * rows in their `late` variant (status, name, list from 640 px, assignees' initials, due date),
+ * rows in their `late` variant (status, name, list on a line of 576 px or more, assignees'
+ * initials, due date),
  * the first ten the contract returns (gap G-D1), then a `+N more late tasks` line when there are
  * more. A click on a row emits `opened`; its context menu (right click, Shift F10, the Menu key)
  * opens the page's task menu, `menu`, after `menuOpened` gave the row's key. `focusFirst` gives

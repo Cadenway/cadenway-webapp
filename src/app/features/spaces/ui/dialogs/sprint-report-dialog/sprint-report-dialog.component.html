@@ -26,9 +26,18 @@
     @if (report.empty) {
       <cw-empty size="sm" data-testid="sprint-report-empty">
         <cw-empty-header>
-          <cw-empty-media>
-            <ng-icon name="phosphorChartLineDownBold" aria-hidden="true" />
-          </cw-empty-media>
+          <svg
+            aria-hidden="true"
+            class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+            viewBox="0 0 160 96"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <use href="empty-states.svg#timeline" />
+          </svg>
           <cw-empty-title i18n="@@spaces.sprint-report.empty"
             >No task in this sprint</cw-empty-title
           >
@@ -104,7 +113,7 @@
               <div class="flex min-w-0 flex-col gap-2" data-testid="sprint-report-delivered-tasks">
                 <h3 class="flex items-center gap-2 text-sm font-semibold">
                   <ng-icon
-                    name="phosphorCheckCircleFill"
+                    name="phosphorCheckCircleBold"
                     class="text-jade"
                     size="1rem"
                     aria-hidden="true"

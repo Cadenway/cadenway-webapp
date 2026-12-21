@@ -405,6 +405,39 @@ async function expectFullWidth(cell: Locator): Promise<void> {
   expect(main.width).toBeGreaterThan(caret.width * 4);
 }
 
+test('status descriptions align with their labels beside a centered icon', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await stubGateway(page);
+  await page.goto('atelier-nord');
+  await expect(page.getByRole('heading', { name: 'Hello Camille' })).toBeVisible();
+  await page.keyboard.press('n');
+  await page.getByRole('button', { name: 'Choose a status' }).click();
+
+  const option = page.getByRole('menuitem', { name: 'To do', exact: true });
+  await expect(option).toHaveAccessibleDescription('Ready to start');
+  // The overlay can move between frames as it settles. Measure all three boxes in one frame.
+  const { label, hint, icon } = await option.evaluate((button) => {
+    const label = button.querySelector('cw-status-icon + span');
+    const hint = document.getElementById(button.getAttribute('aria-describedby') ?? '');
+    const icon = button.querySelector('cw-status-icon');
+    if (!label || !hint || !icon) throw new Error('The status option is incomplete.');
+    const bounds = (element: Element) => {
+      const { top, bottom, left, right } = element.getBoundingClientRect();
+      return { top, bottom, left, right };
+    };
+    return {
+      label: bounds(label),
+      hint: bounds(hint),
+      icon: bounds(icon),
+    };
+  });
+  expect(Math.abs(label.left - hint.left)).toBeLessThanOrEqual(1);
+  expect(hint.top).toBeGreaterThanOrEqual(label.bottom - 1);
+  expect(icon.right).toBeLessThan(label.left);
+  const center = (label.top + hint.bottom) / 2;
+  expect(Math.abs((icon.top + icon.bottom) / 2 - center)).toBeLessThanOrEqual(1);
+});
+
 for (const motion of ['no-preference', 'reduce'] as const) {
   test(`changing a draft status respects the ${motion} motion preference`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: motion });

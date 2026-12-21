@@ -103,9 +103,18 @@
             <td colspan="5" class="max-md:block">
               <cw-empty size="sm" data-testid="invoices-empty">
                 <cw-empty-header>
-                  <cw-empty-media>
-                    <ng-icon name="phosphorReceiptBold" aria-hidden="true" />
-                  </cw-empty-media>
+                  <svg
+                    aria-hidden="true"
+                    class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+                    viewBox="0 0 160 96"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <use href="empty-states.svg#invoice" />
+                  </svg>
                   <cw-empty-title i18n="@@organization.billing.empty-title"
                     >No invoices yet</cw-empty-title
                   >

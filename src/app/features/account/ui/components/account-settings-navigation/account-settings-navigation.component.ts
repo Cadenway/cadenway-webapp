@@ -46,7 +46,7 @@ import type { AccountSection } from '../../../models/account-section/account-sec
             routerLinkActive
             #active="routerLinkActive"
             ariaCurrentWhenActive="page"
-            class="flex h-8 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none focus-visible:ring-inset"
+            class="flex h-8 items-center gap-2.5 rounded-md px-2 text-left text-sm transition-colors hover:bg-sidebar-accent aria-[current=page]:hover:bg-selected motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none focus-visible:ring-inset"
             [class]="active.isActive ? 'bg-selected font-medium text-foreground' : ''"
             [attr.data-testid]="'account-navigation-' + section.path"
           >

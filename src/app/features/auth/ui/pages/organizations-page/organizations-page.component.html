@@ -404,9 +404,18 @@
         @if (noOrganization()) {
           <cw-empty class="rounded-lg border border-border" data-testid="no-organization">
             <cw-empty-header>
-              <cw-empty-media>
-                <ng-icon name="phosphorBuildingsBold" aria-hidden="true" />
-              </cw-empty-media>
+              <svg
+                aria-hidden="true"
+                class="mx-auto block w-40 max-w-full shrink-0 text-muted-foreground"
+                viewBox="0 0 160 96"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <use href="empty-states.svg#organization" />
+              </svg>
               <cw-empty-title i18n="@@auth.organizations.empty-title"
                 >No organization yet</cw-empty-title
               >

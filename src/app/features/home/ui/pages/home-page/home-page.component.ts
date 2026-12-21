@@ -99,9 +99,9 @@ const SKELETON_SIDE: readonly (readonly string[])[] = [
  * gestures open Task's `cw-task-menu`, whose writes run through the route's `TaskRowActionsStore`
  * with the cancel reason dialog and the deletion confirmation rendered here) above `Lists`,
  * hidden when there is none. The aside groups the current sprint, when present, and
- * `Mentions and activity` (Inbox's digest, a secondary read with its own inline error). When
- * the content is narrower than 48 rem the aside stacks after the lists. Below 1024 px the
- * counters form a 2×2 grid; below 640 px the lines drop their priority. While the first read runs,
+ * `Mentions and activity` (Inbox's digest, a secondary read with its own inline error). The
+ * sections stack at every width, with list links wrapping within their section. Below 1024 px the
+ * counters form a 2×2 grid; the lines adapt to their available width. While the first read runs,
  * the header stays and a skeleton stands for
  * the rest (`Loading the home page`); its failure reaches the route's error boundary through the
  * template's read. The page reads again after each settled write (`changed`); `HomeStore` also

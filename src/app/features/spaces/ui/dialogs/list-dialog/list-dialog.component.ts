@@ -447,14 +447,14 @@ export class ListDialog {
    * Property markIcon
    *
    * @description
-   * Fill glyph of the preview beside the title.
+   * Outline glyph of the preview beside the title.
    *
    * @type {Signal<string>}
    * @readonly
    */
   protected readonly markIcon: Signal<string> = computed((): string => {
     const icon: LookIcon = this.icon() ?? (this.sprint() ? 'lightning' : null);
-    return icon ? lookIconName(icon, true) : 'phosphorListBulletsFill';
+    return icon ? lookIconName(icon) : 'phosphorListBulletsBold';
   });
 
   /**

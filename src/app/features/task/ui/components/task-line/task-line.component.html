@@ -1,12 +1,12 @@
 <button
   type="button"
-  class="flex w-full min-w-0 items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+  class="flex w-full min-w-0 items-center gap-3 px-3 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
   (click)="opened.emit(task())"
 >
   <cw-status-icon [status]="shown()" [from]="from()" [milestone]="task().milestone" size="4" />
   <span class="sr-only">{{ statusWord() }}</span>
   @if (variant() === 'priority') {
-    <span class="flex min-w-0 flex-1 flex-col">
+    <span class="flex min-w-0 flex-1 flex-col gap-0.5">
       <span
         class="truncate font-medium"
         data-testid="task-line-name"
@@ -21,7 +21,7 @@
         }
       </span>
     </span>
-    <cw-task-due-date class="shrink-0" [due]="task().due" [status]="shown()" />
+    <cw-task-due-date class="shrink-0 tabular-nums" [due]="task().due" [status]="shown()" />
   } @else {
     <span
       class="min-w-0 flex-1 truncate font-medium"
@@ -31,18 +31,20 @@
       >{{ task().name }}</span
     >
     @if (variant() === 'mine') {
-      <span class="hidden shrink-0 font-mono text-xs text-muted-foreground md:inline">{{
-        task().key
-      }}</span>
+      <span
+        class="hidden max-w-28 shrink-0 truncate font-mono text-xs text-muted-foreground @2xl:inline"
+        >{{ task().key }}</span
+      >
     }
-    <span class="hidden w-36 shrink-0 truncate text-xs text-muted-foreground sm:inline">{{
-      listName()
-    }}</span>
+    <span
+      class="hidden w-28 shrink-0 truncate text-xs text-muted-foreground @xl:inline @3xl:w-36"
+      >{{ listName() }}</span
+    >
     @if (variant() === 'late') {
       <span class="flex -space-x-1" aria-hidden="true">
         @for (person of people(); track person.id) {
           <span
-            class="flex size-6 items-center justify-center rounded-full bg-secondary text-[10px] leading-none font-semibold text-secondary-foreground ring-2 ring-background"
+            class="flex size-6 items-center justify-center rounded-full bg-secondary text-[10px] leading-none font-semibold text-secondary-foreground ring-2 ring-card"
             [title]="person.name"
             >{{ person.initials }}</span
           >
@@ -52,13 +54,13 @@
         <span class="sr-only">{{ peopleNames() }}</span>
       }
     }
-    <span class="flex w-24 shrink-0 items-center">
+    <span class="flex w-28 shrink-0 items-center justify-end tabular-nums">
       <cw-task-due-date [due]="task().due" [status]="shown()" />
     </span>
   }
   @if (variant() !== 'late') {
     <span
-      class="hidden w-20 shrink-0 items-center gap-1.5 text-xs sm:flex"
+      class="hidden w-20 shrink-0 items-center gap-1.5 text-xs @md:flex"
       data-testid="task-line-priority"
     >
       <cw-priority-icon [priority]="task().priority" size="3.5" />{{ priorityWord() }}

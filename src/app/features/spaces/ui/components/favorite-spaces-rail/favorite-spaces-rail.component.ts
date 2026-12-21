@@ -52,7 +52,7 @@ interface RailSpaceView {
    * Property icon
    *
    * @description
-   * Fill glyph of its icon, or null for its initial.
+   * Icon, filled only for the current space, or null for its initial.
    *
    * @type {string | null}
    * @readonly
@@ -305,7 +305,7 @@ export class FavoriteSpacesRail {
         .filter((space: SpaceDetails | undefined): space is SpaceDetails => space !== undefined)
         .map((space: SpaceDetails): RailSpaceView => ({
           space,
-          icon: space.icon ? lookIconName(space.icon, true) : null,
+          icon: space.icon ? lookIconName(space.icon, this.shownSpaceId() === space.id) : null,
           tone: space.color === 'gris' ? 'text-foreground' : lookTone(space.color),
         }));
     },

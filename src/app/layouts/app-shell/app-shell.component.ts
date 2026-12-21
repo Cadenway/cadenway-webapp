@@ -85,7 +85,7 @@ const TOAST_GAP: number = 8;
  * (desktop only, an image named `Cadenway`, line 33), the `railNavigation` groups and the
  * `railFooter` items, and the main panel. The panel is flush with the rail, set off by a left
  * border only, and shares the rail's canvas: it resets `--background` and `--sidebar` to the
- * canvas and makes `--muted` a 4 % ink tint over it (line 176), so the sidebar and the routed
+ * canvas (line 176), keeping inset surfaces opaque so the sidebar and the routed
  * screen read as one surface. It holds the off-canvas space sidebar (`sidebarHeader`, `sidebar` and
  * `sidebarFooter`) with the default `cw-sidebar` behavior, and the `main` landmark with the routed
  * screen. The first `sidebarHeader` row (the organization selector) shares its row with a collapse

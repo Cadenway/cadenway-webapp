@@ -17,7 +17,6 @@ import {
   CwEmpty,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import { CwButton } from '@cadenway/ui/components/button';
@@ -25,7 +24,6 @@ import { CwSkeleton } from '@cadenway/ui/components/skeleton';
 import { CwTab, CwTabPanel, CwTabs, CwTabsList } from '@cadenway/ui/components/tabs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CwToastService } from '@cadenway/ui/components/toast';
-import { NgIcon } from '@ng-icons/core';
 
 import { OrganizationPin } from '@core/api';
 
@@ -169,14 +167,12 @@ const SEPARATOR: string = ' · ';
     CwEmpty,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
     CwTab,
     CwTabPanel,
     CwTabs,
     CwTabsList,
-    NgIcon,
   ],
   providers: [ArchivesStore],
   host: { class: 'flex min-h-0 flex-1 flex-col overflow-y-auto' },

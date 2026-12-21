@@ -19,7 +19,7 @@
         <div cwSkeleton class="h-8 w-48 rounded-lg"></div>
         <div cwSkeleton class="h-8 w-44 rounded-lg"></div>
       </div>
-      <div class="overflow-hidden rounded-xl border border-border bg-card" aria-hidden="true">
+      <div class="overflow-hidden rounded-xl border border-border" aria-hidden="true">
         @for (line of skeleton; track line) {
           <div class="flex h-14 items-center gap-3 border-b border-border px-4 last:border-b-0">
             <div cwSkeleton class="size-8 rounded-full"></div>
@@ -36,14 +36,19 @@
     <header class="flex flex-wrap items-start gap-4">
       <div class="flex min-w-0 flex-1 basis-64 flex-col gap-1">
         <h1
-          class="text-2xl font-semibold tracking-tight"
+          class="text-2xl font-semibold tracking-tight text-balance"
           tabindex="-1"
           data-route-focus
           i18n="@@organization.audit-log.title"
         >
           Audit log
         </h1>
-        <p class="text-sm text-muted-foreground" data-testid="audit-log-lead">{{ lead() }}</p>
+        <p
+          class="max-w-prose text-sm text-pretty text-muted-foreground"
+          data-testid="audit-log-lead"
+        >
+          {{ lead() }}
+        </p>
       </div>
       <button
         cwButton

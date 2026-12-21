@@ -19,7 +19,7 @@ import { ShortcutsHelp } from '../../../services/shortcuts-help/shortcuts-help.s
   template: `
     <button
       type="button"
-      class="flex items-center gap-1.5 rounded-sm text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+      class="flex min-h-7 items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset motion-reduce:transition-none"
       aria-keyshortcuts="?"
       data-testid="shortcuts-button"
       (click)="help.setOpen(true)"

@@ -24,7 +24,6 @@ import {
   CwEmpty,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
@@ -130,7 +129,6 @@ const SKELETON_GROUPS: readonly (readonly string[])[] = [
     CwEmpty,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
     CwTab,

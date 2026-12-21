@@ -74,16 +74,13 @@
   } @else {
     <cw-menu-radio-group [value]="workspace.organization().id" (valueChange)="choose($event)">
       @for (entry of store.entries(); track entry.id) {
-        <button cwMenuItemRadio [value]="entry.id">
+        <button cwMenuItemRadio [value]="entry.id" class="ps-9!" [description]="meta(entry)">
           <span
-            class="flex size-6 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-[10px] font-semibold text-sidebar-primary-foreground"
+            class="absolute top-1/2 -translate-y-1/2 start-2 flex size-5 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-[10px] font-semibold text-sidebar-primary-foreground"
             aria-hidden="true"
             >{{ entry.initials }}</span
           >
-          <span class="flex min-w-0 flex-1 flex-col">
-            <span class="truncate font-medium">{{ entry.name }}</span>
-            <span class="truncate text-xs text-muted-foreground">{{ meta(entry) }}</span>
-          </span>
+          <span class="truncate font-medium">{{ entry.name }}</span>
         </button>
       }
     </cw-menu-radio-group>

@@ -70,7 +70,7 @@ function dayNumber(iso: string): number {
     @if (due(); as date) {
       @if (tone() === 'late') {
         <ng-icon
-          name="phosphorWarningCircleFill"
+          name="phosphorWarningCircleBold"
           class="text-destructive"
           size="0.875rem"
           aria-hidden="true"

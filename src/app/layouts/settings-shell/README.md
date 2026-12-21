@@ -2,7 +2,7 @@
 
 **Reading guide:** [Architecture](../../../../docs/architecture.md#layouts-and-slots) · [Layout slots](../../shared/layout-slot/README.md).
 
-The settings frame of mockups `Compte.dc.html` and `Organisation.dc.html`. The simplified 56 px applications rail (`nav[cwAppRail]`) comes first, then the panel with the 240 px settings navigation and the `main` landmark holding the routed section. As in the application shell, the panel is flush with the rail behind a left border and shares its canvas (`Compte.dc.html` line 57): it sets `--background` and `--sidebar` to the canvas and `--muted` to a 4 % ink tint, with no inset card.
+The settings frame of mockups `Compte.dc.html` and `Organisation.dc.html`. The simplified 56 px applications rail (`nav[cwAppRail]`) comes first, then the panel with the 240 px settings navigation and the `main` landmark holding the routed section. As in the application shell, the panel is flush with the rail behind a left border and shares its canvas (`Compte.dc.html` line 57): it sets `--background` and `--sidebar` to the canvas and keeps the theme’s opaque muted surface for inset content, with no inset card.
 
 - **Below 768 px**, the panel fills the screen above the tab bar (`max-md:mb-14`, no border, as in the application shell), the navigation stacks above the content and the whole panel scrolls.
 - **From 768 px**, the panel stops wrapping (`md:flex-nowrap`), so the main area shrinks beside the navigation and each column scrolls on its own.

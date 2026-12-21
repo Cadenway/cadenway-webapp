@@ -33,7 +33,7 @@ import {
   CwHeaderCellDef,
   type CwSort,
 } from '@cadenway/ui/components/data-table';
-import { CwEmpty, CwEmptyHeader, CwEmptyMedia, CwEmptyTitle } from '@cadenway/ui/components/empty';
+import { CwEmpty, CwEmptyHeader, CwEmptyTitle } from '@cadenway/ui/components/empty';
 import {
   CwMenu,
   CwMenuItem,
@@ -234,7 +234,6 @@ function isSheetRow(data: unknown): data is SheetRow {
     CwDataTableEmpty,
     CwEmpty,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwFooterCellDef,
     CwHeaderCellDef,

@@ -1,16 +1,25 @@
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
   @if (loaded()) {
-    <header class="flex flex-col gap-1">
-      <h1 class="text-2xl font-semibold tracking-tight" i18n="@@account.preferences.title">
+    <header class="flex flex-col gap-1.5">
+      <h1
+        class="text-2xl font-semibold tracking-tight text-balance"
+        i18n="@@account.preferences.title"
+      >
         Preferences
       </h1>
       @if (shown()) {
-        <p class="text-sm text-muted-foreground" i18n="@@account.preferences.lead-account">
+        <p
+          class="max-w-prose text-sm text-pretty text-muted-foreground"
+          i18n="@@account.preferences.lead-account"
+        >
           Appearance, language and accessibility. The theme applies to this device; the other
           settings follow your account on all your devices.
         </p>
       } @else {
-        <p class="text-sm text-muted-foreground" i18n="@@account.preferences.lead">
+        <p
+          class="max-w-prose text-sm text-pretty text-muted-foreground"
+          i18n="@@account.preferences.lead"
+        >
           Appearance and language. The theme applies to this device; the language is saved on your
           account.
         </p>
@@ -188,8 +197,7 @@
           </div>
           <cw-toggle-group
             type="single"
-            variant="outline"
-            size="sm"
+            variant="segmented"
             data-testid="account-list-density"
             aria-labelledby="account-preferences-density"
             [spacing]="0"

@@ -29,7 +29,7 @@ const OPEN_OTHER: string = $localize`:@@home.stats.assigned-hint.other:open task
  * Component HomeLists
  *
  * @description
- * `Lists` below the home screen priorities (`App.dc.html` lines 1735-1742): a heading, then one link per
+ * `Lists` on the home page (`App.dc.html` lines 1735-1742): a heading, then one link per
  * list, with the list icon, the list's name, its space's name and its open tasks, read by
  * screen readers as `name, space, count open task(s)`. Presentational: one input; the page hides the
  * section when the organization has no list.
@@ -40,12 +40,14 @@ const OPEN_OTHER: string = $localize`:@@home.stats.assigned-hint.other:open task
   host: { class: 'block' },
   template: `
     <section class="flex flex-col gap-2" aria-labelledby="home-lists">
-      <h2 id="home-lists" class="text-base font-semibold" i18n="@@home.lists.title">Lists</h2>
-      <ul class="flex flex-col gap-px">
+      <h2 id="home-lists" class="text-base leading-7 font-semibold">
+        <ng-container i18n="@@home.lists.title">Lists</ng-container>
+      </h2>
+      <ul class="flex flex-wrap gap-px rounded-lg border border-border p-1">
         @for (row of rows(); track row.id) {
-          <li>
+          <li class="min-w-0 grow basis-72">
             <a
-              class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+              class="flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
               [routerLink]="row.link"
               data-testid="home-list"
             >
@@ -56,13 +58,14 @@ const OPEN_OTHER: string = $localize`:@@home.stats.assigned-hint.other:open task
                 aria-hidden="true"
               />
               <span class="flex min-w-0 flex-1 items-baseline gap-2">
-                <span class="truncate">{{ row.name }}</span>
+                <span class="truncate font-medium">{{ row.name }}</span>
                 @if (row.spaceName) {
                   <span class="sr-only">, </span>
                   <span class="truncate text-xs text-muted-foreground">{{ row.spaceName }}</span>
                 }
                 <span class="sr-only">, </span>
-                <span class="ml-auto text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+                <span
+                  class="ml-auto min-w-5 rounded-md bg-muted px-1 text-center text-xs leading-5 whitespace-nowrap text-muted-foreground tabular-nums"
                   >{{ row.open }}<span class="sr-only"> {{ openWord(row.open) }}</span></span
                 >
               </span>

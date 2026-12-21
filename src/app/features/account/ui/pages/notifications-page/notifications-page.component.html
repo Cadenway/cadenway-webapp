@@ -1,10 +1,16 @@
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8">
   @if (preferences(); as preferences) {
-    <header class="flex flex-col gap-1">
-      <h1 class="text-2xl font-semibold tracking-tight" i18n="@@account.notifications.title">
+    <header class="flex flex-col gap-1.5">
+      <h1
+        class="text-2xl font-semibold tracking-tight text-balance"
+        i18n="@@account.notifications.title"
+      >
         Notifications
       </h1>
-      <p class="text-sm text-muted-foreground" i18n="@@account.notifications.lead">
+      <p
+        class="max-w-prose text-sm text-pretty text-muted-foreground"
+        i18n="@@account.notifications.lead"
+      >
         Choose what you are notified about, and through which channel.
       </p>
     </header>

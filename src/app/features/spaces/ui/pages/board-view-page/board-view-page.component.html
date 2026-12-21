@@ -54,7 +54,6 @@
         }
         <span
           class="line-clamp-2 text-sm font-medium wrap-anywhere"
-          [title]="card.task.name"
           [class.text-muted-foreground]="card.closed"
           [class.line-through]="card.status === 'cancelled'"
           >{{ card.task.name }}</span

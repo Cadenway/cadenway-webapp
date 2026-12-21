@@ -22,8 +22,8 @@ import type { HomePriorityRow } from '../../../models/home-rows/home-rows.interf
  *
  * @description
  * `My priorities` of the home screen (`App.dc.html` lines 1700-1715): the heading with
- * `See all my tasks` (a link to `allLink`), then one Task `cw-task-line` (`priority` variant: name
- * over `KEY · List`, due date, priority from 640 px) per row in a bordered list, or the dashed
+ * `See all my tasks` (a link to `allLink`), then one Task `cw-task-line` (`mine` variant,
+ * the same single row as in `My tasks`) per row in a bordered list, or the dashed
  * empty paragraph when nothing is assigned. Each list item opens the page's task menu on right
  * click, Shift F10, the Menu key or a long press (`[cwContextMenuTriggerFor]`) and says which task
  * it opened it for (`menuOpened`); the trigger sits on the item rather than on the line, whose own
@@ -39,7 +39,7 @@ import type { HomePriorityRow } from '../../../models/home-rows/home-rows.interf
   host: { class: 'block min-w-0' },
   template: `
     <section class="flex min-w-0 flex-col gap-2" aria-labelledby="home-priorities">
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex min-h-7 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h2
           id="home-priorities"
           class="text-base font-semibold focus-visible:outline-none"
@@ -48,7 +48,13 @@ import type { HomePriorityRow } from '../../../models/home-rows/home-rows.interf
         >
           My priorities
         </h2>
-        <a cwButton variant="ghost" size="sm" [routerLink]="allLink()">
+        <a
+          cwButton
+          variant="ghost"
+          size="sm"
+          class="-me-2 text-muted-foreground"
+          [routerLink]="allLink()"
+        >
           <ng-container i18n="@@home.priorities.all">See all my tasks</ng-container>
           <ng-icon name="phosphorArrowRightBold" size="0.875rem" aria-hidden="true" />
         </a>
@@ -65,7 +71,7 @@ import type { HomePriorityRow } from '../../../models/home-rows/home-rows.interf
               (focus)="forwardFocus($event)"
             >
               <cw-task-line
-                variant="priority"
+                variant="mine"
                 [task]="row.task"
                 [status]="row.status"
                 [listName]="row.listName"
@@ -76,12 +82,24 @@ import type { HomePriorityRow } from '../../../models/home-rows/home-rows.interf
         </ul>
       } @else {
         <p
-          class="rounded-lg border border-dashed border-input p-6 text-center text-sm text-muted-foreground focus-visible:outline-none"
+          class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground focus-visible:outline-none"
           tabindex="-1"
           data-testid="home-priorities-empty"
-          i18n="@@home.priorities.empty"
         >
-          Nothing is assigned to you. A good moment to move the backlog forward.
+          <svg
+            aria-hidden="true"
+            class="mx-auto block w-28 max-w-full shrink-0 text-muted-foreground"
+            viewBox="0 0 160 96"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <use href="empty-states.svg#tasks" /></svg
+          ><span class="mt-2 block" i18n="@@home.priorities.empty">
+            Nothing is assigned to you. A good moment to move the backlog forward.
+          </span>
         </p>
       }
     </section>

@@ -15,7 +15,6 @@ import {
   CwEmptyContent,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import { CwSkeleton } from '@cadenway/ui/components/skeleton';
@@ -360,7 +359,7 @@ export function lineOf(entry: AuditEntryView, locale: string): AuditEntryLine {
       );
     case 'quota.threshold-reached':
       return {
-        icon: 'phosphorWarningFill',
+        icon: 'phosphorWarningBold',
         warning: true,
         action: $localize`:@@organization.audit-log.quota-alert:sent a quota alert`,
         target: quotaTarget(entry, locale),
@@ -419,7 +418,6 @@ export function actorName(actor: AuditActorView): string {
     CwEmptyContent,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwSkeleton,
     CwTable,

@@ -219,7 +219,7 @@ interface TimeEntryRow {
           (click)="timerToggled.emit()"
         >
           <ng-icon
-            [name]="running() ? 'phosphorStopFill' : 'phosphorPlayFill'"
+            [name]="running() ? 'phosphorSquareBold' : 'phosphorTimerBold'"
             size="0.75rem"
             aria-hidden="true"
           />

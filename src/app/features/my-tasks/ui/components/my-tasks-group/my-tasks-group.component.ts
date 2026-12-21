@@ -11,15 +11,15 @@ import type { MyTaskRow } from '../../../models/my-tasks-group/my-tasks-group.in
  *
  * @description
  * One group of `My tasks` (`App.dc.html` lines 1761-1779): a section named by its label, an `h2`
- * with the label, a separator read by screen readers and the number of lines (`late` paints it
- * grenat), then one Task `cw-task-line`
+ * with the label, a separator read by screen readers and the number of lines, then one Task `cw-task-line`
  * (`mine` variant) per row in a bordered list. Each list item opens the page's task menu on right
  * click, Shift F10, the Menu key or a long press (`[cwContextMenuTriggerFor]`), and says which
  * task it opened it for (`menuOpened`); the trigger sits on the item rather than on the line,
  * whose own `opened` output would otherwise receive the menu's. A menu opened with the mouse or
  * a long press gives the focus back to its trigger, the item: the item takes it (`tabindex=-1`) and
- * hands it to the line's button, so the focus is never lost. Below 768 px the key is hidden,
- * below 640 px the list and the priority (Task's line). Presentational: inputs and outputs only.
+ * hands it to the line's button, so the focus is never lost. Task's line drops the key, the list
+ * and the priority as its own width shrinks (container queries). Presentational: inputs and
+ * outputs only.
  */
 @Component({
   selector: 'cw-my-tasks-group',
@@ -39,17 +39,6 @@ export class MyTasksGroup {
    * @readonly
    */
   public readonly label: InputSignal<string> = input.required<string>();
-
-  /**
-   * Property late
-   *
-   * @description
-   * Whether the group holds the late tasks, whose heading is grenat.
-   *
-   * @type {InputSignal<boolean>}
-   * @readonly
-   */
-  public readonly late: InputSignal<boolean> = input<boolean>(false);
 
   /**
    * Property rows

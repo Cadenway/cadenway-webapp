@@ -72,13 +72,13 @@ organization.context-changed`) keeps them silently, with the error of an earlier
   organization is aborted and never shown, and its failure never shows the previous
   organization's values.
 - Counters (`cw-stat` in a `cw-stat-group` with `layout="responsive"`, the skeleton too): four
-  columns from 1024 px, a 2×2 grid with inner borders below; `Late` is grenat above 0
-  (`valueTone`). The `Assigned to me` and `Done` hints take the plural form of their count
+  columns from 1024 px, a 2×2 grid with inner borders below; all values stay neutral. Only the warning icon
+  turns red when tasks are late. The `Assigned to me` and `Done` hints take the plural form of their count
   (`Intl.PluralRules` of `$localize.locale`); `Today` keeps the mockup's one `due today` hint
   (`App.dc.html` line 6655) whatever the count. `Done` counts every done task assigned to the
   caller (`stats.done`, gap G-H1), so its hint says `in total` instead of the mockup's "since
   the start of the sprint".
-- `My priorities` shows `getHome`'s priorities (seven at most) as `priority` lines. The context menu
+- `My priorities` shows `getHome`'s priorities (seven at most) as `mine` lines, like `My tasks`. The context menu
   opens from the list item around each line (right click, Shift F10, the Menu key, a long press),
   not from the line itself; the item has `tabindex="-1"` and hands the focus it receives itself (the
   menu closing) to the line's button. A pending status or value of the menu stays shown over a
@@ -87,11 +87,11 @@ organization.context-changed`) keeps them silently, with the error of an earlier
   (`HomeStore.tasks`), never the drawn copy, so `Undo` only puts back a confirmed value; only the
   menu's checkmarks (`tasks`) take the drawn copy (`displayedTask`). After a confirmed deletion the
   focus goes to the line that took its place, else the one before it, else the empty paragraph or
-  the `My priorities` heading (both `tabindex="-1"`). Below 640 px
-  the lines drop their priority (Task's line).
-- `Lists` follows the priorities. The sprint and activity form an independent column alongside
-  them when the home content has at least 48 rem of width, and stack below them otherwise.
-  The loading skeleton follows the same column structure.
+  the `My priorities` heading (both `tabindex="-1"`). The row hides its key, list and
+  priority as its container narrows.
+- `Lists` follows the priorities. Each section takes the full width and list links wrap to fill
+  each row. The optional sprint and activity digest follow in the same vertical flow.
+  The loading skeleton follows this order.
 - The members are read on the first opening of the task menu, not when the page opens; `Assign`
   shows them loading (`peopleState`), then a failure with `Retry`, which reads them again
   (`loadPeople`), as the next opening does.

@@ -31,7 +31,6 @@ import {
   CwEmptyContent,
   CwEmptyDescription,
   CwEmptyHeader,
-  CwEmptyMedia,
   CwEmptyTitle,
 } from '@cadenway/ui/components/empty';
 import {
@@ -232,7 +231,6 @@ function isScale(value: unknown): value is CwTimelineScale {
     CwEmptyContent,
     CwEmptyDescription,
     CwEmptyHeader,
-    CwEmptyMedia,
     CwEmptyTitle,
     CwMenu,
     CwMenuItem,

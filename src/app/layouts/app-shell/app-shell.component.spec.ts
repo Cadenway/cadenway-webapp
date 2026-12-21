@@ -290,6 +290,7 @@ describe('AppShell', () => {
     expect(panel?.className).toContain('border-l');
     expect(panel?.className).toContain('[--background:var(--canvas)]');
     expect(panel?.className).toContain('[--sidebar:var(--canvas)]');
+    expect(panel?.className).not.toContain('[--muted:');
     expect(panel?.className).not.toContain('rounded-xl');
   });
 
