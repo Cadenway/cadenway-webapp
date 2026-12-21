@@ -17,6 +17,10 @@ export default defineConfig({
   testDir: '.',
   outputDir: '../../test-results',
   forbidOnly: process.env['CI'] !== undefined,
+  // A full page load from the dev server takes over 5 s, the default of an assertion, on the slowest
+  // CI runners. An assertion still returns as soon as it holds, so only a failure waits this long.
+  timeout: 60_000,
+  expect: { timeout: 15_000 },
   reporter: [['list'], ['html', { open: 'never', outputFolder: '../../playwright-report' }]],
   use: {
     trace: 'retain-on-failure',

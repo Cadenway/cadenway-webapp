@@ -830,9 +830,10 @@ test.describe('at 375 px', () => {
     await expect(grid.getByRole('columnheader', { name: 'Client' })).toHaveCount(1);
 
     await row.getByRole('button', { name: 'Actions on CAD-482' }).click();
-    await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page.getByRole('menu', { name: 'Task actions' })).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('menu')).toBeHidden();
+    // A submenu opened by the resting pointer closes along with the menu: wait until no menu is left.
+    await expect(page.getByRole('menu')).toHaveCount(0);
 
     await row.getByText('Redesign the SSO sign-in screen').click();
     const name = grid.getByRole('textbox', { name: 'Name of CAD-482' });
